@@ -659,8 +659,8 @@ def test_clear_saved_answer_persists_unanswered_and_scores_as_blank(
     assert 'name="q_2" value="2" checked' not in html
     assert 'name="q_2" value="3" checked' not in html
     assert 'name="q_2" value="4" checked' not in html
-    assert 'id="answered_counter"' in html
-    assert 'id="question_navigator"' in html
+    assert 'id="question_navigator"' not in html
+    assert 'id="answered_counter"' not in html
 
     # 4. Ownership guard when clearing another student's attempt
     res_other = post_save_single_answer(

@@ -83,40 +83,20 @@
                 <h2 class="text-base font-bold text-slate-900">{{ _('answer_sheet_title') }}</h2>
                 <span class="text-xs text-slate-500">{{ _('answer_sheet_hint') }}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <span id="answered_counter"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold tnum"
-                    data-unanswered-label="{{ _('Unanswered') }}">
+            <div id="save_status_container" class="flex items-center">
+                <span id="save_status_indicator"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium transition">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>{{ _('js_all_answers_saved') }}</span>
                 </span>
-                <div id="save_status_container" class="flex items-center">
-                    <span id="save_status_indicator"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium transition">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span>{{ _('js_all_answers_saved') }}</span>
-                    </span>
-                </div>
             </div>
         </div>
-
-        {% if questions %}
-        <div id="question_navigator" class="flex flex-wrap items-center gap-1.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-            {% for q in questions %}
-            {% set is_ans = answers_map.get(q.question_number) is not none %}
-            <a href="#q_box_{{ q.question_number }}"
-                id="q_nav_{{ q.question_number }}"
-                data-nav-q="{{ q.question_number }}"
-                class="w-7 h-7 rounded-md text-xs font-bold border flex items-center justify-center transition tnum {% if is_ans %}bg-indigo-600 text-white border-indigo-600{% else %}bg-white text-slate-600 border-slate-300 hover:border-indigo-400{% endif %}">
-                {{ q.question_number | fa_digits }}
-            </a>
-            {% endfor %}
-        </div>
-        {% endif %}
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {% for q in questions %}
             {% set selected_c = answers_map.get(q.question_number) %}
             <div id="q_box_{{ q.question_number }}"
-                class="p-2.5 rounded-lg border {% if selected_c is not none %}border-indigo-200 bg-indigo-50/30{% else %}border-slate-200 bg-slate-50/50{% endif %} flex items-center justify-between hover:bg-white transition scroll-mt-24"
+                class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/50 flex items-center justify-between hover:bg-white transition"
                 data-q="{{ q.question_number }}">
                 <div class="flex flex-col min-w-0">
                     <span class="text-xs font-bold text-slate-900">{{ _('q_number_short', num=(q.question_number |
@@ -127,7 +107,7 @@
                 <div class="flex items-center gap-1.5 sm:gap-1">
                     {% for ch in [1, 2, 3, 4] %}
                     <label
-                        class="choice-option-label w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border {% if selected_c==ch %}bg-indigo-600 text-white border-indigo-600{% else %}border-slate-300 text-slate-700 bg-white{% endif %} {% if is_locked %}cursor-not-allowed opacity-60{% else %}cursor-pointer hover:border-indigo-400 active:scale-95{% endif %} has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:border-indigo-600 transition select-none"
+                        class="choice-option-label w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border {% if selected_c==ch %}bg-indigo-600 text-white border-indigo-600{% else %}border-slate-300 text-slate-700{% endif %} {% if is_locked %}cursor-not-allowed opacity-60{% else %}cursor-pointer hover:border-indigo-400 active:scale-95{% endif %} has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:border-indigo-600 transition select-none"
                         data-q="{{ q.question_number }}" data-choice="{{ ch }}">
                         <input type="radio" name="q_{{ q.question_number }}" value="{{ ch }}" {% if selected_c==ch
                             %}checked{% endif %} {% if is_locked %}disabled{% endif %} class="sr-only choice-radio"
@@ -185,50 +165,18 @@
 
     function updateQuestionVisualState(qNum, choice) {
         const box = document.getElementById(`q_box_${qNum}`);
-        if (box) {
-            box.classList.toggle('border-indigo-200', choice !== null);
-            box.classList.toggle('bg-indigo-50/30', choice !== null);
-            box.classList.toggle('border-slate-200', choice === null);
-            box.classList.toggle('bg-slate-50/50', choice === null);
+        if (!box) return;
 
-            box.querySelectorAll('.choice-option-label').forEach(lbl => {
-                const lblChoice = parseInt(lbl.dataset.choice, 10);
-                const isSelected = choice !== null && lblChoice === choice;
-                lbl.classList.toggle('bg-indigo-600', isSelected);
-                lbl.classList.toggle('text-white', isSelected);
-                lbl.classList.toggle('border-indigo-600', isSelected);
-                lbl.classList.toggle('bg-white', !isSelected);
-                lbl.classList.toggle('text-slate-700', !isSelected);
-                lbl.classList.toggle('border-slate-300', !isSelected);
-            });
-        }
-
-        const nav = document.getElementById(`q_nav_${qNum}`);
-        if (nav) {
-            const isAnswered = choice !== null;
-            nav.classList.toggle('bg-indigo-600', isAnswered);
-            nav.classList.toggle('text-white', isAnswered);
-            nav.classList.toggle('border-indigo-600', isAnswered);
-            nav.classList.toggle('bg-white', !isAnswered);
-            nav.classList.toggle('text-slate-600', !isAnswered);
-            nav.classList.toggle('border-slate-300', !isAnswered);
-        }
-    }
-
-    function updateAnswerStats() {
-        const counter = document.getElementById('answered_counter');
-        if (!counter) return;
-        const total = selectedChoices.size;
-        let answered = 0;
-        selectedChoices.forEach(val => {
-            if (val !== null) answered++;
+        box.querySelectorAll('.choice-option-label').forEach(lbl => {
+            const lblChoice = parseInt(lbl.dataset.choice, 10);
+            const isSelected = choice !== null && lblChoice === choice;
+            lbl.classList.toggle('bg-indigo-600', isSelected);
+            lbl.classList.toggle('text-white', isSelected);
+            lbl.classList.toggle('border-indigo-600', isSelected);
+            lbl.classList.toggle('text-slate-700', !isSelected);
+            lbl.classList.toggle('border-slate-300', !isSelected);
         });
-        const unanswered = total - answered;
-        const unansweredLabel = counter.dataset.unansweredLabel || 'Unanswered';
-        counter.textContent = `${vtDigits(answered)}/${vtDigits(total)} · ${unansweredLabel}: ${vtDigits(unanswered)}`;
     }
-
-    updateAnswerStats();
 
     function hasAnyPending() {
         return pendingChoice.size > 0;
@@ -267,7 +215,6 @@
             r.checked = (prev !== null && parseInt(r.value, 10) === prev);
         });
         updateQuestionVisualState(qNum, prev);
-        updateAnswerStats();
     }
 
     async function executeAnswerSave(qNum, choice) {
@@ -339,17 +286,15 @@
             const prevSelected = selectedChoices.get(qNum) ?? null;
 
             if (prevSelected === choice) {
-                // Re-clicking an already-selected option clears it
-                e.preventDefault();
+                // Uncheck without preventDefault() so the browser does not restore checked=true
                 r.checked = false;
+                queueMicrotask(() => { r.checked = false; });
                 selectedChoices.set(qNum, null);
                 updateQuestionVisualState(qNum, null);
-                updateAnswerStats();
                 queueAnswerSave(qNum, null);
             } else {
                 selectedChoices.set(qNum, choice);
                 updateQuestionVisualState(qNum, choice);
-                updateAnswerStats();
                 queueAnswerSave(qNum, choice);
             }
         });
@@ -363,7 +308,6 @@
             if ((selectedChoices.get(qNum) ?? null) !== choice) {
                 selectedChoices.set(qNum, choice);
                 updateQuestionVisualState(qNum, choice);
-                updateAnswerStats();
                 queueAnswerSave(qNum, choice);
             }
         });
