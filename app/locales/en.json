@@ -2267,5 +2267,17 @@
   "Resume Permissions": "Resume Permissions",
   "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)": "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)",
   "Resume Disabled": "Resume Disabled",
-  "Resuming this practice exam is not permitted unless enabled by your tutor.": "Resuming this practice exam is not permitted unless enabled by your tutor."
+  "Resuming this practice exam is not permitted unless enabled by your tutor.": "Resuming this practice exam is not permitted unless enabled by your tutor.",
+  "Exam Deadline (Optional)": "Exam Deadline (Optional)",
+  "If set, all attempts end at this exact time regardless of when a student started.": "If set, all attempts end at this exact time regardless of when a student started.",
+  "Allow Late Resume (Allow resuming even after time expires; default: only while time remains)": "Allow Late Resume (Allow resuming even after time expires; default: only while time remains)",
+  "Deadline:": "Deadline:",
+  "Save Deadline": "Save Deadline",
+  "Ended": "Ended",
+  "Deadline Passed": "Deadline Passed",
+  "The deadline for this practice exam has passed.": "The deadline for this practice exam has passed.",
+  "The deadline for this practice exam has passed. Your attempt has been automatically submitted.": "The deadline for this practice exam has passed. Your attempt has been automatically submitted.",
+  "Time has expired and your exam has been automatically submitted. You may review your results.": "Time has expired and your exam has been automatically submitted. You may review your results.",
+  "Practice exam deadline updated.": "Practice exam deadline updated.",
+  "Practice exam deadline cleared.": "Practice exam deadline cleared."
 }

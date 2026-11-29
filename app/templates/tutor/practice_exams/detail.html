@@ -11,10 +11,20 @@
                 {{ _("Grade:") }} <strong class="text-slate-700">{{ exam.grade | fa_digits }}</strong> &bull;
                 {{ _("Track:") }} <strong class="text-slate-700">{{ exam.track.name }}</strong> &bull;
                 {{ _("Mode:") }} <span class="font-semibold {% if exam.is_timed %}text-amber-600{% else %}text-slate-600{% endif %}">{% if exam.is_timed %}{{ _("Timed Exam") }}{% else %}{{ _("Untimed") }}{% endif %}</span> &bull;
-                {{ _("Resume:") }} <span class="font-semibold {% if exam.allow_resume %}text-emerald-600{% else %}text-slate-600{% endif %}">{% if exam.allow_resume %}{{ _("Allowed") }}{% else %}{{ _("Disabled") }}{% endif %}</span>
+                {{ _("Resume:") }} <span class="font-semibold {% if exam.allow_resume %}text-emerald-600{% else %}text-slate-600{% endif %}">{% if exam.allow_resume %}{{ _("Allowed") }}{% else %}{{ _("Disabled") }}{% endif %}</span> &bull;
+                {{ _("Deadline:") }} <span class="font-semibold text-slate-700">{% if exam.deadline_at %}{{ exam.deadline_at | local_dt }}{% else %}{{ _("None") }}{% endif %}</span>
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/deadline" class="inline-flex flex-wrap items-center gap-1.5">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="datetime-local" name="deadline_at" dir="ltr" value="{{ deadline_local_value or '' }}"
+                    class="px-2 py-1 border border-slate-300 rounded-lg text-xs text-slate-700 bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                <button type="submit"
+                    class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition">
+                    {{ _("Save Deadline") }}
+                </button>
+            </form>
             <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/toggle-resume" class="inline">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <button type="submit"

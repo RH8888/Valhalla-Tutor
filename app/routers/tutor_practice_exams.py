@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, File, HTTPException, Request, Response, UploadFile, status
@@ -15,6 +16,7 @@ from app.core.storage import (
     save_uploaded_file,
 )
 from app.core.templates import templates
+from app.core.timezone import get_timezone, to_local
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.academic_service import list_tracks
@@ -26,12 +28,27 @@ from app.services.practice_exam_service import (
     configure_practice_exam_questions,
     create_practice_exam,
     create_practice_reporting_group,
+    finalize_expired_attempt_if_needed,
     get_practice_exam_by_id,
     get_practice_exam_detailed_results,
     list_practice_exams,
     toggle_practice_exam_resume,
+    update_practice_exam_deadline,
 )
 from app.services.user_service import list_students
+
+
+def _parse_deadline_local(deadline_str: Optional[str]) -> Optional[datetime]:
+    raw = (deadline_str or "").strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise PracticeExamValidationError("Invalid deadline date/time format.") from exc
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=get_timezone())
+    return dt.astimezone(timezone.utc)
 
 router = APIRouter(
     prefix="/tutor/practice-exams",
@@ -99,11 +116,13 @@ def post_create_practice_exam(
     is_timed: bool = Form(True),
     allow_retake: bool = Form(False),
     allow_resume: bool = Form(False),
+    deadline_at: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
+        parsed_deadline = _parse_deadline_local(deadline_at)
         exam = create_practice_exam(
             db,
             title=title,
@@ -113,6 +132,7 @@ def post_create_practice_exam(
             is_timed=is_timed,
             allow_retake=allow_retake,
             allow_resume=allow_resume,
+            deadline_at=parsed_deadline,
         )
         return RedirectResponse(
             url=f"/tutor/practice-exams/{exam.id}?msg=Practice exam created. Now upload PDF booklets and configure questions.",
@@ -128,6 +148,7 @@ def post_create_practice_exam(
                 "error": str(exc),
                 "title": title,
                 "grade": grade,
+                "deadline_at": deadline_at,
                 "current_user": current_user,
                 "current_session": current_session,
             },
@@ -149,6 +170,10 @@ def get_practice_exam_detail(
     if not exam:
         raise HTTPException(status_code=404, detail="Practice exam not found.")
 
+    for att in exam.attempts:
+        if att.status == "IN_PROGRESS":
+            finalize_expired_attempt_if_needed(db, att, exam=exam, commit=True)
+
     all_students = list_students(db)
     eligible_students = [
         s for s in all_students
@@ -157,6 +182,7 @@ def get_practice_exam_detail(
 
     max_q = max((b.question_end for b in exam.booklets), default=0)
     q_map = {q.question_number: q for q in exam.questions}
+    deadline_local_value = to_local(exam.deadline_at).strftime("%Y-%m-%dT%H:%M") if exam.deadline_at else ""
 
     return templates.TemplateResponse(
         request=request,
@@ -165,6 +191,7 @@ def get_practice_exam_detail(
             "exam": exam,
             "max_q": max_q,
             "q_map": q_map,
+            "deadline_local_value": deadline_local_value,
             "eligible_students": eligible_students,
             "all_students": all_students,
             "msg": msg,
@@ -173,6 +200,34 @@ def get_practice_exam_detail(
             "current_session": current_session,
         },
     )
+
+
+@router.post("/{exam_id}/deadline")
+def post_update_practice_exam_deadline(
+    exam_id: uuid.UUID,
+    deadline_at: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        parsed_deadline = _parse_deadline_local(deadline_at)
+        exam = update_practice_exam_deadline(db, exam_id, parsed_deadline)
+        status_msg = (
+            "Practice exam deadline updated."
+            if exam.deadline_at is not None
+            else "Practice exam deadline cleared."
+        )
+        return RedirectResponse(
+            url=f"/tutor/practice-exams/{exam.id}?msg={quote(status_msg, safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except PracticeExamNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PracticeExamValidationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/practice-exams/{exam_id}?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
 
 @router.post("/{exam_id}/toggle-resume")

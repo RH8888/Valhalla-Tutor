@@ -786,14 +786,21 @@ def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
     ).body.decode("utf-8")
     assert f'/student/practice-exams/{exam.id}/start' in list_html
 
-    # If the student leaves and comes back after the total exam time (20m) has elapsed, resuming is blocked
+    # If the student leaves and comes back after the total exam time (20m) has elapsed, it auto-submits and blocks resuming
     attempt.started_at = now_utc() - timedelta(minutes=25)
     db_session.commit()
     with pytest.raises(PracticeExamValidationError, match="Time has expired"):
         start_practice_attempt(db_session, student, exam.id)
+    db_session.refresh(attempt)
+    assert attempt.status == "COMPLETED"
 
-    # Restore started_at to now for subsequent multi-booklet checks
+    # Restore IN_PROGRESS state for subsequent multi-booklet checks
+    attempt.status = "IN_PROGRESS"
+    attempt.completed_at = None
     attempt.started_at = now_utc()
+    ba1_restore = attempt.booklet_attempts[0]
+    ba1_restore.is_locked = False
+    ba1_restore.locked_at = None
     db_session.commit()
 
     # 2. Tutor toggles resume ON -> toggle works cleanly
@@ -841,3 +848,107 @@ def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
     toggle_practice_exam_resume(db_session, exam.id)
     db_session.refresh(exam)
     assert exam.allow_resume is False
+
+
+def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_session):
+    """Hard exam deadline caps remaining time even if started late, and expired unsubmitted attempts auto-submit as COMPLETED."""
+    from starlette.requests import Request
+    from app.services.auth_service import create_session
+    from app.routers.student_practice_exams import get_student_practice_exams
+    from app.services.practice_exam_service import (
+        get_student_available_practice_exams,
+        save_student_answer,
+        update_practice_exam_deadline,
+    )
+
+    track = create_track(db_session, "ریاضی مهلت")
+    sub_math = create_subject(db_session, "حسابان مهلت", grades=["12"])
+    set_track_subjects(db_session, track.id, [sub_math.id])
+    student_started = create_student(
+        db_session, username="st_dl_started", full_name="Student Started", password="pass123", grade="12"
+    )
+    assign_student_track(db_session, student_started.id, track.id)
+    student_late = create_student(
+        db_session, username="st_dl_late", full_name="Student Late", password="pass123", grade="12"
+    )
+    assign_student_track(db_session, student_late.id, track.id)
+
+    # 1. 2-hour (120m) exam with a hard deadline 60 minutes from now -> starting now gives only ~60 min
+    deadline_1h = now_utc() + timedelta(minutes=60)
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون با مهلت مشخص",
+        grade="12",
+        academic_track_id=track.id,
+        is_timed=True,
+        deadline_at=deadline_1h,
+    )
+    b1 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۱",
+        pdf_file_path="dl_b1.pdf",
+        pdf_file_name="dl_b1.pdf",
+        question_start=1,
+        question_end=2,
+        duration_minutes=120,
+    )
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [
+            {"question_number": 1, "correct_choice": 1, "subject_id": sub_math.id},
+            {"question_number": 2, "correct_choice": 2, "subject_id": sub_math.id},
+        ],
+    )
+
+    attempt = start_practice_attempt(db_session, student_started, exam.id)
+    state = get_student_booklet_state(db_session, attempt.id, b1.id, student_id=student_started.id)
+    assert state["is_locked"] is False
+    # Remaining time must be capped by ~60m deadline, NOT 120m duration
+    assert 3500 <= state["remaining_seconds"] <= 3605
+
+    # Student saves Q1 correctly, then never clicks Submit
+    save_student_answer(db_session, student_started, attempt.id, b1.id, 1, 1)
+
+    # 2. Simulate deadline passing (e.g., exam from yesterday):
+    past_deadline = now_utc() - timedelta(hours=12)
+    update_practice_exam_deadline(db_session, exam.id, past_deadline)
+
+    # Viewing available exams auto-submits the unsubmitted attempt as COMPLETED (not IN_PROGRESS)
+    available = get_student_available_practice_exams(db_session, student_started)
+    assert len(available) == 1
+    assert available[0].latest_attempt is not None
+    assert available[0].latest_attempt.status == "COMPLETED"
+    assert available[0].latest_attempt.total_correct == 1
+    assert available[0].latest_attempt.total_unanswered == 1
+
+    _, st_sess = create_session(db_session, student_started)
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/student/practice-exams",
+            "raw_path": b"/student/practice-exams",
+            "query_string": b"",
+            "headers": [],
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    list_html = get_student_practice_exams(
+        request=req, db=db_session, current_user=student_started, current_session=st_sess
+    ).body.decode("utf-8")
+    assert "IN_PROGRESS" not in list_html
+    assert "Completed Score" in list_html or "نمره تکمیل‌شده" in list_html
+
+    # 3. Student who never started cannot start after deadline_at
+    with pytest.raises(PracticeExamValidationError, match="deadline"):
+        start_practice_attempt(db_session, student_late, exam.id)
+
+    _, late_sess = create_session(db_session, student_late)
+    late_html = get_student_practice_exams(
+        request=req, db=db_session, current_user=student_late, current_session=late_sess
+    ).body.decode("utf-8")
+    assert "Deadline Passed" in late_html
+    assert f'/student/practice-exams/{exam.id}/start' not in late_html

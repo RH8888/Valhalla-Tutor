@@ -2267,5 +2267,17 @@
   "Resume Permissions": "دسترسی ادامه آزمون",
   "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)": "اجازه ادامه آزمون به دانش‌آموز (پیش‌فرض: غیرفعال — دانش‌آموز نمی‌تواند دوباره وارد آزمون ناتمام شود)",
   "Resume Disabled": "ادامه آزمون غیرفعال است",
-  "Resuming this practice exam is not permitted unless enabled by your tutor.": "ادامه این آزمون آزمایشی مجاز نیست مگر اینکه مدرس آن را فعال کرده باشد."
+  "Resuming this practice exam is not permitted unless enabled by your tutor.": "ادامه این آزمون آزمایشی مجاز نیست مگر اینکه مدرس آن را فعال کرده باشد.",
+  "Exam Deadline (Optional)": "مهلت پایان آزمون (اختیاری)",
+  "If set, all attempts end at this exact time regardless of when a student started.": "در صورت تنظیم، تمام آزمون‌ها بدون توجه به زمان شروع دانش‌آموز در این ساعت دقیق به پایان می‌رسند.",
+  "Allow Late Resume (Allow resuming even after time expires; default: only while time remains)": "اجازه ادامه پس از پایان زمان (پیش‌فرض: فقط تا زمانی که وقت باقی است)",
+  "Deadline:": "مهلت پایان:",
+  "Save Deadline": "ذخیره مهلت",
+  "Ended": "پایان‌یافته",
+  "Deadline Passed": "مهلت گذشته است",
+  "The deadline for this practice exam has passed.": "مهلت شرکت در این آزمون آزمایشی به پایان رسیده است.",
+  "The deadline for this practice exam has passed. Your attempt has been automatically submitted.": "مهلت این آزمون آزمایشی به پایان رسیده است. آزمون شما به‌صورت خودکار ثبت شد.",
+  "Time has expired and your exam has been automatically submitted. You may review your results.": "زمان آزمون به پایان رسیده و آزمون شما به‌صورت خودکار ثبت شده است. می‌توانید نتایج خود را مشاهده کنید.",
+  "Practice exam deadline updated.": "مهلت پایان آزمون آزمایشی به‌روزرسانی شد.",
+  "Practice exam deadline cleared.": "مهلت پایان آزمون آزمایشی حذف شد."
 }

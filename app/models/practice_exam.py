@@ -57,6 +57,11 @@ class PracticeExam(Base):
         default=False,
         nullable=False,
     )
+    deadline_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

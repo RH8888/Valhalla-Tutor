@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy import and_, desc, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.timezone import now_utc
+from app.core.timezone import now_utc, to_utc
 from app.models.practice_exam import (
     PracticeExam,
     PracticeExamAssignment,
@@ -42,6 +42,7 @@ def create_practice_exam(
     is_timed: bool = True,
     allow_retake: bool = False,
     allow_resume: bool = False,
+    deadline_at: Optional[datetime] = None,
 ) -> PracticeExam:
     clean_title = (title or "").strip()
     if not clean_title:
@@ -55,6 +56,8 @@ def create_practice_exam(
     if not track:
         raise PracticeExamValidationError(f"Academic track with id {academic_track_id} not found.")
 
+    norm_deadline = to_utc(deadline_at) if deadline_at is not None else None
+
     exam = PracticeExam(
         title=clean_title,
         description=description.strip() if description and description.strip() else None,
@@ -63,9 +66,25 @@ def create_practice_exam(
         is_timed=is_timed,
         allow_retake=allow_retake,
         allow_resume=allow_resume,
+        deadline_at=norm_deadline,
         is_active=True,
     )
     db.add(exam)
+    db.commit()
+    db.refresh(exam)
+    return exam
+
+
+def update_practice_exam_deadline(
+    db: Session,
+    exam_id: uuid.UUID,
+    deadline_at: Optional[datetime],
+) -> PracticeExam:
+    """Set, update, or clear the hard deadline for a practice exam."""
+    exam = db.query(PracticeExam).filter(PracticeExam.id == exam_id).first()
+    if not exam:
+        raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
+    exam.deadline_at = to_utc(deadline_at) if deadline_at is not None else None
     db.commit()
     db.refresh(exam)
     return exam
@@ -382,9 +401,111 @@ def get_student_available_practice_exams(db: Session, student: User) -> List[Pra
     for att in student_attempts:
         latest_by_exam[att.practice_exam_id] = att
 
+    current_now = now_utc()
     for exam in eligible_exams:
-        exam.latest_attempt = latest_by_exam.get(exam.id)
+        att = latest_by_exam.get(exam.id)
+        if att and att.status == "IN_PROGRESS":
+            finalize_expired_attempt_if_needed(db, att, exam=exam, now=current_now, commit=True)
+        exam.latest_attempt = att
+        exam_deadline = _as_utc(getattr(exam, "deadline_at", None))
+        exam.is_deadline_passed = bool(exam_deadline is not None and current_now >= exam_deadline)
     return eligible_exams
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _get_attempt_effective_deadline(
+    exam: PracticeExam,
+    attempt: StudentPracticeAttempt,
+) -> Optional[datetime]:
+    """Compute the strict UTC deadline for an attempt from duration and/or exam deadline."""
+    candidates: List[datetime] = []
+    if attempt.is_timed:
+        total_timed_minutes = sum((b.duration_minutes or 0) for b in exam.booklets)
+        if total_timed_minutes > 0:
+            att_start = _as_utc(attempt.started_at)
+            if att_start is not None:
+                candidates.append(att_start + timedelta(minutes=total_timed_minutes))
+    exam_deadline = _as_utc(getattr(exam, "deadline_at", None))
+    if exam_deadline is not None:
+        candidates.append(exam_deadline)
+    return min(candidates) if candidates else None
+
+
+def finalize_expired_attempt_if_needed(
+    db: Session,
+    attempt: StudentPracticeAttempt,
+    exam: Optional[PracticeExam] = None,
+    now: Optional[datetime] = None,
+    commit: bool = True,
+) -> bool:
+    """Auto-submit and grade an IN_PROGRESS attempt if its time budget or exam deadline has passed."""
+    if attempt.status != "IN_PROGRESS":
+        return False
+
+    if exam is None:
+        exam = get_practice_exam_by_id(db, attempt.practice_exam_id)
+    if not exam:
+        return False
+
+    current_now = now or now_utc()
+    effective_deadline = _get_attempt_effective_deadline(exam, attempt)
+
+    is_expired = effective_deadline is not None and current_now >= effective_deadline
+    if not is_expired:
+        # Also finalize if the active/last booklet expired and no remaining booklet exists
+        booklet_attempts = (
+            db.query(StudentPracticeBookletAttempt)
+            .filter(StudentPracticeBookletAttempt.attempt_id == attempt.id)
+            .all()
+        )
+        booklets_by_id = {b.id: b for b in exam.booklets}
+        max_order = max(
+            (booklets_by_id[ba.booklet_id].order_index for ba in booklet_attempts if ba.booklet_id in booklets_by_id),
+            default=-1,
+        )
+        has_remaining_booklet = any(b.order_index > max_order for b in exam.booklets)
+        if not has_remaining_booklet and booklet_attempts:
+            last_ba = max(
+                booklet_attempts,
+                key=lambda ba: booklets_by_id[ba.booklet_id].order_index if ba.booklet_id in booklets_by_id else -1,
+            )
+            if attempt.is_timed and last_ba.expires_at:
+                last_exp = _as_utc(last_ba.expires_at)
+                if last_exp is not None and current_now >= last_exp:
+                    is_expired = True
+                    effective_deadline = effective_deadline or last_exp
+
+    if not is_expired:
+        return False
+
+    booklet_attempts = (
+        db.query(StudentPracticeBookletAttempt)
+        .filter(StudentPracticeBookletAttempt.attempt_id == attempt.id)
+        .all()
+    )
+    for ba in booklet_attempts:
+        if not ba.is_locked:
+            ba.is_locked = True
+            ba_exp = _as_utc(ba.expires_at)
+            if ba_exp is not None:
+                ba.locked_at = min(current_now, ba_exp)
+            elif effective_deadline is not None:
+                ba.locked_at = min(current_now, effective_deadline)
+            else:
+                ba.locked_at = current_now
+
+    attempt.status = "COMPLETED"
+    attempt.completed_at = min(current_now, effective_deadline) if effective_deadline is not None else current_now
+    db.flush()
+    calculate_practice_exam_results(db, attempt.id, commit=commit)
+    return True
 
 
 def start_practice_attempt(
@@ -410,7 +531,10 @@ def start_practice_attempt(
     if not exam.booklets:
         raise PracticeExamValidationError("This practice exam has no PDF booklets configured.")
 
-    # Handle existing in-progress attempt according to exam resume policy
+    now = now_utc()
+    exam_deadline = _as_utc(getattr(exam, "deadline_at", None))
+
+    # Handle existing in-progress attempt: auto-submit if expired, otherwise resume
     existing = (
         db.query(StudentPracticeAttempt)
         .filter(
@@ -421,20 +545,20 @@ def start_practice_attempt(
         .first()
     )
     if existing:
-        # Allow resuming an in-progress attempt while time remains (wall-clock from started_at).
-        # If the timed budget has elapsed and allow_resume is not enabled, block continuing.
-        if existing.is_timed and not getattr(exam, "allow_resume", False):
-            total_timed_minutes = sum((b.duration_minutes or 0) for b in exam.booklets)
-            if total_timed_minutes > 0:
-                att_start = existing.started_at
-                if att_start.tzinfo is None:
-                    att_start = att_start.replace(tzinfo=timezone.utc)
-                attempt_deadline = att_start + timedelta(minutes=total_timed_minutes)
-                if now_utc() >= attempt_deadline:
-                    raise PracticeExamValidationError(
-                        "Time has expired for this practice exam attempt."
-                    )
-        return existing
+        if finalize_expired_attempt_if_needed(db, existing, exam=exam, now=now, commit=True):
+            if exam_deadline is not None and now >= exam_deadline:
+                raise PracticeExamValidationError(
+                    "The deadline for this practice exam has passed. Your attempt has been automatically submitted."
+                )
+            if not getattr(exam, "allow_retake", False):
+                raise PracticeExamValidationError(
+                    "Time has expired and your exam has been automatically submitted. You may review your results."
+                )
+        else:
+            return existing
+
+    if exam_deadline is not None and now >= exam_deadline:
+        raise PracticeExamValidationError("The deadline for this practice exam has passed.")
 
     # If already completed and retakes are not permitted, forbid starting a new attempt
     completed_attempt = (
@@ -454,16 +578,18 @@ def start_practice_attempt(
         practice_exam_id=exam.id,
         is_timed=exam.is_timed,
         status="IN_PROGRESS",
-        started_at=now_utc(),
+        started_at=now,
     )
     db.add(attempt)
     db.flush()
 
-    # Unlock first booklet
+    # Unlock first booklet, capping expires_at by exam.deadline_at if set
     first_booklet = exam.booklets[0]
     expires = None
     if exam.is_timed and first_booklet.duration_minutes:
         expires = attempt.started_at + timedelta(minutes=first_booklet.duration_minutes)
+    if exam_deadline is not None:
+        expires = min(expires, exam_deadline) if expires is not None else exam_deadline
 
     b_attempt = StudentPracticeBookletAttempt(
         attempt_id=attempt.id,
@@ -504,16 +630,24 @@ def get_student_booklet_state(
         .first()
     )
 
+    exam = get_practice_exam_by_id(db, attempt.practice_exam_id)
+    exam_deadline = _as_utc(getattr(exam, "deadline_at", None)) if exam else None
+
+    effective_exp: Optional[datetime] = None
+    if b_attempt and (attempt.is_timed or exam_deadline is not None) and b_attempt.expires_at:
+        effective_exp = _as_utc(b_attempt.expires_at)
+    if exam_deadline is not None:
+        effective_exp = min(effective_exp, exam_deadline) if effective_exp is not None else exam_deadline
+
     now = now_utc()
-    # Server-side timer enforcement
-    if b_attempt and not b_attempt.is_locked and attempt.is_timed and b_attempt.expires_at:
-        exp = b_attempt.expires_at
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if now >= exp:
-            b_attempt.is_locked = True
-            b_attempt.locked_at = exp
-            db.commit()
+    # Server-side timer & deadline enforcement
+    if b_attempt and not b_attempt.is_locked and effective_exp is not None and now >= effective_exp:
+        b_attempt.is_locked = True
+        b_attempt.locked_at = effective_exp
+        db.commit()
+
+    if attempt.status == "IN_PROGRESS":
+        finalize_expired_attempt_if_needed(db, attempt, exam=exam, now=now, commit=True)
 
     is_unlocked = b_attempt is not None and not b_attempt.is_locked
     is_completed_attempt = attempt.status == "COMPLETED" and b_attempt is not None
@@ -546,11 +680,8 @@ def get_student_booklet_state(
         questions = []
 
     remaining_seconds = 0
-    if b_attempt and attempt.is_timed and b_attempt.expires_at and not b_attempt.is_locked:
-        exp = b_attempt.expires_at
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        diff = (exp - now).total_seconds()
+    if b_attempt and not b_attempt.is_locked and effective_exp is not None:
+        diff = (effective_exp - now).total_seconds()
         remaining_seconds = max(0, int(diff))
 
     return {
@@ -600,16 +731,21 @@ def save_student_answer(
     if not b_attempt or b_attempt.is_locked:
         raise PracticeExamLockedError("This booklet is locked. Answers cannot be modified.")
 
-    now = now_utc()
+    exam = get_practice_exam_by_id(db, attempt.practice_exam_id)
+    exam_deadline = _as_utc(getattr(exam, "deadline_at", None)) if exam else None
+    effective_exp: Optional[datetime] = None
     if attempt.is_timed and b_attempt.expires_at:
-        exp = b_attempt.expires_at
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if now >= exp:
-            b_attempt.is_locked = True
-            b_attempt.locked_at = exp
-            db.commit()
-            raise PracticeExamLockedError("Time has expired for this booklet. Answers cannot be modified.")
+        effective_exp = _as_utc(b_attempt.expires_at)
+    if exam_deadline is not None:
+        effective_exp = min(effective_exp, exam_deadline) if effective_exp is not None else exam_deadline
+
+    now = now_utc()
+    if effective_exp is not None and now >= effective_exp:
+        b_attempt.is_locked = True
+        b_attempt.locked_at = effective_exp
+        db.commit()
+        finalize_expired_attempt_if_needed(db, attempt, exam=exam, now=now, commit=True)
+        raise PracticeExamLockedError("Time has expired for this booklet. Answers cannot be modified.")
 
     if not (booklet.question_start <= question_number <= booklet.question_end):
         raise PracticeExamValidationError(
@@ -690,19 +826,25 @@ def submit_booklet_answers(
     db.refresh(attempt)
     if attempt.status == "COMPLETED":
         db.commit()
+        if not advance_to_next:
+            raise PracticeExamLockedError("Time has expired for this booklet. Answers cannot be modified.")
         return {"advanced": False, "completed": True, "next_booklet_id": None}
+
+    exam = get_practice_exam_by_id(db, attempt.practice_exam_id)
+    exam_deadline = _as_utc(getattr(exam, "deadline_at", None)) if exam else None
+    effective_exp: Optional[datetime] = None
+    if attempt.is_timed and b_attempt.expires_at:
+        effective_exp = _as_utc(b_attempt.expires_at)
+    if exam_deadline is not None:
+        effective_exp = min(effective_exp, exam_deadline) if effective_exp is not None else exam_deadline
 
     now = now_utc()
     is_time_expired = False
-    if attempt.is_timed and b_attempt.expires_at:
-        exp = b_attempt.expires_at
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if now >= exp:
-            is_time_expired = True
-            if not b_attempt.is_locked:
-                b_attempt.is_locked = True
-                b_attempt.locked_at = exp
+    if effective_exp is not None and now >= effective_exp:
+        is_time_expired = True
+        if not b_attempt.is_locked:
+            b_attempt.is_locked = True
+            b_attempt.locked_at = effective_exp
 
     # Reject answer modification if booklet is already locked or expired
     if not advance_to_next:
@@ -771,15 +913,7 @@ def submit_booklet_answers(
             .order_by(PracticeExamBooklet.order_index)
             .all()
         )
-        attempt_started = attempt.started_at
-        if attempt_started.tzinfo is None:
-            attempt_started = attempt_started.replace(tzinfo=timezone.utc)
-        total_timed_minutes = sum(b.duration_minutes or 0 for b in exam_booklets)
-        attempt_deadline = (
-            attempt_started + timedelta(minutes=total_timed_minutes)
-            if attempt.is_timed and total_timed_minutes > 0
-            else None
-        )
+        attempt_deadline = _get_attempt_effective_deadline(exam, attempt) if exam else None
 
         # Anchor expired booklet transitions to their scheduled expiration rather than wall-clock now
         anchor_time = now
@@ -811,8 +945,8 @@ def submit_booklet_answers(
             next_expires = None
             if attempt.is_timed and next_booklet.duration_minutes:
                 next_expires = anchor_time + timedelta(minutes=next_booklet.duration_minutes)
-                if attempt_deadline is not None:
-                    next_expires = min(next_expires, attempt_deadline)
+            if attempt_deadline is not None:
+                next_expires = min(next_expires, attempt_deadline) if next_expires is not None else attempt_deadline
 
             if next_expires is not None and now >= next_expires:
                 # Booklet's window from start time has already elapsed; lock and keep advancing

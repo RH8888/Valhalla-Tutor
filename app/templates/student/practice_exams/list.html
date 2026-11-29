@@ -37,9 +37,12 @@
                 {% if ex.description %}
                 <p class="text-xs text-slate-500 mt-1 line-clamp-2">{{ ex.description }}</p>
                 {% endif %}
-                <div class="mt-4 flex items-center gap-4 text-xs text-slate-500">
+                <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
                     <span>📖 {{ _('booklets_count_label', count=(ex.booklets|length | fa_digits)) }}</span>
                     <span>❓ {{ _('questions_count_label', count=(ex.questions|length | fa_digits)) }}</span>
+                    {% if ex.deadline_at %}
+                    <span class="text-rose-600 font-medium tnum">⏰ {{ _('Deadline:') }} {{ ex.deadline_at | local_dt }}</span>
+                    {% endif %}
                 </div>
             </div>
 
@@ -58,7 +61,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                         </svg>
                     </a>
-                    {% if ex.allow_retake %}
+                    {% if ex.allow_retake and not ex.is_deadline_passed %}
                     <form method="POST" action="/student/practice-exams/{{ ex.id }}/start" class="inline">
                         <input type="hidden" name="csrf_token"
                             value="{{ current_session.csrf_token if current_session else '' }}">
@@ -88,6 +91,11 @@
                         </svg>
                     </button>
                 </form>
+                {% elif ex.is_deadline_passed %}
+                <div class="text-xs text-rose-600 font-semibold">{{ _('Ended') }}</div>
+                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                    {{ _('Deadline Passed') }}
+                </span>
                 {% else %}
                 <div class="text-xs text-slate-400">{{ _('Not started yet') }}</div>
                 <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">

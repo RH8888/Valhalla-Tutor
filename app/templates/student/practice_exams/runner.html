@@ -27,7 +27,7 @@
             </a>
             {% endif %}
 
-            {% if attempt.is_timed and booklet.duration_minutes %}
+            {% if (attempt.is_timed and booklet.duration_minutes) or attempt.practice_exam.deadline_at %}
             <div id="timer_box"
                 class="px-4 py-2 rounded-lg font-mono text-center font-bold text-sm {% if is_locked %}bg-red-100 text-red-800 border border-red-200{% else %}bg-slate-900 text-emerald-400{% endif %}">
                 {% if is_locked %}
@@ -352,7 +352,7 @@
         }
     }
 
-    {% if attempt.is_timed and booklet.duration_minutes %}
+    {% if (attempt.is_timed and booklet.duration_minutes) or attempt.practice_exam.deadline_at %}
     const deadlineMs = Date.now() + ({{ remaining_seconds }} * 1000);
     const display = document.getElementById('countdown_display');
 
