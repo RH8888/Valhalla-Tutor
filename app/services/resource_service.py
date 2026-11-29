@@ -1,5 +1,5 @@
 import uuid
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -58,6 +58,19 @@ def get_grade_variants(grade: str) -> List[str]:
         if v == norm and k not in variants:
             variants.append(k)
     return variants
+
+
+def sort_resources_for_student_grade(items: List[Any], student_grade: Optional[str]) -> List[Any]:
+    """Order resources with the student's current grade first, then remaining grades ascending."""
+    student_norm = normalize_grade(student_grade)
+
+    def _sort_key(item: Any) -> Tuple[int, int]:
+        item_norm = normalize_grade(getattr(item, "grade", None))
+        is_match = 0 if (student_norm and item_norm == student_norm) else 1
+        grade_order = int(item_norm) if (item_norm and item_norm.isdigit()) else 99
+        return (is_match, grade_order)
+
+    return sorted(items, key=_sort_key)
 
 
 def list_courses(

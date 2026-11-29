@@ -335,37 +335,35 @@ def test_resource_filtering_and_assignment_restrictions(
     )
     assert a_valid is not None
 
-    # Assigning Grade 11 book to Grade 10 student fails
-    with pytest.raises(PlanValidationError) as exc_plan:
-        create_assignment(
-            db_session,
-            plan_id=plan_g10.id,
-            scheduled_date=date.today(),
-            subject_id=sub_phys.id,
-            task_type=TaskType.TEST,
-            recommended_duration_minutes=30,
-            book_id=b_phys_11.id,
-            book_chapter_id=b_phys_11.chapters[0].id,
-            test_start_num=1,
-            test_end_num=5,
-        )
-    assert "does not match student's grade" in str(exc_plan.value)
+    # Assigning cross-grade book (e.g., Grade 11 book to Grade 10 student or Grade 10 book to Grade 11 student) succeeds
+    a_cross_book = create_assignment(
+        db_session,
+        plan_id=plan_g10.id,
+        scheduled_date=date.today(),
+        subject_id=sub_phys.id,
+        task_type=TaskType.TEST,
+        recommended_duration_minutes=30,
+        book_id=b_phys_11.id,
+        book_chapter_id=b_phys_11.chapters[0].id,
+        test_start_num=1,
+        test_end_num=5,
+    )
+    assert a_cross_book.book_id == b_phys_11.id
 
-    # Assigning Grade 11 video to Grade 10 student fails
-    with pytest.raises(PlanValidationError) as exc_vid:
-        create_assignment(
-            db_session,
-            plan_id=plan_g10.id,
-            scheduled_date=date.today(),
-            subject_id=sub_phys.id,
-            task_type=TaskType.VIDEO,
-            recommended_duration_minutes=30,
-            course_id=c_phys_11.id,
-            course_chapter_id=c_phys_11.chapters[0].id,
-            video_start_num=1,
-            video_end_num=2,
-        )
-    assert "does not match student's grade" in str(exc_vid.value)
+    # Assigning cross-grade video course also succeeds
+    a_cross_vid = create_assignment(
+        db_session,
+        plan_id=plan_g10.id,
+        scheduled_date=date.today(),
+        subject_id=sub_phys.id,
+        task_type=TaskType.VIDEO,
+        recommended_duration_minutes=30,
+        course_id=c_phys_11.id,
+        course_chapter_id=c_phys_11.chapters[0].id,
+        video_start_num=1,
+        video_end_num=2,
+    )
+    assert a_cross_vid.course_id == c_phys_11.id
 
 
 def test_student_isolation_and_archived_plan_restriction(

@@ -12,7 +12,6 @@ from app.models.plan import CompletionAuditAction, CompletionAuditLog, PlanAssig
 from app.models.subject import Subject
 from app.models.user import User, UserRole
 from app.services.academic_service import get_student_effective_subjects
-from app.services.resource_service import normalize_grade
 
 
 class PlanNotFoundError(Exception):
@@ -543,10 +542,6 @@ def create_assignment(
         if course.subject_id != subject_id:
             raise PlanValidationError(f"Course '{course.name}' does not belong to subject '{subject.name}'.")
 
-        if student and student.grade:
-            if normalize_grade(course.grade) != normalize_grade(student.grade):
-                raise PlanValidationError(f"Course '{course.name}' (Grade {course.grade}) does not match student's grade ({student.grade}).")
-
         course_snapshot = f"{course.teacher_name} - {course.name}"
         course_chapter_snapshot = chapter.name
 
@@ -582,10 +577,6 @@ def create_assignment(
 
         if book.subject_id != subject_id:
             raise PlanValidationError(f"Book '{book.title}' does not belong to subject '{subject.name}'.")
-
-        if student and student.grade:
-            if normalize_grade(book.grade) != normalize_grade(student.grade):
-                raise PlanValidationError(f"Book '{book.title}' (Grade {book.grade}) does not match student's grade ({student.grade}).")
 
         if test_start_num is None or test_end_num is None:
             raise PlanValidationError("Starting and ending test numbers are required.")

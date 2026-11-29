@@ -45,7 +45,7 @@ from app.services.plan_service import (
     reorder_assignment,
     update_assignment,
 )
-from app.services.resource_service import list_books, list_courses
+from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
 from app.services.user_service import get_student_by_id
 
 router = APIRouter(
@@ -178,7 +178,7 @@ def get_resources_for_subject(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return JSON or HTML snippet of courses and books for a subject filtered by student grade."""
+    """Return HTML snippet of courses and books for a subject across all grades (matching student grade first)."""
     locale = get_locale_from_request(request)
     is_fa = locale == "fa"
     plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
@@ -186,42 +186,40 @@ def get_resources_for_subject(
     student_grade = student.grade if student else None
     student_track_id = student.academic_track_id if student else None
 
-    courses = list_courses(db, subject_id=subject_id, grade=student_grade, track_id=student_track_id) if student_grade else []
-    books = list_books(db, subject_id=subject_id, grade=student_grade, track_id=student_track_id) if student_grade else []
+    courses = sort_resources_for_student_grade(
+        list_courses(db, subject_id=subject_id, track_id=student_track_id),
+        student_grade,
+    )
+    books = sort_resources_for_student_grade(
+        list_books(db, subject_id=subject_id, track_id=student_track_id),
+        student_grade,
+    )
 
-    if not student_grade:
-        no_grade_txt = "-- پایه تحصیلی دانش‌آموز تعیین نشده است (در پروفایل ثبت کنید) --" if is_fa else "-- Student has no grade assigned (Assign grade in profile) --"
-        msg = f'<option value="">{no_grade_txt}</option>'
-        return HTMLResponse(
-            f"""
-            <div id="course-options-container" hx-swap-oob="innerHTML:#course-select">{msg}</div>
-            <div id="book-options-container" hx-swap-oob="innerHTML:#book-select">{msg}</div>
-            """
-        )
-
+    grade_lbl = lambda g: f"پایه {to_persian_digits(g)}" if is_fa else f"Grade {g}"
     if courses:
         course_options = "".join([
-            f'<option value="{html.escape(str(c.id), quote=True)}">{html.escape(c.teacher_name or "")} - {html.escape(c.name or "")}</option>'
+            f'<option value="{html.escape(str(c.id), quote=True)}">{html.escape(c.teacher_name or "")} - {html.escape(c.name or "")}'
+            + (f' ({grade_lbl(html.escape(str(c.grade)))})' if c.grade else '')
+            + '</option>'
             for c in courses
         ])
         sel_course_txt = "-- انتخاب دوره / مدرس --" if is_fa else "-- Select Course / Teacher --"
         course_select = f'<option value="">{sel_course_txt}</option>{course_options}'
     else:
-        escaped_grade = html.escape(str(student_grade))
-        no_course_txt = f"-- دوره‌ای برای پایه {to_persian_digits(escaped_grade)} موجود نیست --" if is_fa else f"-- No courses available for Grade {escaped_grade} --"
+        no_course_txt = "-- دوره‌ای برای این درس موجود نیست --" if is_fa else "-- No courses available for this subject --"
         course_select = f'<option value="">{no_course_txt}</option>'
 
     if books:
-        grade_lbl = lambda g: f"پایه {to_persian_digits(g)}" if is_fa else f"Grade {g}"
         book_options = "".join([
-            f'<option value="{html.escape(str(b.id), quote=True)}">{html.escape(b.title or "")} ({grade_lbl(html.escape(str(b.grade) if b.grade else ""))})</option>'
+            f'<option value="{html.escape(str(b.id), quote=True)}">{html.escape(b.title or "")}'
+            + (f' ({grade_lbl(html.escape(str(b.grade)))})' if b.grade else '')
+            + '</option>'
             for b in books
         ])
         sel_book_txt = "-- انتخاب کتاب --" if is_fa else "-- Select Book --"
         book_select = f'<option value="">{sel_book_txt}</option>{book_options}'
     else:
-        escaped_grade = html.escape(str(student_grade))
-        no_book_txt = f"-- کتابی برای پایه {to_persian_digits(escaped_grade)} موجود نیست --" if is_fa else f"-- No books available for Grade {escaped_grade} --"
+        no_book_txt = "-- کتابی برای این درس موجود نیست --" if is_fa else "-- No books available for this subject --"
         book_select = f'<option value="">{no_book_txt}</option>'
 
     return HTMLResponse(

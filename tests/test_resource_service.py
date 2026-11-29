@@ -433,3 +433,165 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     assert "دوره فیزیک تجربی" not in phys_dropdown_html
 
 
+def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_grade_limited(
+    db_session: Session, tutor_user
+):
+    from datetime import date
+    from starlette.requests import Request
+    from app.models.plan import TaskType
+    from app.routers.student import get_student_curriculum
+    from app.routers.tutor_plans import get_resources_for_subject
+    from app.services.academic_service import assign_student_track, create_track, set_track_subjects
+    from app.services.auth_service import create_session
+    from app.services.plan_service import create_assignment, create_study_plan
+    from app.services.practice_exam_service import (
+        PracticeExamValidationError,
+        create_practice_exam,
+        get_student_available_practice_exams,
+        start_practice_attempt,
+    )
+    from app.services.user_service import create_student
+
+    def _make_request(path: str) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "raw_path": path.encode(),
+                "query_string": b"",
+                "headers": [],
+                "scheme": "http",
+                "server": ("testserver", 80),
+            }
+        )
+
+    sub_phys = create_subject(db_session, "فیزیک جامع", grades=["10", "11", "12"])
+    track_exp = create_track(db_session, "تجربی کنکور")
+    set_track_subjects(db_session, track_exp.id, [sub_phys.id])
+
+    st_12 = create_student(
+        db_session,
+        username="konkoor12",
+        full_name="دانش‌آموز دوازدهم",
+        password="Password123!",
+        grade="12",
+    )
+    assign_student_track(db_session, st_12.id, track_exp.id)
+    db_session.refresh(st_12)
+
+    b10 = create_book(
+        db_session, subject_id=sub_phys.id, title="نشر الگو فیزیک ۱۰", grade="10", academic_track_id=track_exp.id
+    )
+    b10_ch = create_book_chapter(db_session, b10.id, title="اندازه‌گیری", test_count=40)
+    b12 = create_book(
+        db_session, subject_id=sub_phys.id, title="نشر الگو فیزیک ۱۲", grade="12", academic_track_id=track_exp.id
+    )
+    create_book_chapter(db_session, b12.id, title="حرکت‌شناسی", test_count=50)
+
+    c11 = create_course(
+        db_session,
+        subject_id=sub_phys.id,
+        teacher_name="استاد قضاتی",
+        name="کلاس یازدهم",
+        grade="11",
+        academic_track_id=None,
+    )
+    c11_ch = create_course_chapter(db_session, c11.id, name="الکتریسیته ساکن", video_count=6)
+    c12 = create_course(
+        db_session,
+        subject_id=sub_phys.id,
+        teacher_name="استاد قضاتی",
+        name="کلاس دوازدهم",
+        grade="12",
+        academic_track_id=None,
+    )
+    create_course_chapter(db_session, c12.id, name="دینامیک", video_count=8)
+
+    # 1. Student curriculum displays Grade 10, 11, and 12 books & video courses
+    _, st_sess = create_session(db_session, st_12)
+    curriculum_html = get_student_curriculum(
+        request=_make_request("/student/curriculum"),
+        db=db_session,
+        current_user=st_12,
+        current_session=st_sess,
+    ).body.decode("utf-8")
+    assert "نشر الگو فیزیک ۱۰" in curriculum_html
+    assert "نشر الگو فیزیک ۱۲" in curriculum_html
+    assert "کلاس یازدهم" in curriculum_html
+    assert "کلاس دوازدهم" in curriculum_html
+
+    # 2. Study planner resource dropdown shows all grades (with Grade 12 sorted first) and shows grade labels
+    plan = create_study_plan(
+        db_session,
+        student_id=st_12.id,
+        tutor_id=tutor_user.id,
+        start_date=date(2026, 5, 2),
+        title="برنامه جمع‌بندی پایه و دوازدهم",
+    )
+    dropdown_html = get_resources_for_subject(
+        plan_id=plan.id,
+        subject_id=sub_phys.id,
+        request=_make_request(f"/tutor/plans/{plan.id}/options/resources/{sub_phys.id}"),
+        db=db_session,
+        current_user=tutor_user,
+    ).body.decode("utf-8")
+    assert "نشر الگو فیزیک ۱۰ (Grade 10)" in dropdown_html
+    assert "نشر الگو فیزیک ۱۲ (Grade 12)" in dropdown_html
+    assert "کلاس یازدهم (Grade 11)" in dropdown_html
+    assert "کلاس دوازدهم (Grade 12)" in dropdown_html
+    assert dropdown_html.index("نشر الگو فیزیک ۱۲") < dropdown_html.index("نشر الگو فیزیک ۱۰")
+    assert dropdown_html.index("کلاس دوازدهم") < dropdown_html.index("کلاس یازدهم")
+
+    # 3. Tutor can attach Grade 10 book & Grade 11 course to Grade 12 student's plan
+    t_assign = create_assignment(
+        db_session,
+        plan_id=plan.id,
+        scheduled_date=date(2026, 5, 2),
+        subject_id=sub_phys.id,
+        task_type=TaskType.TEST,
+        recommended_duration_minutes=45,
+        book_id=b10.id,
+        book_chapter_id=b10_ch.id,
+        test_start_num=1,
+        test_end_num=20,
+    )
+    v_assign = create_assignment(
+        db_session,
+        plan_id=plan.id,
+        scheduled_date=date(2026, 5, 3),
+        subject_id=sub_phys.id,
+        task_type=TaskType.VIDEO,
+        recommended_duration_minutes=60,
+        course_id=c11.id,
+        course_chapter_id=c11_ch.id,
+        video_start_num=1,
+        video_end_num=3,
+    )
+    assert t_assign.book_id == b10.id
+    assert v_assign.course_id == c11.id
+
+    # 4. Practice exams remain strictly grade-limited
+    exam_g10 = create_practice_exam(
+        db_session,
+        title="آزمون پایه دهم",
+        grade="10",
+        academic_track_id=track_exp.id,
+        is_timed=False,
+    )
+    exam_g12 = create_practice_exam(
+        db_session,
+        title="آزمون پایه دوازدهم",
+        grade="12",
+        academic_track_id=track_exp.id,
+        is_timed=False,
+    )
+    available_ids = {ex.id for ex in get_student_available_practice_exams(db_session, st_12)}
+    assert exam_g12.id in available_ids
+    assert exam_g10.id not in available_ids
+
+    with pytest.raises(PracticeExamValidationError):
+        start_practice_attempt(db_session, st_12, exam_g10.id)
+
+
+

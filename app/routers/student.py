@@ -27,7 +27,7 @@ from app.services.plan_service import (
     PlanValidationError,
 )
 from app.services.exam_service import get_student_external_exams_in_date_range
-from app.services.resource_service import list_books, list_courses
+from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
 
 router = APIRouter(
     prefix="/student",
@@ -80,15 +80,13 @@ def get_student_curriculum(
     courses_by_subject = {}
     books_by_subject = {}
     for sub in effective_subjects:
-        courses_by_subject[sub.id] = (
-            list_courses(db, subject_id=sub.id, grade=current_user.grade, track_id=current_user.academic_track_id)
-            if current_user.grade
-            else []
+        courses_by_subject[sub.id] = sort_resources_for_student_grade(
+            list_courses(db, subject_id=sub.id, track_id=current_user.academic_track_id),
+            current_user.grade,
         )
-        books_by_subject[sub.id] = (
-            list_books(db, subject_id=sub.id, grade=current_user.grade, track_id=current_user.academic_track_id)
-            if current_user.grade
-            else []
+        books_by_subject[sub.id] = sort_resources_for_student_grade(
+            list_books(db, subject_id=sub.id, track_id=current_user.academic_track_id),
+            current_user.grade,
         )
 
     return templates.TemplateResponse(
