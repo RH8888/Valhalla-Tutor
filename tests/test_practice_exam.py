@@ -763,10 +763,10 @@ def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
         ],
     )
 
-    # 1. Start attempt; default allow_resume=False blocks re-entering IN_PROGRESS via start
+    # 1. Start attempt; while time remains, student CAN resume even with allow_resume=False (no timer pause)
     attempt = start_practice_attempt(db_session, student, exam.id)
-    with pytest.raises(PracticeExamValidationError, match="Resuming this practice exam is not permitted"):
-        start_practice_attempt(db_session, student, exam.id)
+    resumed_within_time = start_practice_attempt(db_session, student, exam.id)
+    assert resumed_within_time.id == attempt.id
 
     _, st_sess = create_session(db_session, student)
     req = Request(
@@ -781,13 +781,22 @@ def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
             "server": ("testserver", 80),
         }
     )
-    list_html_disabled = get_student_practice_exams(
+    list_html = get_student_practice_exams(
         request=req, db=db_session, current_user=student, current_session=st_sess
     ).body.decode("utf-8")
-    assert "Resume Disabled" in list_html_disabled
-    assert f'/student/practice-exams/{exam.id}/start' not in list_html_disabled
+    assert f'/student/practice-exams/{exam.id}/start' in list_html
 
-    # 2. Tutor toggles resume ON -> student can resume with remaining time from initial start
+    # If the student leaves and comes back after the total exam time (20m) has elapsed, resuming is blocked
+    attempt.started_at = now_utc() - timedelta(minutes=25)
+    db_session.commit()
+    with pytest.raises(PracticeExamValidationError, match="Time has expired"):
+        start_practice_attempt(db_session, student, exam.id)
+
+    # Restore started_at to now for subsequent multi-booklet checks
+    attempt.started_at = now_utc()
+    db_session.commit()
+
+    # 2. Tutor toggles resume ON -> toggle works cleanly
     toggle_resp = post_toggle_practice_exam_resume(exam_id=exam.id, db=db_session, current_user=tutor_user)
     assert toggle_resp.status_code == 303
     db_session.refresh(exam)
@@ -795,12 +804,6 @@ def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
 
     resumed = start_practice_attempt(db_session, student, exam.id)
     assert resumed.id == attempt.id
-
-    list_html_enabled = get_student_practice_exams(
-        request=req, db=db_session, current_user=student, current_session=st_sess
-    ).body.decode("utf-8")
-    assert "Resume" in list_html_enabled
-    assert f'/student/practice-exams/{exam.id}/start' in list_html_enabled
 
     # 3. Anti-bypass: if Booklet 1 expired 5 minutes ago (started 15m ago), Booklet 2 gets ONLY 5 min left (until T0+20m), NOT a fresh 10 min
     t0 = now_utc() - timedelta(minutes=15)

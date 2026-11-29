@@ -421,10 +421,19 @@ def start_practice_attempt(
         .first()
     )
     if existing:
-        if not getattr(exam, "allow_resume", False):
-            raise PracticeExamValidationError(
-                "Resuming this practice exam is not permitted unless enabled by your tutor."
-            )
+        # Allow resuming an in-progress attempt while time remains (wall-clock from started_at).
+        # If the timed budget has elapsed and allow_resume is not enabled, block continuing.
+        if existing.is_timed and not getattr(exam, "allow_resume", False):
+            total_timed_minutes = sum((b.duration_minutes or 0) for b in exam.booklets)
+            if total_timed_minutes > 0:
+                att_start = existing.started_at
+                if att_start.tzinfo is None:
+                    att_start = att_start.replace(tzinfo=timezone.utc)
+                attempt_deadline = att_start + timedelta(minutes=total_timed_minutes)
+                if now_utc() >= attempt_deadline:
+                    raise PracticeExamValidationError(
+                        "Time has expired for this practice exam attempt."
+                    )
         return existing
 
     # If already completed and retakes are not permitted, forbid starting a new attempt
