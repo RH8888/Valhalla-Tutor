@@ -2258,5 +2258,14 @@
   "Backup interval must be a whole number of at least 1.": "بازه زمانی پشتیبان‌گیری باید عدد صحیح حداقل ۱ باشد.",
   "Backup interval must be at least 1.": "بازه زمانی پشتیبان‌گیری باید حداقل ۱ باشد.",
   "Backup interval unit must be 'hours' or 'days'.": "واحد بازه زمانی باید ساعت یا روز باشد.",
-  "Schedule mode must be 'interval' or 'daily'.": "حالت زمان‌بندی باید بازه‌ای یا روزانه باشد."
+  "Schedule mode must be 'interval' or 'daily'.": "حالت زمان‌بندی باید بازه‌ای یا روزانه باشد.",
+  "Resume:": "ادامه آزمون:",
+  "Allowed": "مجاز",
+  "Disabled": "غیرفعال",
+  "Disable Resume": "غیرفعال کردن ادامه آزمون",
+  "Allow Resume (with time left)": "اجازه ادامه آزمون (با زمان باقی‌مانده)",
+  "Resume Permissions": "دسترسی ادامه آزمون",
+  "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)": "اجازه ادامه آزمون به دانش‌آموز (پیش‌فرض: غیرفعال — دانش‌آموز نمی‌تواند دوباره وارد آزمون ناتمام شود)",
+  "Resume Disabled": "ادامه آزمون غیرفعال است",
+  "Resuming this practice exam is not permitted unless enabled by your tutor.": "ادامه این آزمون آزمایشی مجاز نیست مگر اینکه مدرس آن را فعال کرده باشد."
 }

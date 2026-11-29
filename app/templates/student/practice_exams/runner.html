@@ -353,10 +353,11 @@
     }
 
     {% if attempt.is_timed and booklet.duration_minutes %}
-    let remaining = {{ remaining_seconds }};
+    const deadlineMs = Date.now() + ({{ remaining_seconds }} * 1000);
     const display = document.getElementById('countdown_display');
 
     function updateTimer() {
+        const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
         if (remaining <= 0) {
             if (display) display.innerText = vtDigits("00:00");
             triggerAutomaticSubmission();
@@ -365,8 +366,7 @@
         let m = Math.floor(remaining / 60);
         let s = remaining % 60;
         if (display) display.innerText = vtDigits((m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s));
-        remaining--;
-        setTimeout(updateTimer, 1000);
+        setTimeout(updateTimer, 500);
     }
     updateTimer();
     {% endif %}

@@ -76,6 +76,7 @@
                     <span class="text-slate-400">{{ _('started_at_prefix') }} {{ user_attempt.started_at | chat_time
                         }}</span>
                 </div>
+                {% if ex.allow_resume %}
                 <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
@@ -88,6 +89,11 @@
                         </svg>
                     </button>
                 </form>
+                {% else %}
+                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    {{ _('Resume Disabled') }}
+                </span>
+                {% endif %}
                 {% else %}
                 <div class="text-xs text-slate-400">{{ _('Not started yet') }}</div>
                 <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">

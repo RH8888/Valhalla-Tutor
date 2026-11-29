@@ -52,6 +52,11 @@ class PracticeExam(Base):
         default=False,
         nullable=False,
     )
+    allow_resume: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

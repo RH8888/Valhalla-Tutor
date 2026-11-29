@@ -41,6 +41,7 @@ def create_practice_exam(
     description: Optional[str] = None,
     is_timed: bool = True,
     allow_retake: bool = False,
+    allow_resume: bool = False,
 ) -> PracticeExam:
     clean_title = (title or "").strip()
     if not clean_title:
@@ -61,9 +62,21 @@ def create_practice_exam(
         academic_track_id=track.id,
         is_timed=is_timed,
         allow_retake=allow_retake,
+        allow_resume=allow_resume,
         is_active=True,
     )
     db.add(exam)
+    db.commit()
+    db.refresh(exam)
+    return exam
+
+
+def toggle_practice_exam_resume(db: Session, exam_id: uuid.UUID) -> PracticeExam:
+    """Toggle whether students may resume an in-progress attempt with remaining time."""
+    exam = db.query(PracticeExam).filter(PracticeExam.id == exam_id).first()
+    if not exam:
+        raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
+    exam.allow_resume = not bool(exam.allow_resume)
     db.commit()
     db.refresh(exam)
     return exam
@@ -397,7 +410,7 @@ def start_practice_attempt(
     if not exam.booklets:
         raise PracticeExamValidationError("This practice exam has no PDF booklets configured.")
 
-    # Return existing in-progress attempt if available
+    # Handle existing in-progress attempt according to exam resume policy
     existing = (
         db.query(StudentPracticeAttempt)
         .filter(
@@ -408,6 +421,10 @@ def start_practice_attempt(
         .first()
     )
     if existing:
+        if not getattr(exam, "allow_resume", False):
+            raise PracticeExamValidationError(
+                "Resuming this practice exam is not permitted unless enabled by your tutor."
+            )
         return existing
 
     # If already completed and retakes are not permitted, forbid starting a new attempt
@@ -745,12 +762,26 @@ def submit_booklet_answers(
             .order_by(PracticeExamBooklet.order_index)
             .all()
         )
-        next_booklet = next(
-            (b for b in exam_booklets if b.order_index > booklet.order_index),
-            None,
+        attempt_started = attempt.started_at
+        if attempt_started.tzinfo is None:
+            attempt_started = attempt_started.replace(tzinfo=timezone.utc)
+        total_timed_minutes = sum(b.duration_minutes or 0 for b in exam_booklets)
+        attempt_deadline = (
+            attempt_started + timedelta(minutes=total_timed_minutes)
+            if attempt.is_timed and total_timed_minutes > 0
+            else None
         )
 
-        if next_booklet:
+        # Anchor expired booklet transitions to their scheduled expiration rather than wall-clock now
+        anchor_time = now
+        if is_time_expired and b_attempt.locked_at:
+            locked_utc = b_attempt.locked_at
+            if locked_utc.tzinfo is None:
+                locked_utc = locked_utc.replace(tzinfo=timezone.utc)
+            anchor_time = min(now, locked_utc)
+
+        remaining_booklets = [b for b in exam_booklets if b.order_index > booklet.order_index]
+        for next_booklet in remaining_booklets:
             existing_next = (
                 db.query(StudentPracticeBookletAttempt)
                 .filter(
@@ -760,29 +791,50 @@ def submit_booklet_answers(
                 .first()
             )
             if existing_next:
+                if existing_next.is_locked:
+                    anchor_time = existing_next.locked_at or anchor_time
+                    if anchor_time.tzinfo is None:
+                        anchor_time = anchor_time.replace(tzinfo=timezone.utc)
+                    continue
                 db.commit()
                 return {"advanced": True, "completed": False, "next_booklet_id": str(next_booklet.id)}
 
             next_expires = None
             if attempt.is_timed and next_booklet.duration_minutes:
-                next_expires = now + timedelta(minutes=next_booklet.duration_minutes)
+                next_expires = anchor_time + timedelta(minutes=next_booklet.duration_minutes)
+                if attempt_deadline is not None:
+                    next_expires = min(next_expires, attempt_deadline)
+
+            if next_expires is not None and now >= next_expires:
+                # Booklet's window from start time has already elapsed; lock and keep advancing
+                expired_ba = StudentPracticeBookletAttempt(
+                    attempt_id=attempt.id,
+                    booklet_id=next_booklet.id,
+                    started_at=anchor_time,
+                    expires_at=next_expires,
+                    is_locked=True,
+                    locked_at=next_expires,
+                )
+                db.add(expired_ba)
+                anchor_time = next_expires
+                continue
 
             next_b_attempt = StudentPracticeBookletAttempt(
                 attempt_id=attempt.id,
                 booklet_id=next_booklet.id,
-                started_at=now,
+                started_at=anchor_time,
                 expires_at=next_expires,
                 is_locked=False,
             )
             db.add(next_b_attempt)
             db.commit()
             return {"advanced": True, "completed": False, "next_booklet_id": str(next_booklet.id)}
-        else:
-            attempt.status = "COMPLETED"
-            attempt.completed_at = now
-            db.flush()
-            calculate_practice_exam_results(db, attempt.id, commit=True)
-            return {"advanced": False, "completed": True, "next_booklet_id": None}
+
+        attempt.status = "COMPLETED"
+        attempt.completed_at = now
+        db.flush()
+        calculate_practice_exam_results(db, attempt.id, commit=True)
+        return {"advanced": False, "completed": True, "next_booklet_id": None}
 
     db.commit()
     return {"advanced": False, "completed": False, "next_booklet_id": None}

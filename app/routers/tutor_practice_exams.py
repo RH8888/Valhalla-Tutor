@@ -29,6 +29,7 @@ from app.services.practice_exam_service import (
     get_practice_exam_by_id,
     get_practice_exam_detailed_results,
     list_practice_exams,
+    toggle_practice_exam_resume,
 )
 from app.services.user_service import list_students
 
@@ -97,6 +98,7 @@ def post_create_practice_exam(
     description: Optional[str] = Form(None),
     is_timed: bool = Form(True),
     allow_retake: bool = Form(False),
+    allow_resume: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
@@ -110,6 +112,7 @@ def post_create_practice_exam(
             description=description,
             is_timed=is_timed,
             allow_retake=allow_retake,
+            allow_resume=allow_resume,
         )
         return RedirectResponse(
             url=f"/tutor/practice-exams/{exam.id}?msg=Practice exam created. Now upload PDF booklets and configure questions.",
@@ -170,6 +173,27 @@ def get_practice_exam_detail(
             "current_session": current_session,
         },
     )
+
+
+@router.post("/{exam_id}/toggle-resume")
+def post_toggle_practice_exam_resume(
+    exam_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        exam = toggle_practice_exam_resume(db, exam_id)
+        status_msg = (
+            "Resume enabled for this practice exam."
+            if exam.allow_resume
+            else "Resume disabled for this practice exam."
+        )
+        return RedirectResponse(
+            url=f"/tutor/practice-exams/{exam.id}?msg={quote(status_msg, safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except PracticeExamNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.post("/{exam_id}/booklets")

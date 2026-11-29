@@ -710,3 +710,131 @@ def test_clear_saved_answer_persists_unanswered_and_scores_as_blank(
     assert "selectedChoices" in html
     assert "r.checked = false;" in html
     assert "queueAnswerSave(qNum, null);" in html
+
+
+def test_no_resume_by_default_tutor_toggle_and_strict_start_time_budget(
+    db_session: Session, practice_setup, tutor_user
+):
+    from starlette.requests import Request
+    from app.routers.student_practice_exams import get_student_practice_exams
+    from app.routers.tutor_practice_exams import post_toggle_practice_exam_resume
+    from app.services.practice_exam_service import toggle_practice_exam_resume
+
+    setup = practice_setup
+    student = setup["st_riazi_11"]
+    sub_calc = setup["sub_calc"]
+    sub_phys = setup["sub_phys"]
+
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون بدون ادامه پیش‌فرض",
+        grade="11",
+        academic_track_id=setup["track_riazi"].id,
+        is_timed=True,
+    )
+    assert exam.allow_resume is False
+
+    b1 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۱",
+        pdf_file_path="b1_strict.pdf",
+        pdf_file_name="b1_strict.pdf",
+        question_start=1,
+        question_end=1,
+        duration_minutes=10,
+    )
+    b2 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۲",
+        pdf_file_path="b2_strict.pdf",
+        pdf_file_name="b2_strict.pdf",
+        question_start=2,
+        question_end=2,
+        duration_minutes=10,
+    )
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [
+            {"question_number": 1, "correct_choice": 1, "subject_id": sub_calc.id},
+            {"question_number": 2, "correct_choice": 2, "subject_id": sub_phys.id},
+        ],
+    )
+
+    # 1. Start attempt; default allow_resume=False blocks re-entering IN_PROGRESS via start
+    attempt = start_practice_attempt(db_session, student, exam.id)
+    with pytest.raises(PracticeExamValidationError, match="Resuming this practice exam is not permitted"):
+        start_practice_attempt(db_session, student, exam.id)
+
+    _, st_sess = create_session(db_session, student)
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/student/practice-exams",
+            "raw_path": b"/student/practice-exams",
+            "query_string": b"",
+            "headers": [],
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    list_html_disabled = get_student_practice_exams(
+        request=req, db=db_session, current_user=student, current_session=st_sess
+    ).body.decode("utf-8")
+    assert "Resume Disabled" in list_html_disabled
+    assert f'/student/practice-exams/{exam.id}/start' not in list_html_disabled
+
+    # 2. Tutor toggles resume ON -> student can resume with remaining time from initial start
+    toggle_resp = post_toggle_practice_exam_resume(exam_id=exam.id, db=db_session, current_user=tutor_user)
+    assert toggle_resp.status_code == 303
+    db_session.refresh(exam)
+    assert exam.allow_resume is True
+
+    resumed = start_practice_attempt(db_session, student, exam.id)
+    assert resumed.id == attempt.id
+
+    list_html_enabled = get_student_practice_exams(
+        request=req, db=db_session, current_user=student, current_session=st_sess
+    ).body.decode("utf-8")
+    assert "Resume" in list_html_enabled
+    assert f'/student/practice-exams/{exam.id}/start' in list_html_enabled
+
+    # 3. Anti-bypass: if Booklet 1 expired 5 minutes ago (started 15m ago), Booklet 2 gets ONLY 5 min left (until T0+20m), NOT a fresh 10 min
+    t0 = now_utc() - timedelta(minutes=15)
+    attempt.started_at = t0
+    ba1 = attempt.booklet_attempts[0]
+    ba1.started_at = t0
+    ba1.expires_at = t0 + timedelta(minutes=10)
+    db_session.commit()
+
+    state1 = get_student_booklet_state(db_session, attempt.id, b1.id, student_id=student.id)
+    assert state1["is_locked"] is True
+
+    adv = submit_booklet_answers(db_session, student, attempt.id, b1.id, {}, advance_to_next=True)
+    assert adv["advanced"] is True
+    assert adv["completed"] is False
+
+    state2 = get_student_booklet_state(db_session, attempt.id, b2.id, student_id=student.id)
+    assert state2["is_locked"] is False
+    assert 240 <= state2["remaining_seconds"] <= 305
+
+    # 4. Anti-bypass: if total exam window from T0 (20 min) has elapsed, advancing locks remaining booklets and completes attempt
+    t0_expired = now_utc() - timedelta(minutes=25)
+    attempt.started_at = t0_expired
+    ba2 = state2["booklet_attempt"]
+    ba2.started_at = t0_expired + timedelta(minutes=10)
+    ba2.expires_at = t0_expired + timedelta(minutes=20)
+    db_session.commit()
+
+    fin = submit_booklet_answers(db_session, student, attempt.id, b2.id, {}, advance_to_next=True)
+    assert fin["completed"] is True
+    db_session.refresh(attempt)
+    assert attempt.status == "COMPLETED"
+
+    # Toggle back OFF works cleanly
+    toggle_practice_exam_resume(db_session, exam.id)
+    db_session.refresh(exam)
+    assert exam.allow_resume is False

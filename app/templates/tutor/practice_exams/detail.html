@@ -10,10 +10,18 @@
             <p class="text-sm text-slate-500 tnum">
                 {{ _("Grade:") }} <strong class="text-slate-700">{{ exam.grade | fa_digits }}</strong> &bull;
                 {{ _("Track:") }} <strong class="text-slate-700">{{ exam.track.name }}</strong> &bull;
-                {{ _("Mode:") }} <span class="font-semibold {% if exam.is_timed %}text-amber-600{% else %}text-slate-600{% endif %}">{% if exam.is_timed %}{{ _("Timed Exam") }}{% else %}{{ _("Untimed") }}{% endif %}</span>
+                {{ _("Mode:") }} <span class="font-semibold {% if exam.is_timed %}text-amber-600{% else %}text-slate-600{% endif %}">{% if exam.is_timed %}{{ _("Timed Exam") }}{% else %}{{ _("Untimed") }}{% endif %}</span> &bull;
+                {{ _("Resume:") }} <span class="font-semibold {% if exam.allow_resume %}text-emerald-600{% else %}text-slate-600{% endif %}">{% if exam.allow_resume %}{{ _("Allowed") }}{% else %}{{ _("Disabled") }}{% endif %}</span>
             </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/toggle-resume" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit"
+                    class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold border transition {% if exam.allow_resume %}bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100{% else %}bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100{% endif %}">
+                    {% if exam.allow_resume %}{{ _("Disable Resume") }}{% else %}{{ _("Allow Resume (with time left)") }}{% endif %}
+                </button>
+            </form>
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 tnum">
                 {{ _("{count} Submissions", count=(exam.attempts|length | fa_digits)) }}
             </span>

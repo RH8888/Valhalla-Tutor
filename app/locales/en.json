@@ -2258,5 +2258,14 @@
   "Backup interval must be a whole number of at least 1.": "Backup interval must be a whole number of at least 1.",
   "Backup interval must be at least 1.": "Backup interval must be at least 1.",
   "Backup interval unit must be 'hours' or 'days'.": "Backup interval unit must be 'hours' or 'days'.",
-  "Schedule mode must be 'interval' or 'daily'.": "Schedule mode must be 'interval' or 'daily'."
+  "Schedule mode must be 'interval' or 'daily'.": "Schedule mode must be 'interval' or 'daily'.",
+  "Resume:": "Resume:",
+  "Allowed": "Allowed",
+  "Disabled": "Disabled",
+  "Disable Resume": "Disable Resume",
+  "Allow Resume (with time left)": "Allow Resume (with time left)",
+  "Resume Permissions": "Resume Permissions",
+  "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)": "Allow Student Resume (Default: Disabled — students cannot re-enter an in-progress attempt)",
+  "Resume Disabled": "Resume Disabled",
+  "Resuming this practice exam is not permitted unless enabled by your tutor.": "Resuming this practice exam is not permitted unless enabled by your tutor."
 }
