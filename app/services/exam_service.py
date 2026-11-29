@@ -3028,6 +3028,7 @@ def compare_students_on_session(
                 valid_ranks.append(res.overall_rank)
 
             rows.append({
+                "result_id": str(res.id),
                 "student_id": str(st.id),
                 "name": st.full_name or st.username,
                 "grade": st.grade,
@@ -3039,10 +3040,13 @@ def compare_students_on_session(
                 "average_percentage": avg_pct,
                 "group_scores": group_scores,
                 "is_late": res.is_late,
+                "has_report_card": bool(res.report_card_file_path),
+                "report_card_file_name": res.report_card_file_name,
             })
         else:
             # Missing result - NEVER treated as zero!
             rows.append({
+                "result_id": None,
                 "student_id": str(st.id),
                 "name": st.full_name or st.username,
                 "grade": st.grade,
@@ -3054,6 +3058,8 @@ def compare_students_on_session(
                 "average_percentage": None,
                 "group_scores": {},
                 "is_late": False,
+                "has_report_card": False,
+                "report_card_file_name": None,
             })
 
     group_averages = {

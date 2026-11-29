@@ -371,3 +371,137 @@ def test_deadlines_timezone_duplicate_date_and_route_errors(
             current_user=tutor_user,
         )
     assert missing_delete_exc.value.status_code == 404
+
+
+def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
+    db_session: Session,
+    tutor_user,
+    tutor_session,
+    tmp_path,
+    monkeypatch,
+):
+    from io import BytesIO
+    from starlette.datastructures import Headers, UploadFile as StarletteUploadFile
+    from app.services.auth_service import create_session
+    from app.core.config import settings
+    from app.models.exam import StudentExamResult
+    from app.routers.student_exams import post_edit_exam_result, post_submit_exam_result
+    from app.routers.tutor_exams import (
+        download_tutor_exam_report_card,
+        get_compare_students_page,
+    )
+
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+
+    sub_bio, sub_chem, track_tajrobi = _setup_curriculum(db_session)
+    st12 = create_student(
+        db_session,
+        username="st12_rc_pdf",
+        full_name="Student Report Card",
+        password="Password123!",
+        grade="12",
+    )
+    assign_student_track(db_session, st12.id, track_tajrobi.id)
+    _, st_sess = create_session(db_session, st12)
+    _, tut_sess = tutor_session
+
+    exam = create_exam(db_session, title="آزمون سنجش PDF", submission_days_after_exam=2)
+    gtc = configure_exam_grade_track(
+        db_session,
+        exam_id=exam.id,
+        grade="12",
+        track_id=track_tajrobi.id,
+        reporting_groups_data=[{"title": "زیست و شیمی", "subject_ids": [sub_bio.id, sub_chem.id]}],
+    )
+    rg = gtc.reporting_groups[0]
+    session = create_exam_session(
+        db_session,
+        exam_id=exam.id,
+        exam_date=date(2026, 5, 5),
+        title="مرحله PDF",
+        assigned_student_ids=[st12.id],
+    )
+
+    pdf_bytes = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
+    upload_1 = StarletteUploadFile(
+        file=BytesIO(pdf_bytes),
+        filename="karnameh_1.pdf",
+        headers=Headers({"content-type": "application/pdf"}),
+    )
+    submit_form = FormData([
+        ("overall_rank", "42"),
+        (f"group_{rg.id}_percentage", "82.5"),
+        ("report_card_file", upload_1),
+    ])
+    resp = post_submit_exam_result(
+        request=_dummy_request(f"/student/exams/{session.id}/submit"),
+        session_id=session.id,
+        form_data=submit_form,
+        db=db_session,
+        current_user=st12,
+        current_session=st_sess,
+    )
+    assert resp.status_code == 303
+
+    res = db_session.query(StudentExamResult).filter(
+        StudentExamResult.exam_session_id == session.id,
+        StudentExamResult.student_id == st12.id,
+    ).first()
+    assert res is not None
+    assert res.report_card_file_path is not None
+    assert res.report_card_file_name == "karnameh_1.pdf"
+
+    # Tutor views: session detail, student analytics, comparison, and report-card download
+    rc_href = f"/tutor/exams/results/{res.id}/report-card"
+    sess_html = get_session_detail(
+        request=_dummy_request(f"/tutor/exams/sessions/{session.id}"),
+        session_id=session.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert rc_href in sess_html
+
+    analytics_html = get_tutor_student_analytics_page(
+        request=_dummy_request(f"/tutor/exams/students/{st12.id}"),
+        student_id=st12.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert rc_href in analytics_html
+
+    compare_html = get_compare_students_page(
+        request=_dummy_request(f"/tutor/exams/sessions/{session.id}/compare"),
+        session_id=session.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert rc_href in compare_html
+
+    dl_resp = download_tutor_exam_report_card(result_id=res.id, db=db_session, current_user=tutor_user)
+    assert dl_resp.media_type == "application/pdf"
+
+    # Edit route also saves replacement StarletteUploadFile PDF
+    upload_2 = StarletteUploadFile(
+        file=BytesIO(pdf_bytes),
+        filename="karnameh_2.pdf",
+        headers=Headers({"content-type": "application/pdf"}),
+    )
+    edit_form = FormData([
+        ("overall_rank", "30"),
+        (f"group_{rg.id}_percentage", "88.0"),
+        ("report_card_file", upload_2),
+    ])
+    edit_resp = post_edit_exam_result(
+        request=_dummy_request(f"/student/exams/results/{res.id}/edit"),
+        result_id=res.id,
+        form_data=edit_form,
+        db=db_session,
+        current_user=st12,
+        current_session=st_sess,
+    )
+    assert edit_resp.status_code == 303
+    db_session.refresh(res)
+    assert res.report_card_file_name == "karnameh_2.pdf"

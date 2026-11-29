@@ -1,9 +1,11 @@
 import json
+import mimetypes
 import uuid
 from datetime import timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from sqlalchemy import desc
 from sqlalchemy.orm import Session, joinedload
 
@@ -221,7 +223,7 @@ def post_submit_result(
         rank_val = int(overall_rank_raw) if overall_rank_raw and str(overall_rank_raw).strip() else None
 
         report_card_file = form_data.get("report_card_file")
-        if isinstance(report_card_file, UploadFile) and report_card_file.filename:
+        if isinstance(report_card_file, (UploadFile, StarletteUploadFile)) and report_card_file.filename:
             rc_path, rc_name = save_uploaded_file(
                 file=report_card_file,
                 subfolder="report_cards",
@@ -412,7 +414,7 @@ def post_edit_result(
         rank_val = int(overall_rank_raw) if overall_rank_raw and str(overall_rank_raw).strip() else None
 
         report_card_file = form_data.get("report_card_file")
-        if isinstance(report_card_file, UploadFile) and report_card_file.filename:
+        if isinstance(report_card_file, (UploadFile, StarletteUploadFile)) and report_card_file.filename:
             rc_path, rc_name = save_uploaded_file(
                 file=report_card_file,
                 subfolder="report_cards",
@@ -503,7 +505,9 @@ def download_student_exam_report_card(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Report card file not found on disk.")
 
+    media_type, _ = mimetypes.guess_type(str(abs_path))
     return FileResponse(
         path=str(abs_path),
         filename=result.report_card_file_name or "report_card.pdf",
+        media_type=media_type or "application/octet-stream",
     )

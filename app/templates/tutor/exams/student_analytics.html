@@ -115,9 +115,18 @@
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 tnum">{{ _("Rank {rank}", rank=(h.overall_rank | fa_digits)) }}</span>
                                 {% endif %}
                             </div>
-                            <div class="text-sm font-semibold text-indigo-600 tnum">
-                                {{ _("Average:") }} {{ h.average_percentage | fa_percent if is_rtl() else (h.average_percentage|string ~ '%') }}
-                                <span class="text-xs font-normal text-slate-500 ms-2">{{ _("({correct} correct / {incorrect} incorrect)", correct=(h.total_correct | fa_digits), incorrect=(h.total_incorrect | fa_digits)) }}</span>
+                            <div class="flex flex-wrap items-center gap-3 text-sm font-semibold text-indigo-600 tnum">
+                                <span>
+                                    {{ _("Average:") }} {{ h.average_percentage | fa_percent if is_rtl() else (h.average_percentage|string ~ '%') }}
+                                    <span class="text-xs font-normal text-slate-500 ms-2">{{ _("({correct} correct / {incorrect} incorrect)", correct=(h.total_correct | fa_digits), incorrect=(h.total_incorrect | fa_digits)) }}</span>
+                                </span>
+                                {% if h.has_report_card %}
+                                    <a href="/tutor/exams/results/{{ h.result_id }}/report-card" target="_blank"
+                                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                        <span>{{ _("Report Card") }}</span>
+                                    </a>
+                                {% endif %}
                             </div>
                         </div>
                         {% if h.notes %}

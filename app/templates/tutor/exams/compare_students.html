@@ -90,6 +90,7 @@
                             <th class="px-4 py-3 text-start">{{ _("Review") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Rank") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Average %") }}</th>
+                            <th class="px-4 py-3 text-center">{{ _("Report Card") }}</th>
                             <th class="px-6 py-3 text-start">{{ _("Reporting Groups Breakdown") }}</th>
                         </tr>
                     </thead>
@@ -135,6 +136,17 @@
                                 </td>
                                 <td class="px-4 py-4 text-center font-bold text-slate-900 tnum">
                                     {{ (r.average_percentage | fa_percent if is_rtl() else (r.average_percentage|string ~ '%')) if r.average_percentage is not none else '-' }}
+                                </td>
+                                <td class="px-4 py-4 text-center whitespace-nowrap">
+                                    {% if r.has_report_card and r.result_id %}
+                                        <a href="/tutor/exams/results/{{ r.result_id }}/report-card" target="_blank"
+                                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                            <span>{{ _("Report Card") }}</span>
+                                        </a>
+                                    {% else %}
+                                        <span class="text-slate-300 text-xs">—</span>
+                                    {% endif %}
                                 </td>
                                 <td class="px-6 py-4">
                                     {% if r.group_scores %}
