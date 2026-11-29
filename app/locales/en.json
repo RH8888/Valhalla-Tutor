@@ -2338,5 +2338,15 @@
   "Other Device Blocked ({count})": "Other Device Blocked ({count})",
   "Reset Device Lock": "Reset Device Lock",
   "This exam is currently active on another device/session and cannot be opened from a second device.": "This exam is currently active on another device/session and cannot be opened from a second device.",
-  "Device lock cleared for this attempt.": "Device lock cleared for this attempt."
+  "Device lock cleared for this attempt.": "Device lock cleared for this attempt.",
+  "Question Difficulty & Error Breakdown": "Question Difficulty & Error Breakdown",
+  "Completed submissions analyzed: {count}": "Completed submissions analyzed: {count}",
+  "By Question #": "By Question #",
+  "Most Missed First": "Most Missed First",
+  "Most Wrong Answers": "Most Wrong Answers",
+  "Most Unanswered": "Most Unanswered",
+  "Hardest Overall (Wrong + Blank)": "Hardest Overall (Wrong + Blank)",
+  "wrong": "wrong",
+  "blank": "blank",
+  "missed": "missed"
 }

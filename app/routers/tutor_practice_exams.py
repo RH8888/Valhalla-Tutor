@@ -33,6 +33,7 @@ from app.services.practice_exam_service import (
     finalize_expired_attempt_if_needed,
     get_practice_exam_by_id,
     get_practice_exam_detailed_results,
+    get_practice_exam_question_analytics,
     list_practice_exams,
     process_sealed_practice_exam,
     reset_practice_attempt_device_lock,
@@ -215,6 +216,7 @@ def get_practice_exam_detail(
         and exam.sealed_answer_key
     )
     results_released = _are_exam_results_released(exam, now)
+    question_analytics = get_practice_exam_question_analytics(db, exam)
 
     return templates.TemplateResponse(
         request=request,
@@ -228,6 +230,7 @@ def get_practice_exam_detail(
             "unlock_at": unlock_at,
             "can_process_sealed": can_process_sealed,
             "results_released": results_released,
+            "question_analytics": question_analytics,
             "eligible_students": eligible_students,
             "all_students": all_students,
             "msg": msg,

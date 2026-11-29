@@ -2338,5 +2338,15 @@
   "Other Device Blocked ({count})": "تلاش دستگاه دیگر مسدود شد ({count})",
   "Reset Device Lock": "بازنشانی قفل دستگاه",
   "This exam is currently active on another device/session and cannot be opened from a second device.": "این آزمون هم‌اکنون در دستگاه/نشست دیگری فعال است و امکان استفاده هم‌زمان از دستگاه دوم وجود ندارد.",
-  "Device lock cleared for this attempt.": "قفل دستگاه برای این آزمون برداشته شد."
+  "Device lock cleared for this attempt.": "قفل دستگاه برای این آزمون برداشته شد.",
+  "Question Difficulty & Error Breakdown": "نمودار تحلیل سختی و خطای سوالات",
+  "Completed submissions analyzed: {count}": "تعداد آزمون‌های تکمیل‌شده تحلیل‌شده: {count}",
+  "By Question #": "بر اساس شماره سوال",
+  "Most Missed First": "بیشترین اشتباه/نزده در ابتدا",
+  "Most Wrong Answers": "بیشترین پاسخ اشتباه",
+  "Most Unanswered": "بیشترین نزده",
+  "Hardest Overall (Wrong + Blank)": "سخت‌ترین سوال در کل (غلط + نزده)",
+  "wrong": "غلط",
+  "blank": "نزده",
+  "missed": "از دست رفته"
 }

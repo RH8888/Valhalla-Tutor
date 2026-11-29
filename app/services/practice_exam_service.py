@@ -1451,3 +1451,75 @@ def reset_practice_attempt_device_lock(
     db.commit()
     db.refresh(attempt)
     return attempt
+
+
+def get_practice_exam_question_analytics(
+    db: Session,
+    exam: PracticeExam,
+) -> Optional[Dict[str, Any]]:
+    """Aggregate per-question correct, incorrect, and unanswered counts across completed attempts."""
+    if exam.is_sealed_exam and not _are_exam_results_released(exam):
+        return None
+    if not exam.questions or any(q.correct_choice is None for q in exam.questions):
+        return None
+
+    completed_ids = [a.id for a in exam.attempts if a.status == "COMPLETED"]
+    if not completed_ids:
+        return None
+
+    all_answers = (
+        db.query(
+            StudentPracticeAnswer.attempt_id,
+            StudentPracticeAnswer.question_number,
+            StudentPracticeAnswer.selected_choice,
+        )
+        .filter(StudentPracticeAnswer.attempt_id.in_(completed_ids))
+        .all()
+    )
+    ans_lookup: Dict[Tuple[uuid.UUID, int], Optional[int]] = {
+        (row[0], row[1]): row[2] for row in all_answers
+    }
+
+    total_attempts = len(completed_ids)
+    q_stats: List[Dict[str, Any]] = []
+    for q in sorted(exam.questions, key=lambda x: x.question_number):
+        correct = 0
+        incorrect = 0
+        unanswered = 0
+        for aid in completed_ids:
+            ch = ans_lookup.get((aid, q.question_number))
+            if ch is None:
+                unanswered += 1
+            elif ch == q.correct_choice:
+                correct += 1
+            else:
+                incorrect += 1
+        q_stats.append(
+            {
+                "question_number": q.question_number,
+                "subject_name": q.subject.name if q.subject else "",
+                "correct": correct,
+                "incorrect": incorrect,
+                "unanswered": unanswered,
+                "missed": incorrect + unanswered,
+            }
+        )
+
+    most_incorrect = max(q_stats, key=lambda x: (x["incorrect"], -x["question_number"])) if q_stats else None
+    most_unanswered = max(q_stats, key=lambda x: (x["unanswered"], -x["question_number"])) if q_stats else None
+    most_missed = max(q_stats, key=lambda x: (x["missed"], -x["question_number"])) if q_stats else None
+
+    if most_incorrect and most_incorrect["incorrect"] == 0:
+        most_incorrect = None
+    if most_unanswered and most_unanswered["unanswered"] == 0:
+        most_unanswered = None
+    if most_missed and most_missed["missed"] == 0:
+        most_missed = None
+
+    return {
+        "total_attempts": total_attempts,
+        "most_incorrect": most_incorrect,
+        "most_unanswered": most_unanswered,
+        "most_missed": most_missed,
+        "questions": q_stats,
+    }

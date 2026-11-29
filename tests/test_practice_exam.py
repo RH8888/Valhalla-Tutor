@@ -1351,3 +1351,104 @@ def test_single_device_session_lock_blocks_second_device_and_tracks_attempts(
     # Now Device B can reclaim and finish
     resumed_b = start_practice_attempt(db_session, student, exam.id, session_id=sess_b.id)
     assert resumed_b.active_session_id == sess_b.id
+
+
+def test_question_difficulty_analytics_and_chart_rendering(db_session, tutor_user):
+    from starlette.requests import Request
+    from app.routers.tutor_practice_exams import get_practice_exam_detail
+    from app.services.auth_service import create_session
+    from app.services.practice_exam_service import (
+        get_practice_exam_question_analytics,
+        save_student_answer,
+    )
+
+    track = create_track(db_session, "تجربی تحلیل")
+    sub_bio = create_subject(db_session, "زیست تحلیل", grades=["12"])
+    set_track_subjects(db_session, track.id, [sub_bio.id])
+    s1 = create_student(db_session, username="st_qchart_1", full_name="Student One", password="p", grade="12")
+    s2 = create_student(db_session, username="st_qchart_2", full_name="Student Two", password="p", grade="12")
+    assign_student_track(db_session, s1.id, track.id)
+    assign_student_track(db_session, s2.id, track.id)
+
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون تحلیل سوال",
+        grade="12",
+        academic_track_id=track.id,
+        is_timed=False,
+    )
+    b1 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۱",
+        pdf_file_path="qchart.pdf",
+        pdf_file_name="qchart.pdf",
+        question_start=1,
+        question_end=3,
+        duration_minutes=None,
+    )
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [
+            {"question_number": 1, "correct_choice": 1, "subject_id": sub_bio.id},
+            {"question_number": 2, "correct_choice": 2, "subject_id": sub_bio.id},
+            {"question_number": 3, "correct_choice": 3, "subject_id": sub_bio.id},
+        ],
+    )
+
+    # S1: Q1 correct (1), Q2 wrong (4), Q3 blank
+    a1 = start_practice_attempt(db_session, s1, exam.id)
+    save_student_answer(db_session, s1, a1.id, b1.id, 1, 1)
+    save_student_answer(db_session, s1, a1.id, b1.id, 2, 4)
+    submit_booklet_answers(db_session, s1, a1.id, b1.id, {}, advance_to_next=True)
+
+    # S2: Q1 correct (1), Q2 wrong (3), Q3 wrong (1)
+    a2 = start_practice_attempt(db_session, s2, exam.id)
+    save_student_answer(db_session, s2, a2.id, b1.id, 1, 1)
+    save_student_answer(db_session, s2, a2.id, b1.id, 2, 3)
+    save_student_answer(db_session, s2, a2.id, b1.id, 3, 1)
+    submit_booklet_answers(db_session, s2, a2.id, b1.id, {}, advance_to_next=True)
+
+    exam_refreshed = get_practice_exam_by_id(db_session, exam.id)
+    qa = get_practice_exam_question_analytics(db_session, exam_refreshed)
+    assert qa is not None
+    assert qa["total_attempts"] == 2
+    assert qa["most_incorrect"]["question_number"] == 2
+    assert qa["most_incorrect"]["incorrect"] == 2
+    assert qa["most_unanswered"]["question_number"] == 3
+    assert qa["most_unanswered"]["unanswered"] == 1
+    assert qa["most_missed"]["question_number"] == 2
+    assert qa["most_missed"]["missed"] == 2
+
+    _, tut_sess = create_session(db_session, tutor_user)
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": f"/tutor/practice-exams/{exam.id}",
+            "raw_path": f"/tutor/practice-exams/{exam.id}".encode(),
+            "query_string": b"",
+            "headers": [],
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    html = get_practice_exam_detail(
+        request=req, exam_id=exam.id, db=db_session, current_user=tutor_user, current_session=tut_sess
+    ).body.decode("utf-8")
+    assert "questionDifficultyChart" in html
+    assert "renderQuestionChart" in html
+
+    # Sealed unprocessed exam hides question analytics
+    exam_sealed = create_practice_exam(
+        db_session,
+        title="آزمون مهروموم",
+        grade="12",
+        academic_track_id=track.id,
+        is_timed=True,
+        is_sealed_exam=True,
+        starts_at=now_utc() - timedelta(minutes=10),
+        deadline_at=now_utc() + timedelta(minutes=50),
+    )
+    assert get_practice_exam_question_analytics(db_session, exam_sealed) is None

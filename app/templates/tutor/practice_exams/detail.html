@@ -424,6 +424,152 @@
         {% endif %}
     </div>
 
+    {% if question_analytics %}
+    <!-- Question Difficulty & Error Breakdown Chart -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">📊 {{ _("Question Difficulty & Error Breakdown") }}</h2>
+                <p class="text-xs text-slate-500 tnum">{{ _("Completed submissions analyzed: {count}", count=(question_analytics.total_attempts | fa_digits)) }}</p>
+            </div>
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                <button type="button" id="sort_q_num_btn" onclick="renderQuestionChart('number')"
+                    class="px-3 py-1 rounded-md bg-white text-indigo-700 shadow-xs transition">
+                    {{ _("By Question #") }}
+                </button>
+                <button type="button" id="sort_q_missed_btn" onclick="renderQuestionChart('missed')"
+                    class="px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
+                    {{ _("Most Missed First") }}
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-xl bg-red-50/60 border border-red-200">
+                <span class="text-xs font-semibold text-red-700 block">{{ _("Most Wrong Answers") }}</span>
+                {% if question_analytics.most_incorrect %}
+                    <p class="text-lg font-extrabold text-red-700 mt-1 tnum">
+                        {{ _("Q #{num}", num=(question_analytics.most_incorrect.question_number | fa_digits)) }}
+                        <span class="text-xs font-semibold">({{ question_analytics.most_incorrect.incorrect | fa_digits }} / {{ question_analytics.total_attempts | fa_digits }} {{ _("wrong") }})</span>
+                    </p>
+                    <span class="text-[11px] text-red-600 block">{{ question_analytics.most_incorrect.subject_name }}</span>
+                {% else %}
+                    <p class="text-sm font-semibold text-slate-400 mt-1">—</p>
+                {% endif %}
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-xs font-semibold text-slate-600 block">{{ _("Most Unanswered") }}</span>
+                {% if question_analytics.most_unanswered %}
+                    <p class="text-lg font-extrabold text-slate-800 mt-1 tnum">
+                        {{ _("Q #{num}", num=(question_analytics.most_unanswered.question_number | fa_digits)) }}
+                        <span class="text-xs font-semibold">({{ question_analytics.most_unanswered.unanswered | fa_digits }} / {{ question_analytics.total_attempts | fa_digits }} {{ _("blank") }})</span>
+                    </p>
+                    <span class="text-[11px] text-slate-500 block">{{ question_analytics.most_unanswered.subject_name }}</span>
+                {% else %}
+                    <p class="text-sm font-semibold text-slate-400 mt-1">—</p>
+                {% endif %}
+            </div>
+            <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                <span class="text-xs font-semibold text-amber-800 block">{{ _("Hardest Overall (Wrong + Blank)") }}</span>
+                {% if question_analytics.most_missed %}
+                    <p class="text-lg font-extrabold text-amber-800 mt-1 tnum">
+                        {{ _("Q #{num}", num=(question_analytics.most_missed.question_number | fa_digits)) }}
+                        <span class="text-xs font-semibold">({{ question_analytics.most_missed.missed | fa_digits }} / {{ question_analytics.total_attempts | fa_digits }} {{ _("missed") }})</span>
+                    </p>
+                    <span class="text-[11px] text-amber-700 block">{{ question_analytics.most_missed.subject_name }}</span>
+                {% else %}
+                    <p class="text-sm font-semibold text-slate-400 mt-1">—</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto pb-2">
+            <div class="h-72 relative" style="min-width: {{ [question_analytics.questions|length * 38, 520] | max }}px;">
+                <canvas id="questionDifficultyChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        (function() {
+            const rawQuestions = {{ question_analytics.questions | tojson }};
+            const qLabels = {
+                incorrect: {{ _("Incorrect") | tojson }},
+                unanswered: {{ _("Unanswered") | tojson }},
+                correct: {{ _("Correct") | tojson }}
+            };
+            let qChart = null;
+
+            window.renderQuestionChart = function(mode) {
+                const canvas = document.getElementById('questionDifficultyChart');
+                if (!canvas || typeof Chart === 'undefined') return;
+                if (typeof vtApplyChartDefaults === 'function') vtApplyChartDefaults(Chart);
+
+                const sorted = [...rawQuestions];
+                if (mode === 'missed') {
+                    sorted.sort((a, b) => (b.missed - a.missed) || (b.incorrect - a.incorrect) || (a.question_number - b.question_number));
+                } else {
+                    sorted.sort((a, b) => a.question_number - b.question_number);
+                }
+
+                const btnNum = document.getElementById('sort_q_num_btn');
+                const btnMissed = document.getElementById('sort_q_missed_btn');
+                if (btnNum && btnMissed) {
+                    const activeCls = 'px-3 py-1 rounded-md bg-white text-indigo-700 shadow-xs transition';
+                    const idleCls = 'px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+                    btnNum.className = mode === 'number' ? activeCls : idleCls;
+                    btnMissed.className = mode === 'missed' ? activeCls : idleCls;
+                }
+
+                const fmtDigits = (v) => typeof vtDigits === 'function' ? vtDigits(v) : String(v);
+                const labels = sorted.map(q => fmtDigits(q.question_number));
+                const isRtl = typeof vtIsRtl === 'function' ? vtIsRtl() : false;
+
+                if (qChart) qChart.destroy();
+                qChart = new Chart(canvas, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            { label: qLabels.incorrect, data: sorted.map(q => q.incorrect), backgroundColor: '#ef4444' },
+                            { label: qLabels.unanswered, data: sorted.map(q => q.unanswered), backgroundColor: '#94a3b8' },
+                            { label: qLabels.correct, data: sorted.map(q => q.correct), backgroundColor: '#10b981' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            tooltip: {
+                                rtl: isRtl,
+                                callbacks: {
+                                    title: (items) => {
+                                        const item = sorted[items[0].dataIndex];
+                                        return `#${fmtDigits(item.question_number)} — ${item.subject_name}`;
+                                    },
+                                    label: (ctx) => `${ctx.dataset.label}: ${fmtDigits(ctx.parsed.y)}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { stacked: true },
+                            y: {
+                                stacked: true,
+                                position: isRtl ? 'right' : 'left',
+                                beginAtZero: true,
+                                ticks: { stepSize: 1, callback: v => fmtDigits(v) }
+                            }
+                        }
+                    }
+                });
+            };
+
+            document.addEventListener('DOMContentLoaded', () => renderQuestionChart('number'));
+        })();
+    </script>
+    {% endif %}
+
     <!-- Student Attempts Table -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/50">
