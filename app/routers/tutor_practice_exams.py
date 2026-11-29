@@ -211,8 +211,6 @@ def get_practice_exam_detail(
     can_process_sealed = bool(
         exam.is_sealed_exam
         and exam.results_processed_at is None
-        and unlock_at is not None
-        and now >= unlock_at
         and exam.sealed_answer_key
     )
     results_released = _are_exam_results_released(exam, now)

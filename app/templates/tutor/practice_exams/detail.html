@@ -61,15 +61,15 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
                     <h2 class="text-base font-bold text-slate-900">🔒 {{ _("Scheduled Real Exam — Passkey Unlock & Solutions PDF") }}</h2>
-                    <p class="text-xs text-slate-500">{{ _("Answer keys are encrypted. The website cannot compute or release results until 30 minutes after the deadline and you enter your passkey.") }}</p>
+                    <p class="text-xs text-slate-500">{{ _("Answer keys are encrypted. The website cannot compute or release results until you enter your passkey and start processing.") }}</p>
                 </div>
                 {% if exam.results_processed_at %}
                     <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">{{ _("Results Processed & Released") }}</span>
                 {% elif can_process_sealed %}
                     <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{{ _("Ready to Process") }}</span>
                 {% else %}
-                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 tnum">
-                        {% if unlock_at %}{{ _("Unlocks at:") }} {{ unlock_at | local_dt }}{% else %}{{ _("Sealed (Configure Keys)") }}{% endif %}
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                        {{ _("Sealed (Configure Keys)") }}
                     </span>
                 {% endif %}
             </div>
@@ -94,10 +94,8 @@
                         </button>
                     </div>
                 </form>
-                {% elif not exam.sealed_answer_key %}
-                <p class="text-xs text-amber-700 font-medium">{{ _("Configure question keys below with your passkey to seal this exam before students start.") }}</p>
                 {% else %}
-                <p class="text-xs text-slate-600 tnum">{{ _("Processing is time-locked until deadline + 30 minutes ({t}).", t=(unlock_at | local_dt if unlock_at else '—')) }}</p>
+                <p class="text-xs text-amber-700 font-medium">{{ _("Configure question keys below with your passkey to seal this exam before students start.") }}</p>
                 {% endif %}
             {% endif %}
         {% endif %}
@@ -247,7 +245,11 @@
         </div>
 
         {% set effective_max_q = max_q if (max_q is defined and max_q > 0) else (exam.booklets|map(attribute='question_end')|max if exam.booklets else 0) %}
-        {% if exam.booklets and effective_max_q > 0 %}
+        {% if exam.is_sealed_exam and (exam.sealed_answer_key or exam.results_processed_at is not none) %}
+            <div class="p-4 rounded-lg bg-purple-50 border border-purple-200 text-xs text-purple-900 font-medium">
+                🔒 {{ _("Answer keys have been encrypted and sealed ({count} questions). To unlock results, enter your passkey in the processing panel above.", count=(exam.questions|length | fa_digits)) }}
+            </div>
+        {% elif exam.booklets and effective_max_q > 0 %}
             {% set q_map = q_map if q_map is defined else {} %}
 
             <!-- Quick Configuration Helpers -->

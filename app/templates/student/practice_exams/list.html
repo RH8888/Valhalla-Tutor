@@ -62,9 +62,7 @@
                     {% if ex.is_sealed_exam and not ex.results_released %}
                     <div class="text-xs">
                         <span class="text-purple-700 font-semibold block">🔒 {{ _('Submitted — Pending Processing') }}</span>
-                        {% if ex.sealed_unlock_at %}
-                        <span class="text-slate-400 tnum">{{ _('Results unlock after:') }} {{ ex.sealed_unlock_at | local_dt }}</span>
-                        {% endif %}
+                        <span class="text-slate-400">{{ _('Results unlock after tutor processing') }}</span>
                     </div>
                     <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                         {{ _('Awaiting Tutor Processing') }}

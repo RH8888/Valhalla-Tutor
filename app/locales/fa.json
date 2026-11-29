@@ -2329,5 +2329,9 @@
   "Your exam attempt has been submitted. Results will be available after the deadline + 30 minutes once processed.": "آزمون شما ثبت شد. نتایج ۳۰ دقیقه پس از پایان مهلت و پس از پردازش مدرس نمایش داده خواهد شد.",
   "This practice exam has not started yet.": "این آزمون آزمایشی هنوز شروع نشده است.",
   "Results for this exam are sealed until 30 minutes after the deadline and tutor processing.": "نتایج این آزمون تا ۳۰ دقیقه پس از مهلت پایان و پردازش توسط مدرس قفل است.",
-  "Invalid passkey. Could not unlock exam answer key.": "گذرواژه نامعتبر است. امکان رمزگشایی کلید آزمون وجود ندارد."
+  "Invalid passkey. Could not unlock exam answer key.": "گذرواژه نامعتبر است. امکان رمزگشایی کلید آزمون وجود ندارد.",
+  "Scheduled Real Exam (Passkey-sealed keys, results unlock when tutor processes)": "آزمون اصلی زمان‌بندی‌شده (کلید رمزنگاری‌شده با گذرواژه، انتشار نتایج پس از پردازش مدرس)",
+  "Answer keys are encrypted. The website cannot compute or release results until you enter your passkey and start processing.": "کلید پاسخ‌ها رمزنگاری شده است. وب‌سایت تا زمانی که گذرواژه را وارد کرده و پردازش را شروع نکنید، امکان محاسبه یا نمایش نتایج را ندارد.",
+  "Answer keys have been encrypted and sealed ({count} questions). To unlock results, enter your passkey in the processing panel above.": "کلید پاسخ‌ها ({count} سوال) با گذرواژه رمزنگاری و قفل شده است. برای بازگشایی نتایج، گذرواژه را در بخش پردازش بالا وارد کنید.",
+  "Results unlock after tutor processing": "انتشار نتایج پس از پردازش مدرس"
 }

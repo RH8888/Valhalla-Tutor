@@ -954,7 +954,7 @@ def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_sessio
     assert f'/student/practice-exams/{exam.id}/start' not in late_html
 
 
-def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_session, tmp_path, monkeypatch):
+def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_session, tmp_path, monkeypatch, tutor_user):
     """Verify scheduled real exams: start window, encrypted passkey-sealed answer keys, deadline+30m lock, gated solution PDF, and runner-style color answer review."""
     import uuid
     from fastapi import HTTPException
@@ -1033,6 +1033,36 @@ def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_sessi
     with pytest.raises(ExamSealError):
         unseal_answer_keys(uuid.uuid4(), exam.sealed_answer_key, passkey)
 
+    # Once sealed with a passkey: re-sealing/re-adding passkey is blocked & hidden from tutor detail UI
+    with pytest.raises(PracticeExamValidationError, match="already encrypted and sealed"):
+        configure_practice_exam_questions(
+            db_session,
+            exam.id,
+            [{"question_number": 1, "correct_choice": 2, "subject_id": sub_bio.id}],
+            seal_passkey="AnotherPasskey99",
+        )
+
+    from app.routers.tutor_practice_exams import get_practice_exam_detail
+    _, tut_sess = create_session(db_session, tutor_user)
+    tut_req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": f"/tutor/practice-exams/{exam.id}",
+            "raw_path": f"/tutor/practice-exams/{exam.id}".encode(),
+            "query_string": b"",
+            "headers": [],
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    tutor_detail_html = get_practice_exam_detail(
+        request=tut_req, exam_id=exam.id, db=db_session, current_user=tutor_user, current_session=tut_sess
+    ).body.decode("utf-8")
+    assert 'name="seal_passkey"' not in tutor_detail_html
+    assert 'name="seal_passkey_confirm"' not in tutor_detail_html
+    assert f'/tutor/practice-exams/{exam.id}/process' in tutor_detail_html
+
     # 1. Before starts_at: student cannot start and list UI shows Not Started Yet
     with pytest.raises(PracticeExamValidationError, match="not started yet"):
         start_practice_attempt(db_session, student, exam.id)
@@ -1082,16 +1112,7 @@ def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_sessi
     with pytest.raises(PracticeExamValidationError, match="sealed"):
         get_practice_exam_detailed_results(db_session, attempt.id)
 
-    with pytest.raises(PracticeExamValidationError, match="30 minutes"):
-        process_sealed_practice_exam(db_session, exam.id, passkey)
-
-    # 3. After deadline + 30m: wrong passkey fails and increments counter; valid passkey unlocks & grades
-    update_practice_exam_deadline(
-        db_session,
-        exam.id,
-        deadline_at=now_utc() - timedelta(minutes=35),
-        starts_at=now_utc() - timedelta(minutes=95),
-    )
+    # 3. Tutor can process anytime (even before deadline + 30m): wrong passkey fails and increments counter; valid passkey unlocks & grades immediately
     with pytest.raises(PracticeExamValidationError, match="Invalid passkey"):
         process_sealed_practice_exam(db_session, exam.id, "BadPasskey!!")
     db_session.refresh(exam)

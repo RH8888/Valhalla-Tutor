@@ -285,7 +285,12 @@ def configure_practice_exam_questions(
     if not exam:
         raise PracticeExamNotFoundError(f"Practice exam with id {practice_exam_id} not found.")
 
-    # Preserve historical records: forbid reconfiguring questions once attempts exist
+    # Preserve historical records: forbid reconfiguring questions once attempts exist or once sealed
+    if exam.is_sealed_exam and (exam.sealed_answer_key or exam.results_processed_at is not None):
+        raise PracticeExamValidationError(
+            "Answer keys are already encrypted and sealed for this exam."
+        )
+
     has_attempts = db.query(StudentPracticeAttempt).filter(
         StudentPracticeAttempt.practice_exam_id == exam.id
     ).first()
@@ -488,13 +493,7 @@ def _are_exam_results_released(
 ) -> bool:
     if not getattr(exam, "is_sealed_exam", False):
         return True
-    if getattr(exam, "results_processed_at", None) is None:
-        return False
-    unlock_at = _get_sealed_unlock_at(exam)
-    current_now = now or now_utc()
-    if unlock_at is not None and current_now < unlock_at:
-        return False
-    return True
+    return getattr(exam, "results_processed_at", None) is not None
 
 
 def _get_attempt_effective_deadline(
@@ -1269,7 +1268,7 @@ def process_sealed_practice_exam(
     solution_pdf_name: Optional[str] = None,
 ) -> Tuple[PracticeExam, Optional[str]]:
     """
-    Unlock a sealed real exam after deadline + 30 minutes using the tutor passkey,
+    Unlock a sealed real exam whenever the tutor submits the passkey,
     decrypt the answer keys, finalize any open attempts, and compute all student results.
     Returns (exam, previous_solution_pdf_path).
     """
@@ -1291,11 +1290,6 @@ def process_sealed_practice_exam(
         raise PracticeExamValidationError("Results for this exam have already been processed.")
 
     now = now_utc()
-    unlock_at = _get_sealed_unlock_at(exam)
-    if unlock_at is None or now < unlock_at:
-        raise PracticeExamValidationError(
-            "Exam results cannot be processed until 30 minutes after the exam deadline."
-        )
 
     if exam.unlock_locked_until is not None:
         locked_until = _as_utc(exam.unlock_locked_until)
@@ -1382,7 +1376,7 @@ def save_practice_exam_solution_pdf(
 
     if exam.is_sealed_exam and not _are_exam_results_released(exam, now_utc()):
         raise PracticeExamValidationError(
-            "Wait until the exam deadline + 30 minutes and unlock results with your passkey before uploading the solutions PDF."
+            "Unlock and process exam results with your passkey before uploading the solutions PDF."
         )
 
     old_pdf_path = exam.solution_pdf_path
