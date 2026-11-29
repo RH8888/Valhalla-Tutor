@@ -18,20 +18,64 @@
             try {
                 var saved = localStorage.getItem('valhalla_theme');
                 var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+                var theme = dark ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-theme', theme);
+                document.documentElement.classList.toggle('dark', dark);
+                document.documentElement.style.colorScheme = theme;
             } catch (e) {}
         })();
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        if (window.tailwind) {
+            window.tailwind.config = { darkMode: ['selector', '[data-theme="dark"]'] };
+        }
+    </script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     {% if is_rtl() %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
     {% endif %}
-    <link rel="stylesheet" href="/static/css/persian-ui.css">
+    <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261129">
+    <style>
+        .vt-icon-sun { display: none; }
+        .vt-icon-moon { display: block; }
+        html[data-theme="dark"] .vt-icon-sun { display: block; color: #fbbf24; }
+        html[data-theme="dark"] .vt-icon-moon { display: none; }
+    </style>
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
-    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/i18n.js?v=20261129"></script>
     <script>
+        function syncValhallaThemeButtons(theme) {
+            var isDark = theme === 'dark';
+            document.querySelectorAll('.vt-theme-btn').forEach(function (btn) {
+                btn.setAttribute('aria-pressed', String(isDark));
+            });
+        }
+
+        function applyValhallaTheme(theme) {
+            var next = theme === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            document.documentElement.classList.toggle('dark', next === 'dark');
+            document.documentElement.style.colorScheme = next;
+            syncValhallaThemeButtons(next);
+            try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
+        }
+
+        function toggleValhallaTheme() {
+            var current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            applyValhallaTheme(current === 'dark' ? 'light' : 'dark');
+        }
+
+        window.toggleValhallaTheme = toggleValhallaTheme;
+
+        window.addEventListener('storage', function (evt) {
+            if (evt.key === 'valhalla_theme' && (evt.newValue === 'dark' || evt.newValue === 'light')) {
+                applyValhallaTheme(evt.newValue);
+            }
+        });
+
         document.addEventListener('DOMContentLoaded', () => {
+            syncValhallaThemeButtons(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
             document.body.addEventListener('htmx:configRequest', (evt) => {
                 const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                 if (token) {
@@ -49,13 +93,6 @@
                 });
             });
         });
-
-        function toggleValhallaTheme() {
-            const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-            const next = current === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', next);
-            try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
-        }
 
         function toggleMobileMenu() {
             const menu = document.getElementById('mobile-menu');

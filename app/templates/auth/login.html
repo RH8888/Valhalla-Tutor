@@ -746,77 +746,6 @@
       color: var(--text-muted);
     }
 
-    .role-tabs {
-      position: relative;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      padding: 4px;
-      border-radius: 15px;
-      background: var(--surface-muted);
-      border: 1px solid var(--border);
-    }
-
-    .role-thumb {
-      position: absolute;
-      top: 4px;
-      bottom: 4px;
-      inset-inline-start: 4px;
-      width: calc(50% - 4px);
-      border-radius: 11px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      box-shadow: 0 3px 10px -2px rgba(15, 23, 42, 0.11);
-      will-change: transform;
-      transform: translate3d(0, 0, 0);
-      transition: transform 0.28s var(--ease), background-color 0.25s ease;
-      pointer-events: none;
-    }
-
-    .role-tabs[data-role="tutor"] .role-thumb {
-      transform: translate3d(-100%, 0, 0);
-    }
-    html[dir="ltr"] .role-tabs[data-role="tutor"] .role-thumb {
-      transform: translate3d(100%, 0, 0);
-    }
-
-    .role-tab {
-      position: relative;
-      z-index: 1;
-      min-height: 42px;
-      padding: 7px 12px;
-      border-radius: 11px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      transition: color 0.2s ease;
-    }
-
-    .role-tab[aria-selected="true"] {
-      color: var(--accent);
-    }
-
-    .role-note {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      background: var(--accent-soft);
-      color: var(--text-secondary);
-      font-size: 0.77rem;
-      line-height: 1.45;
-      margin-top: -4px;
-    }
-
-    .role-note svg {
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-
     .status-banner {
       display: none;
       align-items: flex-start;
@@ -1059,21 +988,6 @@
 
     .check-input:focus-visible + .check-box {
       box-shadow: 0 0 0 3px var(--accent-ring);
-    }
-
-    .text-link {
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--accent);
-      padding: 4px;
-      border-radius: 8px;
-      transition: color 0.18s ease;
-    }
-
-    .text-link:hover {
-      color: var(--accent-hover);
-      text-decoration: underline;
-      text-underline-offset: 4px;
     }
 
     .submit-btn {
@@ -1485,23 +1399,6 @@
           <p class="form-subtitle">{{ 'برای دسترسی به برنامه مطالعاتی، جلسات و آزمون‌ها وارد شوید.' if rtl else 'Access your personalized study plan, live sessions, and exam reports.' }}</p>
         </div>
 
-        <div class="role-tabs" id="roleTabs" role="tablist" data-role="student" aria-label="{{ 'انتخاب نقش کاربری' if rtl else 'Select role' }}">
-          <span class="role-thumb" aria-hidden="true"></span>
-          <button type="button" class="role-tab" role="tab" id="tabStudent" aria-selected="true" data-role="student">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-            <span>{{ 'دانش‌آموز' if rtl else 'Student' }}</span>
-          </button>
-          <button type="button" class="role-tab" role="tab" id="tabTutor" aria-selected="false" data-role="tutor">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            <span>{{ 'مدرس و مشاور' if rtl else 'Tutor & Advisor' }}</span>
-          </button>
-        </div>
-
-        <div class="role-note" aria-live="polite">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-          <span id="roleNoteText">{{ 'ورود با ایمیل یا نام کاربری اختصاصی دانش‌آموز در سامانه وال‌هالا.' if rtl else 'Sign in using your dedicated Valhalla student email or username.' }}</span>
-        </div>
-
         <div class="status-banner {% if error %}status-banner--error is-visible{% endif %}" id="statusBanner" role="status" aria-live="polite">
           {% if error %}{{ error }}{% endif %}
         </div>
@@ -1509,7 +1406,7 @@
         <form id="login-form" class="login-form" method="POST" action="/auth/login" novalidate>
           <div class="field-group" id="identifierGroup">
             <div class="field-label-row">
-              <label class="field-label" for="identifier" id="identifierLabel">{{ 'ایمیل یا نام کاربری دانش‌آموز' if rtl else 'Student Email or Username' }}</label>
+              <label class="field-label" for="identifier" id="identifierLabel">{{ 'نام کاربری یا ایمیل' if rtl else 'Username or Email' }}</label>
             </div>
             <div class="input-wrap">
               <span class="input-icon" aria-hidden="true">
@@ -1524,7 +1421,7 @@
                 required
                 dir="ltr"
                 value="{{ identifier or '' }}"
-                placeholder="{{ 'مثال: student@valhalla.local' if rtl else 'e.g. student@valhalla.local' }}"
+                placeholder="{{ 'نام کاربری یا ایمیل خود را وارد کنید' if rtl else 'Enter your username or email' }}"
                 aria-describedby="identifierError"
               >
               <button type="button" class="input-action clear-btn" id="clearIdentifier" aria-label="{{ 'پاک کردن نام کاربری' if rtl else 'Clear username' }}">
@@ -1573,8 +1470,6 @@
               </span>
               <span>{{ 'مرا به خاطر بسپار' if rtl else 'Remember me' }}</span>
             </label>
-
-            <button type="button" class="text-link" id="openRecovery">{{ 'فراموشی رمز عبور؟' if rtl else 'Forgot password?' }}</button>
           </div>
 
           <button type="submit" class="submit-btn" id="submitBtn">
@@ -1598,7 +1493,7 @@
   <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 class="modal-title" id="modalTitle">{{ 'بازیابی رمز عبور' if rtl else 'Password Recovery' }}</h3>
+        <h3 class="modal-title" id="modalTitle">{{ 'راهنمای سامانه' if rtl else 'Information' }}</h3>
         <button type="button" class="modal-close" id="closeModal" aria-label="{{ 'بستن پنجره' if rtl else 'Close' }}">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
@@ -1622,36 +1517,20 @@
       const LANG = '{{ "fa" if rtl else "en" }}';
       const I18N = {
         fa: {
-          sLabel: 'ایمیل یا نام کاربری دانش‌آموز',
-          tLabel: 'نام کاربری یا ایمیل مدرس و مشاور',
-          sPh: 'مثال: student@valhalla.local',
-          tPh: 'مثال: headtutor',
-          sNote: 'ورود با ایمیل یا نام کاربری اختصاصی دانش‌آموز در سامانه وال‌هالا.',
-          tNote: 'ورود به داشبورد مدیریت دانش‌آموزان، تقویم جلسات و گزارش آزمون‌ها.',
           errId: 'لطفاً ایمیل یا نام کاربری معتبر وارد کنید.',
           errPass: 'رمز عبور باید حداقل ۴ کاراکتر باشد.',
           errBanner: 'لطفاً خطاهای مشخص‌شده در فرم را برطرف کنید.',
           loadingBtn: 'در حال احراز هویت...',
-          recTitle: 'بازیابی رمز عبور',
-          recDesc: 'برای بازنشانی رمز عبور، با مشاور یا مدرس خود در سامانه وال‌هالا تماس بگیرید تا گذرواژه جدید برایتان تنظیم شود.',
           termsTitle: 'قوانین و مقررات استفاده',
           termsDesc: 'تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در سامانه آموزش وال‌هالا محرمانه بوده و تنها در اختیار دانش‌آموز و مشاور مجاز قرار می‌گیرد.',
           supTitle: 'پشتیبانی و راهنمای ورود',
           supDesc: 'در صورت بروز مشکل در ورود به حساب کاربری، از طریق واحد پشتیبانی سامانه آموزش وال‌هالا یا مشاور اختصاصی خود اقدام کنید.'
         },
         en: {
-          sLabel: 'Student Email or Username',
-          tLabel: 'Tutor / Advisor Username or Email',
-          sPh: 'e.g. student@valhalla.local',
-          tPh: 'e.g. headtutor',
-          sNote: 'Sign in using your dedicated Valhalla student email or username.',
-          tNote: 'Access the tutor workspace for student schedules, sessions, and exam analytics.',
           errId: 'Please enter a valid username or email.',
           errPass: 'Password must be at least 4 characters.',
           errBanner: 'Please fix the highlighted fields before continuing.',
           loadingBtn: 'Signing in...',
-          recTitle: 'Password Recovery',
-          recDesc: 'Please contact your assigned Valhalla tutor or advisor to reset your password.',
           termsTitle: 'Terms & Privacy Policy',
           termsDesc: 'All study schedules, exam scores, and advising sessions on Valhalla Education are private and accessible only to authorized students and advisors.',
           supTitle: 'Help & Login Support',
@@ -1660,25 +1539,13 @@
       };
 
       const d = I18N[LANG] || I18N.en;
-      const state = { role: 'student' };
       const form = $('#login-form');
       const idInput = $('#identifier');
       const passInput = $('#password');
       const clearBtn = $('#clearIdentifier');
-      const roleTabs = $('#roleTabs');
       const banner = $('#statusBanner');
       const submitBtn = $('#submitBtn');
       const modal = $('#modalBackdrop');
-
-      function syncRoleUI() {
-        const isTutor = state.role === 'tutor';
-        roleTabs.dataset.role = state.role;
-        $('#tabStudent').setAttribute('aria-selected', String(!isTutor));
-        $('#tabTutor').setAttribute('aria-selected', String(isTutor));
-        $('#identifierLabel').textContent = isTutor ? d.tLabel : d.sLabel;
-        idInput.placeholder = isTutor ? d.tPh : d.sPh;
-        $('#roleNoteText').textContent = isTutor ? d.tNote : d.sNote;
-      }
 
       function setError(group, errEl, msg) {
         group.classList.toggle('has-error', Boolean(msg));
@@ -1695,13 +1562,6 @@
           const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
           document.documentElement.setAttribute('data-theme', next);
           try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
-        })
-      );
-
-      $$('.role-tab').forEach((tab) =>
-        tab.addEventListener('click', () => {
-          state.role = tab.dataset.role;
-          syncRoleUI();
         })
       );
 
@@ -1766,7 +1626,6 @@
 
       function openModal(type) {
         const map = {
-          recovery: [d.recTitle, d.recDesc],
           terms: [d.termsTitle, d.termsDesc],
           support: [d.supTitle, d.supDesc]
         };
@@ -1783,7 +1642,6 @@
         modal.setAttribute('aria-hidden', 'true');
       }
 
-      $('#openRecovery').addEventListener('click', () => openModal('recovery'));
       $$('[data-modal]').forEach((b) => b.addEventListener('click', () => openModal(b.dataset.modal)));
       $('#closeModal').addEventListener('click', closeModal);
       $('#modalOkBtn').addEventListener('click', closeModal);
