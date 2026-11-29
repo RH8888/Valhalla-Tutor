@@ -8,6 +8,7 @@
         <div>
             <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800">{{ course.subject.name }}</span>
+                <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-purple-50 text-purple-700">{{ course.academic_track.name if course.academic_track else _("All Tracks") }}</span>
                 <span class="px-2.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">{{ _("Grade {g}", g=(course.grade | fa_digits)) if is_rtl() else course.grade }}</span>
             </div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900 mt-1">{{ course.name }}</h1>
@@ -111,6 +112,15 @@
                     <select name="grade" required class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded text-sm bg-white">
                         {% for g in course.subject.grades|default(['10', '11', '12']) %}
                         <option value="{{ g }}" {% if course.grade == g %}selected{% endif %}>{{ _("Grade {g}", g=(g | fa_digits)) }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">{{ _("Academic Track") }}</label>
+                    <select name="academic_track_id" class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded text-sm bg-white">
+                        <option value="">{{ _("All Tracks (Shared)") }}</option>
+                        {% for tr in tracks %}
+                        <option value="{{ tr.id }}" {% if course.academic_track_id == tr.id %}selected{% endif %}>{{ tr.name }}</option>
                         {% endfor %}
                     </select>
                 </div>

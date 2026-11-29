@@ -9,6 +9,8 @@
             <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">{{
                     book.subject.name }}</span>
+                <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-purple-50 text-purple-700">{{
+                    book.academic_track.name if book.academic_track else _("All Tracks") }}</span>
                 <span class="px-2.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">{{ _("Grade
                     {g}", g=(book.grade | fa_digits)) if is_rtl() else book.grade }}</span>
             </div>
@@ -129,6 +131,16 @@
                         {% for g in book.subject.grades|default(['10', '11', '12']) %}
                         <option value="{{ g }}" {% if book.grade==g %}selected{% endif %}>{{ _("Grade {g}", g=(g |
                             fa_digits)) }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">{{ _("Academic Track") }}</label>
+                    <select name="academic_track_id"
+                        class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded text-sm bg-white">
+                        <option value="">{{ _("All Tracks (Shared)") }}</option>
+                        {% for tr in tracks %}
+                        <option value="{{ tr.id }}" {% if book.academic_track_id == tr.id %}selected{% endif %}>{{ tr.name }}</option>
                         {% endfor %}
                     </select>
                 </div>

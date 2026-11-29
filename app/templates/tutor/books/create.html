@@ -40,6 +40,16 @@
                 <p class="text-[11px] text-slate-500 mt-1">{{ _("Must be a grade supported by the selected subject.") }}</p>
             </div>
             <div>
+                <label for="academic_track_id" class="block text-xs font-semibold text-slate-700">{{ _("Academic Track (Optional)") }}</label>
+                <select id="academic_track_id" name="academic_track_id" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                    <option value="">{{ _("All Tracks (Shared)") }}</option>
+                    {% for tr in tracks %}
+                        <option value="{{ tr.id }}">{{ tr.name }}</option>
+                    {% endfor %}
+                </select>
+                <p class="text-[11px] text-slate-500 mt-1">{{ _("Select a track to restrict this book to students in that track, or leave shared for all tracks.") }}</p>
+            </div>
+            <div>
                 <label for="description" class="block text-xs font-semibold text-slate-700">{{ _("Description (Optional)") }}</label>
                 <textarea id="description" name="description" rows="3"
                     class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm shadow-sm focus:ring-indigo-500 focus:border-indigo-500"></textarea>

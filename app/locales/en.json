@@ -2348,5 +2348,10 @@
   "Hardest Overall (Wrong + Blank)": "Hardest Overall (Wrong + Blank)",
   "wrong": "wrong",
   "blank": "blank",
-  "missed": "missed"
+  "missed": "missed",
+  "All Tracks": "All Tracks",
+  "Academic Track (Optional)": "Academic Track (Optional)",
+  "All Tracks (Shared)": "All Tracks (Shared)",
+  "Select a track to restrict this book to students in that track, or leave shared for all tracks.": "Select a track to restrict this book to students in that track, or leave shared for all tracks.",
+  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "Select a track to restrict this course to students in that track, or leave shared for all tracks."
 }

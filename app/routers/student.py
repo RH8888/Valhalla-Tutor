@@ -80,8 +80,16 @@ def get_student_curriculum(
     courses_by_subject = {}
     books_by_subject = {}
     for sub in effective_subjects:
-        courses_by_subject[sub.id] = list_courses(db, subject_id=sub.id, grade=current_user.grade) if current_user.grade else []
-        books_by_subject[sub.id] = list_books(db, subject_id=sub.id, grade=current_user.grade) if current_user.grade else []
+        courses_by_subject[sub.id] = (
+            list_courses(db, subject_id=sub.id, grade=current_user.grade, track_id=current_user.academic_track_id)
+            if current_user.grade
+            else []
+        )
+        books_by_subject[sub.id] = (
+            list_books(db, subject_id=sub.id, grade=current_user.grade, track_id=current_user.academic_track_id)
+            if current_user.grade
+            else []
+        )
 
     return templates.TemplateResponse(
         request=request,

@@ -2348,5 +2348,10 @@
   "Hardest Overall (Wrong + Blank)": "سخت‌ترین سوال در کل (غلط + نزده)",
   "wrong": "غلط",
   "blank": "نزده",
-  "missed": "از دست رفته"
+  "missed": "از دست رفته",
+  "All Tracks": "همه رشته‌ها",
+  "Academic Track (Optional)": "رشته تحصیلی (اختیاری)",
+  "All Tracks (Shared)": "همه رشته‌ها (مشترک)",
+  "Select a track to restrict this book to students in that track, or leave shared for all tracks.": "برای محدود کردن این کتاب به دانش‌آموزان یک رشته خاص انتخاب کنید، یا برای اشتراک در همه رشته‌ها خالی بگذارید.",
+  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "برای محدود کردن این دوره به دانش‌آموزان یک رشته خاص انتخاب کنید، یا برای اشتراک در همه رشته‌ها خالی بگذارید."
 }

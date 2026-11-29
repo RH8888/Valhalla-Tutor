@@ -30,6 +30,12 @@ class Book(Base):
         String(50),
         nullable=False,
     )
+    academic_track_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("academic_tracks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     description: Mapped[Optional[str]] = mapped_column(
         String(500),
         nullable=True,
@@ -47,6 +53,7 @@ class Book(Base):
     )
 
     subject: Mapped["Subject"] = relationship("Subject")
+    academic_track: Mapped[Optional["AcademicTrack"]] = relationship("AcademicTrack")
     chapters: Mapped[List["BookChapter"]] = relationship(
         "BookChapter",
         back_populates="book",

@@ -29,29 +29,48 @@
     {% endif %}
 
     <!-- Subject Filters -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-2">
-        <a href="/tutor/books" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if not selected_subject_id %}bg-indigo-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
+    <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <a href="/tutor/books{% if selected_track_id %}?track_id={{ selected_track_id }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if not selected_subject_id %}bg-indigo-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
             {{ _("All Subjects") }}
         </a>
         {% for s in subjects %}
-            <a href="/tutor/books?subject_id={{ s.id }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if selected_subject_id == s.id %}bg-indigo-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
+            <a href="/tutor/books?subject_id={{ s.id }}{% if selected_track_id %}&track_id={{ selected_track_id }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if selected_subject_id == s.id %}bg-indigo-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
                 {{ s.name }}
             </a>
         {% endfor %}
     </div>
+
+    <!-- Track Filters -->
+    {% if tracks %}
+    <div class="flex items-center gap-2 overflow-x-auto pb-2">
+        <a href="/tutor/books{% if selected_subject_id %}?subject_id={{ selected_subject_id }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if not selected_track_id %}bg-purple-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
+            {{ _("All Tracks") }}
+        </a>
+        {% for tr in tracks %}
+            <a href="/tutor/books?track_id={{ tr.id }}{% if selected_subject_id %}&subject_id={{ selected_subject_id }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap {% if selected_track_id == tr.id %}bg-purple-600 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">
+                {{ tr.name }}
+            </a>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <!-- Books List Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {% for b in books %}
             <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between space-y-4">
                 <div class="space-y-2">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
                         <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">
                             {{ b.subject.name }}
                         </span>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">
-                            {{ _("Grade {g}", g=(b.grade | fa_digits)) if is_rtl() else b.grade }}
-                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700">
+                                {{ b.academic_track.name if b.academic_track else _("All Tracks") }}
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">
+                                {{ _("Grade {g}", g=(b.grade | fa_digits)) if is_rtl() else b.grade }}
+                            </span>
+                        </div>
                     </div>
                     <h2 class="text-base font-bold text-slate-900">{{ b.title }}</h2>
                     {% if b.description %}

@@ -151,3 +151,285 @@ def test_subject_referenced_by_resource_prevents_deletion(db_session: Session):
     delete_subject(db_session, subject.id)
     assert db_session.query(type(subject)).filter_by(id=subject.id).first() is None
 
+
+def test_book_and_course_academic_track_filtering_and_routes(db_session: Session, tutor_user):
+    import uuid
+    from datetime import date
+    from starlette.requests import Request
+    from app.routers.student import get_student_curriculum
+    from app.routers.tutor_books import get_books_dashboard, post_create_book, post_edit_book
+    from app.routers.tutor_plans import get_resources_for_subject
+    from app.routers.tutor_videos import get_videos_dashboard, post_create_course, post_edit_course
+    from app.services.academic_service import assign_student_track, create_track, set_track_subjects
+    from app.services.auth_service import create_session
+    from app.services.plan_service import create_study_plan
+    from app.services.resource_service import update_book, update_course
+    from app.services.user_service import create_student
+
+    def _make_request(path: str = "/") -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "raw_path": path.encode(),
+                "query_string": b"",
+                "headers": [],
+                "scheme": "http",
+                "server": ("testserver", 80),
+            }
+        )
+
+    sub_math = create_subject(db_session, "حسابان مشترک", grades=["11", "12"])
+    sub_phys = create_subject(db_session, "فیزیک مشترک", grades=["11", "12"])
+    track_riazi = create_track(db_session, "ریاضی تست")
+    track_tajrobi = create_track(db_session, "تجربی تست")
+    set_track_subjects(db_session, track_riazi.id, [sub_math.id, sub_phys.id])
+    set_track_subjects(db_session, track_tajrobi.id, [sub_math.id, sub_phys.id])
+
+    # Invalid track ID raises ValueError
+    bad_track_id = uuid.uuid4()
+    with pytest.raises(ValueError):
+        create_book(
+            db_session,
+            subject_id=sub_math.id,
+            title="کتاب نامعتبر",
+            grade="12",
+            academic_track_id=bad_track_id,
+        )
+    with pytest.raises(ValueError):
+        create_course(
+            db_session,
+            subject_id=sub_math.id,
+            teacher_name="استاد الف",
+            name="دوره نامعتبر",
+            grade="12",
+            academic_track_id=bad_track_id,
+        )
+
+    # Create track-specific and shared books & courses via services
+    b_riazi = create_book(
+        db_session,
+        subject_id=sub_math.id,
+        title="کتاب اختصاصی ریاضی",
+        grade="12",
+        academic_track_id=track_riazi.id,
+    )
+    b_tajrobi = create_book(
+        db_session,
+        subject_id=sub_math.id,
+        title="کتاب اختصاصی تجربی",
+        grade="12",
+        academic_track_id=track_tajrobi.id,
+    )
+    b_shared = create_book(
+        db_session,
+        subject_id=sub_math.id,
+        title="کتاب مشترک همه رشته‌ها",
+        grade="12",
+        academic_track_id=None,
+    )
+
+    c_riazi = create_course(
+        db_session,
+        subject_id=sub_phys.id,
+        teacher_name="دکتر ریاضی",
+        name="دوره فیزیک ریاضی",
+        grade="12",
+        academic_track_id=track_riazi.id,
+    )
+    c_tajrobi = create_course(
+        db_session,
+        subject_id=sub_phys.id,
+        teacher_name="دکتر تجربی",
+        name="دوره فیزیک تجربی",
+        grade="12",
+        academic_track_id=track_tajrobi.id,
+    )
+    c_shared = create_course(
+        db_session,
+        subject_id=sub_phys.id,
+        teacher_name="دکتر عمومی",
+        name="دوره فیزیک مشترک",
+        grade="12",
+        academic_track_id=None,
+    )
+
+    # Service-level filtering: include_untracked=True vs False
+    riazi_books_with_shared = {b.title for b in list_books(db_session, track_id=track_riazi.id, include_untracked=True)}
+    assert riazi_books_with_shared == {"کتاب اختصاصی ریاضی", "کتاب مشترک همه رشته‌ها"}
+
+    riazi_books_strict = {b.title for b in list_books(db_session, track_id=track_riazi.id, include_untracked=False)}
+    assert riazi_books_strict == {"کتاب اختصاصی ریاضی"}
+
+    taj_courses_with_shared = {c.name for c in list_courses(db_session, track_id=track_tajrobi.id, include_untracked=True)}
+    assert taj_courses_with_shared == {"دوره فیزیک تجربی", "دوره فیزیک مشترک"}
+
+    taj_courses_strict = {c.name for c in list_courses(db_session, track_id=track_tajrobi.id, include_untracked=False)}
+    assert taj_courses_strict == {"دوره فیزیک تجربی"}
+
+    # Updating without academic_track_id preserves existing track; passing None clears it
+    b_riazi = update_book(db_session, b_riazi.id, title=b_riazi.title, grade="12")
+    assert b_riazi.academic_track_id == track_riazi.id
+    c_riazi = update_course(db_session, c_riazi.id, teacher_name=c_riazi.teacher_name, name=c_riazi.name, grade="12")
+    assert c_riazi.academic_track_id == track_riazi.id
+
+    b_shared = update_book(db_session, b_shared.id, title=b_shared.title, grade="12", academic_track_id=track_riazi.id)
+    assert b_shared.academic_track_id == track_riazi.id
+    b_shared = update_book(db_session, b_shared.id, title=b_shared.title, grade="12", academic_track_id=None)
+    assert b_shared.academic_track_id is None
+
+    c_shared = update_course(
+        db_session, c_shared.id, teacher_name=c_shared.teacher_name, name=c_shared.name, grade="12", academic_track_id=track_tajrobi.id
+    )
+    assert c_shared.academic_track_id == track_tajrobi.id
+    c_shared = update_course(
+        db_session, c_shared.id, teacher_name=c_shared.teacher_name, name=c_shared.name, grade="12", academic_track_id=None
+    )
+    assert c_shared.academic_track_id is None
+
+    # Tutor routes: post_create_book/course, post_edit_book/course ("" clears track), and dashboard track filtering
+    req = _make_request("/tutor/books")
+    post_create_book(
+        request=req,
+        subject_id=sub_math.id,
+        title="کتاب فرم ریاضی",
+        grade="12",
+        academic_track_id=str(track_riazi.id),
+        description=None,
+        db=db_session,
+    )
+    created_book = next(b for b in list_books(db_session) if b.title == "کتاب فرم ریاضی")
+    assert created_book.academic_track_id == track_riazi.id
+
+    post_edit_book(
+        book_id=created_book.id,
+        title="کتاب فرم ریاضی ویرایش",
+        grade="12",
+        academic_track_id="",
+        description=None,
+        db=db_session,
+    )
+    db_session.refresh(created_book)
+    assert created_book.academic_track_id is None
+
+    post_edit_book(
+        book_id=created_book.id,
+        title="کتاب فرم ریاضی ویرایش",
+        grade="12",
+        academic_track_id=str(track_riazi.id),
+        description=None,
+        db=db_session,
+    )
+
+    _, tut_sess = create_session(db_session, tutor_user)
+    books_dash_html = get_books_dashboard(
+        request=req,
+        track_id=track_riazi.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert "کتاب اختصاصی ریاضی" in books_dash_html
+    assert "کتاب فرم ریاضی ویرایش" in books_dash_html
+    assert "کتاب اختصاصی تجربی" not in books_dash_html
+    assert "کتاب مشترک همه رشته‌ها" not in books_dash_html
+
+    post_create_course(
+        request=_make_request("/tutor/videos"),
+        subject_id=sub_phys.id,
+        teacher_name="دکتر فرم",
+        name="دوره فرم تجربی",
+        grade="12",
+        academic_track_id=str(track_tajrobi.id),
+        description=None,
+        db=db_session,
+    )
+    created_course = next(c for c in list_courses(db_session) if c.name == "دوره فرم تجربی")
+    assert created_course.academic_track_id == track_tajrobi.id
+
+    post_edit_course(
+        course_id=created_course.id,
+        teacher_name="دکتر فرم",
+        name="دوره فرم تجربی ویرایش",
+        grade="12",
+        academic_track_id="",
+        description=None,
+        db=db_session,
+    )
+    db_session.refresh(created_course)
+    assert created_course.academic_track_id is None
+
+    post_edit_course(
+        course_id=created_course.id,
+        teacher_name="دکتر فرم",
+        name="دوره فرم تجربی ویرایش",
+        grade="12",
+        academic_track_id=str(track_tajrobi.id),
+        description=None,
+        db=db_session,
+    )
+
+    videos_dash_html = get_videos_dashboard(
+        request=_make_request("/tutor/videos"),
+        track_id=track_tajrobi.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert "دوره فیزیک تجربی" in videos_dash_html
+    assert "دوره فرم تجربی ویرایش" in videos_dash_html
+    assert "دوره فیزیک ریاضی" not in videos_dash_html
+    assert "دوره فیزیک مشترک" not in videos_dash_html
+
+    # Student curriculum isolation + study planner dropdown filtering
+    student_riazi = create_student(
+        db_session, username="st_track_riazi", full_name="دانش‌آموز ریاضی", password="Password123!", grade="12"
+    )
+    assign_student_track(db_session, student_riazi.id, track_riazi.id)
+    db_session.refresh(student_riazi)
+
+    _, st_sess = create_session(db_session, student_riazi)
+    curriculum_html = get_student_curriculum(
+        request=_make_request("/student/curriculum"),
+        db=db_session,
+        current_user=student_riazi,
+        current_session=st_sess,
+    ).body.decode("utf-8")
+    assert "کتاب اختصاصی ریاضی" in curriculum_html
+    assert "کتاب مشترک همه رشته‌ها" in curriculum_html
+    assert "کتاب اختصاصی تجربی" not in curriculum_html
+    assert "دوره فیزیک ریاضی" in curriculum_html
+    assert "دوره فیزیک مشترک" in curriculum_html
+    assert "دوره فیزیک تجربی" not in curriculum_html
+
+    plan = create_study_plan(
+        db_session,
+        student_id=student_riazi.id,
+        tutor_id=tutor_user.id,
+        start_date=date(2026, 5, 2),
+        title="برنامه تست رشته",
+    )
+    math_dropdown_html = get_resources_for_subject(
+        plan_id=plan.id,
+        subject_id=sub_math.id,
+        request=_make_request(f"/tutor/plans/{plan.id}/options/resources/{sub_math.id}"),
+        db=db_session,
+        current_user=tutor_user,
+    ).body.decode("utf-8")
+    assert "کتاب اختصاصی ریاضی" in math_dropdown_html
+    assert "کتاب مشترک همه رشته‌ها" in math_dropdown_html
+    assert "کتاب اختصاصی تجربی" not in math_dropdown_html
+
+    phys_dropdown_html = get_resources_for_subject(
+        plan_id=plan.id,
+        subject_id=sub_phys.id,
+        request=_make_request(f"/tutor/plans/{plan.id}/options/resources/{sub_phys.id}"),
+        db=db_session,
+        current_user=tutor_user,
+    ).body.decode("utf-8")
+    assert "دوره فیزیک ریاضی" in phys_dropdown_html
+    assert "دوره فیزیک مشترک" in phys_dropdown_html
+    assert "دوره فیزیک تجربی" not in phys_dropdown_html
+
+

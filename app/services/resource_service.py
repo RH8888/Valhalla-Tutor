@@ -1,10 +1,25 @@
 import uuid
-from typing import List, Optional
+from typing import Any, List, Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.course import Course, CourseChapter
 from app.models.book import Book, BookChapter
 from app.models.subject import Subject
+from app.models.track import AcademicTrack
+
+_UNSET = object()
+
+
+def _validate_optional_track_id(
+    db: Session, academic_track_id: Optional[uuid.UUID]
+) -> Optional[uuid.UUID]:
+    if academic_track_id is None:
+        return None
+    track = db.query(AcademicTrack).filter(AcademicTrack.id == academic_track_id).first()
+    if not track:
+        raise ValueError(f"Academic track with id {academic_track_id} does not exist.")
+    return track.id
 
 
 class CourseNotFoundError(Exception):
@@ -49,6 +64,8 @@ def list_courses(
     db: Session,
     subject_id: Optional[uuid.UUID] = None,
     grade: Optional[str] = None,
+    track_id: Optional[uuid.UUID] = None,
+    include_untracked: bool = True,
 ) -> List[Course]:
     query = db.query(Course)
     if subject_id:
@@ -56,6 +73,13 @@ def list_courses(
     if grade:
         variants = get_grade_variants(grade)
         query = query.filter(Course.grade.in_(variants))
+    if track_id:
+        if include_untracked:
+            query = query.filter(
+                or_(Course.academic_track_id == track_id, Course.academic_track_id.is_(None))
+            )
+        else:
+            query = query.filter(Course.academic_track_id == track_id)
     return query.order_by(Course.teacher_name, Course.name).all()
 
 
@@ -70,6 +94,7 @@ def create_course(
     name: str,
     grade: str,
     description: Optional[str] = None,
+    academic_track_id: Optional[uuid.UUID] = None,
 ) -> Course:
     subject = db.query(Subject).filter(Subject.id == subject_id).first()
     if not subject:
@@ -88,11 +113,14 @@ def create_course(
                 f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
             )
 
+    validated_track_id = _validate_optional_track_id(db, academic_track_id)
+
     course = Course(
         subject_id=subject_id,
         teacher_name=clean_teacher,
         name=clean_name,
         grade=clean_grade,
+        academic_track_id=validated_track_id,
         description=description.strip() if description else None,
     )
     db.add(course)
@@ -108,6 +136,7 @@ def update_course(
     name: str,
     grade: str,
     description: Optional[str] = None,
+    academic_track_id: Any = _UNSET,
 ) -> Course:
     course = get_course_by_id(db, course_id)
     if not course:
@@ -126,6 +155,9 @@ def update_course(
             raise ValueError(
                 f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
             )
+
+    if academic_track_id is not _UNSET:
+        course.academic_track_id = _validate_optional_track_id(db, academic_track_id)
 
     course.teacher_name = clean_teacher
     course.name = clean_name
@@ -219,6 +251,8 @@ def list_books(
     db: Session,
     subject_id: Optional[uuid.UUID] = None,
     grade: Optional[str] = None,
+    track_id: Optional[uuid.UUID] = None,
+    include_untracked: bool = True,
 ) -> List[Book]:
     query = db.query(Book)
     if subject_id:
@@ -226,6 +260,13 @@ def list_books(
     if grade:
         variants = get_grade_variants(grade)
         query = query.filter(Book.grade.in_(variants))
+    if track_id:
+        if include_untracked:
+            query = query.filter(
+                or_(Book.academic_track_id == track_id, Book.academic_track_id.is_(None))
+            )
+        else:
+            query = query.filter(Book.academic_track_id == track_id)
     return query.order_by(Book.title).all()
 
 
@@ -239,6 +280,7 @@ def create_book(
     title: str,
     grade: str,
     description: Optional[str] = None,
+    academic_track_id: Optional[uuid.UUID] = None,
 ) -> Book:
     subject = db.query(Subject).filter(Subject.id == subject_id).first()
     if not subject:
@@ -256,10 +298,13 @@ def create_book(
                 f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
             )
 
+    validated_track_id = _validate_optional_track_id(db, academic_track_id)
+
     book = Book(
         subject_id=subject_id,
         title=clean_title,
         grade=clean_grade,
+        academic_track_id=validated_track_id,
         description=description.strip() if description else None,
     )
     db.add(book)
@@ -274,6 +319,7 @@ def update_book(
     title: str,
     grade: str,
     description: Optional[str] = None,
+    academic_track_id: Any = _UNSET,
 ) -> Book:
     book = get_book_by_id(db, book_id)
     if not book:
@@ -291,6 +337,9 @@ def update_book(
             raise ValueError(
                 f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
             )
+
+    if academic_track_id is not _UNSET:
+        book.academic_track_id = _validate_optional_track_id(db, academic_track_id)
 
     book.title = clean_title
     book.grade = clean_grade

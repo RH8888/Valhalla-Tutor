@@ -184,9 +184,10 @@ def get_resources_for_subject(
     plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
     student = plan.student if plan else None
     student_grade = student.grade if student else None
+    student_track_id = student.academic_track_id if student else None
 
-    courses = list_courses(db, subject_id=subject_id, grade=student_grade) if student_grade else []
-    books = list_books(db, subject_id=subject_id, grade=student_grade) if student_grade else []
+    courses = list_courses(db, subject_id=subject_id, grade=student_grade, track_id=student_track_id) if student_grade else []
+    books = list_books(db, subject_id=subject_id, grade=student_grade, track_id=student_track_id) if student_grade else []
 
     if not student_grade:
         no_grade_txt = "-- پایه تحصیلی دانش‌آموز تعیین نشده است (در پروفایل ثبت کنید) --" if is_fa else "-- Student has no grade assigned (Assign grade in profile) --"

@@ -14,7 +14,7 @@ from app.core.dependencies import (
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
-from app.services.academic_service import list_subjects
+from app.services.academic_service import list_subjects, list_tracks
 from app.services.resource_service import (
     BookChapterNotFoundError,
     BookNotFoundError,
@@ -39,6 +39,7 @@ router = APIRouter(
 def get_books_dashboard(
     request: Request,
     subject_id: Optional[uuid.UUID] = None,
+    track_id: Optional[uuid.UUID] = None,
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -46,14 +47,17 @@ def get_books_dashboard(
     current_session: UserSession = Depends(get_current_session),
 ):
     subjects = list_subjects(db)
-    books = list_books(db, subject_id=subject_id)
+    tracks = list_tracks(db)
+    books = list_books(db, subject_id=subject_id, track_id=track_id, include_untracked=False)
 
     return templates.TemplateResponse(
         request=request,
         name="tutor/books/list.html",
         context={
             "subjects": subjects,
+            "tracks": tracks,
             "selected_subject_id": subject_id,
+            "selected_track_id": track_id,
             "books": books,
             "message": msg,
             "error": err,
@@ -72,11 +76,13 @@ def get_create_book_page(
     current_session: UserSession = Depends(get_current_session),
 ):
     subjects = list_subjects(db)
+    tracks = list_tracks(db)
     return templates.TemplateResponse(
         request=request,
         name="tutor/books/create.html",
         context={
             "subjects": subjects,
+            "tracks": tracks,
             "selected_subject_id": subject_id,
             "current_user": current_user,
             "current_session": current_session,
@@ -90,16 +96,23 @@ def post_create_book(
     subject_id: uuid.UUID = Form(...),
     title: str = Form(...),
     grade: str = Form(...),
+    academic_track_id: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     try:
+        parsed_track_id = (
+            uuid.UUID(academic_track_id.strip())
+            if academic_track_id and academic_track_id.strip()
+            else None
+        )
         book = create_book(
             db=db,
             subject_id=subject_id,
             title=title,
             grade=grade,
             description=description,
+            academic_track_id=parsed_track_id,
         )
         return RedirectResponse(
             url=f"/tutor/books/{book.id}?msg=Book created successfully",
@@ -126,11 +139,13 @@ def get_book_detail(
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
 
+    tracks = list_tracks(db)
     return templates.TemplateResponse(
         request=request,
         name="tutor/books/detail.html",
         context={
             "book": book,
+            "tracks": tracks,
             "message": msg,
             "error": err,
             "current_user": current_user,
@@ -144,16 +159,23 @@ def post_edit_book(
     book_id: uuid.UUID,
     title: str = Form(...),
     grade: str = Form(...),
+    academic_track_id: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     try:
+        parsed_track_id = (
+            uuid.UUID(academic_track_id.strip())
+            if academic_track_id and academic_track_id.strip()
+            else None
+        )
         update_book(
             db,
             book_id=book_id,
             title=title,
             grade=grade,
             description=description,
+            academic_track_id=parsed_track_id,
         )
         return RedirectResponse(
             url=f"/tutor/books/{book_id}?msg=Book updated successfully",
