@@ -385,10 +385,10 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
     from app.services.auth_service import create_session
     from app.core.config import settings
     from app.models.exam import StudentExamResult
-    from app.routers.student_exams import post_edit_exam_result, post_submit_exam_result
+    from app.routers.student_exams import post_edit_result, post_submit_result
     from app.routers.tutor_exams import (
         download_tutor_exam_report_card,
-        get_compare_students_page,
+        get_session_student_comparison_page,
     )
 
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
@@ -414,12 +414,12 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
         reporting_groups_data=[{"title": "زیست و شیمی", "subject_ids": [sub_bio.id, sub_chem.id]}],
     )
     rg = gtc.reporting_groups[0]
+    assign_exam_series_to_students(db_session, exam.id, [st12.id])
     session = create_exam_session(
         db_session,
         exam_id=exam.id,
         exam_date=date(2026, 5, 5),
         title="مرحله PDF",
-        assigned_student_ids=[st12.id],
     )
 
     pdf_bytes = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
@@ -433,7 +433,7 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
         (f"group_{rg.id}_percentage", "82.5"),
         ("report_card_file", upload_1),
     ])
-    resp = post_submit_exam_result(
+    resp = post_submit_result(
         request=_dummy_request(f"/student/exams/{session.id}/submit"),
         session_id=session.id,
         form_data=submit_form,
@@ -471,7 +471,7 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
     ).body.decode("utf-8")
     assert rc_href in analytics_html
 
-    compare_html = get_compare_students_page(
+    compare_html = get_session_student_comparison_page(
         request=_dummy_request(f"/tutor/exams/sessions/{session.id}/compare"),
         session_id=session.id,
         db=db_session,
@@ -494,7 +494,7 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
         (f"group_{rg.id}_percentage", "88.0"),
         ("report_card_file", upload_2),
     ])
-    edit_resp = post_edit_exam_result(
+    edit_resp = post_edit_result(
         request=_dummy_request(f"/student/exams/results/{res.id}/edit"),
         result_id=res.id,
         form_data=edit_form,
