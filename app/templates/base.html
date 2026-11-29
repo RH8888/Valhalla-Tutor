@@ -62,11 +62,11 @@
 {% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
 <body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-hidden">
     <nav class="bg-white border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-xs sticky top-0 z-40">
-        <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-4 lg:gap-6">
-                <a href="/" class="text-lg sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2.5 shrink-0">
-                    <img src="/icons/favicon-96x96.png" alt="" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
-                    <span>{{ _('app_name') }}</span>
+        <div class="flex items-center justify-between gap-2 sm:gap-3">
+            <div class="flex items-center gap-3 lg:gap-6 min-w-0">
+                <a href="/" class="text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <img src="/icons/favicon-96x96.png" alt="" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
+                    <span class="truncate">{{ _('app_name') }}</span>
                 </a>
                 <div class="hidden lg:flex items-center gap-5">
             {% if current_user and current_user.role == "TUTOR" %}
@@ -310,15 +310,15 @@
             </div>
 
             <!-- Mobile Controls -->
-            <div class="flex items-center gap-2 lg:hidden">
+            <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
                 <!-- Mobile Quick Language Switcher -->
                 {% if get_locale() == 'fa' %}
-                <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" class="px-2 py-1 text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_english') }}">
-                    🇺🇸 EN
+                <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_english') }}">
+                    <span>🇺🇸</span><span>EN</span>
                 </a>
                 {% else %}
-                <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" class="px-2 py-1 text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_persian') }}">
-                    🇮🇷 FA
+                <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_persian') }}">
+                    <span>🇮🇷</span><span>FA</span>
                 </a>
                 {% endif %}
                 {% if current_user and current_user.role == "TUTOR" %}
