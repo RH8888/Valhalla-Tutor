@@ -39,6 +39,32 @@ class PracticeExamLockedError(Exception):
     pass
 
 
+class PracticeExamDeviceLockError(PracticeExamValidationError):
+    pass
+
+
+def _verify_attempt_device_session(
+    db: Session,
+    attempt: StudentPracticeAttempt,
+    session_id: Optional[uuid.UUID],
+) -> None:
+    """Bind an IN_PROGRESS attempt to one active UserSession and block/record other devices."""
+    if session_id is None or attempt.status != "IN_PROGRESS":
+        return
+    if attempt.active_session_id is None:
+        attempt.active_session_id = session_id
+        db.commit()
+        db.refresh(attempt)
+        return
+    if attempt.active_session_id != session_id:
+        attempt.multi_device_attempts = (attempt.multi_device_attempts or 0) + 1
+        attempt.last_multi_device_at = now_utc()
+        db.commit()
+        raise PracticeExamDeviceLockError(
+            "This exam is currently active on another device/session and cannot be opened from a second device."
+        )
+
+
 def create_practice_exam(
     db: Session,
     title: str,
@@ -405,7 +431,11 @@ def assign_practice_exam_to_students(
     db.commit()
 
 
-def get_student_available_practice_exams(db: Session, student: User) -> List[PracticeExam]:
+def get_student_available_practice_exams(
+    db: Session,
+    student: User,
+    session_id: Optional[uuid.UUID] = None,
+) -> List[PracticeExam]:
     """Retrieve practice exams eligible for student by grade/track or direct assignment."""
     assigned_exam_ids = [
         row[0]
@@ -469,6 +499,13 @@ def get_student_available_practice_exams(db: Session, student: User) -> List[Pra
         exam.is_deadline_passed = bool(exam_deadline is not None and current_now >= exam_deadline)
         exam.results_released = _are_exam_results_released(exam, current_now)
         exam.sealed_unlock_at = _get_sealed_unlock_at(exam) if getattr(exam, "is_sealed_exam", False) else None
+        exam.locked_to_other_device = bool(
+            att
+            and att.status == "IN_PROGRESS"
+            and att.active_session_id is not None
+            and session_id is not None
+            and att.active_session_id != session_id
+        )
     return eligible_exams
 
 
@@ -592,6 +629,7 @@ def start_practice_attempt(
     db: Session,
     student: User,
     practice_exam_id: uuid.UUID,
+    session_id: Optional[uuid.UUID] = None,
 ) -> StudentPracticeAttempt:
     # Concurrency control: lock student row then share-lock exam row to serialize against booklet/question changes
     db.query(User.id).filter(User.id == student.id).with_for_update().first()
@@ -643,6 +681,7 @@ def start_practice_attempt(
                     "Time has expired and your exam has been automatically submitted. You may review your results."
                 )
         else:
+            _verify_attempt_device_session(db, existing, session_id)
             return existing
 
     if exam_deadline is not None and now >= exam_deadline:
@@ -671,6 +710,7 @@ def start_practice_attempt(
         is_timed=exam.is_timed,
         status="IN_PROGRESS",
         started_at=now,
+        active_session_id=session_id,
     )
     db.add(attempt)
     db.flush()
@@ -701,6 +741,7 @@ def get_student_booklet_state(
     attempt_id: uuid.UUID,
     booklet_id: uuid.UUID,
     student_id: Optional[uuid.UUID] = None,
+    session_id: Optional[uuid.UUID] = None,
 ) -> Dict[str, Any]:
     """Retrieve booklet questions, current timer state, and enforce server-side expiration."""
     attempt = db.query(StudentPracticeAttempt).filter(StudentPracticeAttempt.id == attempt_id).first()
@@ -708,6 +749,8 @@ def get_student_booklet_state(
         raise PracticeExamNotFoundError("Attempt not found.")
     if student_id is not None and attempt.student_id != student_id:
         raise PracticeExamValidationError("Unauthorized access to this practice exam attempt.")
+    if attempt.status == "IN_PROGRESS":
+        _verify_attempt_device_session(db, attempt, session_id)
 
     booklet = db.query(PracticeExamBooklet).filter(PracticeExamBooklet.id == booklet_id).first()
     if not booklet:
@@ -794,6 +837,7 @@ def save_student_answer(
     booklet_id: uuid.UUID,
     question_number: int,
     selected_choice: Optional[int],
+    session_id: Optional[uuid.UUID] = None,
 ) -> StudentPracticeAnswer:
     """Immediately persist or update a student's answer for a single question."""
     attempt = db.query(StudentPracticeAttempt).filter(StudentPracticeAttempt.id == attempt_id).first()
@@ -803,6 +847,7 @@ def save_student_answer(
         raise PracticeExamValidationError("Unauthorized access to this practice exam attempt.")
     if attempt.status != "IN_PROGRESS":
         raise PracticeExamValidationError("Practice exam attempt is not active.")
+    _verify_attempt_device_session(db, attempt, session_id)
 
     booklet = db.query(PracticeExamBooklet).filter(
         PracticeExamBooklet.id == booklet_id,
@@ -895,9 +940,16 @@ def submit_booklet_answers(
     booklet_id: uuid.UUID,
     answers: Dict[int, Optional[int]],
     advance_to_next: bool = False,
+    session_id: Optional[uuid.UUID] = None,
 ) -> Dict[str, Any]:
     """Save answers for questions in a booklet and optionally lock/advance to next booklet."""
-    state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=student.id)
+    state = get_student_booklet_state(
+        db,
+        attempt_id,
+        booklet_id,
+        student_id=student.id,
+        session_id=session_id,
+    )
     attempt = state["attempt"]
     booklet = state["booklet"]
 
@@ -1385,3 +1437,17 @@ def save_practice_exam_solution_pdf(
     db.commit()
     db.refresh(exam)
     return exam, old_pdf_path
+
+
+def reset_practice_attempt_device_lock(
+    db: Session,
+    attempt_id: uuid.UUID,
+) -> StudentPracticeAttempt:
+    """Allow a tutor to clear the device/session lock on an in-progress attempt."""
+    attempt = db.query(StudentPracticeAttempt).filter(StudentPracticeAttempt.id == attempt_id).first()
+    if not attempt:
+        raise PracticeExamNotFoundError("Attempt not found.")
+    attempt.active_session_id = None
+    db.commit()
+    db.refresh(attempt)
+    return attempt

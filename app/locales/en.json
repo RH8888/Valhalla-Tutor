@@ -2333,5 +2333,10 @@
   "Scheduled Real Exam (Passkey-sealed keys, results unlock when tutor processes)": "Scheduled Real Exam (Passkey-sealed keys, results unlock when tutor processes)",
   "Answer keys are encrypted. The website cannot compute or release results until you enter your passkey and start processing.": "Answer keys are encrypted. The website cannot compute or release results until you enter your passkey and start processing.",
   "Answer keys have been encrypted and sealed ({count} questions). To unlock results, enter your passkey in the processing panel above.": "Answer keys have been encrypted and sealed ({count} questions). To unlock results, enter your passkey in the processing panel above.",
-  "Results unlock after tutor processing": "Results unlock after tutor processing"
+  "Results unlock after tutor processing": "Results unlock after tutor processing",
+  "Active on Another Device": "Active on Another Device",
+  "Other Device Blocked ({count})": "Other Device Blocked ({count})",
+  "Reset Device Lock": "Reset Device Lock",
+  "This exam is currently active on another device/session and cannot be opened from a second device.": "This exam is currently active on another device/session and cannot be opened from a second device.",
+  "Device lock cleared for this attempt.": "Device lock cleared for this attempt."
 }

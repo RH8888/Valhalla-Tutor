@@ -100,6 +100,11 @@
                     <span class="text-slate-400">{{ _('started_at_prefix') }} {{ user_attempt.started_at | chat_time
                         }}</span>
                 </div>
+                {% if ex.locked_to_other_device %}
+                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                    🔒 {{ _('Active on Another Device') }}
+                </span>
+                {% else %}
                 <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
@@ -112,6 +117,7 @@
                         </svg>
                     </button>
                 </form>
+                {% endif %}
                 {% elif ex.is_before_start %}
                 <div class="text-xs text-indigo-600 font-semibold">{{ _('Upcoming Exam') }}</div>
                 <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">

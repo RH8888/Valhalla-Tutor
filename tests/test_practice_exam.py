@@ -1161,3 +1161,193 @@ def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_sessi
     with pytest.raises(HTTPException) as exc_other:
         download_student_solution_pdf(attempt_id=attempt.id, db=db_session, current_user=other_student)
     assert exc_other.value.status_code == 403
+
+
+def test_single_device_session_lock_blocks_second_device_and_tracks_attempts(
+    db_session, tmp_path, monkeypatch, tutor_user
+):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    from app.core.config import settings
+    from app.models.practice_exam import StudentPracticeAttempt
+    from app.routers.student_practice_exams import (
+        download_student_practice_booklet,
+        get_booklet_runner,
+        get_student_practice_exams,
+        post_save_single_answer,
+        post_start_practice_exam,
+        post_submit_booklet_and_advance,
+    )
+    from app.routers.tutor_practice_exams import (
+        get_practice_exam_detail,
+        post_reset_attempt_device_lock,
+    )
+    from app.services.auth_service import create_session
+    from app.services.practice_exam_service import PracticeExamDeviceLockError
+
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+
+    track = create_track(db_session, "ریاضی قفل")
+    sub_calc = create_subject(db_session, "حسابان قفل", grades=["12"])
+    set_track_subjects(db_session, track.id, [sub_calc.id])
+    student = create_student(
+        db_session, username="st_devlock", full_name="Device Lock Student", password="pass123", grade="12"
+    )
+    assign_student_track(db_session, student.id, track.id)
+
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون تک‌دستگاه",
+        grade="12",
+        academic_track_id=track.id,
+        is_timed=True,
+    )
+    b1 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۱",
+        pdf_file_path="practice_booklets/devlock_b1.pdf",
+        pdf_file_name="devlock_b1.pdf",
+        question_start=1,
+        question_end=1,
+        duration_minutes=30,
+    )
+    (tmp_path / "practice_booklets").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "practice_booklets" / "devlock_b1.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
+
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [{"question_number": 1, "correct_choice": 2, "subject_id": sub_calc.id}],
+    )
+
+    _, sess_a = create_session(db_session, student)
+    _, sess_b = create_session(db_session, student)
+    _, tut_sess = create_session(db_session, tutor_user)
+
+    def _req(path: str, headers=None):
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": path,
+                "raw_path": path.encode("ascii"),
+                "query_string": b"",
+                "headers": headers or [],
+                "scheme": "http",
+                "server": ("testserver", 80),
+            }
+        )
+
+    # 1. Device A starts and uses the exam
+    start_resp = post_start_practice_exam(
+        exam_id=exam.id, db=db_session, current_user=student, current_session=sess_a
+    )
+    assert start_resp.status_code == 303
+    attempt = db_session.query(StudentPracticeAttempt).filter(
+        StudentPracticeAttempt.student_id == student.id,
+        StudentPracticeAttempt.practice_exam_id == exam.id,
+    ).first()
+    assert attempt is not None
+    assert attempt.active_session_id == sess_a.id
+
+    runner_a = get_booklet_runner(
+        request=_req(f"/student/practice-exams/attempts/{attempt.id}/booklets/{b1.id}"),
+        attempt_id=attempt.id,
+        booklet_id=b1.id,
+        db=db_session,
+        current_user=student,
+        current_session=sess_a,
+    )
+    assert runner_a.status_code == 200
+
+    dl_a = download_student_practice_booklet(
+        booklet_id=b1.id, attempt_id=attempt.id, db=db_session, current_user=student, current_session=sess_a
+    )
+    assert dl_a.media_type == "application/pdf"
+
+    save_a = post_save_single_answer(
+        request=_req(f"/student/practice-exams/attempts/{attempt.id}/booklets/{b1.id}/answers"),
+        attempt_id=attempt.id,
+        booklet_id=b1.id,
+        payload=({"question_number": 1, "selected_choice": 2}, None, False),
+        db=db_session,
+        current_user=student,
+        current_session=sess_a,
+    )
+    assert save_a.status_code == 200
+
+    # 2. Device B (second session on same student account) is detected & blocked everywhere
+    list_b = get_student_practice_exams(
+        request=_req("/student/practice-exams"), db=db_session, current_user=student, current_session=sess_b
+    ).body.decode("utf-8")
+    assert "Active on Another Device" in list_b or "فعال روی دستگاه دیگر" in list_b
+    assert f"/student/practice-exams/{exam.id}/start" not in list_b
+
+    with pytest.raises(PracticeExamDeviceLockError):
+        start_practice_attempt(db_session, student, exam.id, session_id=sess_b.id)
+
+    runner_b = get_booklet_runner(
+        request=_req(f"/student/practice-exams/attempts/{attempt.id}/booklets/{b1.id}"),
+        attempt_id=attempt.id,
+        booklet_id=b1.id,
+        db=db_session,
+        current_user=student,
+        current_session=sess_b,
+    )
+    assert runner_b.status_code == 303
+    assert "err=" in runner_b.headers["location"]
+
+    with pytest.raises(HTTPException) as dl_b_exc:
+        download_student_practice_booklet(
+            booklet_id=b1.id, attempt_id=attempt.id, db=db_session, current_user=student, current_session=sess_b
+        )
+    assert dl_b_exc.value.status_code == 403
+
+    save_b = post_save_single_answer(
+        request=_req(f"/student/practice-exams/attempts/{attempt.id}/booklets/{b1.id}/answers"),
+        attempt_id=attempt.id,
+        booklet_id=b1.id,
+        payload=({"question_number": 1, "selected_choice": 1}, None, False),
+        db=db_session,
+        current_user=student,
+        current_session=sess_b,
+    )
+    assert save_b.status_code == 403
+
+    sub_b = post_submit_booklet_and_advance(
+        request=_req(
+            f"/student/practice-exams/attempts/{attempt.id}/booklets/{b1.id}/submit",
+            headers=[(b"content-type", b"application/json")],
+        ),
+        attempt_id=attempt.id,
+        booklet_id=b1.id,
+        payload=({"answers": {"1": 1}}, None, False),
+        db=db_session,
+        current_user=student,
+        current_session=sess_b,
+    )
+    assert sub_b.status_code == 403
+
+    db_session.refresh(attempt)
+    assert attempt.multi_device_attempts >= 5
+    assert attempt.last_multi_device_at is not None
+
+    # 3. Tutor sees multi-device alert & Reset Device Lock button, and can clear lock
+    tut_html = get_practice_exam_detail(
+        request=_req(f"/tutor/practice-exams/{exam.id}"),
+        exam_id=exam.id,
+        db=db_session,
+        current_user=tutor_user,
+        current_session=tut_sess,
+    ).body.decode("utf-8")
+    assert f"/tutor/practice-exams/attempts/{attempt.id}/reset-device-lock" in tut_html
+
+    reset_resp = post_reset_attempt_device_lock(attempt_id=attempt.id, db=db_session, current_user=tutor_user)
+    assert reset_resp.status_code == 303
+    db_session.refresh(attempt)
+    assert attempt.active_session_id is None
+
+    # Now Device B can reclaim and finish
+    resumed_b = start_practice_attempt(db_session, student, exam.id, session_id=sess_b.id)
+    assert resumed_b.active_session_id == sess_b.id

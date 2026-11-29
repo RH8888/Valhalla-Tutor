@@ -2333,5 +2333,10 @@
   "Scheduled Real Exam (Passkey-sealed keys, results unlock when tutor processes)": "آزمون اصلی زمان‌بندی‌شده (کلید رمزنگاری‌شده با گذرواژه، انتشار نتایج پس از پردازش مدرس)",
   "Answer keys are encrypted. The website cannot compute or release results until you enter your passkey and start processing.": "کلید پاسخ‌ها رمزنگاری شده است. وب‌سایت تا زمانی که گذرواژه را وارد کرده و پردازش را شروع نکنید، امکان محاسبه یا نمایش نتایج را ندارد.",
   "Answer keys have been encrypted and sealed ({count} questions). To unlock results, enter your passkey in the processing panel above.": "کلید پاسخ‌ها ({count} سوال) با گذرواژه رمزنگاری و قفل شده است. برای بازگشایی نتایج، گذرواژه را در بخش پردازش بالا وارد کنید.",
-  "Results unlock after tutor processing": "انتشار نتایج پس از پردازش مدرس"
+  "Results unlock after tutor processing": "انتشار نتایج پس از پردازش مدرس",
+  "Active on Another Device": "فعال روی دستگاه دیگر",
+  "Other Device Blocked ({count})": "تلاش دستگاه دیگر مسدود شد ({count})",
+  "Reset Device Lock": "بازنشانی قفل دستگاه",
+  "This exam is currently active on another device/session and cannot be opened from a second device.": "این آزمون هم‌اکنون در دستگاه/نشست دیگری فعال است و امکان استفاده هم‌زمان از دستگاه دوم وجود ندارد.",
+  "Device lock cleared for this attempt.": "قفل دستگاه برای این آزمون برداشته شد."
 }

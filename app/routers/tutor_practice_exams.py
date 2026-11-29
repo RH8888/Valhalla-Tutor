@@ -35,6 +35,7 @@ from app.services.practice_exam_service import (
     get_practice_exam_detailed_results,
     list_practice_exams,
     process_sealed_practice_exam,
+    reset_practice_attempt_device_lock,
     save_practice_exam_solution_pdf,
     toggle_practice_exam_resume,
     update_practice_exam_deadline,
@@ -645,3 +646,19 @@ def get_practice_attempt_results(
             "current_session": current_session,
         },
     )
+
+
+@router.post("/attempts/{attempt_id}/reset-device-lock")
+def post_reset_attempt_device_lock(
+    attempt_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        attempt = reset_practice_attempt_device_lock(db, attempt_id)
+        return RedirectResponse(
+            url=f"/tutor/practice-exams/{attempt.practice_exam_id}?msg={quote('Device lock cleared for this attempt.', safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except PracticeExamNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

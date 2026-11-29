@@ -346,6 +346,21 @@ class StudentPracticeAttempt(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    active_session_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("user_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    multi_device_attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+    last_multi_device_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
     total_correct: Mapped[int] = mapped_column(
         Integer,
         default=0,

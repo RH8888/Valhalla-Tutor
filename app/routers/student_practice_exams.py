@@ -20,6 +20,7 @@ from app.models.practice_exam import PracticeExamBooklet, StudentPracticeAttempt
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.practice_exam_service import (
+    PracticeExamDeviceLockError,
     PracticeExamLockedError,
     PracticeExamNotFoundError,
     PracticeExamValidationError,
@@ -50,7 +51,7 @@ def get_student_practice_exams(
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
-    exams = get_student_available_practice_exams(db, current_user)
+    exams = get_student_available_practice_exams(db, current_user, session_id=current_session.id)
     return templates.TemplateResponse(
         request=request,
         name="student/practice_exams/list.html",
@@ -72,7 +73,7 @@ def post_start_practice_exam(
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
-        attempt = start_practice_attempt(db, current_user, exam_id)
+        attempt = start_practice_attempt(db, current_user, exam_id, session_id=current_session.id)
         # Find active booklet attempt
         active_b_attempt = next((ba for ba in attempt.booklet_attempts if not ba.is_locked), None)
         if not active_b_attempt:
@@ -95,6 +96,7 @@ def download_student_practice_booklet(
     attempt_id: Optional[uuid.UUID] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
 ):
     booklet = db.query(PracticeExamBooklet).filter(PracticeExamBooklet.id == booklet_id).first()
     if not booklet:
@@ -137,9 +139,15 @@ def download_student_practice_booklet(
         if not attempt:
             raise HTTPException(status_code=403, detail="Active exam attempt required to download booklet.")
 
-    # 3. Check that the requested booklet is unlocked for that attempt
+    # 3. Check that the requested booklet is unlocked for that attempt & session device matches
     try:
-        state = get_student_booklet_state(db, attempt.id, booklet.id, student_id=current_user.id)
+        state = get_student_booklet_state(
+            db,
+            attempt.id,
+            booklet.id,
+            student_id=current_user.id,
+            session_id=current_session.id,
+        )
     except PracticeExamNotFoundError:
         raise HTTPException(status_code=404, detail="Booklet or attempt not found.")
     except PracticeExamValidationError as exc:
@@ -168,12 +176,14 @@ def download_student_practice_booklet_with_attempt(
     booklet_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
 ):
     return download_student_practice_booklet(
         booklet_id=booklet_id,
         attempt_id=attempt_id,
         db=db,
         current_user=current_user,
+        current_session=current_session,
     )
 
 
@@ -189,7 +199,13 @@ def get_booklet_runner(
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
-        state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=current_user.id)
+        state = get_student_booklet_state(
+            db,
+            attempt_id,
+            booklet_id,
+            student_id=current_user.id,
+            session_id=current_session.id,
+        )
         attempt = state["attempt"]
 
         # 1. If attempt is completed, redirect to results (or exam list if sealed results are pending)
@@ -231,6 +247,7 @@ def get_booklet_runner(
                 booklet_id=booklet_id,
                 answers={},
                 advance_to_next=True,
+                session_id=current_session.id,
             )
             if res.get("completed"):
                 if res.get("results_pending"):
@@ -265,6 +282,11 @@ def get_booklet_runner(
                 "current_user": current_user,
                 "current_session": current_session,
             },
+        )
+    except PracticeExamDeviceLockError as exc:
+        return RedirectResponse(
+            url=f"/student/practice-exams?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
         )
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
@@ -322,6 +344,7 @@ def post_save_single_answer(
             booklet_id=booklet_id,
             question_number=q_num,
             selected_choice=choice,
+            session_id=current_session.id,
         )
         return JSONResponse(
             status_code=200,
@@ -331,6 +354,8 @@ def post_save_single_answer(
                 "selected_choice": ans.selected_choice,
             },
         )
+    except PracticeExamDeviceLockError as exc:
+        return JSONResponse(status_code=403, content={"status": "device_locked", "detail": str(exc)})
     except PracticeExamLockedError as exc:
         return JSONResponse(status_code=423, content={"status": "locked", "detail": str(exc)})
     except PracticeExamValidationError as exc:
@@ -366,8 +391,18 @@ def post_save_booklet_answers(
         except (ValueError, TypeError):
             raise HTTPException(status_code=400, detail="Question numbers and choices must be integers.")
         try:
-            submit_booklet_answers(db, current_user, attempt_id, booklet_id, answers, advance_to_next=False)
+            submit_booklet_answers(
+                db,
+                current_user,
+                attempt_id,
+                booklet_id,
+                answers,
+                advance_to_next=False,
+                session_id=current_session.id,
+            )
             return JSONResponse(status_code=200, content={"status": "ok"})
+        except PracticeExamDeviceLockError as exc:
+            return JSONResponse(status_code=403, content={"status": "device_locked", "detail": str(exc)})
         except PracticeExamLockedError as exc:
             return JSONResponse(status_code=423, content={"status": "locked", "detail": str(exc)})
         except PracticeExamNotFoundError as exc:
@@ -377,9 +412,20 @@ def post_save_booklet_answers(
             return JSONResponse(status_code=code, content={"status": "error", "detail": str(exc)})
 
     try:
-        state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=current_user.id)
+        state = get_student_booklet_state(
+            db,
+            attempt_id,
+            booklet_id,
+            student_id=current_user.id,
+            session_id=current_session.id,
+        )
     except PracticeExamNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except PracticeExamDeviceLockError as exc:
+        return RedirectResponse(
+            url=f"/student/practice-exams?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
     questions = state["questions"]
@@ -397,6 +443,7 @@ def post_save_booklet_answers(
             booklet_id=booklet_id,
             answers=answers,
             advance_to_next=False,
+            session_id=current_session.id,
         )
         return RedirectResponse(
             url=f"/student/practice-exams/attempts/{attempt_id}/booklets/{booklet_id}?msg=Answers saved",
@@ -448,9 +495,20 @@ def post_submit_booklet_and_advance(
                             )
     else:
         try:
-            state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=current_user.id)
+            state = get_student_booklet_state(
+                db,
+                attempt_id,
+                booklet_id,
+                student_id=current_user.id,
+                session_id=current_session.id,
+            )
         except PracticeExamNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+        except PracticeExamDeviceLockError as exc:
+            return RedirectResponse(
+                url=f"/student/practice-exams?err={quote(str(exc), safe='')}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
         except PracticeExamValidationError as exc:
             raise HTTPException(status_code=403, detail=str(exc))
         for q in state["questions"]:
@@ -465,10 +523,11 @@ def post_submit_booklet_and_advance(
             booklet_id=booklet_id,
             answers=answers,
             advance_to_next=True,
+            session_id=current_session.id,
         )
         if res.get("completed"):
             if res.get("results_pending"):
-                redirect_url = f"/student/practice-exams?msg={quote('Your exam has been submitted securely. Results will be available after the deadline + 30 minutes once processed.', safe='')}"
+                redirect_url = f"/student/practice-exams?msg={quote('Your exam has been submitted securely. Results will be available once processed by your tutor.', safe='')}"
             else:
                 redirect_url = f"/student/practice-exams/attempts/{attempt_id}/results?msg=Practice exam completed! Review your results below."
         else:
@@ -478,6 +537,13 @@ def post_submit_booklet_and_advance(
         if is_json:
             return JSONResponse(status_code=200, content={"status": "ok", "completed": res.get("completed"), "redirect_url": redirect_url})
         return RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+    except PracticeExamDeviceLockError as exc:
+        if is_json:
+            return JSONResponse(status_code=403, content={"status": "device_locked", "detail": str(exc)})
+        return RedirectResponse(
+            url=f"/student/practice-exams?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
     except PracticeExamLockedError as exc:
         if is_json:
             return JSONResponse(status_code=423, content={"status": "locked", "detail": str(exc)})

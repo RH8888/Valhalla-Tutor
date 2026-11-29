@@ -447,9 +447,16 @@
                             <tr class="hover:bg-slate-50 transition">
                                 <td class="px-6 py-4 font-semibold text-slate-900 whitespace-nowrap">{{ att.student.full_name }}</td>
                                 <td class="px-4 py-4 text-center whitespace-nowrap">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold {% if att.status == 'COMPLETED' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
-                                        {{ att.status | fa_status }}
-                                    </span>
+                                    <div class="flex flex-col items-center gap-1">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold {% if att.status == 'COMPLETED' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                                            {{ att.status | fa_status }}
+                                        </span>
+                                        {% if att.multi_device_attempts and att.multi_device_attempts > 0 %}
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 tnum">
+                                                ⚠️ {{ _("Other Device Blocked ({count})", count=(att.multi_device_attempts | fa_digits)) }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
                                 </td>
                                 <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap tnum">{{ (att.started_at | local_dt if is_rtl() else att.started_at.strftime('%Y-%m-%d %H:%M')) if att.started_at else '—' }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap tnum">{{ (att.completed_at | local_dt if is_rtl() else att.completed_at.strftime('%Y-%m-%d %H:%M')) if att.completed_at else _("In Progress") }}</td>
@@ -461,15 +468,25 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-6 py-4 text-end whitespace-nowrap">
-                                    {% if exam.is_sealed_exam and not results_released %}
-                                        <span class="text-xs text-slate-400 italic">{{ _("Pending Unlock") }}</span>
-                                    {% elif att.status == 'COMPLETED' %}
-                                        <a href="/tutor/practice-exams/attempts/{{ att.id }}" class="text-indigo-600 hover:text-indigo-900 font-medium text-xs bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-md transition">
-                                            {{ _("View Results") }} <span class="inline-block rtl:rotate-180">&rarr;</span>
-                                        </a>
-                                    {% else %}
-                                        <span class="text-xs text-slate-400 italic">{{ _("In Progress") }}</span>
-                                    {% endif %}
+                                    <div class="inline-flex items-center gap-2">
+                                        {% if att.status == 'IN_PROGRESS' and att.active_session_id %}
+                                            <form method="POST" action="/tutor/practice-exams/attempts/{{ att.id }}/reset-device-lock" class="inline">
+                                                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                                <button type="submit" class="text-xs font-semibold px-2.5 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+                                                    🔓 {{ _("Reset Device Lock") }}
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                        {% if exam.is_sealed_exam and not results_released %}
+                                            <span class="text-xs text-slate-400 italic">{{ _("Pending Unlock") }}</span>
+                                        {% elif att.status == 'COMPLETED' %}
+                                            <a href="/tutor/practice-exams/attempts/{{ att.id }}" class="text-indigo-600 hover:text-indigo-900 font-medium text-xs bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-md transition">
+                                                {{ _("View Results") }} <span class="inline-block rtl:rotate-180">&rarr;</span>
+                                            </a>
+                                        {% else %}
+                                            <span class="text-xs text-slate-400 italic">{{ _("In Progress") }}</span>
+                                        {% endif %}
+                                    </div>
                                 </td>
                             </tr>
                         {% endfor %}
