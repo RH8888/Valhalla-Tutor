@@ -256,6 +256,20 @@ def get_booklet_runner(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+def _parse_optional_choice(raw_val: Any) -> Optional[int]:
+    """Parse an optional choice value where None or blank string clears the answer."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, bool):
+        raise ValueError("Choice cannot be boolean.")
+    if isinstance(raw_val, str):
+        cleaned = raw_val.strip()
+        if cleaned == "":
+            return None
+        return int(cleaned)
+    return int(raw_val)
+
+
 @router.post("/attempts/{attempt_id}/booklets/{booklet_id}/answers")
 @router.post("/attempts/{attempt_id}/booklets/{booklet_id}/answer")
 def post_save_single_answer(
@@ -279,12 +293,10 @@ def post_save_single_answer(
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="question_number must be an integer.")
 
-    choice = body.get("selected_choice")
-    if choice is not None:
-        try:
-            choice = int(choice)
-        except (ValueError, TypeError):
-            raise HTTPException(status_code=400, detail="selected_choice must be 1, 2, 3, or 4.")
+    try:
+        choice = _parse_optional_choice(body.get("selected_choice"))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="selected_choice must be 1, 2, 3, or 4.")
 
     try:
         ans = save_student_answer(
@@ -334,7 +346,7 @@ def post_save_booklet_answers(
         if not isinstance(raw_answers, dict):
             raise HTTPException(status_code=400, detail="answers must be an object.")
         try:
-            answers = {int(k): (int(v) if v is not None else None) for k, v in raw_answers.items()}
+            answers = {int(k): _parse_optional_choice(v) for k, v in raw_answers.items()}
         except (ValueError, TypeError):
             raise HTTPException(status_code=400, detail="Question numbers and choices must be integers.")
         try:
@@ -411,7 +423,13 @@ def post_submit_booklet_and_advance(
             if isinstance(raw_ans, dict):
                 for k, v in raw_ans.items():
                     if str(k).isdigit():
-                        answers[int(k)] = int(v) if v is not None and str(v).isdigit() else None
+                        try:
+                            answers[int(k)] = _parse_optional_choice(v)
+                        except (ValueError, TypeError):
+                            raise HTTPException(
+                                status_code=400,
+                                detail="Question choices must be 1, 2, 3, 4, or empty.",
+                            )
     else:
         try:
             state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=current_user.id)

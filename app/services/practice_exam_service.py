@@ -601,7 +601,9 @@ def save_student_answer(
     if not q_def:
         raise PracticeExamValidationError(f"Question {question_number} does not exist in this practice exam.")
 
-    if selected_choice is not None and selected_choice not in [1, 2, 3, 4]:
+    if isinstance(selected_choice, str) and selected_choice.strip() == "":
+        selected_choice = None
+    if isinstance(selected_choice, bool) or (selected_choice is not None and selected_choice not in [1, 2, 3, 4]):
         raise PracticeExamValidationError(f"Invalid choice '{selected_choice}' for question {question_number}. Must be 1, 2, 3, or 4.")
 
     ans_rec = (
@@ -624,6 +626,8 @@ def save_student_answer(
         if ans_rec.booklet_attempt_id != b_attempt.id:
             raise PracticeExamLockedError(f"Question {question_number} belongs to another booklet and cannot be modified.")
         ans_rec.selected_choice = selected_choice
+        if selected_choice is None:
+            ans_rec.is_correct = None
 
     db.commit()
     db.refresh(ans_rec)
@@ -692,7 +696,9 @@ def submit_booklet_answers(
         for q_num, choice in answers.items():
             if q_num not in valid_q_nums:
                 continue
-            if choice is not None and choice not in [1, 2, 3, 4]:
+            if isinstance(choice, str) and choice.strip() == "":
+                choice = None
+            if isinstance(choice, bool) or (choice is not None and choice not in [1, 2, 3, 4]):
                 raise PracticeExamValidationError(f"Invalid choice '{choice}' for question {q_num}. Must be 1, 2, 3, or 4.")
 
             ans_rec = (
@@ -704,6 +710,8 @@ def submit_booklet_answers(
                 .first()
             )
             if not ans_rec:
+                if choice is None:
+                    continue
                 ans_rec = StudentPracticeAnswer(
                     attempt_id=attempt.id,
                     booklet_attempt_id=b_attempt.id,
@@ -715,6 +723,8 @@ def submit_booklet_answers(
                 if ans_rec.booklet_attempt_id != b_attempt.id:
                     raise PracticeExamLockedError(f"Question {q_num} belongs to another booklet and cannot be modified.")
                 ans_rec.selected_choice = choice
+                if choice is None:
+                    ans_rec.is_correct = None
                 ans_rec.booklet_attempt_id = b_attempt.id
 
         db.flush()

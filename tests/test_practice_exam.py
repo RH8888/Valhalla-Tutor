@@ -548,3 +548,165 @@ def test_practice_exam_booklet_download_authorization(
     res2_unlocked = client.get(f"/student/practice-exams/booklets/{b2.id}/download")
     assert res2_unlocked.status_code == 200
     assert res2_unlocked.content == b"%PDF-1.4 Mock Booklet 2"
+
+
+def test_clear_saved_answer_persists_unanswered_and_scores_as_blank(
+    db_session: Session, practice_setup
+):
+    import json
+    from starlette.requests import Request
+    from app.routers.student_practice_exams import get_booklet_runner, post_save_single_answer
+    from app.services.practice_exam_service import save_student_answer
+
+    setup = practice_setup
+    student = setup["st_riazi_11"]
+    other_student = setup["st_tajrobi_11"]
+    sub_geom = setup["sub_geom"]
+
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون پاک کردن گزینه",
+        grade="11",
+        academic_track_id=setup["track_riazi"].id,
+        is_timed=False,
+    )
+    booklet = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه ۱",
+        pdf_file_path="mock_clear.pdf",
+        pdf_file_name="mock_clear.pdf",
+        question_start=1,
+        question_end=3,
+    )
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [
+            {"question_number": 1, "correct_choice": 1, "subject_id": sub_geom.id},
+            {"question_number": 2, "correct_choice": 2, "subject_id": sub_geom.id},
+            {"question_number": 3, "correct_choice": 3, "subject_id": sub_geom.id},
+        ],
+    )
+
+    attempt = start_practice_attempt(db_session, student, exam.id)
+    _, sess_rec = create_session(db_session, student)
+
+    def _dummy_request(path: str = "/") -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "raw_path": path.encode("ascii"),
+                "query_string": b"",
+                "headers": [],
+                "scheme": "http",
+                "server": ("testserver", 80),
+            }
+        )
+
+    # 1. Select Q1=1 (correct) and Q2=4 (wrong)
+    save_student_answer(db_session, student, attempt.id, booklet.id, 1, 1)
+    save_student_answer(db_session, student, attempt.id, booklet.id, 2, 4)
+    state_before = get_student_booklet_state(db_session, attempt.id, booklet.id, student_id=student.id)
+    assert state_before["answers_map"][1] == 1
+    assert state_before["answers_map"][2] == 4
+
+    # 2. Clear Q2 via JSON endpoint with null, then test re-select + clear via empty string ""
+    res_clear_null = post_save_single_answer(
+        request=_dummy_request(),
+        attempt_id=attempt.id,
+        booklet_id=booklet.id,
+        payload=({"question_number": 2, "selected_choice": None}, None, None),
+        db=db_session,
+        current_user=student,
+        current_session=sess_rec,
+    )
+    assert res_clear_null.status_code == 200
+    assert json.loads(res_clear_null.body)["selected_choice"] is None
+
+    save_student_answer(db_session, student, attempt.id, booklet.id, 2, 3)
+    res_clear_empty = post_save_single_answer(
+        request=_dummy_request(),
+        attempt_id=attempt.id,
+        booklet_id=booklet.id,
+        payload=({"question_number": 2, "selected_choice": ""}, None, None),
+        db=db_session,
+        current_user=student,
+        current_session=sess_rec,
+    )
+    assert res_clear_empty.status_code == 200
+    assert json.loads(res_clear_empty.body)["selected_choice"] is None
+
+    # 3. Reloading booklet state & runner HTML shows Q1 checked, Q2 unselected
+    state_after = get_student_booklet_state(db_session, attempt.id, booklet.id, student_id=student.id)
+    assert state_after["answers_map"].get(1) == 1
+    assert state_after["answers_map"].get(2) is None
+
+    runner_resp = get_booklet_runner(
+        request=_dummy_request(f"/student/practice-exams/attempts/{attempt.id}/booklets/{booklet.id}"),
+        attempt_id=attempt.id,
+        booklet_id=booklet.id,
+        db=db_session,
+        current_user=student,
+        current_session=sess_rec,
+    )
+    assert runner_resp.status_code == 200
+    html = runner_resp.body.decode("utf-8")
+    assert 'name="q_1" value="1" checked' in html
+    assert 'name="q_2" value="1" checked' not in html
+    assert 'name="q_2" value="2" checked' not in html
+    assert 'name="q_2" value="3" checked' not in html
+    assert 'name="q_2" value="4" checked' not in html
+    assert 'id="answered_counter"' in html
+    assert 'id="question_navigator"' in html
+
+    # 4. Ownership guard when clearing another student's attempt
+    res_other = post_save_single_answer(
+        request=_dummy_request(),
+        attempt_id=attempt.id,
+        booklet_id=booklet.id,
+        payload=({"question_number": 1, "selected_choice": None}, None, None),
+        db=db_session,
+        current_user=other_student,
+        current_session=sess_rec,
+    )
+    assert res_other.status_code == 400
+
+    # 5. Finalize submission with Q2 cleared (None) and Q3 never answered -> both unanswered (0 penalty)
+    res_submit = submit_booklet_answers(
+        db_session,
+        student,
+        attempt.id,
+        booklet.id,
+        answers={1: 1, 2: None, 3: None},
+        advance_to_next=True,
+    )
+    assert res_submit["completed"] is True
+
+    # Completed attempt rejects subsequent clear attempts
+    res_completed = post_save_single_answer(
+        request=_dummy_request(),
+        attempt_id=attempt.id,
+        booklet_id=booklet.id,
+        payload=({"question_number": 1, "selected_choice": None}, None, None),
+        db=db_session,
+        current_user=student,
+        current_session=sess_rec,
+    )
+    assert res_completed.status_code == 400
+
+    # Verify scoring & detailed breakdown treat cleared Q2 identically to never-answered Q3
+    detailed = get_practice_exam_detailed_results(db_session, attempt.id)
+    assert detailed["total_correct"] == 1
+    assert detailed["total_incorrect"] == 0
+    assert detailed["total_unanswered"] == 2
+    assert detailed["overall_percentage"] == 33.33
+    assert detailed["individual_subjects"][0]["unanswered"] == 2
+    assert detailed["individual_subjects"][0]["incorrect"] == 0
+
+    # Verify runner template includes deselect-on-reclick & safe DOM counter/navigator hooks
+    assert "selectedChoices" in html
+    assert "r.checked = false;" in html
+    assert "queueAnswerSave(qNum, null);" in html
