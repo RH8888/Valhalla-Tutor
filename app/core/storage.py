@@ -1,7 +1,9 @@
+import mimetypes
 import os
+import re
 import uuid
 from pathlib import Path
-from typing import Tuple
+from typing import Optional, Tuple
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import settings
@@ -18,6 +20,12 @@ REPORT_CARD_ALLOWED_MIMES = {
     "image/webp",
 }
 REPORT_CARD_MAX_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+CHAT_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+CHAT_VOICE_EXTENSIONS = {".webm", ".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a", ".mp4", ".aac"}
+CHAT_DOC_EXTENSIONS = {".pdf", ".txt", ".csv", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip", ".rar"}
+CHAT_ALLOWED_EXTENSIONS = CHAT_IMAGE_EXTENSIONS | CHAT_VOICE_EXTENSIONS | CHAT_DOC_EXTENSIONS
+CHAT_MAX_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
 
 
 def get_upload_base_path() -> Path:
@@ -144,4 +152,160 @@ def get_absolute_file_path(relative_path: str) -> Path:
         raise FilePathTraversalError("Path traversal or absolute paths are not permitted.")
 
     return target
+
+
+def validate_chat_magic_bytes(header: bytes, ext: str) -> bool:
+    """Verify file signature matches allowed chat image, audio/voice, or document formats."""
+    if not header:
+        return False
+    ext = ext.lower()
+    if ext in {".pdf", ".png", ".jpg", ".jpeg", ".webp"}:
+        return validate_magic_bytes(header, ext)
+    if ext == ".gif":
+        return header.startswith(b"GIF87a") or header.startswith(b"GIF89a")
+    if ext in {".zip", ".docx", ".xlsx", ".pptx"}:
+        return header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"))
+    if ext in {".doc", ".xls", ".ppt"}:
+        return header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+    if ext == ".rar":
+        return header.startswith(b"Rar!\x1a\x07")
+    if ext in {".txt", ".csv"}:
+        if b"\x00" in header:
+            return False
+        try:
+            header.decode("utf-8", errors="strict")
+            return True
+        except UnicodeDecodeError:
+            # Allow multi-byte char split at end of 1KB header
+            try:
+                header[:-4].decode("utf-8", errors="strict")
+                return True
+            except UnicodeDecodeError:
+                return False
+    if ext == ".webm":
+        return header.startswith(b"\x1a\x45\xdf\xa3")
+    if ext in {".ogg", ".oga", ".opus"}:
+        return header.startswith(b"OggS")
+    if ext == ".wav":
+        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE"
+    if ext in {".m4a", ".mp4"}:
+        return len(header) >= 12 and header[4:8] == b"ftyp"
+    if ext == ".mp3":
+        return header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)
+    if ext == ".aac":
+        return header.startswith(b"ADIF") or (len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xF0) == 0xF0)
+    return False
+
+
+_EXT_MIME_FALLBACK = {
+    ".webm": "audio/webm",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/opus",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".aac": "audio/aac",
+    ".webp": "image/webp",
+    ".pdf": "application/pdf",
+}
+
+
+def save_chat_attachment(
+    file: UploadFile,
+    preferred_kind: Optional[str] = None,
+) -> Tuple[str, str, str, int, str]:
+    """
+    Validate and store a chat attachment (image, voice message, or document).
+    Returns (relative_storage_path, original_filename, mime_type, size_bytes, attachment_kind).
+    """
+    raw_name = os.path.basename(file.filename or "attachment")
+    safe_orig = re.sub(r"[\r\n\x00/\\]+", "_", raw_name).strip() or "attachment"
+    ext = os.path.splitext(safe_orig)[1].lower()
+
+    if ext not in CHAT_ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File extension '{ext}' is not permitted in chat.",
+        )
+
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_ct in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Active web scripts or HTML files are not permitted.",
+        )
+
+    if ext in CHAT_IMAGE_EXTENSIONS:
+        kind = "image"
+    elif ext in CHAT_VOICE_EXTENSIONS or (preferred_kind == "voice" and ext in CHAT_VOICE_EXTENSIONS):
+        kind = "voice"
+    else:
+        kind = "file"
+
+    guessed_mime = raw_ct if (raw_ct and raw_ct != "application/octet-stream") else (
+        _EXT_MIME_FALLBACK.get(ext) or mimetypes.guess_type(safe_orig)[0] or "application/octet-stream"
+    )
+    if kind == "voice" and guessed_mime.startswith("video/"):
+        guessed_mime = guessed_mime.replace("video/", "audio/", 1)
+
+    subfolder = "chat_attachments"
+    folder_path = get_upload_base_path() / subfolder
+    folder_path.mkdir(parents=True, exist_ok=True)
+
+    safe_filename = f"{uuid.uuid4().hex}{ext}"
+    target_path = folder_path / safe_filename
+
+    chunk_size = 64 * 1024
+    total_bytes = 0
+    checked_magic = False
+
+    try:
+        file.file.seek(0)
+        with open(target_path, "wb") as f:
+            while True:
+                chunk = file.file.read(chunk_size)
+                if not chunk:
+                    break
+                if not checked_magic:
+                    if not validate_chat_magic_bytes(chunk[:1024], ext):
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"File content does not match the '{ext}' file signature.",
+                        )
+                    checked_magic = True
+                total_bytes += len(chunk)
+                if total_bytes > CHAT_MAX_SIZE_BYTES:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"File exceeds maximum allowed size of {CHAT_MAX_SIZE_BYTES // (1024 * 1024)} MB.",
+                    )
+                f.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty.",
+            )
+    except Exception:
+        if target_path.exists():
+            try:
+                target_path.unlink()
+            except OSError:
+                pass
+        raise
+
+    return f"{subfolder}/{safe_filename}", safe_orig[:255], guessed_mime[:120], total_bytes, kind
+
+
+def delete_stored_file(relative_path: Optional[str]) -> None:
+    """Safely delete an uploaded file relative to upload root if it exists."""
+    if not relative_path:
+        return
+    try:
+        target = get_absolute_file_path(relative_path)
+        if target.exists() and target.is_file():
+            target.unlink()
+    except (OSError, ValueError, FilePathTraversalError):
+        pass
 

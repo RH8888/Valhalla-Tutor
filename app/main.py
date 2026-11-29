@@ -110,7 +110,7 @@ async def add_security_headers(request: Request, call_next):
             "img-src 'self' data: https:; "
             "font-src 'self' data: https:; "
             "connect-src 'self'; "
-            "media-src 'self'; "
+            "media-src 'self' blob:; "
             "object-src 'none'; "
             "frame-ancestors 'self'; "
             "base-uri 'self'; "

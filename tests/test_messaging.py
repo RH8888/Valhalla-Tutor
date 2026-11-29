@@ -361,3 +361,129 @@ def test_multiline_content_and_rate_limit(
     )
     assert res_rate_limited.status_code == 429
     assert "rate limit exceeded" in res_rate_limited.json()["detail"].lower()
+
+
+def test_file_and_voice_attachments_edit_delete_and_read_sync(
+    client: TestClient,
+    db_session: Session,
+    tutor_session,
+    student_session,
+    student2_session,
+    student_user: User,
+    tutor_user: User,
+    tmp_path,
+    monkeypatch,
+):
+    """Verify file sending, voice messages, edit, delete, attachment auth, and Telegram read ticks."""
+    from app.core.config import settings
+    from app.core.storage import get_absolute_file_path
+
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+
+    student_token, student_rec = student_session
+    tutor_token, tutor_rec = tutor_session
+    _, student2_token, _ = student2_session
+
+    # 1. Student sends a PDF attachment without text caption
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    res_file = client.post(
+        "/student/chat/send",
+        data={"content": ""},
+        files={"attachment": ("homework.pdf", pdf_bytes, "application/pdf")},
+        headers={"X-CSRF-Token": student_rec.csrf_token},
+    )
+    assert res_file.status_code == 200
+    assert "homework.pdf" in res_file.text
+
+    conv = get_or_create_conversation(db_session, student_id=student_user.id)
+    msgs, _ = list_messages(db_session, conv.id)
+    file_msg = msgs[-1]
+    assert file_msg.attachment_kind == "file"
+    assert file_msg.attachment_name == "homework.pdf"
+    assert get_absolute_file_path(file_msg.attachment_path).exists()
+
+    # Single tick shown before tutor reads it
+    assert 'data-is-read="false"' in res_file.text
+
+    # 2. Student sends a voice message (WebM Opus)
+    webm_bytes = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
+    res_voice = client.post(
+        "/student/chat/send",
+        data={"content": "", "attachment_kind": "voice", "voice_duration_seconds": "14"},
+        files={"attachment": ("voice_1.webm", webm_bytes, "audio/webm")},
+        headers={"X-CSRF-Token": student_rec.csrf_token},
+    )
+    assert res_voice.status_code == 200
+    assert "<audio" in res_voice.text
+    assert "00:14" in res_voice.text
+
+    msgs, _ = list_messages(db_session, conv.id)
+    voice_msg = msgs[-1]
+    assert voice_msg.attachment_kind == "voice"
+    assert voice_msg.voice_duration_seconds == 14
+
+    # 3. Other student cannot download student 1's attachment
+    client.cookies.set(SESSION_COOKIE_NAME, student2_token)
+    res_forbid = client.get(f"/student/chat/attachments/{file_msg.id}")
+    assert res_forbid.status_code == 403
+
+    # 4. Tutor downloads attachment and opens conversation (marks messages as read)
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    res_dl = client.get(f"/tutor/messages/attachments/{file_msg.id}")
+    assert res_dl.status_code == 200
+    assert res_dl.content == pdf_bytes
+
+    res_open = client.get(f"/tutor/messages/student/{student_user.id}")
+    assert res_open.status_code == 200
+
+    # 5. Student sync endpoint now reports both messages as read (for double-tick upgrade)
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    res_sync = client.get(f"/student/chat/sync?ids={file_msg.id},{voice_msg.id}")
+    assert res_sync.status_code == 200
+    sync_data = res_sync.json()
+    assert str(file_msg.id) in sync_data["read_ids"]
+    assert str(voice_msg.id) in sync_data["read_ids"]
+
+    # 6. Student edits own file message caption; tutor cannot edit student's message
+    res_edit = client.post(
+        f"/student/chat/messages/{file_msg.id}/edit",
+        data={"content": "Updated PDF caption"},
+        headers={"X-CSRF-Token": student_rec.csrf_token},
+    )
+    assert res_edit.status_code == 200
+    assert "Updated PDF caption" in res_edit.text
+    assert 'data-is-read="true"' in res_edit.text
+
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    res_edit_forbid = client.post(
+        f"/tutor/messages/messages/{file_msg.id}/edit",
+        data={"content": "Hijacked"},
+        headers={"X-CSRF-Token": tutor_rec.csrf_token},
+    )
+    assert res_edit_forbid.status_code == 403
+
+    # 7. Student deletes own voice message -> DB row and file on disk removed
+    stored_voice_path = get_absolute_file_path(voice_msg.attachment_path)
+    assert stored_voice_path.exists()
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    res_del = client.post(
+        f"/student/chat/messages/{voice_msg.id}/delete",
+        headers={"X-CSRF-Token": student_rec.csrf_token},
+    )
+    assert res_del.status_code == 200
+    assert res_del.text == ""
+    assert not stored_voice_path.exists()
+
+    msgs_after, _ = list_messages(db_session, conv.id)
+    assert all(m.id != voice_msg.id for m in msgs_after)
+
+    # 8. Dangerous HTML/SVG upload is rejected
+    res_bad_ext = client.post(
+        "/student/chat/send",
+        data={"content": ""},
+        files={"attachment": ("evil.svg", b"<svg></svg>", "image/svg+xml")},
+        headers={"X-CSRF-Token": student_rec.csrf_token},
+    )
+    assert res_bad_ext.status_code == 400
+

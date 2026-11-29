@@ -2353,5 +2353,17 @@
   "Academic Track (Optional)": "Academic Track (Optional)",
   "All Tracks (Shared)": "All Tracks (Shared)",
   "Select a track to restrict this book to students in that track, or leave shared for all tracks.": "Select a track to restrict this book to students in that track, or leave shared for all tracks.",
-  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "Select a track to restrict this course to students in that track, or leave shared for all tracks."
+  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "Select a track to restrict this course to students in that track, or leave shared for all tracks.",
+  "edited": "edited",
+  "edit_message": "Edit message",
+  "delete_message": "Delete message",
+  "confirm_delete_message": "Delete this message?",
+  "attach_file": "Attach file or image",
+  "record_voice": "Record voice message",
+  "recording_voice": "Recording...",
+  "send_voice": "Send voice",
+  "voice_message_label": "Voice message",
+  "image_attachment_label": "Image",
+  "file_attachment_label": "Attachment",
+  "max_15mb_attachment_hint": "Max attachment/voice size: 15 MB"
 }

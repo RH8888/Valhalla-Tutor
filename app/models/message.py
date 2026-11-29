@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, Uuid, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.timezone import now_utc
@@ -71,7 +71,10 @@ class Conversation(Base):
 class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
-        CheckConstraint("length(trim(content)) > 0", name="ck_messages_content_not_empty"),
+        CheckConstraint(
+            "length(trim(content)) > 0 OR attachment_path IS NOT NULL",
+            name="ck_messages_has_content_or_attachment",
+        ),
         CheckConstraint("length(content) <= 5000", name="ck_messages_content_max_length"),
         Index("ix_messages_conv_created", "conversation_id", "created_at"),
         Index("ix_messages_conv_is_read", "conversation_id", "is_read"),
@@ -97,6 +100,31 @@ class Message(Base):
     content: Mapped[str] = mapped_column(
         String(5000),
         nullable=False,
+        default="",
+    )
+    attachment_path: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+    attachment_name: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    attachment_mime: Mapped[Optional[str]] = mapped_column(
+        String(120),
+        nullable=True,
+    )
+    attachment_size: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    attachment_kind: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+    voice_duration_seconds: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
     )
     is_read: Mapped[bool] = mapped_column(
         Boolean,
@@ -105,6 +133,10 @@ class Message(Base):
         index=True,
     )
     read_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    edited_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )

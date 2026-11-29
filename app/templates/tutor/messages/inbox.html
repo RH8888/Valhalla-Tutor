@@ -88,6 +88,7 @@
     </div>
 </div>
 
+<script src="/static/js/chat.js"></script>
 <script>
 function openSelectedStudentChat() {
     const select = document.getElementById('modal-student-select');
@@ -96,42 +97,5 @@ function openSelectedStudentChat() {
     document.getElementById('new-chat-modal').classList.add('hidden');
     window.location.href = '/tutor/messages?student_id=' + studentId;
 }
-
-function getLastMessageTime() {
-    const list = document.querySelectorAll('#messages-list [data-created-at]');
-    if (list.length > 0) {
-        return list[list.length - 1].getAttribute('data-created-at');
-    }
-    return '';
-}
-
-function scrollToBottom() {
-    const container = document.getElementById('messages-container');
-    if (container) {
-        container.scrollTop = container.scrollHeight;
-    }
-}
-
-function removeEmptyState() {
-    const empty = document.getElementById('empty-state');
-    if (empty) {
-        empty.remove();
-    }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    scrollToBottom();
-    const input = document.getElementById('message-content');
-    if (input) {
-        input.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (this.value.trim().length > 0) {
-                    this.form.requestSubmit();
-                }
-            }
-        });
-    }
-});
 </script>
 {% endblock %}

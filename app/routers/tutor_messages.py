@@ -2,28 +2,34 @@ import uuid
 from datetime import datetime
 from typing import Optional
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_session, get_current_user, require_tutor, verify_csrf_token
 from app.core.rate_limit import enforce_message_rate_limit
 from app.core.templates import templates
-from app.models.message import Conversation
 from app.models.session import UserSession
 from app.models.user import User, UserRole
+from app.routers._chat_helpers import (
+    build_attachment_download_response,
+    handle_chat_send,
+    parse_uuid_list,
+)
 from app.services.message_service import (
     ConversationNotFoundError,
+    MessageNotFoundError,
     MessagePermissionError,
     MessageValidationError,
-    get_conversation_by_id,
+    delete_message,
+    edit_message,
+    get_conversation_sync_state,
     get_or_create_conversation,
     get_tutor_unread_count,
     list_messages,
     list_tutor_conversations,
     mark_messages_as_read,
-    send_message,
 )
 from app.services.user_service import list_students
 
@@ -147,20 +153,26 @@ def get_student_conversation_pane(
 def send_tutor_message(
     conversation_id: uuid.UUID,
     request: Request,
-    content: str = Form(...),
+    content: Optional[str] = Form(None),
+    attachment: Optional[UploadFile] = File(None),
+    attachment_kind: Optional[str] = Form(None),
+    voice_duration_seconds: Optional[int] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
-    """Send a reply to the student in this conversation."""
+    """Send a text, file, image, or voice reply to the student in this conversation."""
     enforce_message_rate_limit(f"user_{current_user.id}")
 
-    try:
-        msg = send_message(db, conversation_id=conversation_id, sender=current_user, content=content)
-    except MessageValidationError as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
-    except (ConversationNotFoundError, MessagePermissionError) as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    msg = handle_chat_send(
+        db=db,
+        conversation_id=conversation_id,
+        sender=current_user,
+        content=content,
+        attachment=attachment,
+        attachment_kind=attachment_kind,
+        voice_duration_seconds=voice_duration_seconds,
+    )
 
     return templates.TemplateResponse(
         request=request,
@@ -172,6 +184,79 @@ def send_tutor_message(
             "show_sender_name": False,
         },
     )
+
+
+@router.post("/messages/{message_id}/edit", response_class=HTMLResponse)
+def edit_tutor_message(
+    message_id: uuid.UUID,
+    request: Request,
+    content: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    """Edit an existing message sent by this tutor."""
+    try:
+        msg = edit_message(db, message_id=message_id, editor=current_user, content=content)
+    except MessageNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except MessagePermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except MessageValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    return templates.TemplateResponse(
+        request=request,
+        name="messaging/message_bubble.html",
+        context={
+            "msg": msg,
+            "current_user": current_user,
+            "current_session": current_session,
+            "show_sender_name": False,
+        },
+    )
+
+
+@router.post("/messages/{message_id}/delete", response_class=HTMLResponse)
+def delete_tutor_message(
+    message_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete an existing message sent by this tutor."""
+    try:
+        delete_message(db, message_id=message_id, actor=current_user)
+    except MessageNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except MessagePermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    return HTMLResponse("")
+
+
+@router.get("/attachments/{message_id}")
+def download_tutor_chat_attachment(
+    message_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Securely stream a file, image, or voice attachment from a student conversation."""
+    return build_attachment_download_response(db, message_id, current_user)
+
+
+@router.get("/{conversation_id}/sync")
+def sync_tutor_chat_state(
+    conversation_id: uuid.UUID,
+    ids: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return JSON read-receipt, edit, and deletion state for visible messages in conversation."""
+    msg_ids = parse_uuid_list(ids)
+    try:
+        state = get_conversation_sync_state(db, conversation_id, current_user, msg_ids)
+    except (ConversationNotFoundError, MessagePermissionError):
+        return JSONResponse({"read_ids": [], "existing_ids": [], "edited": {}})
+    return JSONResponse(state)
 
 
 @router.get("/{conversation_id}/poll")

@@ -2353,5 +2353,17 @@
   "Academic Track (Optional)": "رشته تحصیلی (اختیاری)",
   "All Tracks (Shared)": "همه رشته‌ها (مشترک)",
   "Select a track to restrict this book to students in that track, or leave shared for all tracks.": "برای محدود کردن این کتاب به دانش‌آموزان یک رشته خاص انتخاب کنید، یا برای اشتراک در همه رشته‌ها خالی بگذارید.",
-  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "برای محدود کردن این دوره به دانش‌آموزان یک رشته خاص انتخاب کنید، یا برای اشتراک در همه رشته‌ها خالی بگذارید."
+  "Select a track to restrict this course to students in that track, or leave shared for all tracks.": "برای محدود کردن این دوره به دانش‌آموزان یک رشته خاص انتخاب کنید، یا برای اشتراک در همه رشته‌ها خالی بگذارید.",
+  "edited": "ویرایش شده",
+  "edit_message": "ویرایش پیام",
+  "delete_message": "حذف پیام",
+  "confirm_delete_message": "آیا از حذف این پیام مطمئن هستید؟",
+  "attach_file": "پیوست فایل یا تصویر",
+  "record_voice": "ضبط پیام صوتی",
+  "recording_voice": "در حال ضبط صدا...",
+  "send_voice": "ارسال ویس",
+  "voice_message_label": "پیام صوتی",
+  "image_attachment_label": "تصویر",
+  "file_attachment_label": "فایل پیوست",
+  "max_15mb_attachment_hint": "حداکثر حجم فایل پیوست یا ویس: ۱۵ مگابایت"
 }

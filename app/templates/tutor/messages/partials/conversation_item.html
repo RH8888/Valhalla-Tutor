@@ -27,10 +27,25 @@
         </div>
     </div>
     <div class="mt-1.5">
-        <p class="text-xs text-slate-500 truncate bidi-auto">
+        <p class="text-xs text-slate-500 truncate bidi-auto flex items-center gap-1">
             {% if item.latest_message %}
-                {% if item.latest_message.sender_id == current_user.id %}<span class="text-slate-400 font-medium">{{ _('you_prefix') }}</span>{% endif %}
-                {{ item.latest_message.content }}
+                {% if item.latest_message.sender_id == current_user.id %}
+                    <span class="text-slate-400 font-medium">{{ _('you_prefix') }}</span>
+                    {% if item.latest_message.is_read %}
+                        <span class="text-sky-500 font-bold text-[11px]" title="{{ _('read_status') }}">✓✓</span>
+                    {% else %}
+                        <span class="text-slate-400 text-[11px]" title="{{ _('sent_status') }}">✓</span>
+                    {% endif %}
+                {% endif %}
+                {% if item.latest_message.content %}
+                    <span class="truncate">{{ item.latest_message.content }}</span>
+                {% elif item.latest_message.attachment_kind == 'voice' %}
+                    <span>🎤 {{ _('voice_message_label') }}</span>
+                {% elif item.latest_message.attachment_kind == 'image' %}
+                    <span>🖼️ {{ _('image_attachment_label') }}</span>
+                {% else %}
+                    <span>📎 {{ item.latest_message.attachment_name or _('file_attachment_label') }}</span>
+                {% endif %}
             {% else %}
                 <span class="italic text-slate-400">{{ _('no_messages_yet') }}</span>
             {% endif %}

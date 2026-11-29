@@ -4,6 +4,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import func, select, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.storage import delete_stored_file
 from app.core.timezone import now_utc
 from app.models.message import Conversation, Message
 from app.models.user import User, UserRole
@@ -23,6 +24,10 @@ class MessageValidationError(MessageError):
 
 
 class MessagePermissionError(MessageError):
+    pass
+
+
+class MessageNotFoundError(MessageError):
     pass
 
 
@@ -114,12 +119,18 @@ def send_message(
     db: Session,
     conversation_id: uuid.UUID,
     sender: User,
-    content: str,
+    content: Optional[str] = None,
+    attachment_path: Optional[str] = None,
+    attachment_name: Optional[str] = None,
+    attachment_mime: Optional[str] = None,
+    attachment_size: Optional[int] = None,
+    attachment_kind: Optional[str] = None,
+    voice_duration_seconds: Optional[int] = None,
     commit: bool = True,
 ) -> Message:
-    """Validate and send a text message in the conversation."""
+    """Validate and send a text, file, image, or voice message in the conversation."""
     content_stripped = (content or "").strip()
-    if not content_stripped:
+    if not content_stripped and not attachment_path:
         raise MessageValidationError("Message content cannot be empty.")
     if len(content_stripped) > 5000:
         raise MessageValidationError("Message cannot exceed 5,000 characters.")
@@ -144,6 +155,12 @@ def send_message(
         conversation_id=conversation_id,
         sender_id=sender.id,
         content=content_stripped,
+        attachment_path=attachment_path,
+        attachment_name=attachment_name,
+        attachment_mime=attachment_mime,
+        attachment_size=attachment_size,
+        attachment_kind=attachment_kind,
+        voice_duration_seconds=voice_duration_seconds,
         is_read=False,
         created_at=msg_now,
     )
@@ -157,6 +174,120 @@ def send_message(
     else:
         db.flush()
     return message
+
+
+def get_message_for_user(
+    db: Session,
+    message_id: uuid.UUID,
+    user: User,
+) -> Message:
+    """Retrieve a message while enforcing conversation access permissions."""
+    msg = db.execute(
+        select(Message)
+        .options(joinedload(Message.conversation), joinedload(Message.sender))
+        .where(Message.id == message_id)
+    ).scalar_one_or_none()
+    if not msg or not msg.conversation:
+        raise MessageNotFoundError("Message not found.")
+    conv = msg.conversation
+    if user.role == UserRole.STUDENT and conv.student_id != user.id:
+        raise MessagePermissionError("Access denied to message.")
+    if user.role == UserRole.TUTOR and conv.tutor_id is not None and conv.tutor_id != user.id:
+        raise MessagePermissionError("Access denied to message.")
+    return msg
+
+
+def edit_message(
+    db: Session,
+    message_id: uuid.UUID,
+    editor: User,
+    content: Optional[str],
+    commit: bool = True,
+) -> Message:
+    """Edit a message's text/caption if owned by editor."""
+    msg = get_message_for_user(db, message_id, editor)
+    if msg.sender_id != editor.id:
+        raise MessagePermissionError("You can only edit your own messages.")
+
+    content_stripped = (content or "").strip()
+    if not content_stripped and not msg.attachment_path:
+        raise MessageValidationError("Message content cannot be empty.")
+    if len(content_stripped) > 5000:
+        raise MessageValidationError("Message cannot exceed 5,000 characters.")
+
+    edit_now = now_utc()
+    msg.content = content_stripped
+    msg.edited_at = edit_now
+    msg.conversation.updated_at = edit_now
+
+    if commit:
+        db.commit()
+        db.refresh(msg)
+    else:
+        db.flush()
+    return msg
+
+
+def delete_message(
+    db: Session,
+    message_id: uuid.UUID,
+    actor: User,
+    commit: bool = True,
+) -> uuid.UUID:
+    """Delete a message (and any attachment on disk) if owned by actor. Returns conversation_id."""
+    msg = get_message_for_user(db, message_id, actor)
+    if msg.sender_id != actor.id:
+        raise MessagePermissionError("You can only delete your own messages.")
+
+    conv = msg.conversation
+    conv_id = conv.id
+    attachment_path = msg.attachment_path
+
+    db.delete(msg)
+    db.flush()
+
+    latest_ts = db.execute(
+        select(func.max(Message.created_at)).where(Message.conversation_id == conv_id)
+    ).scalar()
+    conv.last_message_at = latest_ts
+    conv.updated_at = now_utc()
+
+    if commit:
+        db.commit()
+
+    delete_stored_file(attachment_path)
+    return conv_id
+
+
+def get_conversation_sync_state(
+    db: Session,
+    conversation_id: uuid.UUID,
+    user: User,
+    message_ids: List[uuid.UUID],
+) -> dict:
+    """Return read receipts, edits, and surviving IDs for currently visible messages."""
+    conv = get_conversation_by_id(db, conversation_id, user=user)
+    if not conv:
+        raise ConversationNotFoundError("Conversation does not exist.")
+    if not message_ids:
+        return {"read_ids": [], "existing_ids": [], "edited": {}}
+
+    rows = db.execute(
+        select(Message.id, Message.sender_id, Message.is_read, Message.content, Message.edited_at)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.id.in_(message_ids[:100]),
+        )
+    ).all()
+
+    read_ids = [str(mid) for mid, s_id, is_r, _, _ in rows if s_id == user.id and is_r]
+    existing_ids = [str(mid) for mid, _, _, _, _ in rows]
+    edited = {
+        str(mid): {"content": content, "edited_at": ed_at.isoformat()}
+        for mid, _, _, content, ed_at in rows
+        if ed_at is not None
+    }
+    return {"read_ids": read_ids, "existing_ids": existing_ids, "edited": edited}
 
 
 def list_messages(

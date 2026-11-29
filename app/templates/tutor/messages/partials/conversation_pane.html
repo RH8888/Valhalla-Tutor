@@ -56,7 +56,8 @@
         </div>
     </div>
 
-    <!-- Poller for incoming messages from this student -->
+    <!-- Poller & Read-Tick Sync Config -->
+    <div id="chat-sync-config" data-sync-url="/tutor/messages/{{ conversation.id }}/sync" class="hidden"></div>
     <div hx-get="/tutor/messages/{{ conversation.id }}/poll"
          hx-trigger="every 4s"
          hx-vals="js:{after: getLastMessageTime()}"
@@ -67,32 +68,9 @@
     </div>
 
     <!-- Message Input Bar -->
-    <div class="p-3 sm:p-4 bg-white border-t border-slate-200 shrink-0">
-        <form id="tutor-chat-form"
-              hx-post="/tutor/messages/{{ conversation.id }}/send"
-              hx-target="#messages-list"
-              hx-swap="beforeend"
-              hx-on::after-request="if(event.detail.successful) { this.reset(); removeEmptyState(); scrollToBottom(); }"
-              class="flex items-end gap-2">
-            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-            <div class="flex-1 relative">
-                <textarea id="message-content"
-                          name="content"
-                          rows="2"
-                          maxlength="5000"
-                          required
-                          placeholder="{{ _('reply_to_placeholder', name=student.full_name) }}"
-                          class="w-full resize-none rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 text-sm p-2.5 outline-none border transition bidi-auto"></textarea>
-            </div>
-            <button type="submit"
-                    class="h-10 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium text-sm flex items-center justify-center gap-1.5 shadow-xs transition hover:cursor-pointer disabled:opacity-50 shrink-0">
-                <span>{{ _('send_btn') }}</span>
-                <svg class="w-4 h-4 ltr:rotate-90 rtl:-rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
-            </button>
-        </form>
-        <p class="text-[11px] text-slate-400 mt-1 ps-1 hidden sm:block">{{ _('max_5000_chars_hint') }}</p>
-    </div>
+    {% set composer_form_id = 'tutor-chat-form' %}
+    {% set composer_post_url = '/tutor/messages/' ~ conversation.id ~ '/send' %}
+    {% set composer_placeholder = _('reply_to_placeholder', name=student.full_name) %}
+    {% include "messaging/composer.html" %}
 </div>
 
