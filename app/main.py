@@ -4,7 +4,7 @@ import logging
 import os
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -156,6 +156,18 @@ app.include_router(student_historical_exams.router)
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+# Mount project-root icons/ directory and expose /favicon.ico
+icons_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "icons"))
+if os.path.exists(icons_dir):
+    app.mount("/icons", StaticFiles(directory=icons_dir), name="icons")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        ico_path = os.path.join(icons_dir, "favicon.ico")
+        if os.path.exists(ico_path):
+            return FileResponse(ico_path, media_type="image/x-icon")
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 
 @app.get("/set-language", summary="Switch interface language")
