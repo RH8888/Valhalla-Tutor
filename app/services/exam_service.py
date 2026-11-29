@@ -3,9 +3,9 @@ import math
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
-from sqlalchemy import desc
+from sqlalchemy import and_, case, desc, exists, func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.timezone import get_timezone, now_utc, to_utc, today_local
 from app.models.exam import (
@@ -87,6 +87,17 @@ def _normalize_grade_code(grade: Optional[str]) -> Optional[str]:
 def _get_grade_variants(grade: str) -> List[str]:
     cleaned = str(grade).strip()
     return _GRADE_VARIANTS_MAP.get(cleaned, [cleaned])
+
+
+def _sql_normalize_grade(col):
+    """Normalize grade values in SQL matching _GRADE_CANONICAL_MAP."""
+    trimmed = func.trim(col)
+    return case(
+        (trimmed.in_(["10", "۱۰", "دهم"]), "10"),
+        (trimmed.in_(["11", "۱۱", "یازدهم"]), "11"),
+        (trimmed.in_(["12", "۱۲", "دوازدهم"]), "12"),
+        else_=trimmed,
+    )
 
 
 def _extract_result_breakdown(res: StudentExamResult) -> Dict[str, float]:
@@ -449,12 +460,12 @@ def get_exam_by_id(db: Session, exam_id: uuid.UUID, populate_existing: bool = Fa
     return (
         query
         .options(
-            joinedload(Exam.grade_track_configs).joinedload(ExamGradeTrackConfig.track),
-            joinedload(Exam.grade_track_configs)
-            .joinedload(ExamGradeTrackConfig.reporting_groups)
-            .joinedload(ExamReportingGroup.subjects),
-            joinedload(Exam.sessions),
-            joinedload(Exam.series_assignments).joinedload(ExamSeriesAssignment.student),
+            selectinload(Exam.grade_track_configs).joinedload(ExamGradeTrackConfig.track),
+            selectinload(Exam.grade_track_configs)
+            .selectinload(ExamGradeTrackConfig.reporting_groups)
+            .selectinload(ExamReportingGroup.subjects),
+            selectinload(Exam.sessions),
+            selectinload(Exam.series_assignments).joinedload(ExamSeriesAssignment.student),
         )
         .filter(Exam.id == exam_id)
         .first()
@@ -468,6 +479,44 @@ def list_exams(db: Session, include_inactive: bool = True) -> List[Exam]:
     return query.order_by(Exam.created_at.desc()).all()
 
 
+def get_exam_list_counts(db: Session, exam_ids: List[uuid.UUID]) -> Dict[uuid.UUID, Dict[str, int]]:
+    """Fetch per-exam session, grade/track config, and series assignment counts in 3 lightweight GROUP BY queries."""
+    counts: Dict[uuid.UUID, Dict[str, int]] = {
+        eid: {"sessions": 0, "configs": 0, "assignments": 0}
+        for eid in exam_ids
+    }
+    if not exam_ids:
+        return counts
+
+    for eid, cnt in (
+        db.query(ExamSession.exam_id, func.count(ExamSession.id))
+        .filter(ExamSession.exam_id.in_(exam_ids))
+        .group_by(ExamSession.exam_id)
+        .all()
+    ):
+        if eid in counts:
+            counts[eid]["sessions"] = int(cnt)
+
+    for eid, cnt in (
+        db.query(ExamGradeTrackConfig.exam_id, func.count(ExamGradeTrackConfig.id))
+        .filter(ExamGradeTrackConfig.exam_id.in_(exam_ids))
+        .group_by(ExamGradeTrackConfig.exam_id)
+        .all()
+    ):
+        if eid in counts:
+            counts[eid]["configs"] = int(cnt)
+
+    for eid, cnt in (
+        db.query(ExamSeriesAssignment.exam_id, func.count(ExamSeriesAssignment.id))
+        .filter(ExamSeriesAssignment.exam_id.in_(exam_ids))
+        .group_by(ExamSeriesAssignment.exam_id)
+        .all()
+    ):
+        if eid in counts:
+            counts[eid]["assignments"] = int(cnt)
+
+    return counts
+
 
 def get_exam_session_by_id(db: Session, session_id: uuid.UUID, populate_existing: bool = False) -> Optional[ExamSession]:
     query = db.query(ExamSession)
@@ -477,44 +526,58 @@ def get_exam_session_by_id(db: Session, session_id: uuid.UUID, populate_existing
         query
         .options(
             joinedload(ExamSession.exam),
-            joinedload(ExamSession.track_configs)
+            selectinload(ExamSession.track_configs)
             .joinedload(ExamTrackConfiguration.track),
-            joinedload(ExamSession.track_configs)
-            .joinedload(ExamTrackConfiguration.subject_configs)
+            selectinload(ExamSession.track_configs)
+            .selectinload(ExamTrackConfiguration.subject_configs)
             .joinedload(ExamSubjectConfiguration.subject),
-            joinedload(ExamSession.results)
+            selectinload(ExamSession.results)
             .joinedload(StudentExamResult.student),
-            joinedload(ExamSession.results)
-            .joinedload(StudentExamResult.subject_results)
+            selectinload(ExamSession.results)
+            .selectinload(StudentExamResult.subject_results)
             .joinedload(StudentExamSubjectResult.subject),
-            joinedload(ExamSession.results)
-            .joinedload(StudentExamResult.group_results),
-            joinedload(ExamSession.assignments)
+            selectinload(ExamSession.results)
+            .selectinload(StudentExamResult.group_results),
+            selectinload(ExamSession.assignments)
             .joinedload(ExternalExamAssignment.student),
-            joinedload(ExamSession.audit_logs)
+            selectinload(ExamSession.audit_logs)
             .joinedload(ExamSessionAudit.actor),
-            joinedload(ExamSession.reporting_groups)
-            .joinedload(ExamReportingGroup.subjects),
+            selectinload(ExamSession.reporting_groups)
+            .selectinload(ExamReportingGroup.subjects),
         )
         .filter(ExamSession.id == session_id)
         .first()
     )
 
 
+def count_exam_sessions(db: Session, track_id: Optional[uuid.UUID] = None) -> int:
+    query = db.query(func.count(ExamSession.id))
+    if track_id is not None:
+        query = query.join(ExamTrackConfiguration).filter(ExamTrackConfiguration.track_id == track_id)
+    return int(query.scalar() or 0)
+
+
 def list_exam_sessions(
     db: Session,
     track_id: Optional[uuid.UUID] = None,
+    limit: Optional[int] = None,
+    offset: int = 0,
 ) -> List[ExamSession]:
     query = (
         db.query(ExamSession)
         .options(
             joinedload(ExamSession.exam),
-            joinedload(ExamSession.track_configs).joinedload(ExamTrackConfiguration.track),
+            selectinload(ExamSession.track_configs).joinedload(ExamTrackConfiguration.track),
         )
     )
     if track_id is not None:
         query = query.join(ExamTrackConfiguration).filter(ExamTrackConfiguration.track_id == track_id)
-    return query.order_by(desc(ExamSession.date), desc(ExamSession.created_at)).all()
+    query = query.order_by(desc(ExamSession.date), desc(ExamSession.created_at))
+    if offset > 0:
+        query = query.offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    return query.all()
 
 
 def configure_exam_grade_track(
@@ -1333,8 +1396,8 @@ def get_student_available_exams(db: Session, student: User) -> Dict[str, Any]:
     student_results = (
         db.query(StudentExamResult)
         .options(
-            joinedload(StudentExamResult.subject_results),
-            joinedload(StudentExamResult.group_results),
+            selectinload(StudentExamResult.subject_results),
+            selectinload(StudentExamResult.group_results),
         )
         .filter(StudentExamResult.student_id == student.id)
         .all()
@@ -1362,9 +1425,7 @@ def get_student_available_exams(db: Session, student: User) -> Dict[str, Any]:
         db.query(ExamSession)
         .options(
             joinedload(ExamSession.exam),
-            joinedload(ExamSession.track_configs)
-            .joinedload(ExamTrackConfiguration.subject_configs)
-            .joinedload(ExamSubjectConfiguration.subject),
+            selectinload(ExamSession.track_configs),
         )
         .order_by(desc(ExamSession.date))
         .all()
@@ -2657,48 +2718,48 @@ def check_student_series_eligibility(
 
 
 def get_all_series_incompatible_students(db: Session) -> List[Dict[str, Any]]:
+    norm_student_grade = _sql_normalize_grade(User.grade)
+    norm_cfg_grade = _sql_normalize_grade(ExamGradeTrackConfig.grade)
+    compatible_exists = exists().where(
+        ExamGradeTrackConfig.exam_id == ExamSeriesAssignment.exam_id,
+        ExamGradeTrackConfig.track_id == User.academic_track_id,
+        norm_cfg_grade == norm_student_grade,
+    )
+
     assignments = (
         db.query(ExamSeriesAssignment)
+        .join(User, ExamSeriesAssignment.student_id == User.id)
         .options(
             joinedload(ExamSeriesAssignment.exam),
             joinedload(ExamSeriesAssignment.student).joinedload(User.academic_track),
         )
+        .filter(
+            or_(
+                User.grade.is_(None),
+                func.trim(User.grade) == "",
+                User.academic_track_id.is_(None),
+                ~compatible_exists,
+            )
+        )
         .all()
     )
-    if not assignments:
-        return []
-
-    valid_configs = {
-        (cfg_exam_id, _normalize_grade_code(cfg_grade), cfg_track_id)
-        for cfg_exam_id, cfg_grade, cfg_track_id in db.query(
-            ExamGradeTrackConfig.exam_id,
-            ExamGradeTrackConfig.grade,
-            ExamGradeTrackConfig.track_id,
-        ).all()
-    }
 
     incompatible = []
     for sa in assignments:
         student = sa.student
         if not student:
             continue
-        is_compatible = bool(
-            student.grade
-            and student.academic_track_id
-            and (sa.exam_id, _normalize_grade_code(student.grade), student.academic_track_id) in valid_configs
-        )
-        if not is_compatible:
-            track_name = student.academic_track.name if student.academic_track else str(student.academic_track_id)
-            incompatible.append({
-                "assignment_id": str(sa.id),
-                "exam_id": str(sa.exam_id),
-                "exam_title": sa.exam.title if sa.exam else "Unknown Series",
-                "student_id": str(student.id),
-                "student_name": student.full_name or student.username,
-                "current_grade": student.grade,
-                "current_track": track_name,
-                "reason": f"Student '{student.full_name or student.username}' ({student.grade}, {track_name}) is no longer configured in series '{sa.exam.title if sa.exam else ''}'.",
-            })
+        track_name = student.academic_track.name if student.academic_track else str(student.academic_track_id)
+        incompatible.append({
+            "assignment_id": str(sa.id),
+            "exam_id": str(sa.exam_id),
+            "exam_title": sa.exam.title if sa.exam else "Unknown Series",
+            "student_id": str(student.id),
+            "student_name": student.full_name or student.username,
+            "current_grade": student.grade,
+            "current_track": track_name,
+            "reason": f"Student '{student.full_name or student.username}' ({student.grade}, {track_name}) is no longer configured in series '{sa.exam.title if sa.exam else ''}'.",
+        })
     return incompatible
 
 
@@ -2888,18 +2949,39 @@ def get_bulk_series_submission_overview(
     db: Session,
     exam_id: Optional[uuid.UUID] = None,
 ) -> Dict[str, Any]:
-    """Provide a high-level matrix of assigned, submitted, awaiting, reviewed, and missing results."""
-    query = db.query(ExamSession).options(
-        joinedload(ExamSession.exam),
-        joinedload(ExamSession.assignments).joinedload(ExternalExamAssignment.student),
-        joinedload(ExamSession.results).joinedload(StudentExamResult.group_results),
-    )
+    """Provide a high-level matrix of assigned, submitted, awaiting, reviewed, and missing results via SQL aggregation."""
+    query = db.query(ExamSession).options(joinedload(ExamSession.exam))
     if exam_id:
         query = query.filter(ExamSession.exam_id == exam_id)
     sessions = query.order_by(desc(ExamSession.date)).all()
 
     now = now_utc()
     today = today_local()
+
+    counts_by_session: Dict[uuid.UUID, Tuple[int, int, int]] = {}
+    session_ids = [s.id for s in sessions]
+    if session_ids:
+        agg_rows = (
+            db.query(
+                ExternalExamAssignment.exam_session_id,
+                func.count(ExternalExamAssignment.id),
+                func.count(StudentExamResult.id),
+                func.coalesce(func.sum(case((StudentExamResult.is_reviewed.is_(True), 1), else_=0)), 0),
+            )
+            .join(User, User.id == ExternalExamAssignment.student_id)
+            .outerjoin(
+                StudentExamResult,
+                and_(
+                    StudentExamResult.exam_session_id == ExternalExamAssignment.exam_session_id,
+                    StudentExamResult.student_id == ExternalExamAssignment.student_id,
+                ),
+            )
+            .filter(ExternalExamAssignment.exam_session_id.in_(session_ids))
+            .group_by(ExternalExamAssignment.exam_session_id)
+            .all()
+        )
+        for sid, a_cnt, s_cnt, r_cnt in agg_rows:
+            counts_by_session[sid] = (int(a_cnt or 0), int(s_cnt or 0), int(r_cnt or 0))
 
     total_assigned = 0
     total_submitted = 0
@@ -2909,51 +2991,23 @@ def get_bulk_series_submission_overview(
 
     session_rows = []
     for s in sessions:
-        res_map = {r.student_id: r for r in s.results}
-        assigned_students = [a.student for a in s.assignments if a.student]
-        total_assigned += len(assigned_students)
+        assigned_count, s_submitted, s_reviewed = counts_by_session.get(s.id, (0, 0, 0))
+        unsubmitted = max(0, assigned_count - s_submitted)
 
-        s_submitted = 0
-        s_reviewed = 0
-        s_awaiting = 0
-        s_missing = 0
-
-        student_details = []
-        for st in assigned_students:
-            res = res_map.get(st.id)
-            if res:
-                s_submitted += 1
-                if res.is_reviewed:
-                    s_reviewed += 1
-                student_details.append({
-                    "student_id": str(st.id),
-                    "name": st.full_name or st.username,
-                    "grade": st.grade,
-                    "status": "Reviewed" if res.is_reviewed else "Submitted",
-                    "overall_rank": res.overall_rank,
-                    "is_late": res.is_late,
-                    "is_corrected": res.is_tutor_corrected,
-                })
+        s_deadline = to_utc(s.submission_deadline) if s.submission_deadline else None
+        is_overdue = bool(s_deadline and now > s_deadline)
+        if s.date <= today:
+            if is_overdue:
+                s_missing = unsubmitted
+                s_awaiting = 0
             else:
-                # Not submitted
-                s_deadline = to_utc(s.submission_deadline) if s.submission_deadline else None
-                is_overdue = bool(s_deadline and now > s_deadline)
-                if s.date <= today:
-                    if is_overdue:
-                        s_missing += 1
-                    else:
-                        s_awaiting += 1
-                status_label = "Missing" if is_overdue else ("Awaiting" if s.date <= today else "Upcoming")
-                student_details.append({
-                    "student_id": str(st.id),
-                    "name": st.full_name or st.username,
-                    "grade": st.grade,
-                    "status": status_label,
-                    "overall_rank": None,
-                    "is_late": False,
-                    "is_corrected": False,
-                })
+                s_missing = 0
+                s_awaiting = unsubmitted
+        else:
+            s_missing = 0
+            s_awaiting = 0
 
+        total_assigned += assigned_count
         total_submitted += s_submitted
         total_reviewed += s_reviewed
         total_awaiting += s_awaiting
@@ -2964,13 +3018,13 @@ def get_bulk_series_submission_overview(
             "exam_title": s.exam.title if s.exam else "",
             "date": s.date.isoformat(),
             "status": s.status,
-            "assigned_count": len(assigned_students),
+            "assigned_count": assigned_count,
             "submitted_count": s_submitted,
             "reviewed_count": s_reviewed,
             "awaiting_count": s_awaiting,
             "missing_count": s_missing,
             "deadline": s.submission_deadline.isoformat() if s.submission_deadline else None,
-            "students": student_details,
+            "students": [],
         })
 
     return {
@@ -3096,8 +3150,8 @@ def get_exam_series_analytics(db: Session, exam_id: uuid.UUID) -> Dict[str, Any]
         db.query(StudentExamResult)
         .join(ExamSession, ExamSession.id == StudentExamResult.exam_session_id)
         .options(
-            joinedload(StudentExamResult.group_results),
-            joinedload(StudentExamResult.subject_results).joinedload(StudentExamSubjectResult.subject),
+            selectinload(StudentExamResult.group_results),
+            selectinload(StudentExamResult.subject_results).joinedload(StudentExamSubjectResult.subject),
         )
         .filter(ExamSession.exam_id == exam.id)
         .order_by(ExamSession.date.asc())
@@ -3105,12 +3159,16 @@ def get_exam_series_analytics(db: Session, exam_id: uuid.UUID) -> Dict[str, Any]
     )
 
     total_submitted = len(all_results)
-    expected_sessions = [s for s in exam.sessions if s.date <= today and s.status == "SCHEDULED"]
-    expected_pairs = {
-        (s.id, a.student_id)
-        for s in expected_sessions
-        for a in s.assignments
-    }
+    expected_session_ids = [s.id for s in exam.sessions if s.date <= today and s.status == "SCHEDULED"]
+    expected_pairs = (
+        set(
+            db.query(ExternalExamAssignment.exam_session_id, ExternalExamAssignment.student_id)
+            .filter(ExternalExamAssignment.exam_session_id.in_(expected_session_ids))
+            .all()
+        )
+        if expected_session_ids
+        else set()
+    )
     total_expected = len(expected_pairs)
     if total_expected > 0:
         submitted_expected = sum(
@@ -3183,8 +3241,8 @@ def get_student_comprehensive_analytics(
         .join(ExamSession, ExamSession.id == StudentExamResult.exam_session_id)
         .options(
             joinedload(StudentExamResult.exam_session).joinedload(ExamSession.exam),
-            joinedload(StudentExamResult.group_results),
-            joinedload(StudentExamResult.subject_results).joinedload(StudentExamSubjectResult.subject),
+            selectinload(StudentExamResult.group_results),
+            selectinload(StudentExamResult.subject_results).joinedload(StudentExamSubjectResult.subject),
         )
         .filter(StudentExamResult.student_id == student_id)
     )

@@ -31,6 +31,7 @@ from app.services.exam_service import (
     cancel_exam_session,
     compare_students_on_session,
     configure_exam_grade_track,
+    count_exam_sessions,
     create_exam,
     create_exam_session,
     delete_exam_grade_track_config,
@@ -43,6 +44,7 @@ from app.services.exam_service import (
     get_bulk_series_submission_overview,
     get_exam_by_id,
     get_exam_grade_track_config,
+    get_exam_list_counts,
     get_exam_series_analytics,
     get_exam_session_by_id,
     get_student_comprehensive_analytics,
@@ -74,21 +76,38 @@ router = APIRouter(
 @router.get("", response_class=HTMLResponse)
 def get_tutor_exams(
     request: Request,
+    page: int = 1,
+    per_page: int = 25,
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
+    safe_per_page = max(10, min(100, per_page))
+    total_sessions = count_exam_sessions(db)
+    total_pages = max(1, (total_sessions + safe_per_page - 1) // safe_per_page)
+    safe_page = max(1, min(page, total_pages))
+
     exams = list_exams(db, include_inactive=True)
-    sessions = list_exam_sessions(db)
+    exam_counts = get_exam_list_counts(db, [e.id for e in exams])
+    sessions = list_exam_sessions(
+        db,
+        limit=safe_per_page,
+        offset=(safe_page - 1) * safe_per_page,
+    )
     profile_alerts = get_all_series_incompatible_students(db)
     return templates.TemplateResponse(
         request=request,
         name="tutor/exams/list.html",
         context={
             "exams": exams,
+            "exam_counts": exam_counts,
             "sessions": sessions,
+            "total_sessions": total_sessions,
+            "page": safe_page,
+            "per_page": safe_per_page,
+            "total_pages": total_pages,
             "profile_alerts": profile_alerts,
             "msg": msg,
             "err": err,

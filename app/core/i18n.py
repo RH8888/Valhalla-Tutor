@@ -683,7 +683,7 @@ def localize_html_content(html: str, locale: str = DEFAULT_LOCALE) -> str:
 
         # Check catalog
         trans = fa_dict.get(stripped)
-        if trans is None:
+        if trans is None and stripped[0].isascii() and stripped[0].isalpha():
             for pat, fn in _DYNAMIC_PATTERNS:
                 pm = pat.match(stripped)
                 if pm:

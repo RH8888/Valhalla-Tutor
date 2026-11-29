@@ -50,7 +50,7 @@
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
             <h2 class="text-lg font-semibold text-slate-900">{{ _("Scheduled Exam Sessions") }}</h2>
-            <span class="text-xs text-slate-500 tnum">{{ _("{count} sessions scheduled", count=(sessions|length | fa_digits)) }}</span>
+            <span class="text-xs text-slate-500 tnum">{{ _("{count} sessions scheduled", count=((total_sessions if total_sessions is defined else sessions|length) | fa_digits)) }}</span>
         </div>
         {% if sessions %}
             <div class="overflow-x-auto">
@@ -89,6 +89,19 @@
                     </tbody>
                 </table>
             </div>
+            {% if total_pages is defined and total_pages > 1 %}
+                <div class="px-6 py-3 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600 tnum">
+                    <span>{{ page | fa_digits }} / {{ total_pages | fa_digits }}</span>
+                    <div class="flex items-center gap-2">
+                        {% if page > 1 %}
+                            <a href="/tutor/exams?page={{ page - 1 }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-medium transition">{{ _("Previous") }}</a>
+                        {% endif %}
+                        {% if page < total_pages %}
+                            <a href="/tutor/exams?page={{ page + 1 }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-medium transition">{{ _("Next") }}</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
         {% else %}
             <div class="p-8 text-center text-slate-500 text-sm">
                 {{ _("No exam sessions scheduled yet. Click") }} <strong>{{ _("Schedule Exam Session") }}</strong> {{ _("above.") }}
@@ -117,12 +130,13 @@
                         {% if e.description %}
                             <p class="text-xs text-slate-500 mt-0.5">{{ e.description }}</p>
                         {% endif %}
+                        {% set ec = exam_counts.get(e.id) if exam_counts is defined else none %}
                         <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1 tnum">
-                            <span>{{ _("{count} occurrences", count=(e.sessions|length | fa_digits)) }}</span>
+                            <span>{{ _("{count} occurrences", count=((ec.sessions if ec is not none else e.sessions|length) | fa_digits)) }}</span>
                             <span>&bull;</span>
-                            <span>{{ _("{count} eligible grade/track groups", count=(e.grade_track_configs|length | fa_digits)) }}</span>
+                            <span>{{ _("{count} eligible grade/track groups", count=((ec.configs if ec is not none else e.grade_track_configs|length) | fa_digits)) }}</span>
                             <span>&bull;</span>
-                            <span>{{ _("{count} students assigned", count=(e.series_assignments|length | fa_digits)) }}</span>
+                            <span>{{ _("{count} students assigned", count=((ec.assignments if ec is not none else e.series_assignments|length) | fa_digits)) }}</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
