@@ -25,11 +25,19 @@
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between space-y-4">
             <div>
                 <div class="flex items-center justify-between gap-2">
-                    <span
-                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {% if ex.is_timed %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">
-                        {% if ex.is_timed %}⏱️ {{ _('timed_mode_badge') }}{% else %}{{ _('untimed_mode_badge') }}{%
-                        endif %}
-                    </span>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        {% if ex.is_sealed_exam %}
+                        <span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                            🔒 {{ _('Real Exam') }}
+                        </span>
+                        {% endif %}
+                        <span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {% if ex.is_timed %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+                            {% if ex.is_timed %}⏱️ {{ _('timed_mode_badge') }}{% else %}{{ _('untimed_mode_badge') }}{%
+                            endif %}
+                        </span>
+                    </div>
                     <span class="text-xs text-slate-400">{{ _('grade_n', grade=(ex.grade | fa_digits)) }} &bull; {{
                         ex.track.name }}</span>
                 </div>
@@ -40,6 +48,9 @@
                 <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
                     <span>📖 {{ _('booklets_count_label', count=(ex.booklets|length | fa_digits)) }}</span>
                     <span>❓ {{ _('questions_count_label', count=(ex.questions|length | fa_digits)) }}</span>
+                    {% if ex.starts_at %}
+                    <span class="text-indigo-600 font-medium tnum">🗓️ {{ _('Starts:') }} {{ ex.starts_at | local_dt }}</span>
+                    {% endif %}
                     {% if ex.deadline_at %}
                     <span class="text-rose-600 font-medium tnum">⏰ {{ _('Deadline:') }} {{ ex.deadline_at | local_dt }}</span>
                     {% endif %}
@@ -48,31 +59,43 @@
 
             <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 {% if user_attempt and user_attempt.status == 'COMPLETED' %}
-                <div class="text-xs">
-                    <span class="text-slate-500 block">{{ _('Completed Score') }}</span>
-                    <span class="text-lg font-extrabold text-indigo-600 tnum">{{ user_attempt.overall_percentage |
-                        fa_percent(1) }}</span>
-                </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <a href="/student/practice-exams/attempts/{{ user_attempt.id }}/results"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
-                        <span>{{ _('review_results_btn') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                        </svg>
-                    </a>
-                    {% if ex.allow_retake and not ex.is_deadline_passed %}
-                    <form method="POST" action="/student/practice-exams/{{ ex.id }}/start" class="inline">
-                        <input type="hidden" name="csrf_token"
-                            value="{{ current_session.csrf_token if current_session else '' }}">
-                        <button type="submit"
-                            class="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
-                            title="{{ _('Take this practice exam again') }}">
-                            🔄 {{ _('retake_exam_btn') }}
-                        </button>
-                    </form>
+                    {% if ex.is_sealed_exam and not ex.results_released %}
+                    <div class="text-xs">
+                        <span class="text-purple-700 font-semibold block">🔒 {{ _('Submitted — Pending Processing') }}</span>
+                        {% if ex.sealed_unlock_at %}
+                        <span class="text-slate-400 tnum">{{ _('Results unlock after:') }} {{ ex.sealed_unlock_at | local_dt }}</span>
+                        {% endif %}
+                    </div>
+                    <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                        {{ _('Awaiting Tutor Processing') }}
+                    </span>
+                    {% else %}
+                    <div class="text-xs">
+                        <span class="text-slate-500 block">{{ _('Completed Score') }}</span>
+                        <span class="text-lg font-extrabold text-indigo-600 tnum">{{ user_attempt.overall_percentage |
+                            fa_percent(1) }}</span>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <a href="/student/practice-exams/attempts/{{ user_attempt.id }}/results"
+                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+                            <span>{{ _('review_results_btn') }}</span>
+                            <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </a>
+                        {% if ex.allow_retake and not ex.is_deadline_passed %}
+                        <form method="POST" action="/student/practice-exams/{{ ex.id }}/start" class="inline">
+                            <input type="hidden" name="csrf_token"
+                                value="{{ current_session.csrf_token if current_session else '' }}">
+                            <button type="submit"
+                                class="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
+                                title="{{ _('Take this practice exam again') }}">
+                                🔄 {{ _('retake_exam_btn') }}
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
                     {% endif %}
-                </div>
                 {% elif user_attempt and user_attempt.status == 'IN_PROGRESS' %}
                 <div class="text-xs">
                     <span class="text-amber-600 font-semibold block">{{ 'IN_PROGRESS' | fa_status }}</span>
@@ -91,6 +114,11 @@
                         </svg>
                     </button>
                 </form>
+                {% elif ex.is_before_start %}
+                <div class="text-xs text-indigo-600 font-semibold">{{ _('Upcoming Exam') }}</div>
+                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    {{ _('Not Started Yet') }}
+                </span>
                 {% elif ex.is_deadline_passed %}
                 <div class="text-xs text-rose-600 font-semibold">{{ _('Ended') }}</div>
                 <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">

@@ -46,6 +46,20 @@
         </div>
 
         <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1">{{ _("Exam Type") }}</label>
+            <div class="flex flex-wrap items-center gap-6">
+                <label class="inline-flex items-center gap-2">
+                    <input type="radio" name="is_sealed_exam" value="false" {% if not is_sealed_exam %}checked{% endif %} class="text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-sm text-slate-700">{{ _("Standard Practice Exam") }}</span>
+                </label>
+                <label class="inline-flex items-center gap-2">
+                    <input type="radio" name="is_sealed_exam" value="true" {% if is_sealed_exam %}checked{% endif %} class="text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-sm text-slate-700">{{ _("Scheduled Real Exam (Passkey-sealed keys, results unlock deadline + 30m)") }}</span>
+                </label>
+            </div>
+        </div>
+
+        <div>
             <label class="block text-sm font-semibold text-slate-700 mb-1">{{ _("Exam Mode") }}</label>
             <div class="flex flex-wrap items-center gap-6">
                 <label class="inline-flex items-center gap-2">
@@ -67,12 +81,21 @@
             </label>
         </div>
 
-        <div>
-            <label for="deadline_at" class="block text-sm font-semibold text-slate-700">{{ _("Exam Deadline (Optional)") }}</label>
-            <input type="datetime-local" id="deadline_at" name="deadline_at" dir="ltr"
-                   value="{{ deadline_at or '' }}"
-                   class="mt-1 block w-full sm:w-auto px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500 text-start">
-            <p class="mt-1 text-xs text-slate-500">{{ _("If set, all attempts end at this exact time regardless of when a student started.") }}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label for="starts_at" class="block text-sm font-semibold text-slate-700">{{ _("Start Time (Optional / Required for Real Exam)") }}</label>
+                <input type="datetime-local" id="starts_at" name="starts_at" dir="ltr"
+                       value="{{ starts_at or '' }}"
+                       class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500 text-start">
+                <p class="mt-1 text-xs text-slate-500">{{ _("Students cannot open or start the exam before this time.") }}</p>
+            </div>
+            <div>
+                <label for="deadline_at" class="block text-sm font-semibold text-slate-700">{{ _("Exam Deadline (Optional / Required for Real Exam)") }}</label>
+                <input type="datetime-local" id="deadline_at" name="deadline_at" dir="ltr"
+                       value="{{ deadline_at or '' }}"
+                       class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500 text-start">
+                <p class="mt-1 text-xs text-slate-500">{{ _("If set, all attempts end at this exact time regardless of when a student started.") }}</p>
+            </div>
         </div>
 
         <div>

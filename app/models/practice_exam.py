@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.timezone import now_utc
@@ -57,10 +57,45 @@ class PracticeExam(Base):
         default=False,
         nullable=False,
     )
+    is_sealed_exam: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+    starts_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )
     deadline_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         index=True,
+    )
+    sealed_answer_key: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    results_processed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    failed_unlock_attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+    unlock_locked_until: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    solution_pdf_path: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+    solution_pdf_name: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -212,9 +247,9 @@ class PracticeExamQuestion(Base):
         Integer,
         nullable=False,
     )
-    correct_choice: Mapped[int] = mapped_column(
+    correct_choice: Mapped[Optional[int]] = mapped_column(
         Integer,
-        nullable=False,
+        nullable=True,
     )
     subject_id: Mapped[uuid.UUID] = mapped_column(
         Uuid,
@@ -304,6 +339,10 @@ class StudentPracticeAttempt(Base):
         default=now_utc,
     )
     completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    result_viewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )

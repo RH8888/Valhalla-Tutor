@@ -15,6 +15,7 @@ from app.core.dependencies import (
 )
 from app.core.storage import get_absolute_file_path
 from app.core.templates import templates
+from app.core.timezone import now_utc
 from app.models.practice_exam import PracticeExamBooklet, StudentPracticeAttempt
 from app.models.session import UserSession
 from app.models.user import User
@@ -22,6 +23,8 @@ from app.services.practice_exam_service import (
     PracticeExamLockedError,
     PracticeExamNotFoundError,
     PracticeExamValidationError,
+    _are_exam_results_released,
+    _as_utc,
     get_practice_exam_by_id,
     get_practice_exam_detailed_results,
     get_student_available_practice_exams,
@@ -97,10 +100,13 @@ def download_student_practice_booklet(
     if not booklet:
         raise HTTPException(status_code=404, detail="Booklet not found.")
 
-    # 1. Authorization: check student assignment/eligibility and active state for booklet's practice exam
+    # 1. Authorization: check student assignment/eligibility, active state, and start window
     exam = booklet.practice_exam
     if not exam.is_active:
         raise HTTPException(status_code=403, detail="This practice exam is not currently active.")
+    exam_starts = _as_utc(getattr(exam, "starts_at", None))
+    if exam_starts is not None and now_utc() < exam_starts:
+        raise HTTPException(status_code=403, detail="This practice exam has not started yet.")
     has_direct_assignment = any(a.student_id == current_user.id for a in exam.assignments)
     is_eligible = current_user.grade == exam.grade and current_user.academic_track_id == exam.academic_track_id
     if not (has_direct_assignment or is_eligible):
@@ -186,8 +192,13 @@ def get_booklet_runner(
         state = get_student_booklet_state(db, attempt_id, booklet_id, student_id=current_user.id)
         attempt = state["attempt"]
 
-        # 1. If attempt is completed, redirect to results page
+        # 1. If attempt is completed, redirect to results (or exam list if sealed results are pending)
         if attempt.status == "COMPLETED":
+            if not _are_exam_results_released(attempt.practice_exam):
+                return RedirectResponse(
+                    url=f"/student/practice-exams?msg={quote('Your exam has been submitted securely. Results will be available after the deadline + 30 minutes once processed.', safe='')}",
+                    status_code=status.HTTP_303_SEE_OTHER,
+                )
             return RedirectResponse(
                 url=f"/student/practice-exams/attempts/{attempt_id}/results",
                 status_code=status.HTTP_303_SEE_OTHER,
@@ -222,6 +233,11 @@ def get_booklet_runner(
                 advance_to_next=True,
             )
             if res.get("completed"):
+                if res.get("results_pending"):
+                    return RedirectResponse(
+                        url=f"/student/practice-exams?msg={quote('Your exam has been submitted securely. Results will be available after the deadline + 30 minutes once processed.', safe='')}",
+                        status_code=status.HTTP_303_SEE_OTHER,
+                    )
                 return RedirectResponse(
                     url=f"/student/practice-exams/attempts/{attempt_id}/results?msg=Practice exam completed! Review your results below.",
                     status_code=status.HTTP_303_SEE_OTHER,
@@ -451,7 +467,10 @@ def post_submit_booklet_and_advance(
             advance_to_next=True,
         )
         if res.get("completed"):
-            redirect_url = f"/student/practice-exams/attempts/{attempt_id}/results?msg=Practice exam completed! Review your results below."
+            if res.get("results_pending"):
+                redirect_url = f"/student/practice-exams?msg={quote('Your exam has been submitted securely. Results will be available after the deadline + 30 minutes once processed.', safe='')}"
+            else:
+                redirect_url = f"/student/practice-exams/attempts/{attempt_id}/results?msg=Practice exam completed! Review your results below."
         else:
             next_id = res.get("next_booklet_id")
             redirect_url = f"/student/practice-exams/attempts/{attempt_id}/booklets/{next_id}?msg=Booklet submitted. Proceeding to next booklet."
@@ -498,7 +517,7 @@ def get_practice_results_page(
         raise HTTPException(status_code=403, detail="Unauthorized access to results.")
 
     try:
-        data = get_practice_exam_detailed_results(db, attempt_id)
+        data = get_practice_exam_detailed_results(db, attempt_id, mark_student_viewed=True)
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
     except PracticeExamNotFoundError as exc:
@@ -515,4 +534,45 @@ def get_practice_results_page(
             "current_user": current_user,
             "current_session": current_session,
         },
+    )
+
+
+@router.get("/attempts/{attempt_id}/solution-pdf")
+def download_student_solution_pdf(
+    attempt_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    attempt = db.query(StudentPracticeAttempt).filter(StudentPracticeAttempt.id == attempt_id).first()
+    if not attempt:
+        raise HTTPException(status_code=404, detail="Attempt not found.")
+    if attempt.student_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Unauthorized access.")
+    if attempt.status != "COMPLETED":
+        raise HTTPException(status_code=403, detail="You must complete the exam first.")
+
+    exam = get_practice_exam_by_id(db, attempt.practice_exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Practice exam not found.")
+    if not _are_exam_results_released(exam, now_utc()):
+        raise HTTPException(
+            status_code=403,
+            detail="Answer key and explanations are not available until 30 minutes after deadline and tutor processing.",
+        )
+    if attempt.result_viewed_at is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Please open and review your exam report before downloading the solutions PDF.",
+        )
+    if not exam.solution_pdf_path:
+        raise HTTPException(status_code=404, detail="Solutions PDF has not been uploaded yet.")
+
+    abs_path = get_absolute_file_path(exam.solution_pdf_path)
+    if not abs_path.exists():
+        raise HTTPException(status_code=404, detail="Solutions PDF file not found on disk.")
+
+    return FileResponse(
+        path=str(abs_path),
+        filename=exam.solution_pdf_name or "solutions.pdf",
+        media_type="application/pdf",
     )

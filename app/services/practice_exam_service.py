@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy import and_, desc, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.exam_seal import ExamSealError, seal_answer_keys, unseal_answer_keys
 from app.core.timezone import now_utc, to_utc
 from app.models.practice_exam import (
     PracticeExam,
@@ -19,6 +20,11 @@ from app.models.subject import Subject
 from app.models.track import AcademicTrack
 from app.models.user import User
 from app.services.academic_service import get_subject_by_id, get_track_by_id
+
+SEALED_UNLOCK_DELAY_MINUTES = 30
+MAX_FAILED_UNLOCK_ATTEMPTS = 5
+UNLOCK_COOLDOWN_MINUTES = 5
+_UNSET = object()
 
 
 class PracticeExamNotFoundError(Exception):
@@ -43,6 +49,8 @@ def create_practice_exam(
     allow_retake: bool = False,
     allow_resume: bool = False,
     deadline_at: Optional[datetime] = None,
+    is_sealed_exam: bool = False,
+    starts_at: Optional[datetime] = None,
 ) -> PracticeExam:
     clean_title = (title or "").strip()
     if not clean_title:
@@ -56,7 +64,18 @@ def create_practice_exam(
     if not track:
         raise PracticeExamValidationError(f"Academic track with id {academic_track_id} not found.")
 
+    norm_starts = to_utc(starts_at) if starts_at is not None else None
     norm_deadline = to_utc(deadline_at) if deadline_at is not None else None
+
+    if is_sealed_exam:
+        if norm_starts is None or norm_deadline is None:
+            raise PracticeExamValidationError(
+                "Both Start Time and Deadline are required for a Scheduled Real Exam."
+            )
+        allow_retake = False
+
+    if norm_starts is not None and norm_deadline is not None and norm_starts >= norm_deadline:
+        raise PracticeExamValidationError("Exam start time must be strictly before the deadline.")
 
     exam = PracticeExam(
         title=clean_title,
@@ -66,6 +85,8 @@ def create_practice_exam(
         is_timed=is_timed,
         allow_retake=allow_retake,
         allow_resume=allow_resume,
+        is_sealed_exam=is_sealed_exam,
+        starts_at=norm_starts,
         deadline_at=norm_deadline,
         is_active=True,
     )
@@ -79,12 +100,28 @@ def update_practice_exam_deadline(
     db: Session,
     exam_id: uuid.UUID,
     deadline_at: Optional[datetime],
+    starts_at: Any = _UNSET,
 ) -> PracticeExam:
-    """Set, update, or clear the hard deadline for a practice exam."""
+    """Set, update, or clear the start time and hard deadline for a practice exam."""
     exam = db.query(PracticeExam).filter(PracticeExam.id == exam_id).first()
     if not exam:
         raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
-    exam.deadline_at = to_utc(deadline_at) if deadline_at is not None else None
+
+    if exam.is_sealed_exam and exam.results_processed_at is not None:
+        raise PracticeExamValidationError("Cannot modify schedule after exam results have been processed.")
+
+    new_deadline = to_utc(deadline_at) if deadline_at is not None else None
+    new_starts = exam.starts_at if starts_at is _UNSET else (to_utc(starts_at) if starts_at is not None else None)
+
+    if exam.is_sealed_exam and (new_starts is None or new_deadline is None):
+        raise PracticeExamValidationError(
+            "Scheduled Real Exams require both a start time and a deadline."
+        )
+    if new_starts is not None and new_deadline is not None and new_starts >= new_deadline:
+        raise PracticeExamValidationError("Exam start time must be strictly before the deadline.")
+
+    exam.starts_at = new_starts
+    exam.deadline_at = new_deadline
     db.commit()
     db.refresh(exam)
     return exam
@@ -232,6 +269,7 @@ def configure_practice_exam_questions(
     db: Session,
     practice_exam_id: uuid.UUID,
     question_definitions: List[Dict[str, Any]],
+    seal_passkey: Optional[str] = None,
 ) -> List[PracticeExamQuestion]:
     """Configure questions, answer key (1, 2, 3, 4), and subject/reporting group assignment."""
     locked_exam = (
@@ -285,6 +323,19 @@ def configure_practice_exam_questions(
 
         parsed_questions.append((q_num, choice, sub_id, group_id))
 
+    if exam.is_sealed_exam:
+        if not parsed_questions:
+            raise PracticeExamValidationError("At least one question is required.")
+        try:
+            answer_map = {q_num: choice for q_num, choice, _, _ in parsed_questions}
+            sealed_payload = seal_answer_keys(exam.id, answer_map, seal_passkey or "")
+        except ExamSealError as exc:
+            raise PracticeExamValidationError(str(exc)) from exc
+        exam.sealed_answer_key = sealed_payload
+        exam.results_processed_at = None
+        exam.failed_unlock_attempts = 0
+        exam.unlock_locked_until = None
+
     # Remove existing questions only after every incoming definition has passed validation
     for q in list(exam.questions):
         db.delete(q)
@@ -295,7 +346,7 @@ def configure_practice_exam_questions(
         question = PracticeExamQuestion(
             practice_exam_id=exam.id,
             question_number=q_num,
-            correct_choice=choice,
+            correct_choice=None if exam.is_sealed_exam else choice,
             subject_id=sub_id,
             reporting_group_id=group_id,
         )
@@ -407,8 +458,12 @@ def get_student_available_practice_exams(db: Session, student: User) -> List[Pra
         if att and att.status == "IN_PROGRESS":
             finalize_expired_attempt_if_needed(db, att, exam=exam, now=current_now, commit=True)
         exam.latest_attempt = att
+        exam_starts = _as_utc(getattr(exam, "starts_at", None))
         exam_deadline = _as_utc(getattr(exam, "deadline_at", None))
+        exam.is_before_start = bool(exam_starts is not None and current_now < exam_starts)
         exam.is_deadline_passed = bool(exam_deadline is not None and current_now >= exam_deadline)
+        exam.results_released = _are_exam_results_released(exam, current_now)
+        exam.sealed_unlock_at = _get_sealed_unlock_at(exam) if getattr(exam, "is_sealed_exam", False) else None
     return eligible_exams
 
 
@@ -418,6 +473,28 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def _get_sealed_unlock_at(exam: PracticeExam) -> Optional[datetime]:
+    deadline = _as_utc(getattr(exam, "deadline_at", None))
+    if deadline is None:
+        return None
+    return deadline + timedelta(minutes=SEALED_UNLOCK_DELAY_MINUTES)
+
+
+def _are_exam_results_released(
+    exam: PracticeExam,
+    now: Optional[datetime] = None,
+) -> bool:
+    if not getattr(exam, "is_sealed_exam", False):
+        return True
+    if getattr(exam, "results_processed_at", None) is None:
+        return False
+    unlock_at = _get_sealed_unlock_at(exam)
+    current_now = now or now_utc()
+    if unlock_at is not None and current_now < unlock_at:
+        return False
+    return True
 
 
 def _get_attempt_effective_deadline(
@@ -504,7 +581,11 @@ def finalize_expired_attempt_if_needed(
     attempt.status = "COMPLETED"
     attempt.completed_at = min(current_now, effective_deadline) if effective_deadline is not None else current_now
     db.flush()
-    calculate_practice_exam_results(db, attempt.id, commit=commit)
+    if _are_exam_results_released(exam, current_now):
+        calculate_practice_exam_results(db, attempt.id, commit=commit)
+    elif commit:
+        db.commit()
+        db.refresh(attempt)
     return True
 
 
@@ -532,7 +613,11 @@ def start_practice_attempt(
         raise PracticeExamValidationError("This practice exam has no PDF booklets configured.")
 
     now = now_utc()
+    exam_starts = _as_utc(getattr(exam, "starts_at", None))
     exam_deadline = _as_utc(getattr(exam, "deadline_at", None))
+
+    if exam_starts is not None and now < exam_starts:
+        raise PracticeExamValidationError("This practice exam has not started yet.")
 
     # Handle existing in-progress attempt: auto-submit if expired, otherwise resume
     existing = (
@@ -546,6 +631,10 @@ def start_practice_attempt(
     )
     if existing:
         if finalize_expired_attempt_if_needed(db, existing, exam=exam, now=now, commit=True):
+            if getattr(exam, "is_sealed_exam", False) and not _are_exam_results_released(exam, now):
+                raise PracticeExamValidationError(
+                    "Your exam attempt has been submitted. Results will be available after the deadline + 30 minutes once processed."
+                )
             if exam_deadline is not None and now >= exam_deadline:
                 raise PracticeExamValidationError(
                     "The deadline for this practice exam has passed. Your attempt has been automatically submitted."
@@ -571,6 +660,10 @@ def start_practice_attempt(
         .first()
     )
     if completed_attempt and not getattr(exam, "allow_retake", False):
+        if getattr(exam, "is_sealed_exam", False) and not _are_exam_results_released(exam, now):
+            raise PracticeExamValidationError(
+                "Your exam attempt has been submitted. Results will be available after the deadline + 30 minutes once processed."
+            )
         raise PracticeExamValidationError("Retakes are not permitted for this practice exam. You may review your completed results.")
 
     attempt = StudentPracticeAttempt(
@@ -976,8 +1069,22 @@ def submit_booklet_answers(
         attempt.status = "COMPLETED"
         attempt.completed_at = now
         db.flush()
+        if exam and not _are_exam_results_released(exam, now):
+            db.commit()
+            db.refresh(attempt)
+            return {
+                "advanced": False,
+                "completed": True,
+                "next_booklet_id": None,
+                "results_pending": True,
+            }
         calculate_practice_exam_results(db, attempt.id, commit=True)
-        return {"advanced": False, "completed": True, "next_booklet_id": None}
+        return {
+            "advanced": False,
+            "completed": True,
+            "next_booklet_id": None,
+            "results_pending": False,
+        }
 
     db.commit()
     return {"advanced": False, "completed": False, "next_booklet_id": None}
@@ -1004,6 +1111,13 @@ def calculate_practice_exam_results(
         raise PracticeExamValidationError("Results and answer-key feedback are only available after the exam attempt is completed.")
 
     exam = attempt.practice_exam
+    if not _are_exam_results_released(exam, now_utc()):
+        raise PracticeExamValidationError(
+            "Results are sealed until 30 minutes after the exam deadline and tutor processing."
+        )
+    if any(q.correct_choice is None for q in exam.questions):
+        raise PracticeExamValidationError("Answer key has not been unlocked yet.")
+
     questions_by_num = {q.question_number: q for q in exam.questions}
     answers_by_num = {a.question_number: a for a in attempt.answers}
 
@@ -1047,7 +1161,11 @@ def calculate_practice_exam_results(
     return attempt
 
 
-def get_practice_exam_detailed_results(db: Session, attempt_id: uuid.UUID) -> Dict[str, Any]:
+def get_practice_exam_detailed_results(
+    db: Session,
+    attempt_id: uuid.UUID,
+    mark_student_viewed: bool = False,
+) -> Dict[str, Any]:
     """Breakdown of practice exam results by configured reporting groups and individual subjects."""
     attempt = (
         db.query(StudentPracticeAttempt)
@@ -1071,7 +1189,20 @@ def get_practice_exam_detailed_results(db: Session, attempt_id: uuid.UUID) -> Di
         raise PracticeExamValidationError("Results and answer-key feedback are only available after the exam attempt is completed.")
 
     exam = attempt.practice_exam
-    questions = exam.questions
+    now = now_utc()
+    if not _are_exam_results_released(exam, now):
+        raise PracticeExamValidationError(
+            "Results are sealed until 30 minutes after the exam deadline and tutor processing."
+        )
+    if any(q.correct_choice is None for q in exam.questions):
+        raise PracticeExamValidationError("Answer key has not been unlocked yet.")
+
+    if mark_student_viewed and attempt.result_viewed_at is None:
+        attempt.result_viewed_at = now
+        db.commit()
+        db.refresh(attempt)
+
+    questions = sorted(exam.questions, key=lambda q: q.question_number)
     answers_map = {a.question_number: a.selected_choice for a in attempt.answers}
 
     # Group questions by reporting group or subject
@@ -1125,4 +1256,138 @@ def get_practice_exam_detailed_results(db: Session, attempt_id: uuid.UUID) -> Di
         "total_questions": len(questions),
         "reporting_groups": list(groups_data.values()),
         "individual_subjects": list(subjects_data.values()),
+        "questions": questions,
+        "answers_map": answers_map,
     }
+
+
+def process_sealed_practice_exam(
+    db: Session,
+    exam_id: uuid.UUID,
+    passkey: str,
+    solution_pdf_path: Optional[str] = None,
+    solution_pdf_name: Optional[str] = None,
+) -> Tuple[PracticeExam, Optional[str]]:
+    """
+    Unlock a sealed real exam after deadline + 30 minutes using the tutor passkey,
+    decrypt the answer keys, finalize any open attempts, and compute all student results.
+    Returns (exam, previous_solution_pdf_path).
+    """
+    locked_row = (
+        db.query(PracticeExam.id)
+        .filter(PracticeExam.id == exam_id)
+        .with_for_update()
+        .first()
+    )
+    if not locked_row:
+        raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
+
+    exam = get_practice_exam_by_id(db, exam_id, populate_existing=True)
+    if not exam:
+        raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
+    if not exam.is_sealed_exam:
+        raise PracticeExamValidationError("Only Scheduled Real Exams use sealed passkey processing.")
+    if exam.results_processed_at is not None:
+        raise PracticeExamValidationError("Results for this exam have already been processed.")
+
+    now = now_utc()
+    unlock_at = _get_sealed_unlock_at(exam)
+    if unlock_at is None or now < unlock_at:
+        raise PracticeExamValidationError(
+            "Exam results cannot be processed until 30 minutes after the exam deadline."
+        )
+
+    if exam.unlock_locked_until is not None:
+        locked_until = _as_utc(exam.unlock_locked_until)
+        if locked_until is not None and now < locked_until:
+            raise PracticeExamValidationError(
+                "Too many invalid passkey attempts. Please wait a few minutes before trying again."
+            )
+
+    if not exam.sealed_answer_key:
+        raise PracticeExamValidationError("No encrypted answer key has been configured for this exam.")
+
+    try:
+        decrypted_keys = unseal_answer_keys(exam.id, exam.sealed_answer_key, passkey)
+    except ExamSealError as exc:
+        exam.failed_unlock_attempts = (exam.failed_unlock_attempts or 0) + 1
+        if exam.failed_unlock_attempts >= MAX_FAILED_UNLOCK_ATTEMPTS:
+            exam.unlock_locked_until = now + timedelta(minutes=UNLOCK_COOLDOWN_MINUTES)
+        db.commit()
+        raise PracticeExamValidationError("Invalid passkey. Could not unlock exam answer key.") from exc
+
+    for q in exam.questions:
+        ch = decrypted_keys.get(q.question_number)
+        if ch not in (1, 2, 3, 4):
+            raise PracticeExamValidationError(
+                f"Decrypted answer key is missing a valid choice for question #{q.question_number}."
+            )
+        q.correct_choice = ch
+
+    exam.failed_unlock_attempts = 0
+    exam.unlock_locked_until = None
+    exam.results_processed_at = now
+    exam.sealed_answer_key = None
+
+    old_pdf_path: Optional[str] = None
+    if solution_pdf_path:
+        old_pdf_path = exam.solution_pdf_path
+        exam.solution_pdf_path = solution_pdf_path
+        exam.solution_pdf_name = solution_pdf_name
+
+    # Force-finalize any remaining in-progress attempts before grading
+    attempts = (
+        db.query(StudentPracticeAttempt)
+        .filter(StudentPracticeAttempt.practice_exam_id == exam.id)
+        .all()
+    )
+    deadline_utc = _as_utc(exam.deadline_at) or now
+    for att in attempts:
+        if att.status == "IN_PROGRESS":
+            booklet_attempts = (
+                db.query(StudentPracticeBookletAttempt)
+                .filter(StudentPracticeBookletAttempt.attempt_id == att.id)
+                .all()
+            )
+            for ba in booklet_attempts:
+                if not ba.is_locked:
+                    ba.is_locked = True
+                    ba_exp = _as_utc(ba.expires_at)
+                    ba.locked_at = min(now, ba_exp) if ba_exp is not None else min(now, deadline_utc)
+            att.status = "COMPLETED"
+            eff = _get_attempt_effective_deadline(exam, att)
+            att.completed_at = min(now, eff) if eff is not None else min(now, deadline_utc)
+
+    db.flush()
+
+    for att in attempts:
+        if att.status == "COMPLETED":
+            calculate_practice_exam_results(db, att.id, commit=False)
+
+    db.commit()
+    db.refresh(exam)
+    return exam, old_pdf_path
+
+
+def save_practice_exam_solution_pdf(
+    db: Session,
+    exam_id: uuid.UUID,
+    solution_pdf_path: str,
+    solution_pdf_name: str,
+) -> Tuple[PracticeExam, Optional[str]]:
+    """Attach or replace the official Answer Key & Explanations PDF after processing (or on standard exams)."""
+    exam = db.query(PracticeExam).filter(PracticeExam.id == exam_id).first()
+    if not exam:
+        raise PracticeExamNotFoundError(f"Practice exam with id {exam_id} not found.")
+
+    if exam.is_sealed_exam and not _are_exam_results_released(exam, now_utc()):
+        raise PracticeExamValidationError(
+            "Wait until the exam deadline + 30 minutes and unlock results with your passkey before uploading the solutions PDF."
+        )
+
+    old_pdf_path = exam.solution_pdf_path
+    exam.solution_pdf_path = solution_pdf_path
+    exam.solution_pdf_name = solution_pdf_name
+    db.commit()
+    db.refresh(exam)
+    return exam, old_pdf_path

@@ -11,18 +11,28 @@
                 {{ _("Grade:") }} <strong class="text-slate-700">{{ exam.grade | fa_digits }}</strong> &bull;
                 {{ _("Track:") }} <strong class="text-slate-700">{{ exam.track.name }}</strong> &bull;
                 {{ _("Mode:") }} <span class="font-semibold {% if exam.is_timed %}text-amber-600{% else %}text-slate-600{% endif %}">{% if exam.is_timed %}{{ _("Timed Exam") }}{% else %}{{ _("Untimed") }}{% endif %}</span> &bull;
+                {% if exam.is_sealed_exam %}
+                <span class="font-semibold text-purple-700">🔒 {{ _("Real Exam (Sealed)") }}</span> &bull;
+                {% endif %}
                 {{ _("Resume:") }} <span class="font-semibold {% if exam.allow_resume %}text-emerald-600{% else %}text-slate-600{% endif %}">{% if exam.allow_resume %}{{ _("Allowed") }}{% else %}{{ _("Disabled") }}{% endif %}</span> &bull;
+                {{ _("Starts:") }} <span class="font-semibold text-slate-700">{% if exam.starts_at %}{{ exam.starts_at | local_dt }}{% else %}{{ _("Immediately") }}{% endif %}</span> &bull;
                 {{ _("Deadline:") }} <span class="font-semibold text-slate-700">{% if exam.deadline_at %}{{ exam.deadline_at | local_dt }}{% else %}{{ _("None") }}{% endif %}</span>
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/deadline" class="inline-flex flex-wrap items-center gap-1.5">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                <input type="datetime-local" name="deadline_at" dir="ltr" value="{{ deadline_local_value or '' }}"
-                    class="px-2 py-1 border border-slate-300 rounded-lg text-xs text-slate-700 bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                <label class="text-[11px] text-slate-500">{{ _("Start") }}
+                    <input type="datetime-local" name="starts_at" dir="ltr" value="{{ starts_local_value or '' }}"
+                        class="px-2 py-1 border border-slate-300 rounded-lg text-xs text-slate-700 bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                </label>
+                <label class="text-[11px] text-slate-500">{{ _("Deadline") }}
+                    <input type="datetime-local" name="deadline_at" dir="ltr" value="{{ deadline_local_value or '' }}"
+                        class="px-2 py-1 border border-slate-300 rounded-lg text-xs text-slate-700 bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                </label>
                 <button type="submit"
                     class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition">
-                    {{ _("Save Deadline") }}
+                    {{ _("Save Schedule") }}
                 </button>
             </form>
             <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/toggle-resume" class="inline">
@@ -44,6 +54,76 @@
     {% if err %}
         <div class="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm">{{ err }}</div>
     {% endif %}
+
+    <!-- Sealed Real Exam Passkey Unlock & Answer Explanations PDF -->
+    <div class="bg-white rounded-xl shadow-sm border {% if exam.is_sealed_exam and not results_released %}border-purple-200 bg-purple-50/20{% else %}border-slate-200{% endif %} p-6 space-y-4">
+        {% if exam.is_sealed_exam %}
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">🔒 {{ _("Scheduled Real Exam — Passkey Unlock & Solutions PDF") }}</h2>
+                    <p class="text-xs text-slate-500">{{ _("Answer keys are encrypted. The website cannot compute or release results until 30 minutes after the deadline and you enter your passkey.") }}</p>
+                </div>
+                {% if exam.results_processed_at %}
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">{{ _("Results Processed & Released") }}</span>
+                {% elif can_process_sealed %}
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{{ _("Ready to Process") }}</span>
+                {% else %}
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 tnum">
+                        {% if unlock_at %}{{ _("Unlocks at:") }} {{ unlock_at | local_dt }}{% else %}{{ _("Sealed (Configure Keys)") }}{% endif %}
+                    </span>
+                {% endif %}
+            </div>
+
+            {% if exam.results_processed_at is none %}
+                {% if can_process_sealed %}
+                <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/process" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700">{{ _("Tutor Passkey *") }}</label>
+                        <input type="password" name="passkey" required minlength="8" autocomplete="off" dir="ltr" placeholder="{{ _('Enter passkey to decrypt keys') }}"
+                            class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-purple-500 focus:border-purple-500 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700">{{ _("Answers & Explanations PDF (Optional)") }}</label>
+                        <input type="file" name="solution_file" accept=".pdf"
+                            class="mt-1 block w-full text-xs text-slate-500 file:me-2 file:py-1.5 file:px-2.5 file:rounded file:border-0 file:text-xs file:bg-purple-50 file:text-purple-700">
+                    </div>
+                    <div>
+                        <button type="submit" class="w-full px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-lg shadow-sm transition">
+                            {{ _("Start Processing & Release Results") }}
+                        </button>
+                    </div>
+                </form>
+                {% elif not exam.sealed_answer_key %}
+                <p class="text-xs text-amber-700 font-medium">{{ _("Configure question keys below with your passkey to seal this exam before students start.") }}</p>
+                {% else %}
+                <p class="text-xs text-slate-600 tnum">{{ _("Processing is time-locked until deadline + 30 minutes ({t}).", t=(unlock_at | local_dt if unlock_at else '—')) }}</p>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+
+        {% if not exam.is_sealed_exam or exam.results_processed_at is not none %}
+            <div class="flex flex-wrap items-center justify-between gap-4 {% if exam.is_sealed_exam %}pt-2 border-t border-slate-100{% endif %}">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">📄 {{ _("Answer Key & Explanations PDF") }}</h3>
+                    <p class="text-xs text-slate-500">{{ _("Students can download this PDF after viewing their exam report.") }}</p>
+                    {% if exam.solution_pdf_path %}
+                    <p class="text-xs text-emerald-700 font-semibold mt-1">
+                        ✓ {{ exam.solution_pdf_name }}
+                        <a href="/tutor/practice-exams/{{ exam.id }}/solution-pdf" target="_blank" class="underline text-indigo-600 ms-2">{{ _("Download PDF") }}</a>
+                    </p>
+                    {% endif %}
+                </div>
+                <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/solution-pdf" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="file" name="file" accept=".pdf" required class="text-xs text-slate-500 file:me-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-indigo-50 file:text-indigo-700">
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">
+                        {{ _("Upload Solutions PDF") }}
+                    </button>
+                </form>
+            </div>
+        {% endif %}
+    </div>
 
     <!-- Grid: Booklets and Reporting Groups -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -211,6 +291,11 @@
 
             <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/questions" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                {% if exam.is_sealed_exam and exam.sealed_answer_key and exam.results_processed_at is none %}
+                    <div class="p-3 rounded-lg bg-purple-50 border border-purple-200 text-xs text-purple-900 font-medium">
+                        🔒 {{ _("Answer keys are currently encrypted and sealed in the database. Plaintext answers are hidden and not accessible until deadline + 30 minutes when you enter your passkey.") }}
+                    </div>
+                {% endif %}
                 <div class="max-h-96 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
                     {% for q_num in range(1, effective_max_q + 1) %}
                         {% set curr_q = q_map.get(q_num) %}
@@ -249,9 +334,26 @@
                         </div>
                     {% endfor %}
                 </div>
+                {% if exam.is_sealed_exam and exam.results_processed_at is none %}
+                <div class="p-4 rounded-lg bg-purple-50/70 border border-purple-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-purple-900">{{ _("Encryption Passkey (min 8 chars) *") }}</label>
+                        <input type="password" name="seal_passkey" required minlength="8" autocomplete="new-password" dir="ltr"
+                            placeholder="{{ _('Passkey to encrypt answer keys') }}"
+                            class="mt-1 block w-full px-3 py-1.5 border border-purple-300 rounded text-xs bg-white focus:ring-purple-500 focus:border-purple-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-purple-900">{{ _("Confirm Passkey *") }}</label>
+                        <input type="password" name="seal_passkey_confirm" required minlength="8" autocomplete="new-password" dir="ltr"
+                            placeholder="{{ _('Re-enter passkey') }}"
+                            class="mt-1 block w-full px-3 py-1.5 border border-purple-300 rounded text-xs bg-white focus:ring-purple-500 focus:border-purple-500">
+                    </div>
+                    <p class="sm:col-span-2 text-[11px] text-purple-800">{{ _("Your passkey is never stored on the server. Keep it safe — you will need it 30 minutes after the deadline to decrypt and process results.") }}</p>
+                </div>
+                {% endif %}
                 <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
                     <p class="text-xs text-slate-500">{{ _("All questions configured here will be automatically graded using multiple-choice negative marking.") }}</p>
-                    <button type="submit" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">{{ _("Save Question Keys & Groups") }}</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">{{ _("Encrypt & Seal Keys" if exam.is_sealed_exam else "Save Question Keys & Groups") }}</button>
                 </div>
             </form>
 
@@ -350,10 +452,16 @@
                                 <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap tnum">{{ (att.started_at | local_dt if is_rtl() else att.started_at.strftime('%Y-%m-%d %H:%M')) if att.started_at else '—' }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap tnum">{{ (att.completed_at | local_dt if is_rtl() else att.completed_at.strftime('%Y-%m-%d %H:%M')) if att.completed_at else _("In Progress") }}</td>
                                 <td class="px-4 py-4 text-center font-bold text-indigo-600 whitespace-nowrap tnum">
-                                    {{ (att.overall_percentage | fa_percent(1) if is_rtl() else ("%.1f"|format(att.overall_percentage) ~ '%')) if att.overall_percentage is not none else '—' }}
+                                    {% if exam.is_sealed_exam and not results_released %}
+                                        <span class="text-xs text-purple-600 font-semibold">🔒 {{ _("Sealed") }}</span>
+                                    {% else %}
+                                        {{ (att.overall_percentage | fa_percent(1) if is_rtl() else ("%.1f"|format(att.overall_percentage) ~ '%')) if att.overall_percentage is not none else '—' }}
+                                    {% endif %}
                                 </td>
                                 <td class="px-6 py-4 text-end whitespace-nowrap">
-                                    {% if att.status == 'COMPLETED' %}
+                                    {% if exam.is_sealed_exam and not results_released %}
+                                        <span class="text-xs text-slate-400 italic">{{ _("Pending Unlock") }}</span>
+                                    {% elif att.status == 'COMPLETED' %}
                                         <a href="/tutor/practice-exams/attempts/{{ att.id }}" class="text-indigo-600 hover:text-indigo-900 font-medium text-xs bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-md transition">
                                             {{ _("View Results") }} <span class="inline-block rtl:rotate-180">&rarr;</span>
                                         </a>

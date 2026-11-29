@@ -952,3 +952,191 @@ def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_sessio
     ).body.decode("utf-8")
     assert "Deadline Passed" in late_html
     assert f'/student/practice-exams/{exam.id}/start' not in late_html
+
+
+def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_session, tmp_path, monkeypatch):
+    """Verify scheduled real exams: start window, encrypted passkey-sealed answer keys, deadline+30m lock, gated solution PDF, and runner-style color answer review."""
+    import uuid
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    from app.core.config import settings
+    from app.core.exam_seal import ExamSealError, unseal_answer_keys
+    from app.routers.student_practice_exams import (
+        download_student_solution_pdf,
+        get_practice_results_page,
+        get_student_practice_exams,
+    )
+    from app.services.auth_service import create_session
+    from app.services.practice_exam_service import (
+        process_sealed_practice_exam,
+        save_student_answer,
+        update_practice_exam_deadline,
+    )
+
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+
+    track = create_track(db_session, "تجربی اصلی")
+    sub_bio = create_subject(db_session, "زیست اصلی", grades=["12"])
+    set_track_subjects(db_session, track.id, [sub_bio.id])
+    student = create_student(
+        db_session, username="st_real_1", full_name="Real Exam Student", password="pass123", grade="12"
+    )
+    assign_student_track(db_session, student.id, track.id)
+    other_student = create_student(
+        db_session, username="st_real_other", full_name="Other Student", password="pass123", grade="12"
+    )
+    assign_student_track(db_session, other_student.id, track.id)
+
+    # Scheduled start in the future (now + 30m) and deadline (now + 90m)
+    future_start = now_utc() + timedelta(minutes=30)
+    future_deadline = now_utc() + timedelta(minutes=90)
+    exam = create_practice_exam(
+        db_session,
+        title="آزمون جامع شبیه‌ساز",
+        grade="12",
+        academic_track_id=track.id,
+        is_timed=True,
+        is_sealed_exam=True,
+        starts_at=future_start,
+        deadline_at=future_deadline,
+    )
+    b1 = add_practice_exam_booklet(
+        db_session,
+        practice_exam_id=exam.id,
+        title="دفترچه اختصاصی",
+        pdf_file_path="practice_booklets/real_b1.pdf",
+        pdf_file_name="real_b1.pdf",
+        question_start=1,
+        question_end=3,
+        duration_minutes=60,
+    )
+
+    # Configure and encrypt keys with tutor passkey -> plaintext correct_choice must be NULL in DB
+    passkey = "UltraSecretKey#2026"
+    configure_practice_exam_questions(
+        db_session,
+        exam.id,
+        [
+            {"question_number": 1, "correct_choice": 1, "subject_id": sub_bio.id},
+            {"question_number": 2, "correct_choice": 2, "subject_id": sub_bio.id},
+            {"question_number": 3, "correct_choice": 3, "subject_id": sub_bio.id},
+        ],
+        seal_passkey=passkey,
+    )
+    db_session.refresh(exam)
+    assert exam.sealed_answer_key is not None
+    assert all(q.correct_choice is None for q in exam.questions)
+
+    # Wrong passkey and cross-exam AAD tampering fail
+    with pytest.raises(ExamSealError):
+        unseal_answer_keys(exam.id, exam.sealed_answer_key, "WrongPasskey123")
+    with pytest.raises(ExamSealError):
+        unseal_answer_keys(uuid.uuid4(), exam.sealed_answer_key, passkey)
+
+    # 1. Before starts_at: student cannot start and list UI shows Not Started Yet
+    with pytest.raises(PracticeExamValidationError, match="not started yet"):
+        start_practice_attempt(db_session, student, exam.id)
+
+    _, st_sess = create_session(db_session, student)
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/student/practice-exams",
+            "raw_path": b"/student/practice-exams",
+            "query_string": b"",
+            "headers": [],
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    upcoming_html = get_student_practice_exams(
+        request=req, db=db_session, current_user=student, current_session=st_sess
+    ).body.decode("utf-8")
+    assert "Not Started Yet" in upcoming_html or "هنوز شروع نشده" in upcoming_html
+    assert f'/student/practice-exams/{exam.id}/start' not in upcoming_html
+
+    # 2. Move start into active window (now - 10m), deadline now + 50m -> student takes exam
+    update_practice_exam_deadline(
+        db_session,
+        exam.id,
+        deadline_at=now_utc() + timedelta(minutes=50),
+        starts_at=now_utc() - timedelta(minutes=10),
+    )
+    attempt = start_practice_attempt(db_session, student, exam.id)
+
+    # Student answers Q1 correctly (1), Q2 wrongly (4, correct is 2), leaves Q3 unanswered (correct is 3)
+    save_student_answer(db_session, student, attempt.id, b1.id, 1, 1)
+    save_student_answer(db_session, student, attempt.id, b1.id, 2, 4)
+    submit_res = submit_booklet_answers(db_session, student, attempt.id, b1.id, {}, advance_to_next=True)
+    assert submit_res["completed"] is True
+    assert submit_res["results_pending"] is True
+
+    # Before deadline + 30m unlock: results cannot be accessed by student, list hides score, and processing is blocked
+    pending_html = get_student_practice_exams(
+        request=req, db=db_session, current_user=student, current_session=st_sess
+    ).body.decode("utf-8")
+    assert "Awaiting Tutor Processing" in pending_html or "در انتظار پردازش مدرس" in pending_html
+    assert f"/student/practice-exams/attempts/{attempt.id}/results" not in pending_html
+
+    with pytest.raises(PracticeExamValidationError, match="sealed"):
+        get_practice_exam_detailed_results(db_session, attempt.id)
+
+    with pytest.raises(PracticeExamValidationError, match="30 minutes"):
+        process_sealed_practice_exam(db_session, exam.id, passkey)
+
+    # 3. After deadline + 30m: wrong passkey fails and increments counter; valid passkey unlocks & grades
+    update_practice_exam_deadline(
+        db_session,
+        exam.id,
+        deadline_at=now_utc() - timedelta(minutes=35),
+        starts_at=now_utc() - timedelta(minutes=95),
+    )
+    with pytest.raises(PracticeExamValidationError, match="Invalid passkey"):
+        process_sealed_practice_exam(db_session, exam.id, "BadPasskey!!")
+    db_session.refresh(exam)
+    assert exam.failed_unlock_attempts == 1
+
+    sol_dir = tmp_path / "practice_solutions"
+    sol_dir.mkdir(parents=True, exist_ok=True)
+    (sol_dir / "key_exp.pdf").write_bytes(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF")
+
+    processed_exam, _ = process_sealed_practice_exam(
+        db_session,
+        exam.id,
+        passkey,
+        solution_pdf_path="practice_solutions/key_exp.pdf",
+        solution_pdf_name="پاسخ_تشریحی.pdf",
+    )
+    assert processed_exam.results_processed_at is not None
+    assert processed_exam.sealed_answer_key is None
+    assert processed_exam.failed_unlock_attempts == 0
+
+    db_session.refresh(attempt)
+    assert attempt.total_correct == 1
+    assert attempt.total_incorrect == 1
+    assert attempt.total_unanswered == 1
+    assert attempt.result_viewed_at is None
+
+    # 4. Student cannot download Solutions PDF until AFTER viewing the report page
+    with pytest.raises(HTTPException) as exc_before:
+        download_student_solution_pdf(attempt_id=attempt.id, db=db_session, current_user=student)
+    assert exc_before.value.status_code == 403
+
+    # Opening the report records result_viewed_at, shows Solutions PDF link, and renders runner-style green/red/border-green bubbles
+    results_html = get_practice_results_page(
+        request=req, attempt_id=attempt.id, db=db_session, current_user=student, current_session=st_sess
+    ).body.decode("utf-8")
+    db_session.refresh(attempt)
+    assert attempt.result_viewed_at is not None
+    assert f"/student/practice-exams/attempts/{attempt.id}/solution-pdf" in results_html
+    assert "bg-emerald-600 text-white border-emerald-600" in results_html
+    assert "bg-red-600 text-white border-red-600" in results_html
+    assert "border-2 border-emerald-500 text-emerald-700 bg-white" in results_html
+
+    # Now authorized student can download Solutions PDF, while another student is forbidden
+    pdf_resp = download_student_solution_pdf(attempt_id=attempt.id, db=db_session, current_user=student)
+    assert pdf_resp.media_type == "application/pdf"
+    with pytest.raises(HTTPException) as exc_other:
+        download_student_solution_pdf(attempt_id=attempt.id, db=db_session, current_user=other_student)
+    assert exc_other.value.status_code == 403
