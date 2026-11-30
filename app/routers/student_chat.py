@@ -153,11 +153,17 @@ def delete_student_message(
 @router.get("/attachments/{message_id}")
 def download_student_chat_attachment(
     message_id: uuid.UUID,
+    download: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Securely stream a file, image, or voice attachment belonging to the student's conversation."""
-    return build_attachment_download_response(db, message_id, current_user)
+    return build_attachment_download_response(
+        db,
+        message_id,
+        current_user,
+        force_download=download,
+    )
 
 
 @router.get("/sync")

@@ -53,6 +53,13 @@
         if (empty) empty.remove();
     };
 
+    window.resetComposerTextarea = function () {
+        const input = document.getElementById("message-content");
+        if (input) {
+            input.style.height = "40px";
+        }
+    };
+
     window.clearChatAttachment = function () {
         const fileInput = document.getElementById("chat-file-input");
         const preview = document.getElementById("chat-file-preview");
@@ -209,7 +216,10 @@
                 if (listEl && html.trim()) {
                     listEl.insertAdjacentHTML("beforeend", html);
                     if (window.htmx) window.htmx.process(listEl);
-                    if (contentInput) contentInput.value = "";
+                    if (contentInput) {
+                        contentInput.value = "";
+                        window.resetComposerTextarea();
+                    }
                     window.removeEmptyState();
                     window.scrollToBottom();
                 }
@@ -321,6 +331,11 @@
         const input = document.getElementById("message-content");
         if (input && !input.dataset.boundEnter) {
             input.dataset.boundEnter = "1";
+            const autoResize = function () {
+                input.style.height = "40px";
+                input.style.height = Math.min(input.scrollHeight, 128) + "px";
+            };
+            input.addEventListener("input", autoResize);
             input.addEventListener("keydown", function (e) {
                 if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();

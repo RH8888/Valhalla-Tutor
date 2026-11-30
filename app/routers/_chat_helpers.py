@@ -80,10 +80,22 @@ def handle_chat_send(
         raise
 
 
+def _safe_ascii_filename(filename: str) -> str:
+    """Return an ASCII-safe fallback filename preserving extension for RFC 6266 headers."""
+    cleaned = "".join(
+        ch if (32 <= ord(ch) < 127 and ch not in ('"', "\\", "/", "\r", "\n")) else "_"
+        for ch in (filename or "attachment")
+    ).strip(" .")
+    if not cleaned:
+        return "attachment"
+    return cleaned[:150]
+
+
 def build_attachment_download_response(
     db: Session,
     message_id: uuid.UUID,
     current_user: User,
+    force_download: bool = False,
 ) -> FileResponse:
     """Authorize and stream a chat message attachment."""
     try:
@@ -104,11 +116,16 @@ def build_attachment_download_response(
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment file missing on disk.")
 
-    disp_type = "inline" if msg.attachment_kind in ("image", "voice") else "attachment"
+    if force_download or msg.attachment_kind not in ("image", "voice"):
+        disp_type = "attachment"
+    else:
+        disp_type = "inline"
+
     orig_name = msg.attachment_name or file_path.name
-    encoded_name = quote(orig_name)
+    ascii_name = _safe_ascii_filename(orig_name)
+    encoded_name = quote(orig_name, safe="")
     headers = {
-        "Content-Disposition": f"{disp_type}; filename*=UTF-8''{encoded_name}",
+        "Content-Disposition": f'{disp_type}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
     }

@@ -3,35 +3,38 @@
 {% block title %}{{ _('Tutor Chat') }} &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto h-[calc(100vh-7rem)] sm:h-[calc(100vh-10rem)] min-h-[400px] sm:min-h-[500px] flex flex-col bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+<div
+    class="max-w-4xl mx-auto h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-8.5rem)] min-h-[420px] flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
     <!-- Chat Header -->
-    <div class="px-4 py-3 sm:px-6 sm:py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
+    <div
+        class="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+            <div
+                class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
                 🎓
             </div>
-            <div>
-                <h1 class="text-base font-semibold text-slate-900">
+            <div class="min-w-0">
+                <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">
                     {{ conversation.tutor.full_name if conversation.tutor else _('valhalla_head_tutor') }}
                 </h1>
-                <p class="text-xs text-slate-500">{{ _('academic_tutor_dm') }}</p>
+                <p class="text-xs text-slate-500 truncate">{{ _('academic_tutor_dm') }}</p>
             </div>
         </div>
-        <div class="flex items-center gap-2 text-xs text-slate-500 shrink-0">
+        <div
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700 shrink-0">
             <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>{{ _('private_chat') }}</span>
         </div>
     </div>
 
     <!-- Messages Scroll Area -->
-    <div id="messages-container" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/50 space-y-2">
+    <div id="messages-container" class="flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50/70 space-y-1.5">
         <div id="older-messages-slot">
             {% if has_older and messages %}
             <div class="text-center py-2" id="load-older-wrapper">
                 <button hx-get="/student/chat/older?before={{ messages[0].created_at.isoformat() }}"
-                        hx-target="#older-messages-slot"
-                        hx-swap="outerHTML"
-                        class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
+                    hx-target="#older-messages-slot" hx-swap="outerHTML"
+                    class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
                     &uarr; {{ _('load_older_messages') }}
                 </button>
             </div>
@@ -46,22 +49,19 @@
                 <p class="text-xs mt-1">{{ _('send_first_message_hint') }}</p>
             </div>
             {% else %}
-                {% for msg in messages %}
-                    {% include "messaging/message_bubble.html" %}
-                {% endfor %}
+            {% for msg in messages %}
+            {% include "messaging/message_bubble.html" %}
+            {% endfor %}
             {% endif %}
         </div>
     </div>
 
     <!-- Poller & Read-Tick Sync Config -->
     <div id="chat-sync-config" data-sync-url="/student/chat/sync" class="hidden"></div>
-    <div hx-get="/student/chat/poll"
-         hx-trigger="every 4s"
-         hx-vals="js:{after: getLastMessageTime()}"
-         hx-target="#messages-list"
-         hx-swap="beforeend"
-         hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseText.trim()) { removeEmptyState(); scrollToBottom(); }"
-         class="hidden">
+    <div hx-get="/student/chat/poll" hx-trigger="every 4s" hx-vals="js:{after: getLastMessageTime()}"
+        hx-target="#messages-list" hx-swap="beforeend"
+        hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseText.trim()) { removeEmptyState(); scrollToBottom(); }"
+        class="hidden">
     </div>
 
     <!-- Message Input Bar -->
@@ -71,5 +71,5 @@
     {% include "messaging/composer.html" %}
 </div>
 
-<script src="/static/js/chat.js"></script>
+<script src="/static/js/chat.js?v=20261130"></script>
 {% endblock %}

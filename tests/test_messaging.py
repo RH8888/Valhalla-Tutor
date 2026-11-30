@@ -433,6 +433,17 @@ def test_file_and_voice_attachments_edit_delete_and_read_sync(
     res_dl = client.get(f"/tutor/messages/attachments/{file_msg.id}")
     assert res_dl.status_code == 200
     assert res_dl.content == pdf_bytes
+    assert 'attachment; filename="homework.pdf"' in res_dl.headers.get("content-disposition", "")
+
+    # Voice streams inline by default, and forces attachment download with ?download=1 for phones
+    res_voice_inline = client.get(f"/tutor/messages/attachments/{voice_msg.id}")
+    assert res_voice_inline.status_code == 200
+    assert res_voice_inline.headers.get("content-disposition", "").startswith("inline;")
+
+    res_voice_dl = client.get(f"/tutor/messages/attachments/{voice_msg.id}?download=1")
+    assert res_voice_dl.status_code == 200
+    assert res_voice_dl.headers.get("content-disposition", "").startswith("attachment;")
+    assert 'filename="voice_1.webm"' in res_voice_dl.headers.get("content-disposition", "")
 
     res_open = client.get(f"/tutor/messages/student/{student_user.id}")
     assert res_open.status_code == 200

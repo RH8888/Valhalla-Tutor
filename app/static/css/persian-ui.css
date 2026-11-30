@@ -227,8 +227,14 @@ html[data-theme="dark"] .bg-slate-50,
 html[data-theme="dark"] .bg-slate-50\/40,
 html[data-theme="dark"] .bg-slate-50\/50,
 html[data-theme="dark"] .bg-slate-50\/60,
+html[data-theme="dark"] .bg-slate-50\/70,
 html[data-theme="dark"] .bg-slate-50\/80 {
     background-color: var(--vt-surface-subtle) !important;
+}
+
+html[data-theme="dark"] textarea.vt-composer-textarea {
+    background-color: transparent !important;
+    border-color: transparent !important;
 }
 
 html[data-theme="dark"] .bg-slate-100,
@@ -409,7 +415,9 @@ html[data-theme="dark"] .bg-indigo-600,
 html[data-theme="dark"] .bg-emerald-600,
 html[data-theme="dark"] .bg-red-500,
 html[data-theme="dark"] .bg-red-600,
-html[data-theme="dark"] .bg-amber-600 {
+html[data-theme="dark"] .bg-amber-600,
+html[data-theme="dark"] .bg-indigo-700\/60,
+html[data-theme="dark"] .bg-indigo-700\/70 {
     color: #ffffff !important;
 }
 
