@@ -431,9 +431,28 @@
 
     .hero-highlights svg { color: var(--emerald-500); flex-shrink: 0; }
 
-    /* Right Panel: Dual Role Workspace Overview Card */
+    /* Right Panel: Sleek Valhalla Platform Preview */
+    .hero-visual {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hero-visual-glow {
+      position: absolute;
+      inset: -16px;
+      border-radius: 32px;
+      background:
+        radial-gradient(60% 55% at 20% 20%, rgba(99, 102, 241, 0.2), transparent 70%),
+        radial-gradient(55% 50% at 85% 80%, rgba(16, 185, 129, 0.16), transparent 70%);
+      filter: blur(24px);
+      z-index: 0;
+      pointer-events: none;
+    }
+
     .workspace-board {
       position: relative;
+      z-index: 1;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 24px;
@@ -442,15 +461,6 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
-      overflow: hidden;
-    }
-
-    .workspace-board::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 4px;
-      background: linear-gradient(90deg, var(--indigo-600), var(--sky-500), var(--emerald-500));
     }
 
     .board-header {
@@ -458,15 +468,29 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
     }
 
-    .board-title {
-      font-size: 0.88rem;
+    .board-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
       font-weight: 800;
       color: var(--text);
     }
+
+    .board-logo-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      padding: 4px;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+      background: linear-gradient(135deg, var(--indigo-600), var(--indigo-700));
+    }
+
+    .board-logo-dot svg { width: 100%; height: 100%; display: block; }
 
     .board-status {
       display: inline-flex;
@@ -481,63 +505,138 @@
     }
     [data-theme="dark"] .board-status { color: #6ee7b7; }
 
-    .role-preview {
+    .kpi-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kpi-tile {
       border-radius: 16px;
-      padding: 15px 16px;
-      background: var(--surface-muted);
+      padding: 13px 14px;
       border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .kpi-value-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .kpi-val {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .kpi-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #059669;
+    }
+    [data-theme="dark"] .kpi-tag { color: #6ee7b7; }
+
+    .kpi-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      overflow: hidden;
+    }
+
+    .kpi-fill {
+      width: 84%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--indigo-600), var(--sky-500), var(--emerald-500));
+    }
+
+    .voice-bars {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 18px;
+    }
+
+    .voice-bars span {
+      width: 3px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .task-preview-list {
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
 
-    .role-preview-head {
+    .task-preview-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg);
     }
 
-    .role-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      font-size: 0.84rem;
-      font-weight: 800;
-      color: var(--text);
-    }
-
-    .role-pill {
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-
-    .role-items {
-      list-style: none;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px 10px;
-      font-size: 0.76rem;
-      color: var(--text-secondary);
-    }
-
-    .role-items li {
+    .task-preview-main {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 10px;
       min-width: 0;
     }
 
-    .dot-sm {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
+    .task-badge-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 0.9rem;
       flex-shrink: 0;
     }
+
+    .task-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-sub {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .task-status {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .status-done { background: rgba(16, 185, 129, 0.14); color: #059669; }
+    .status-active { background: rgba(79, 70, 229, 0.12); color: #4f46e5; }
+    .status-exam { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+    [data-theme="dark"] .status-done { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    [data-theme="dark"] .status-active { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
+    [data-theme="dark"] .status-exam { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
 
     /* Section Headings */
     .section-block {
@@ -864,39 +963,83 @@
         </div>
       </div>
 
-      <aside class="workspace-board" aria-label="{{ 'نمای بخش‌های پورتال' if rtl else 'Portal spaces overview' }}">
-        <div class="board-header">
-          <span class="board-title">{{ 'فضای کار اختصاصی هر نقش' if rtl else 'Dedicated Role Workspaces' }}</span>
-          <span class="board-status">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            <span>{{ 'ورود یکپارچه' if rtl else 'Single Sign-In' }}</span>
-          </span>
-        </div>
-
-        <div class="role-preview">
-          <div class="role-preview-head">
-            <span class="role-badge">🎓 {{ 'پنل دانش‌آموز' if rtl else 'Student Dashboard' }}</span>
-            <span class="role-pill">{{ 'برنامه و آزمون' if rtl else 'Study & Exams' }}</span>
+      <aside class="hero-visual" aria-label="{{ 'نمای محیط سامانه وال‌هالا' if rtl else 'Valhalla platform preview' }}">
+        <div class="hero-visual-glow" aria-hidden="true"></div>
+        <div class="workspace-board">
+          <div class="board-header">
+            <span class="board-brand">
+              <span class="board-logo-dot" aria-hidden="true">
+                <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+              </span>
+              <span>{{ 'نمای محیط کاربری وال‌هالا' if rtl else 'Valhalla Workspace Preview' }}</span>
+            </span>
+            <span class="board-status">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span>{{ 'همگام‌سازی زنده' if rtl else 'Live Sync' }}</span>
+            </span>
           </div>
-          <ul class="role-items">
-            <li><span class="dot-sm" style="background:var(--indigo-500)"></span><span>{{ 'چک‌لیست روزانه دروس' if rtl else 'Daily study checklist' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--emerald-500)"></span><span>{{ 'آزمون‌های تمرینی و جامع' if rtl else 'Practice & full exams' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--amber-500)"></span><span>{{ 'ویدیوها و تست‌های کتب' if rtl else 'Videos & textbooks' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--sky-500)"></span><span>{{ 'گفتگو و پیام صوتی با مشاور' if rtl else 'Direct & voice chat' }}</span></li>
-          </ul>
-        </div>
 
-        <div class="role-preview">
-          <div class="role-preview-head">
-            <span class="role-badge">🧭 {{ 'پنل مدرس و مشاور' if rtl else 'Tutor & Advisor Hub' }}</span>
-            <span class="role-pill">{{ 'مدیریت و تحلیل' if rtl else 'Coaching & Data' }}</span>
+          <div class="kpi-pair">
+            <div class="kpi-tile">
+              <span class="kpi-label">{{ 'پیشرفت برنامه ۱۴ روزه' if rtl else '14-Day Plan Progress' }}</span>
+              <div class="kpi-value-row tnum">
+                <span class="kpi-val">{{ '۸۴٪' if rtl else '84%' }}</span>
+                <span class="kpi-tag">{{ '+۱۲٪ این هفته' if rtl else '+12% this week' }}</span>
+              </div>
+              <div class="kpi-track"><div class="kpi-fill"></div></div>
+            </div>
+
+            <div class="kpi-tile">
+              <span class="kpi-label">{{ 'گفتگو و پیام صوتی' if rtl else 'Tutor Voice & Chat' }}</span>
+              <div class="kpi-value-row">
+                <div class="voice-bars" aria-hidden="true">
+                  <span style="height:6px"></span>
+                  <span style="height:13px"></span>
+                  <span style="height:17px"></span>
+                  <span style="height:10px"></span>
+                  <span style="height:15px"></span>
+                  <span style="height:8px"></span>
+                </div>
+                <span class="kpi-tag" style="color:var(--accent)">✓✓ {{ 'خوانده شد' if rtl else 'Read' }}</span>
+              </div>
+              <span class="task-sub">{{ 'ارسال فایل، تصویر و ویس' if rtl else 'Files, images & voice notes' }}</span>
+            </div>
           </div>
-          <ul class="role-items">
-            <li><span class="dot-sm" style="background:var(--indigo-500)"></span><span>{{ 'چیدمان برنامه ۱۴ روزه' if rtl else '14-day plan builder' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--emerald-500)"></span><span>{{ 'تقویم جلسات مشاوره' if rtl else 'Meeting calendar' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--amber-500)"></span><span>{{ 'گزارش تراز و عملکرد' if rtl else 'Cohort analytics' }}</span></li>
-            <li><span class="dot-sm" style="background:var(--sky-500)"></span><span>{{ 'ارسال فایل و ویس آموزشی' if rtl else 'File & voice feedback' }}</span></li>
-          </ul>
+
+          <div class="task-preview-list">
+            <div class="task-preview-item">
+              <div class="task-preview-main">
+                <span class="task-badge-icon icon-emerald">📖</span>
+                <div>
+                  <div class="task-title">{{ 'فیزیک • مرور فصل حرکت‌شناسی' if rtl else 'Physics • Kinematics Review' }}</div>
+                  <div class="task-sub tnum">{{ '۴۵ دقیقه مطالعه و تست' if rtl else '45 min study & drills' }}</div>
+                </div>
+              </div>
+              <span class="task-status status-done">✓ {{ 'تکمیل شد' if rtl else 'Done' }}</span>
+            </div>
+
+            <div class="task-preview-item">
+              <div class="task-preview-main">
+                <span class="task-badge-icon icon-indigo">🎬</span>
+                <div>
+                  <div class="task-title">{{ 'حسابان • جلسه ویدیویی و تمرین' if rtl else 'Calculus • Video & Practice' }}</div>
+                  <div class="task-sub tnum">{{ '۶۰ دقیقه برنامه امروز' if rtl else '60 min scheduled today' }}</div>
+                </div>
+              </div>
+              <span class="task-status status-active">{{ 'در برنامه امروز' if rtl else 'Today' }}</span>
+            </div>
+
+            <div class="task-preview-item">
+              <div class="task-preview-main">
+                <span class="task-badge-icon icon-amber">📝</span>
+                <div>
+                  <div class="task-title">{{ 'آزمون تمرینی شبیه‌ساز' if rtl else 'Timed Practice Assessment' }}</div>
+                  <div class="task-sub">{{ 'کارنامه و تحلیل تراز' if rtl else 'Instant score report' }}</div>
+                </div>
+              </div>
+              <span class="task-status status-exam">{{ 'آزمون' if rtl else 'Exam' }}</span>
+            </div>
+          </div>
         </div>
       </aside>
     </section>
