@@ -98,13 +98,137 @@
             }
         });
 
+        function closeValhallaErrorPopup() {
+            const modal = document.getElementById('vt-error-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        window.vtDefaultErrorTitle = function (status) {
+            const code = Number(status) || 0;
+            if (code === 401) return vt('Session Expired');
+            if (code === 403) return vt('Access Denied');
+            if (code === 404) return vt('Not Found');
+            if (code === 400 || code === 422) return vt('Validation Error');
+            if (code === 429) return vt('Too Many Requests');
+            if (code >= 500) return vt('Server Error');
+            return vt('error');
+        };
+
+        window.vtExtractErrorMessage = function (rawText, status) {
+            const fallback = Number(status) === 401
+                ? vt('session_expired')
+                : (Number(status) >= 500 ? vt('An unexpected internal error occurred.') : vt('Please check your input and try again.'));
+            const text = (rawText || '').trim();
+            if (!text) return fallback;
+            try {
+                const parsed = JSON.parse(text);
+                if (parsed && typeof parsed.detail === 'string' && parsed.detail.trim()) {
+                    return parsed.detail.trim();
+                }
+                if (parsed && Array.isArray(parsed.detail) && parsed.detail.length > 0) {
+                    const first = parsed.detail[0];
+                    if (first && typeof first.msg === 'string') {
+                        return first.msg;
+                    }
+                }
+            } catch (_) {}
+            if (text.startsWith('<')) return fallback;
+            return text.length > 400 ? (text.slice(0, 397) + '...') : text;
+        };
+
+        window.vtShowErrorPopup = function (message, options) {
+            const modal = document.getElementById('vt-error-modal');
+            if (!modal) {
+                alert(message || vt('error'));
+                return;
+            }
+            const opts = options || {};
+            const status = opts.status ? Number(opts.status) : 0;
+            const titleEl = document.getElementById('vt-error-modal-title');
+            const msgEl = document.getElementById('vt-error-modal-message');
+            const badgeEl = document.getElementById('vt-error-modal-badge');
+            const loginBtn = document.getElementById('vt-error-modal-login');
+            const closeBtn = document.getElementById('vt-error-modal-close');
+
+            if (titleEl) titleEl.textContent = opts.title || window.vtDefaultErrorTitle(status);
+            if (msgEl) msgEl.textContent = message || vt('An unexpected internal error occurred.');
+            if (badgeEl) {
+                if (status > 0) {
+                    badgeEl.textContent = 'HTTP ' + status;
+                    badgeEl.classList.remove('hidden');
+                } else {
+                    badgeEl.classList.add('hidden');
+                }
+            }
+            if (loginBtn) {
+                loginBtn.classList.toggle('hidden', !(opts.isAuthError || status === 401));
+            }
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (closeBtn) closeBtn.focus();
+        };
+
+        function consumeValhallaPopupErrorCookie() {
+            const match = document.cookie.split('; ').find((row) => row.startsWith('vt_error_popup='));
+            if (!match) return;
+            document.cookie = 'vt_error_popup=; Max-Age=0; Path=/; SameSite=Lax';
+            try {
+                const rawVal = match.slice('vt_error_popup='.length);
+                const payload = JSON.parse(decodeURIComponent(rawVal));
+                if (payload && payload.message) {
+                    window.vtShowErrorPopup(payload.message, {
+                        title: payload.title,
+                        status: payload.status,
+                        isAuthError: Number(payload.status) === 401
+                    });
+                }
+            } catch (_) {}
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             syncValhallaThemeButtons(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+
+            const errModal = document.getElementById('vt-error-modal');
+            const errCloseBtn = document.getElementById('vt-error-modal-close');
+            if (errCloseBtn) errCloseBtn.addEventListener('click', closeValhallaErrorPopup);
+            if (errModal) {
+                errModal.addEventListener('click', (evt) => {
+                    if (evt.target === errModal) closeValhallaErrorPopup();
+                });
+            }
+            document.addEventListener('keydown', (evt) => {
+                if (evt.key === 'Escape') closeValhallaErrorPopup();
+            });
+
+            consumeValhallaPopupErrorCookie();
+
             document.body.addEventListener('htmx:configRequest', (evt) => {
                 const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                 if (token) {
                     evt.detail.headers['X-CSRF-Token'] = token;
                 }
+            });
+            document.body.addEventListener('htmx:responseError', (evt) => {
+                const elt = evt.detail && evt.detail.elt;
+                if (elt && elt.closest && elt.closest('#chat-form, #tutor-chat-form')) {
+                    return;
+                }
+                const xhr = evt.detail && evt.detail.xhr;
+                if (!xhr) return;
+                const msg = window.vtExtractErrorMessage(xhr.responseText, xhr.status);
+                window.vtShowErrorPopup(msg, {
+                    status: xhr.status,
+                    isAuthError: xhr.status === 401
+                });
+            });
+            document.body.addEventListener('htmx:sendError', (evt) => {
+                const elt = evt.detail && evt.detail.elt;
+                if (elt && elt.closest && elt.closest('#chat-form, #tutor-chat-form')) {
+                    return;
+                }
+                window.vtShowErrorPopup(vt('network_error'));
             });
             document.body.addEventListener('htmx:afterSwap', (evt) => {
                 const target = evt.target;
@@ -438,6 +562,33 @@
         {% block content %}{% endblock %}
     </main>
     <div id="modal-container"></div>
+
+    <!-- Global Error Popup Dialog -->
+    <div id="vt-error-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="alertdialog" aria-modal="true" aria-labelledby="vt-error-modal-title" aria-describedby="vt-error-modal-message">
+        <div class="w-full max-w-md rounded-2xl bg-white border border-rose-200 shadow-2xl p-5 sm:p-6 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="shrink-0 w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600" aria-hidden="true">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 id="vt-error-modal-title" class="text-base font-extrabold text-slate-900"></h3>
+                        <span id="vt-error-modal-badge" class="hidden text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800" dir="ltr"></span>
+                    </div>
+                    <p id="vt-error-modal-message" class="mt-1.5 text-sm text-slate-600 leading-relaxed break-words"></p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <a id="vt-error-modal-login" href="/auth/login" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition">{{ _('sign_in') }}</a>
+                <button type="button" id="vt-error-modal-close" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">{{ _('Close') }}</button>
+            </div>
+        </div>
+    </div>
+
     <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500">
         {{ _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _('footer_tagline') }}
     </footer>

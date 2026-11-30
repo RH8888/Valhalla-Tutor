@@ -109,7 +109,15 @@
             if (res.ok) {
                 document.body.dispatchEvent(new CustomEvent('meetingChanged'));
             } else {
-                res.text().then(t => alert(vt("js_could_not_move_meeting") + t));
+                res.text().then(t => {
+                    const detail = window.vtExtractErrorMessage ? window.vtExtractErrorMessage(t, res.status) : t;
+                    const fullMsg = vt("js_could_not_move_meeting") + detail;
+                    if (window.vtShowErrorPopup) {
+                        window.vtShowErrorPopup(fullMsg, { status: res.status, isAuthError: res.status === 401 });
+                    } else {
+                        alert(fullMsg);
+                    }
+                });
             }
         });
     }

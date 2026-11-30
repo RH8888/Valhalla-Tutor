@@ -2414,5 +2414,20 @@
   "v3 Minimum Score Threshold (0.0 – 1.0)": "v3 Minimum Score Threshold (0.0 – 1.0)",
   "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).": "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).",
   "Invalid reCAPTCHA version.": "Invalid reCAPTCHA version.",
-  "Minimum score must be a number between 0.0 and 1.0.": "Minimum score must be a number between 0.0 and 1.0."
+  "Minimum score must be a number between 0.0 and 1.0.": "Minimum score must be a number between 0.0 and 1.0.",
+  "Not authenticated": "Not authenticated",
+  "Inactive or invalid session": "Inactive or invalid session",
+  "Tutor privileges required": "Tutor privileges required",
+  "Student privileges required": "Student privileges required",
+  "Invalid or missing CSRF token": "Invalid or missing CSRF token",
+  "Not Found": "Not Found",
+  "Method Not Allowed": "Method Not Allowed",
+  "An unexpected internal error occurred.": "An unexpected internal error occurred.",
+  "Please check your input and try again.": "Please check your input and try again.",
+  "Access Denied": "Access Denied",
+  "Session Expired": "Session Expired",
+  "Validation Error": "Validation Error",
+  "Too Many Requests": "Too Many Requests",
+  "Server Error": "Server Error",
+  "Close": "Close"
 }

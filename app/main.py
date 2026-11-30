@@ -1,12 +1,17 @@
 import asyncio
 from contextlib import asynccontextmanager
+import json
 import logging
 import os
 from typing import Optional
+from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette import status as http_status
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -82,17 +87,215 @@ app = FastAPI(
 )
 
 
+_ERROR_POPUP_COOKIE_NAME = "vt_error_popup"
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _wants_html_error_response(request: Request) -> bool:
+    """Return True for direct browser navigations/form posts expecting HTML rather than API/HTMX JSON."""
+    if request.headers.get("hx-request"):
+        return False
+    accept = (request.headers.get("accept") or "").lower()
+    if not accept or "text/html" not in accept:
+        return False
+    if "application/json" in accept and accept.find("application/json") < accept.find("text/html"):
+        return False
+    return True
+
+
+def _get_safe_same_origin_referer(request: Request) -> Optional[str]:
+    """Return a validated local path+query from Referer if same-origin, else None."""
+    referer = (request.headers.get("referer") or "").strip()
+    if not referer:
+        return None
+    parsed_ref = urlparse(referer)
+    parsed_req = urlparse(str(request.url))
+    if parsed_ref.scheme not in ("http", "https") or not parsed_ref.netloc:
+        return None
+    if parsed_ref.netloc != parsed_req.netloc:
+        return None
+    path = parsed_ref.path or "/"
+    if not path.startswith("/") or path.startswith("//"):
+        return None
+    return f"{path}?{parsed_ref.query}" if parsed_ref.query else path
+
+
+def _localize_error_message(message: object, status_code: int, locale: str) -> str:
+    from app.core.i18n import translate
+
+    if isinstance(message, str) and message.strip():
+        text = message.strip()
+    elif status_code == 404:
+        text = "Not Found"
+    elif status_code == 405:
+        text = "Method Not Allowed"
+    elif status_code >= 500:
+        text = "An unexpected internal error occurred."
+    else:
+        text = "Please check your input and try again."
+
+    if locale == "fa":
+        text = translate(text, locale="fa")
+    return text
+
+
+def _get_error_title(status_code: int, locale: str) -> str:
+    from app.core.i18n import translate
+
+    title_map = {
+        401: "Session Expired",
+        403: "Access Denied",
+        404: "Not Found",
+        400: "Validation Error",
+        422: "Validation Error",
+        429: "Too Many Requests",
+    }
+    raw_title = title_map.get(status_code, "Server Error" if status_code >= 500 else "Error")
+    return translate(raw_title, locale=locale) if locale == "fa" else raw_title
+
+
+def _build_html_error_response(
+    request: Request,
+    *,
+    status_code: int,
+    message: str,
+    locale: str,
+    headers: Optional[dict] = None,
+):
+    from app.core.dependencies import SESSION_COOKIE_NAME
+    from app.core.templates import templates
+
+    title = _get_error_title(status_code, locale)
+    clean_title = title.replace("\r", " ").replace("\n", " ").strip()[:100]
+    clean_msg = message.replace("\r", " ").replace("\n", " ").strip()[:280]
+
+    safe_headers = None
+    if headers:
+        safe_headers = {
+            k: v
+            for k, v in headers.items()
+            if k.lower() not in ("content-type", "content-length", "location")
+        }
+
+    if request.method in _UNSAFE_METHODS and status_code != 401:
+        referer = _get_safe_same_origin_referer(request)
+        if referer:
+            payload = quote(
+                json.dumps(
+                    {"title": clean_title, "message": clean_msg, "status": status_code},
+                    ensure_ascii=False,
+                ),
+                safe="",
+            )
+            redirect_resp = RedirectResponse(
+                url=referer,
+                status_code=http_status.HTTP_303_SEE_OTHER,
+                headers=safe_headers,
+            )
+            redirect_resp.set_cookie(
+                key=_ERROR_POPUP_COOKIE_NAME,
+                value=payload,
+                max_age=30,
+                httponly=False,
+                samesite="lax",
+                secure=(request.url.scheme == "https"),
+                path="/",
+            )
+            return redirect_resp
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="errors/popup.html",
+        context={
+            "status_code": status_code,
+            "error_title": clean_title,
+            "error_message": clean_msg,
+        },
+        status_code=status_code,
+        headers=safe_headers,
+    )
+    if status_code == 401 and SESSION_COOKIE_NAME in request.cookies:
+        resp.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=True,
+        )
+    return resp
+
+
 @app.exception_handler(StarletteHTTPException)
 async def localized_http_exception_handler(request: Request, exc: StarletteHTTPException):
-    from app.core.i18n import get_locale_from_request, translate
+    from app.core.i18n import get_locale_from_request
+
     locale = get_locale_from_request(request)
+    headers = getattr(exc, "headers", None)
+    if _wants_html_error_response(request):
+        message = _localize_error_message(exc.detail, exc.status_code, locale)
+        return _build_html_error_response(
+            request,
+            status_code=exc.status_code,
+            message=message,
+            locale=locale,
+            headers=headers,
+        )
+
     detail = exc.detail
     if locale == "fa" and isinstance(detail, str):
-        detail = translate(detail, locale="fa")
+        detail = _localize_error_message(detail, exc.status_code, locale)
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": detail},
-        headers=getattr(exc, "headers", None),
+        headers=headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def localized_validation_exception_handler(request: Request, exc: RequestValidationError):
+    from app.core.i18n import get_locale_from_request, translate
+
+    locale = get_locale_from_request(request)
+    if _wants_html_error_response(request):
+        message = translate("Please check your input and try again.", locale=locale) if locale == "fa" else "Please check your input and try again."
+        errors = exc.errors()
+        if errors:
+            first = errors[0]
+            msg = first.get("msg")
+            loc = [str(part) for part in first.get("loc", ()) if part not in ("body", "form", "query", "path")]
+            if isinstance(msg, str) and msg.strip():
+                translated_msg = translate(msg.strip(), locale=locale) if locale == "fa" else msg.strip()
+                message = f"{' / '.join(loc)}: {translated_msg}" if loc else translated_msg
+        return _build_html_error_response(
+            request,
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            message=message,
+            locale=locale,
+        )
+
+    return JSONResponse(
+        status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": jsonable_encoder(exc.errors())},
+    )
+
+
+@app.exception_handler(Exception)
+async def localized_unhandled_exception_handler(request: Request, exc: Exception):
+    from app.core.i18n import get_locale_from_request
+
+    _logger.exception("Unhandled application error on %s %s", request.method, request.url.path, exc_info=exc)
+    locale = get_locale_from_request(request)
+    message = _localize_error_message(None, 500, locale)
+    if _wants_html_error_response(request):
+        return _build_html_error_response(
+            request,
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message=message,
+            locale=locale,
+        )
+    return JSONResponse(
+        status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": message},
     )
 
 

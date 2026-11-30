@@ -1605,6 +1605,19 @@
       const submitBtn = $('#submitBtn');
       const modal = $('#modalBackdrop');
       const rememberCheckbox = $('#rememberCheckbox');
+
+      (function consumePopupErrorCookie() {
+        const match = document.cookie.split('; ').find((row) => row.startsWith('vt_error_popup='));
+        if (!match) return;
+        document.cookie = 'vt_error_popup=; Max-Age=0; Path=/; SameSite=Lax';
+        try {
+          const payload = JSON.parse(decodeURIComponent(match.slice('vt_error_popup='.length)));
+          if (payload && payload.message && banner) {
+            banner.className = 'status-banner status-banner--error is-visible';
+            banner.textContent = payload.message;
+          }
+        } catch (e) {}
+      })();
       const rememberHint = $('#rememberHint');
 
       if (rememberCheckbox && rememberHint) {

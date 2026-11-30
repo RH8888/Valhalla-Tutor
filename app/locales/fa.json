@@ -2414,5 +2414,20 @@
   "v3 Minimum Score Threshold (0.0 – 1.0)": "حداقل آستانه امتیاز نسخه ۳ (۰.۰ تا ۱.۰)",
   "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).": "هنگام انتخاب نسخه ۳ استفاده می‌شود. ورودهایی با امتیاز کمتر از این مقدار رد می‌شوند (پیشنهادی: 0.5).",
   "Invalid reCAPTCHA version.": "نسخه reCAPTCHA نامعتبر است.",
-  "Minimum score must be a number between 0.0 and 1.0.": "حداقل امتیاز باید عددی بین ۰.۰ تا ۱.۰ باشد."
+  "Minimum score must be a number between 0.0 and 1.0.": "حداقل امتیاز باید عددی بین ۰.۰ تا ۱.۰ باشد.",
+  "Not authenticated": "برای دسترسی به این بخش باید وارد حساب کاربری خود شوید.",
+  "Inactive or invalid session": "نشست کاربری شما منقضی شده یا نامعتبر است. لطفاً دوباره وارد شوید.",
+  "Tutor privileges required": "دسترسی به این بخش تنها برای مدرس یا مشاور مجاز است.",
+  "Student privileges required": "دسترسی به این بخش تنها برای دانش‌آموزان مجاز است.",
+  "Invalid or missing CSRF token": "نشست فرم منقضی یا نامعتبر است. لطفاً صفحه را تازه‌سازی کرده و دوباره تلاش کنید.",
+  "Not Found": "صفحه یا مورد درخواستی یافت نشد.",
+  "Method Not Allowed": "این درخواست برای مسیر انتخاب‌شده مجاز نیست.",
+  "An unexpected internal error occurred.": "خطای غیرمنتظره‌ای در سرور رخ داد. لطفاً دوباره تلاش کنید.",
+  "Please check your input and try again.": "لطفاً اطلاعات واردشده را بررسی کرده و دوباره تلاش کنید.",
+  "Access Denied": "عدم دسترسی",
+  "Session Expired": "نشست منقضی شده است",
+  "Validation Error": "خطای اطلاعات ورودی",
+  "Too Many Requests": "محدودیت تعداد درخواست",
+  "Server Error": "خطای سرور",
+  "Close": "بستن"
 }
