@@ -35,12 +35,18 @@
     {% if is_rtl() %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
     {% endif %}
-    <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261129">
+    <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261130">
     <style>
         .vt-icon-sun { display: none; }
         .vt-icon-moon { display: block; }
         html[data-theme="dark"] .vt-icon-sun { display: block; color: #fbbf24; }
         html[data-theme="dark"] .vt-icon-moon { display: none; }
+        html[data-theme="dark"],
+        html[data-theme="dark"] body,
+        html[data-theme="dark"] .vt-shell-bg {
+            background-color: #070b14 !important;
+            color: #f8fafc !important;
+        }
     </style>
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
     <script src="/static/js/i18n.js?v=20261129"></script>
