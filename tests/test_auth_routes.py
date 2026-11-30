@@ -38,6 +38,26 @@ def test_login_success_email(client: TestClient, tutor_user: User):
     assert SESSION_COOKIE_NAME in response.cookies
 
 
+def test_login_case_insensitive_username_and_email(client: TestClient, tutor_user: User):
+    resp_user = client.post(
+        "/auth/login",
+        data={"identifier": "  HeAdTuToR  ", "password": "TutorSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert resp_user.status_code == 303
+    assert resp_user.headers["location"] == "/tutor/students"
+    assert SESSION_COOKIE_NAME in resp_user.cookies
+
+    resp_email = client.post(
+        "/auth/login",
+        data={"identifier": "TUTOR@Valhalla.LOCAL", "password": "TutorSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert resp_email.status_code == 303
+    assert resp_email.headers["location"] == "/tutor/students"
+    assert SESSION_COOKIE_NAME in resp_email.cookies
+
+
 def test_login_invalid_password(client: TestClient, tutor_user: User):
     response = client.post(
         "/auth/login",

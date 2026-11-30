@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import Optional, Tuple
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.security import (
@@ -18,11 +18,18 @@ from app.models.user import User
 
 
 def authenticate_user(db: Session, identifier: str, password: str) -> Optional[User]:
-    """Authenticate user by username or email. Returns User if valid & active."""
-    cleaned = identifier.strip()
+    """Authenticate user by username or email (case-insensitive). Returns User if valid & active."""
+    cleaned = identifier.strip().lower()
+    if not cleaned:
+        return None
     user = (
         db.query(User)
-        .filter(or_(User.username == cleaned, User.email == cleaned))
+        .filter(
+            or_(
+                func.lower(User.username) == cleaned,
+                func.lower(User.email) == cleaned,
+            )
+        )
         .first()
     )
     if not user:
