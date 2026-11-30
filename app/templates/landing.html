@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>{{ 'سامانه آموزش وال‌هالا | Valhalla Education' if rtl else 'Valhalla Education System' }}</title>
+  <title>{{ 'سامانه آموزش وال‌هالا | صفحه اصلی' if rtl else 'Valhalla Education — Home' }}</title>
 
   <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
   <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
@@ -55,9 +55,9 @@
 
       --accent: var(--indigo-600);
       --accent-soft: rgba(79, 70, 229, 0.09);
-      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-      --shadow-md: 0 18px 42px -18px rgba(15, 23, 42, 0.16);
-      --shadow-btn: 0 12px 26px -8px rgba(79, 70, 229, 0.5);
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 22px 48px -22px rgba(15, 23, 42, 0.14);
+      --shadow-btn: 0 12px 26px -8px rgba(79, 70, 229, 0.48);
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
@@ -73,9 +73,9 @@
 
       --accent: #818cf8;
       --accent-soft: rgba(99, 102, 241, 0.16);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-      --shadow-md: 0 20px 44px -16px rgba(0, 0, 0, 0.65);
-      --shadow-btn: 0 12px 28px -8px rgba(99, 102, 241, 0.5);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 24px 52px -20px rgba(0, 0, 0, 0.68);
+      --shadow-btn: 0 12px 28px -8px rgba(99, 102, 241, 0.45);
       color-scheme: dark;
     }
 
@@ -99,9 +99,9 @@
       min-height: 100svh;
       background-color: var(--bg);
       background-image:
-        radial-gradient(60% 34% at 12% 0%, rgba(79, 70, 229, 0.08), transparent 70%),
-        radial-gradient(48% 28% at 88% 4%, rgba(16, 185, 129, 0.06), transparent 70%),
-        radial-gradient(42% 24% at 52% 0%, rgba(245, 158, 11, 0.04), transparent 70%);
+        radial-gradient(62% 36% at 14% 0%, rgba(79, 70, 229, 0.09), transparent 70%),
+        radial-gradient(48% 30% at 86% 6%, rgba(16, 185, 129, 0.07), transparent 70%),
+        radial-gradient(44% 26% at 50% 0%, rgba(245, 158, 11, 0.045), transparent 70%);
       color: var(--text);
       line-height: 1.6;
       overflow-x: clip;
@@ -112,38 +112,38 @@
 
     [data-theme="dark"] body {
       background-image:
-        radial-gradient(60% 36% at 14% 0%, rgba(99, 102, 241, 0.16), transparent 70%),
-        radial-gradient(50% 30% at 86% 6%, rgba(16, 185, 129, 0.1), transparent 70%),
-        radial-gradient(42% 24% at 50% 0%, rgba(245, 158, 11, 0.06), transparent 70%);
+        radial-gradient(62% 38% at 14% 0%, rgba(99, 102, 241, 0.18), transparent 70%),
+        radial-gradient(50% 32% at 86% 6%, rgba(16, 185, 129, 0.1), transparent 70%),
+        radial-gradient(44% 26% at 50% 0%, rgba(245, 158, 11, 0.065), transparent 70%);
     }
 
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
     .tnum { font-variant-numeric: tabular-nums; }
     html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { letter-spacing: 0; }
-    html[dir="ltr"] h1, html[dir="ltr"] h2 { letter-spacing: -0.025em; }
+    html[dir="ltr"] h1, html[dir="ltr"] h2 { letter-spacing: -0.028em; }
 
-    /* Top Navigation Bar */
+    /* Sticky Top Navigation */
     .top-nav {
       position: sticky;
       top: 0;
       z-index: 40;
       border-top: 3px solid var(--indigo-600);
       border-bottom: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.86);
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       transition: background-color 0.25s ease, border-color 0.25s ease;
     }
 
     [data-theme="dark"] .top-nav {
-      background: rgba(11, 18, 32, 0.86);
+      background: rgba(11, 18, 32, 0.88);
     }
 
     .nav-inner {
       max-width: 1180px;
       margin: 0 auto;
-      padding: 12px 18px;
+      padding: 11px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -158,16 +158,16 @@
     }
 
     .brand-mark {
-      width: 42px;
-      height: 42px;
-      border-radius: 13px;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
       padding: 6px;
       display: grid;
       place-items: center;
       color: #ffffff;
       background: linear-gradient(140deg, var(--indigo-600) 0%, var(--indigo-700) 58%, var(--indigo-900) 100%);
       border: 1px solid rgba(99, 102, 241, 0.35);
-      box-shadow: 0 10px 22px -8px rgba(79, 70, 229, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 22px -8px rgba(79, 70, 229, 0.5);
       flex-shrink: 0;
     }
 
@@ -181,7 +181,7 @@
     }
 
     .brand-name {
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       font-weight: 800;
       color: var(--text);
       white-space: nowrap;
@@ -197,6 +197,21 @@
       text-overflow: ellipsis;
     }
 
+    .nav-links {
+      display: none;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .nav-links a:hover { color: var(--accent); }
+
+    @media (min-width: 860px) {
+      .nav-links { display: inline-flex; }
+    }
+
     .nav-actions {
       display: inline-flex;
       align-items: center;
@@ -209,7 +224,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 38px;
+      height: 36px;
       padding: 0 12px;
       border-radius: 999px;
       font-size: 0.78rem;
@@ -228,18 +243,18 @@
       transform: translateY(-1px);
     }
 
-    .util-btn--icon { width: 38px; padding: 0; }
-
+    .util-btn--icon { width: 36px; padding: 0; }
     .icon-sun { display: none; }
     .icon-moon { display: block; color: var(--indigo-600); }
     [data-theme="dark"] .icon-sun { display: block; color: #fbbf24; }
     [data-theme="dark"] .icon-moon { display: none; }
 
-    .nav-cta {
+    .btn-login {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 7px;
-      height: 38px;
+      height: 36px;
       padding: 0 16px;
       border-radius: 999px;
       font-size: 0.82rem;
@@ -248,149 +263,105 @@
       background: linear-gradient(135deg, var(--indigo-600) 0%, var(--indigo-700) 60%, var(--indigo-900) 100%);
       box-shadow: var(--shadow-btn);
       white-space: nowrap;
-      transition: transform 0.18s var(--ease), box-shadow 0.2s ease;
+      transition: transform 0.18s var(--ease);
     }
 
-    .nav-cta:hover { transform: translateY(-1px); }
+    .btn-login:hover { transform: translateY(-1px); }
 
     .dir-chevron { transition: transform 0.2s var(--ease); }
     html[dir="ltr"] .dir-chevron { transform: rotate(180deg); }
 
-    /* Main Content Shell */
+    /* Page Container */
     .page-main {
       flex: 1;
       width: 100%;
       max-width: 1180px;
       margin: 0 auto;
-      padding: 20px 18px 40px;
+      padding: 30px 18px 48px;
       display: flex;
       flex-direction: column;
-      gap: 28px;
+      gap: 44px;
     }
 
-    /* Hero Showcase Card (Matching login.html) */
-    .hero-card {
+    /* Adaptive Hero Section (distinct homepage composition using Valhalla theme tokens) */
+    .hero-section {
       position: relative;
-      border-radius: 26px;
-      padding: 28px 22px;
-      color: #ffffff;
-      overflow: hidden;
-      isolation: isolate;
-      background:
-        radial-gradient(85% 65% at 14% 12%, rgba(99, 102, 241, 0.55), transparent 60%),
-        radial-gradient(70% 60% at 88% 18%, rgba(245, 158, 11, 0.16), transparent 55%),
-        radial-gradient(75% 70% at 86% 86%, rgba(16, 185, 129, 0.24), transparent 58%),
-        linear-gradient(148deg, #1e1b4b 0%, #312e81 36%, #4338ca 72%, #1d4ed8 100%);
-      box-shadow: 0 24px 60px -20px rgba(30, 27, 75, 0.58);
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       gap: 28px;
       align-items: center;
+      padding: 14px 0 6px;
     }
 
     @media (min-width: 960px) {
-      .hero-card {
-        padding: 44px 42px;
+      .hero-section {
         grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
         gap: 36px;
+        padding: 24px 0 10px;
       }
     }
-
-    .showcase-grid {
-      position: absolute;
-      inset: 0;
-      z-index: -3;
-      pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-      background-size: 40px 40px;
-      mask-image: radial-gradient(ellipse 80% 78% at 50% 45%, #000 35%, transparent 100%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 78% at 50% 45%, #000 35%, transparent 100%);
-    }
-
-    .glow-orb {
-      position: absolute;
-      border-radius: 50%;
-      filter: blur(68px);
-      pointer-events: none;
-      z-index: -4;
-      opacity: 0.58;
-    }
-    .glow-orb--1 { width: 320px; height: 320px; background: #4f46e5; top: -100px; inset-inline-start: -80px; }
-    .glow-orb--2 { width: 340px; height: 340px; background: #2563eb; bottom: -120px; inset-inline-end: -90px; }
-    .glow-orb--3 { width: 210px; height: 210px; background: #f59e0b; top: 30%; inset-inline-end: 10%; opacity: 0.22; }
-
-    .ship-watermark {
-      position: absolute;
-      bottom: -24px;
-      inset-inline-end: -42px;
-      width: 280px;
-      height: 210px;
-      color: #ffffff;
-      opacity: 0.075;
-      z-index: -1;
-      pointer-events: none;
-    }
-    @media (min-width: 960px) {
-      .ship-watermark { width: 420px; height: 315px; inset-inline-end: -36px; bottom: -26px; }
-    }
-    .ship-watermark svg { width: 100%; height: 100%; display: block; }
 
     .hero-copy {
       display: flex;
       flex-direction: column;
-      gap: 16px;
       align-items: flex-start;
+      gap: 16px;
     }
 
-    .hero-badge {
+    .hero-eyebrow {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 7px 14px;
+      padding: 6px 13px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.42);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--accent-soft);
+      border: 1px solid rgba(99, 102, 241, 0.26);
+      color: var(--accent);
       font-size: 0.78rem;
       font-weight: 700;
-      color: #f8fafc;
     }
 
-    .dot-gold {
-      width: 8px;
-      height: 8px;
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--amber-500);
-      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.26);
-      flex-shrink: 0;
+      background: var(--emerald-500);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
     }
 
-    .hero-heading {
-      font-size: 1.65rem;
-      font-weight: 800;
-      line-height: 1.35;
-      color: #ffffff;
+    .hero-title {
+      font-size: 1.9rem;
+      font-weight: 900;
+      line-height: 1.3;
+      color: var(--text);
     }
+
     @media (min-width: 960px) {
-      .hero-heading { font-size: 2.3rem; line-height: 1.28; }
+      .hero-title { font-size: 2.65rem; line-height: 1.22; }
     }
 
-    .hero-heading .accent-grad {
-      background: linear-gradient(95deg, #ffffff 8%, #fde68a 58%, #6ee7b7 100%);
+    .hero-title .grad-accent {
+      background: linear-gradient(100deg, #4f46e5 0%, #0ea5e9 55%, #10b981 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
     }
 
-    .hero-subtitle {
-      font-size: 0.92rem;
-      color: rgba(226, 232, 240, 0.92);
-      max-width: 54ch;
-      line-height: 1.7;
+    [data-theme="dark"] .hero-title .grad-accent {
+      background: linear-gradient(100deg, #a5b4fc 0%, #38bdf8 55%, #34d399 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
     }
 
-    .hero-actions {
+    .hero-desc {
+      font-size: 0.96rem;
+      color: var(--text-secondary);
+      max-width: 56ch;
+      line-height: 1.75;
+    }
+
+    .hero-cta-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -398,7 +369,7 @@
       margin-top: 4px;
     }
 
-    .btn-primary-hero {
+    .cta-primary {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -406,20 +377,20 @@
       height: 48px;
       padding: 0 24px;
       border-radius: 14px;
-      background: #ffffff;
-      color: #1e1b4b;
+      background: linear-gradient(135deg, var(--indigo-600) 0%, var(--indigo-700) 60%, var(--indigo-900) 100%);
+      color: #ffffff;
       font-size: 0.92rem;
       font-weight: 800;
-      box-shadow: 0 14px 28px -10px rgba(15, 23, 42, 0.48);
-      transition: transform 0.2s var(--ease), box-shadow 0.2s ease, background-color 0.2s ease;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.2s var(--ease), filter 0.2s ease;
     }
 
-    .btn-primary-hero:hover {
+    .cta-primary:hover {
       transform: translateY(-2px);
-      background: #f8fafc;
+      filter: brightness(1.06);
     }
 
-    .btn-secondary-hero {
+    .cta-secondary {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -427,124 +398,189 @@
       height: 48px;
       padding: 0 20px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.13);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      color: #ffffff;
-      font-size: 0.86rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 0.88rem;
       font-weight: 700;
-      backdrop-filter: blur(10px);
-      transition: background-color 0.2s ease, transform 0.2s var(--ease);
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.2s ease, transform 0.2s var(--ease), color 0.2s ease;
     }
 
-    .btn-secondary-hero:hover {
-      background: rgba(255, 255, 255, 0.22);
+    .cta-secondary:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
       transform: translateY(-1px);
     }
 
-    /* Glass Preview Stage (matching login.html) */
-    .preview-stage {
+    .hero-highlights {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 22px;
+      padding-top: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .hero-highlights span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hero-highlights svg { color: var(--emerald-500); flex-shrink: 0; }
+
+    /* Right Panel: Dual Role Workspace Overview Card */
+    .workspace-board {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
       gap: 14px;
+      overflow: hidden;
     }
 
-    .ui-glass {
-      background: rgba(15, 23, 42, 0.44);
-      border: 1px solid rgba(255, 255, 255, 0.19);
-      box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-radius: 20px;
-      padding: 18px 20px;
+    .workspace-board::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--indigo-600), var(--sky-500), var(--emerald-500));
     }
 
-    .analytics-head {
+    .board-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .analytics-title {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: #ffffff;
+    .board-title {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: var(--text);
     }
 
-    .pill-emerald {
+    .board-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.72rem;
       font-weight: 700;
-      background: rgba(16, 185, 129, 0.24);
-      border: 1px solid rgba(52, 211, 153, 0.45);
-      color: #6ee7b7;
-      white-space: nowrap;
+      background: rgba(16, 185, 129, 0.12);
+      color: #059669;
     }
+    [data-theme="dark"] .board-status { color: #6ee7b7; }
 
-    .spark-svg { width: 100%; height: 64px; display: block; }
-
-    .mini-pills {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .mini-glass {
-      padding: 12px 14px;
+    .role-preview {
       border-radius: 16px;
-      background: rgba(15, 23, 42, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: #f8fafc;
-    }
-
-    /* Feature Grid */
-    .features-section {
+      padding: 15px 16px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 8px;
     }
 
-    .section-header {
+    .role-preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .role-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .role-items {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 10px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .role-items li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .dot-sm {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Section Headings */
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-head {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
 
-    .section-eyebrow {
+    .section-kicker {
       font-size: 0.76rem;
       font-weight: 800;
       color: var(--accent);
       text-transform: uppercase;
     }
 
-    .section-title {
-      font-size: 1.35rem;
+    .section-heading {
+      font-size: 1.4rem;
       font-weight: 800;
       color: var(--text);
     }
 
-    .features-grid {
+    /* 4 Modules Grid */
+    .modules-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       gap: 14px;
     }
 
     @media (min-width: 640px) {
-      .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .modules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (min-width: 1024px) {
-      .features-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .modules-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
 
-    .feature-card {
+    .module-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 20px;
@@ -556,13 +592,13 @@
       transition: transform 0.2s var(--ease), border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .feature-card:hover {
+    .module-card:hover {
       transform: translateY(-3px);
       border-color: rgba(99, 102, 241, 0.45);
       box-shadow: var(--shadow-md);
     }
 
-    .feature-icon {
+    .module-icon {
       width: 42px;
       height: 42px;
       border-radius: 13px;
@@ -570,50 +606,108 @@
       place-items: center;
       font-size: 1.25rem;
     }
-    .feature-icon--indigo { background: rgba(79, 70, 229, 0.12); color: #4f46e5; }
-    .feature-icon--emerald { background: rgba(16, 185, 129, 0.14); color: #059669; }
-    .feature-icon--amber { background: rgba(245, 158, 11, 0.15); color: #d97706; }
-    .feature-icon--sky { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
-    [data-theme="dark"] .feature-icon--indigo { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
-    [data-theme="dark"] .feature-icon--emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
-    [data-theme="dark"] .feature-icon--amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
-    [data-theme="dark"] .feature-icon--sky { background: rgba(14, 165, 233, 0.2); color: #7dd3fc; }
+    .icon-indigo { background: rgba(79, 70, 229, 0.12); color: #4f46e5; }
+    .icon-emerald { background: rgba(16, 185, 129, 0.14); color: #059669; }
+    .icon-amber { background: rgba(245, 158, 11, 0.15); color: #d97706; }
+    .icon-sky { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+    [data-theme="dark"] .icon-indigo { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
+    [data-theme="dark"] .icon-emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    [data-theme="dark"] .icon-amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    [data-theme="dark"] .icon-sky { background: rgba(14, 165, 233, 0.2); color: #7dd3fc; }
 
-    .feature-title {
-      font-size: 0.96rem;
-      font-weight: 800;
-      color: var(--text);
+    .module-title { font-size: 0.96rem; font-weight: 800; color: var(--text); }
+    .module-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.65; }
+
+    /* 3-Step Workflow Row */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
     }
 
-    .feature-desc {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      line-height: 1.6;
+    @media (min-width: 768px) {
+      .steps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
-    /* Portal Callout Bar */
-    .portal-bar {
+    .step-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 22px 24px;
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .step-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.84rem;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .step-title { font-size: 0.92rem; font-weight: 800; color: var(--text); }
+    .step-desc { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; line-height: 1.6; }
+
+    /* Bottom Dark Indigo Banner CTA */
+    .portal-banner {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      border-radius: 24px;
+      padding: 26px 24px;
+      color: #ffffff;
+      background:
+        radial-gradient(75% 80% at 12% 15%, rgba(99, 102, 241, 0.55), transparent 60%),
+        radial-gradient(65% 80% at 90% 85%, rgba(16, 185, 129, 0.25), transparent 60%),
+        linear-gradient(142deg, #1e1b4b 0%, #312e81 48%, #1d4ed8 100%);
       display: flex;
       flex-direction: column;
       gap: 16px;
       justify-content: space-between;
       align-items: flex-start;
-      box-shadow: var(--shadow-sm);
+      box-shadow: 0 22px 48px -20px rgba(30, 27, 75, 0.55);
     }
 
     @media (min-width: 768px) {
-      .portal-bar {
+      .portal-banner {
+        padding: 30px 34px;
         flex-direction: row;
         align-items: center;
       }
     }
 
-    .portal-bar h3 { font-size: 1.08rem; font-weight: 800; color: var(--text); }
-    .portal-bar p { font-size: 0.84rem; color: var(--text-muted); margin-top: 2px; }
+    .portal-banner h3 { font-size: 1.18rem; font-weight: 800; color: #ffffff; }
+    .portal-banner p { font-size: 0.85rem; color: rgba(226, 232, 240, 0.9); margin-top: 4px; }
+
+    .btn-banner {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 46px;
+      padding: 0 22px;
+      border-radius: 14px;
+      background: #ffffff;
+      color: #1e1b4b;
+      font-size: 0.88rem;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 0.18s var(--ease), background-color 0.2s ease;
+    }
+
+    .btn-banner:hover {
+      transform: translateY(-1px);
+      background: #f8fafc;
+    }
 
     .site-footer {
       border-top: 1px solid var(--border);
@@ -701,9 +795,15 @@
         </span>
         <span class="brand-text">
           <span class="brand-name">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
-          <span class="brand-tag">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Valhalla Education System' }}</span>
+          <span class="brand-tag">{{ 'پلتفرم برنامه‌ریزی و پیگیری تحصیلی' if rtl else 'Academic Planning & Tracking' }}</span>
         </span>
       </a>
+
+      <nav class="nav-links" aria-label="{{ 'منوی صفحه اصلی' if rtl else 'Primary navigation' }}">
+        <a href="#modules">{{ 'امکانات' if rtl else 'Modules' }}</a>
+        <a href="#workflow">{{ 'نحوه کار' if rtl else 'How It Works' }}</a>
+        <a href="/auth/login">{{ 'پرتال ورود' if rtl else 'Sign In Portal' }}</a>
+      </nav>
 
       <div class="nav-actions">
         <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/" class="util-btn" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
@@ -713,129 +813,168 @@
           <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
-        <a href="/auth/login" class="nav-cta">
-          <span>{{ 'ورود به سامانه' if rtl else 'Sign In' }}</span>
-          <svg class="dir-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <a href="/auth/login" class="btn-login">
+          <span>{{ 'ورود' if rtl else 'Sign In' }}</span>
+          <svg class="dir-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
         </a>
       </div>
     </div>
   </header>
 
   <main class="page-main">
-    <section class="hero-card" aria-label="{{ 'معرفی سامانه وال‌هالا' if rtl else 'Valhalla Education Hero' }}">
-      <div class="glow-orb glow-orb--1" aria-hidden="true"></div>
-      <div class="glow-orb glow-orb--2" aria-hidden="true"></div>
-      <div class="glow-orb glow-orb--3" aria-hidden="true"></div>
-      <div class="showcase-grid" aria-hidden="true"></div>
-      <div class="ship-watermark" aria-hidden="true">
-        <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
-      </div>
-
+    <section class="hero-section">
       <div class="hero-copy">
-        <div class="hero-badge">
-          <span class="dot-gold" aria-hidden="true"></span>
-          <span>{{ 'پلتفرم یکپارچه دانش‌آموز و مشاور' if rtl else 'Unified Student & Tutor Platform' }}</span>
+        <div class="hero-eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>{{ 'پلتفرم یکپارچه دانش‌آموز و مشاور' if rtl else 'Integrated Student & Tutor Ecosystem' }}</span>
         </div>
 
-        <h1 class="hero-heading">
-          <span>{{ 'تو برای موفقیت تلاش کن،' if rtl else 'Focus on your hard work,' }}</span>
-          <span class="accent-grad">{{ 'مسیر با ما...' if rtl else 'the path is with us...' }}</span>
+        <h1 class="hero-title">
+          <span>{{ 'مدیریت هوشمند مسیر یادگیری،' if rtl else 'Structured academic coaching,' }}</span>
+          <span class="grad-accent">{{ 'از برنامه روزانه تا تحلیل آزمون' if rtl else 'from daily plans to exam mastery' }}</span>
         </h1>
 
-        <p class="hero-subtitle">
-          {{ 'برنامه‌ریزی مطالعاتی ۱۴ روزه، پیگیری دقیق دروس، ویدیوها و تست‌ها، تحلیل آزمون‌ها و ارتباط مستقیم با مدرس و مشاور در سامانه آموزش وال‌هالا.' if rtl else 'Structured 14-day study plans, curriculum and video tracking, exam score analytics, and direct messaging between students and tutors inside Valhalla Education.' }}
+        <p class="hero-desc">
+          {{ 'وال‌هالا تمام ابزارهای مورد نیاز برای برنامه‌ریزی ۱۴ روزه، پیگیری دروس و ویدیوها، برگزاری آزمون و گفتگوی مستقیم دانش‌آموز و مدرس را در یک فضای شفاف و هماهنگ جمع کرده است.' if rtl else 'Valhalla brings 14-day study plans, curriculum and textbook progress, practice and external exams, and direct voice/file messaging into one focused workspace.' }}
         </p>
 
-        <div class="hero-actions">
-          <a href="/auth/login" class="btn-primary-hero">
-            <span>{{ 'ورود به پنل کاربری' if rtl else 'Go to Sign In' }}</span>
+        <div class="hero-cta-row">
+          <a href="/auth/login" class="cta-primary">
+            <span>{{ 'ورود به پورتال کاربری' if rtl else 'Sign In to Portal' }}</span>
             <svg class="dir-chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           </a>
-          <a href="#features" class="btn-secondary-hero">
-            <span>{{ 'آشنایی با امکانات' if rtl else 'Explore Features' }}</span>
+          <a href="#modules" class="cta-secondary">
+            <span>{{ 'آشنایی با امکانات' if rtl else 'Explore Modules' }}</span>
           </a>
         </div>
+
+        <div class="hero-highlights">
+          <span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {{ 'برنامه ۱۴ روزه اختصاصی' if rtl else '14-day personalized plans' }}
+          </span>
+          <span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {{ 'آزمون و کارنامه تحلیلی' if rtl else 'Exams & score analytics' }}
+          </span>
+          <span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {{ 'پشتیبانی کامل فارسی و انگلیسی' if rtl else 'Bilingual Persian & English' }}
+          </span>
+        </div>
       </div>
 
-      <div class="preview-stage" aria-hidden="true">
-        <div class="ui-glass">
-          <div class="analytics-head">
-            <span class="analytics-title">{{ 'تحلیل آزمون‌ها و پیشرفت تراز' if rtl else 'Exam & Score Progress' }}</span>
-            <span class="pill-emerald tnum">{{ '+۱۸٪ رشد تراز' if rtl else '+18% Score Growth' }}</span>
-          </div>
-          <svg class="spark-svg" viewBox="0 0 260 54" fill="none">
-            <defs>
-              <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#10b981" stop-opacity="0.38"/>
-                <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
-              </linearGradient>
-              <linearGradient id="scoreStroke" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#f59e0b"/>
-                <stop offset="50%" stop-color="#38bdf8"/>
-                <stop offset="100%" stop-color="#34d399"/>
-              </linearGradient>
-            </defs>
-            <path d="M4 45 C38 43, 56 35, 84 33 C112 31, 130 37, 158 23 C186 10, 210 15, 252 6 L252 52 L4 52 Z" fill="url(#scoreFill)"/>
-            <path d="M4 45 C38 43, 56 35, 84 33 C112 31, 130 37, 158 23 C186 10, 210 15, 252 6" stroke="url(#scoreStroke)" stroke-width="2.6" stroke-linecap="round"/>
-            <circle cx="252" cy="6" r="4.5" fill="#34d399"/>
-            <circle cx="252" cy="6" r="9" fill="#34d399" fill-opacity="0.25"/>
-          </svg>
+      <aside class="workspace-board" aria-label="{{ 'نمای بخش‌های پورتال' if rtl else 'Portal spaces overview' }}">
+        <div class="board-header">
+          <span class="board-title">{{ 'فضای کار اختصاصی هر نقش' if rtl else 'Dedicated Role Workspaces' }}</span>
+          <span class="board-status">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span>{{ 'ورود یکپارچه' if rtl else 'Single Sign-In' }}</span>
+          </span>
         </div>
 
-        <div class="mini-pills">
-          <div class="mini-glass">
-            <span>📅</span>
-            <span>{{ 'برنامه ۱۴ روزه' if rtl else '14-Day Timetable' }}</span>
+        <div class="role-preview">
+          <div class="role-preview-head">
+            <span class="role-badge">🎓 {{ 'پنل دانش‌آموز' if rtl else 'Student Dashboard' }}</span>
+            <span class="role-pill">{{ 'برنامه و آزمون' if rtl else 'Study & Exams' }}</span>
           </div>
-          <div class="mini-glass">
-            <span>💬</span>
-            <span>{{ 'گفتگو و پیام صوتی' if rtl else 'Direct & Voice Chat' }}</span>
+          <ul class="role-items">
+            <li><span class="dot-sm" style="background:var(--indigo-500)"></span><span>{{ 'چک‌لیست روزانه دروس' if rtl else 'Daily study checklist' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--emerald-500)"></span><span>{{ 'آزمون‌های تمرینی و جامع' if rtl else 'Practice & full exams' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--amber-500)"></span><span>{{ 'ویدیوها و تست‌های کتب' if rtl else 'Videos & textbooks' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--sky-500)"></span><span>{{ 'گفتگو و پیام صوتی با مشاور' if rtl else 'Direct & voice chat' }}</span></li>
+          </ul>
+        </div>
+
+        <div class="role-preview">
+          <div class="role-preview-head">
+            <span class="role-badge">🧭 {{ 'پنل مدرس و مشاور' if rtl else 'Tutor & Advisor Hub' }}</span>
+            <span class="role-pill">{{ 'مدیریت و تحلیل' if rtl else 'Coaching & Data' }}</span>
+          </div>
+          <ul class="role-items">
+            <li><span class="dot-sm" style="background:var(--indigo-500)"></span><span>{{ 'چیدمان برنامه ۱۴ روزه' if rtl else '14-day plan builder' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--emerald-500)"></span><span>{{ 'تقویم جلسات مشاوره' if rtl else 'Meeting calendar' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--amber-500)"></span><span>{{ 'گزارش تراز و عملکرد' if rtl else 'Cohort analytics' }}</span></li>
+            <li><span class="dot-sm" style="background:var(--sky-500)"></span><span>{{ 'ارسال فایل و ویس آموزشی' if rtl else 'File & voice feedback' }}</span></li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <section id="modules" class="section-block">
+      <div class="section-head">
+        <span class="section-kicker">{{ 'امکانات سامانه' if rtl else 'Platform Modules' }}</span>
+        <h2 class="section-heading">{{ 'ابزارهای کلیدی برای پیگیری مستمر پیشرفت' if rtl else 'Core modules designed for consistent progress' }}</h2>
+      </div>
+
+      <div class="modules-grid">
+        <article class="module-card">
+          <div class="module-icon icon-indigo">🎯</div>
+          <h3 class="module-title">{{ 'برنامه‌ریزی ۱۴ روزه' if rtl else '14-Day Study Cycles' }}</h3>
+          <p class="module-desc">{{ 'ساخت برنامه مطالعاتی دقیق به تفکیک هر درس با زمان پیشنهادی و ثبت تکمیل تکالیف.' if rtl else 'Subject-grouped daily schedules with estimated study effort and instant completion tracking.' }}</p>
+        </article>
+
+        <article class="module-card">
+          <div class="module-icon icon-emerald">📚</div>
+          <h3 class="module-title">{{ 'دروس، ویدیوها و کتب' if rtl else 'Curriculum & Resources' }}</h3>
+          <p class="module-desc">{{ 'سازمان‌دهی رشته‌ها، مباحث درسی، جلسات ویدیویی و تعداد تست‌های حل‌شده هر کتاب.' if rtl else 'Track academic tracks, subjects, video course chapters, and textbook problem counts.' }}</p>
+        </article>
+
+        <article class="module-card">
+          <div class="module-icon icon-amber">📊</div>
+          <h3 class="module-title">{{ 'آزمون‌ها و تحلیل تراز' if rtl else 'Exams & Score Analytics' }}</h3>
+          <p class="module-desc">{{ 'برگزاری آزمون‌های تمرینی، ثبت آزمون‌های آزمایشی و بررسی نمودار رشد دانش‌آموز.' if rtl else 'Timed practice tests, external exam sessions, and longitudinal student score reports.' }}</p>
+        </article>
+
+        <article class="module-card">
+          <div class="module-icon icon-sky">💬</div>
+          <h3 class="module-title">{{ 'پیام‌رسان و تبادل فایل' if rtl else 'Messaging & File Sharing' }}</h3>
+          <p class="module-desc">{{ 'ارسال متن، فایل، تصویر و پیام صوتی همراه با ویرایش، حذف و تیک خوانده شدن.' if rtl else 'Fast tutor-student threads supporting documents, images, voice notes, and read ticks.' }}</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="workflow" class="section-block">
+      <div class="section-head">
+        <span class="section-kicker">{{ 'مسیر کار' if rtl else 'How It Works' }}</span>
+        <h2 class="section-heading">{{ 'شروع کار در سه قدم ساده' if rtl else 'Three simple steps inside the platform' }}</h2>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-num tnum">{{ '۱' if rtl else '01' }}</span>
+          <div>
+            <h3 class="step-title">{{ 'ورود با حساب کاربری' if rtl else 'Sign in with your account' }}</h3>
+            <p class="step-desc">{{ 'دانش‌آموزان و مدرسان از طریق صفحه ورود با نام کاربری یا ایمیل به پنل خود هدایت می‌شوند.' if rtl else 'Students and tutors sign in at the same portal using their assigned username or email.' }}</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <span class="step-num tnum">{{ '۲' if rtl else '02' }}</span>
+          <div>
+            <h3 class="step-title">{{ 'اجرای برنامه روزانه' if rtl else 'Follow daily tasks' }}</h3>
+            <p class="step-desc">{{ 'تکالیف مطالعه، تست‌زنی و مشاهده ویدیوها به صورت روزانه ثبت و پیگیری می‌شوند.' if rtl else 'Check off scheduled readings, video lessons, and textbook drills day by day.' }}</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <span class="step-num tnum">{{ '۳' if rtl else '03' }}</span>
+          <div>
+            <h3 class="step-title">{{ 'ارزیابی و بازخورد مستمر' if rtl else 'Review scores & feedback' }}</h3>
+            <p class="step-desc">{{ 'نتایج آزمون‌ها و گفتگوی مستقیم با مشاور، مسیر هفته‌های بعدی را دقیق‌تر می‌سازد.' if rtl else 'Combine exam reports with direct tutor feedback to refine each upcoming cycle.' }}</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="features" class="features-section">
-      <div class="section-header">
-        <span class="section-eyebrow">{{ 'امکانات سامانه' if rtl else 'Platform Modules' }}</span>
-        <h2 class="section-title">{{ 'هر آنچه برای پیشرفت تحصیلی نیاز دارید' if rtl else 'Everything needed for focused academic progress' }}</h2>
-      </div>
-
-      <div class="features-grid">
-        <article class="feature-card">
-          <div class="feature-icon feature-icon--indigo">🎯</div>
-          <h3 class="feature-title">{{ 'برنامه مطالعاتی ۱۴ روزه' if rtl else '14-Day Study Plans' }}</h3>
-          <p class="feature-desc">{{ 'برنامه‌ریزی دقیق روزانه با تفکیک دروس، میزان مطالعه و ثبت لحظه‌ای تکمیل تکالیف.' if rtl else 'Daily subject-grouped study schedules with recommended effort and instant task completion logs.' }}</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-icon feature-icon--emerald">📚</div>
-          <h3 class="feature-title">{{ 'منابع، ویدیوها و تست‌ها' if rtl else 'Videos & Textbooks' }}</h3>
-          <p class="feature-desc">{{ 'مدیریت کامل سرفصل‌های درسی، جلسات ویدیویی و تعداد تست‌های هر مبحث.' if rtl else 'Structured curriculum tracks covering course chapters, video lessons, and textbook practice counts.' }}</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-icon feature-icon--amber">📊</div>
-          <h3 class="feature-title">{{ 'آزمون‌ها و تحلیل تراز' if rtl else 'Exams & Analytics' }}</h3>
-          <p class="feature-desc">{{ 'برگزاری آزمون‌های تمرینی و جامع همراه با کارنامه تحلیلی و مقایسه روند پیشرفت.' if rtl else 'Timed practice exams, external exam sessions, and longitudinal score progress charts.' }}</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-icon feature-icon--sky">💬</div>
-          <h3 class="feature-title">{{ 'ارتباط مستقیم و پیام‌رسانی' if rtl else 'Tutor-Student Messaging' }}</h3>
-          <p class="feature-desc">{{ 'ارسال پیام متنی، فایل، تصویر و پیام صوتی با تیک خوانده شدن بین دانش‌آموز و مشاور.' if rtl else 'Private messaging with file attachments, voice notes, edits, and real-time read receipts.' }}</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="portal-bar">
+    <section class="portal-banner">
       <div>
-        <h3>{{ 'آماده ورود به حساب کاربری خود هستید؟' if rtl else 'Ready to access your workspace?' }}</h3>
-        <p>{{ 'دانش‌آموزان و مدرسان با نام کاربری یا ایمیل خود از یک صفحه وارد می‌شوند.' if rtl else 'Both students and tutors sign in with their username or email at the portal.' }}</p>
+        <h3>{{ 'ورود به سامانه آموزش وال‌هالا' if rtl else 'Enter the Valhalla Education Portal' }}</h3>
+        <p>{{ 'برای مشاهده داشبورد، برنامه مطالعاتی، پیام‌ها و آزمون‌ها وارد حساب خود شوید.' if rtl else 'Sign in to open your study schedule, exam analytics, and messages.' }}</p>
       </div>
-      <a href="/auth/login" class="nav-cta" style="height:44px;padding:0 22px;font-size:0.88rem;border-radius:14px;">
-        <span>{{ 'ورود به سامانه' if rtl else 'Sign In Now' }}</span>
-        <svg class="dir-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <a href="/auth/login" class="btn-banner">
+        <span>{{ 'رفتن به صفحه ورود' if rtl else 'Continue to Sign In' }}</span>
+        <svg class="dir-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
       </a>
     </section>
   </main>
