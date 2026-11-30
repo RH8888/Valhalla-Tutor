@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import logging
 import os
+from typing import Optional
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -203,8 +204,10 @@ def set_language(
 
 
 @app.get("/", summary="Root index")
-def root_index(request: Request):
+def root_index(request: Request, format: Optional[str] = None):
     from app.core.dependencies import SESSION_COOKIE_NAME
+    from app.core.templates import templates
+
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token:
         from app.core.database import SessionLocal
@@ -217,6 +220,15 @@ def root_index(request: Request):
                     return RedirectResponse(url="/tutor/students", status_code=303)
                 else:
                     return RedirectResponse(url="/student/dashboard", status_code=303)
+
+    accept = request.headers.get("accept", "").lower()
+    if format != "json" and "text/html" in accept:
+        return templates.TemplateResponse(
+            request=request,
+            name="landing.html",
+            context={},
+        )
+
     payload = {
         "app": settings.APP_NAME,
         "environment": settings.ENVIRONMENT,

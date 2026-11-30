@@ -23,6 +23,15 @@ def test_root_endpoint():
         assert "health" in data
 
 
+def test_root_browser_landing_page():
+    with TestClient(app) as client:
+        response = client.get("/", headers={"Accept": "text/html"})
+        assert response.status_code == 200
+        assert "text/html" in response.headers.get("content-type", "")
+        assert 'href="/auth/login"' in response.text
+        assert "Valhalla Education" in response.text
+
+
 def test_readiness_healthy():
     with patch("app.routers.health.check_db_connectivity", return_value=(True, None)):
         with TestClient(app) as client:
