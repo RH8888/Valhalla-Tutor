@@ -2398,5 +2398,21 @@
   "hCaptcha requires both a Site Key and a Secret Key.": "hCaptcha requires both a Site Key and a Secret Key.",
   "Google reCAPTCHA requires both a Site Key and a Secret Key.": "Google reCAPTCHA requires both a Site Key and a Secret Key.",
   "Please complete the captcha challenge.": "Please complete the captcha challenge.",
-  "Captcha verification failed. Please try again.": "Captcha verification failed. Please try again."
+  "Captcha verification failed. Please try again.": "Captcha verification failed. Please try again.",
+  "Protect the sign-in page against automated bots using hCaptcha or Google reCAPTCHA (v2 or v3).": "Protect the sign-in page against automated bots using hCaptcha or Google reCAPTCHA (v2 or v3).",
+  "Google reCAPTCHA v3 (Score)": "Google reCAPTCHA v3 (Score)",
+  "Google reCAPTCHA v2 (Checkbox)": "Google reCAPTCHA v2 (Checkbox)",
+  "Google reCAPTCHA": "Google reCAPTCHA",
+  "Supports v2 Checkbox or v3 Score-based.": "Supports v2 Checkbox or v3 Score-based.",
+  "Google reCAPTCHA Credentials": "Google reCAPTCHA Credentials",
+  "Select v2 or v3 to match the key type created in the Google reCAPTCHA Admin Console.": "Select v2 or v3 to match the key type created in the Google reCAPTCHA Admin Console.",
+  "reCAPTCHA Version": "reCAPTCHA Version",
+  "v2 — \"I'm not a robot\" Checkbox": "v2 — \"I'm not a robot\" Checkbox",
+  "Displays an interactive checkbox challenge on login.": "Displays an interactive checkbox challenge on login.",
+  "v3 — Score-based (Invisible)": "v3 — Score-based (Invisible)",
+  "Verifies login requests silently using a risk score.": "Verifies login requests silently using a risk score.",
+  "v3 Minimum Score Threshold (0.0 – 1.0)": "v3 Minimum Score Threshold (0.0 – 1.0)",
+  "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).": "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).",
+  "Invalid reCAPTCHA version.": "Invalid reCAPTCHA version.",
+  "Minimum score must be a number between 0.0 and 1.0.": "Minimum score must be a number between 0.0 and 1.0."
 }

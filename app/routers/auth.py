@@ -18,7 +18,7 @@ from app.services.auth_service import (
     get_user_and_session_by_token,
     revoke_session,
 )
-from app.services.captcha_service import get_active_login_captcha, verify_login_captcha
+from app.services.captcha_service import get_active_login_captcha_config, verify_login_captcha
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -29,6 +29,7 @@ def _login_template_response(
     error: str | None,
     captcha_provider: str,
     captcha_site_key: str | None,
+    captcha_variant: str | None = None,
     identifier: str | None = None,
     status_code: int = status.HTTP_200_OK,
 ):
@@ -41,6 +42,7 @@ def _login_template_response(
             "identifier": identifier,
             "captcha_provider": captcha_provider,
             "captcha_site_key": captcha_site_key,
+            "captcha_variant": captcha_variant,
         },
         status_code=status_code,
     )
@@ -57,12 +59,13 @@ def get_login_page(request: Request, db: Session = Depends(get_db)):
                 return RedirectResponse(url="/tutor/students", status_code=status.HTTP_303_SEE_OTHER)
             return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
 
-    captcha_provider, captcha_site_key = get_active_login_captcha(db)
+    cfg = get_active_login_captcha_config(db)
     return _login_template_response(
         request,
         error=None,
-        captcha_provider=captcha_provider,
-        captcha_site_key=captcha_site_key,
+        captcha_provider=cfg.provider,
+        captcha_site_key=cfg.site_key,
+        captcha_variant=cfg.recaptcha_version if cfg.provider == "recaptcha" else None,
     )
 
 
@@ -76,7 +79,8 @@ async def post_login(
 ):
     """Verify captcha, rate-limit, authenticate credentials, and establish a new 14-day session."""
     client_ip = get_client_ip(request)
-    captcha_provider, captcha_site_key = get_active_login_captcha(db)
+    cfg = get_active_login_captcha_config(db)
+    captcha_variant = cfg.recaptcha_version if cfg.provider == "recaptcha" else None
 
     allowed, retry_after = login_limiter.check_allowed(client_ip)
     if not allowed:
@@ -84,8 +88,9 @@ async def post_login(
             request,
             error=f"Too many failed login attempts. Please try again in {retry_after} seconds.",
             identifier=identifier,
-            captcha_provider=captcha_provider,
-            captcha_site_key=captcha_site_key,
+            captcha_provider=cfg.provider,
+            captcha_site_key=cfg.site_key,
+            captcha_variant=captcha_variant,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
@@ -101,8 +106,9 @@ async def post_login(
             request,
             error=err_msg,
             identifier=identifier,
-            captcha_provider=captcha_provider,
-            captcha_site_key=captcha_site_key,
+            captcha_provider=cfg.provider,
+            captcha_site_key=cfg.site_key,
+            captcha_variant=captcha_variant,
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -113,8 +119,9 @@ async def post_login(
             request,
             error="Invalid username/email or password.",
             identifier=identifier,
-            captcha_provider=captcha_provider,
-            captcha_site_key=captcha_site_key,
+            captcha_provider=cfg.provider,
+            captcha_site_key=cfg.site_key,
+            captcha_variant=captcha_variant,
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 

@@ -1,4 +1,6 @@
+from dataclasses import dataclass
 import logging
+import math
 from typing import Any, Mapping, Optional, Tuple
 
 import httpx
@@ -17,9 +19,20 @@ from app.services.telegram_backup_service import (
 logger = logging.getLogger(__name__)
 
 CAPTCHA_PROVIDERS = ("off", "hcaptcha", "recaptcha")
+RECAPTCHA_VERSIONS = ("v2", "v3")
 HCAPTCHA_VERIFY_URL = "https://api.hcaptcha.com/siteverify"
 RECAPTCHA_VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify"
 CAPTCHA_HTTP_TIMEOUT_SECONDS = 5.0
+DEFAULT_RECAPTCHA_V3_MIN_SCORE = 0.5
+RECAPTCHA_V3_EXPECTED_ACTION = "login"
+
+
+@dataclass(frozen=True)
+class ActiveCaptchaConfig:
+    provider: str
+    site_key: Optional[str]
+    recaptcha_version: str = "v2"
+    recaptcha_v3_min_score: float = DEFAULT_RECAPTCHA_V3_MIN_SCORE
 
 
 class CaptchaValidationError(ValueError):
@@ -37,7 +50,13 @@ def get_captcha_settings(db: Session) -> CaptchaSettings:
     rec = _fetch_captcha_row(db)
     if rec is not None:
         return rec
-    rec = CaptchaSettings(id=1, provider="off", updated_at=now_utc())
+    rec = CaptchaSettings(
+        id=1,
+        provider="off",
+        recaptcha_version="v2",
+        recaptcha_v3_min_score=DEFAULT_RECAPTCHA_V3_MIN_SCORE,
+        updated_at=now_utc(),
+    )
     db.add(rec)
     try:
         db.commit()
@@ -51,20 +70,36 @@ def get_captcha_settings(db: Session) -> CaptchaSettings:
     return rec
 
 
-def get_active_login_captcha(db: Session) -> Tuple[str, Optional[str]]:
-    """
-    Read the active login captcha configuration directly from the database.
-    Returns (provider, site_key), where provider is 'off', 'hcaptcha', or 'recaptcha'.
-    """
+def get_active_login_captcha_config(db: Session) -> ActiveCaptchaConfig:
+    """Read the active login captcha configuration directly from the database."""
     rec = _fetch_captcha_row(db)
     if rec is None:
-        return "off", None
+        return ActiveCaptchaConfig(provider="off", site_key=None)
     provider = (rec.provider or "off").strip().lower()
     if provider == "hcaptcha":
-        return "hcaptcha", rec.hcaptcha_site_key
+        return ActiveCaptchaConfig(provider="hcaptcha", site_key=rec.hcaptcha_site_key)
     if provider == "recaptcha":
-        return "recaptcha", rec.recaptcha_site_key
-    return "off", None
+        version = (rec.recaptcha_version or "v2").strip().lower()
+        if version not in RECAPTCHA_VERSIONS:
+            version = "v2"
+        min_score = (
+            float(rec.recaptcha_v3_min_score)
+            if rec.recaptcha_v3_min_score is not None
+            else DEFAULT_RECAPTCHA_V3_MIN_SCORE
+        )
+        return ActiveCaptchaConfig(
+            provider="recaptcha",
+            site_key=rec.recaptcha_site_key,
+            recaptcha_version=version,
+            recaptcha_v3_min_score=min_score,
+        )
+    return ActiveCaptchaConfig(provider="off", site_key=None)
+
+
+def get_active_login_captcha(db: Session) -> Tuple[str, Optional[str]]:
+    """Return (provider, site_key) for the active login captcha configuration."""
+    cfg = get_active_login_captcha_config(db)
+    return cfg.provider, cfg.site_key
 
 
 def update_captcha_settings(
@@ -74,14 +109,27 @@ def update_captcha_settings(
     hcaptcha_site_key: Optional[str] = None,
     hcaptcha_secret_key: Optional[str] = None,
     clear_hcaptcha_secret: bool = False,
+    recaptcha_version: str = "v2",
+    recaptcha_v3_min_score: float = DEFAULT_RECAPTCHA_V3_MIN_SCORE,
     recaptcha_site_key: Optional[str] = None,
     recaptcha_secret_key: Optional[str] = None,
     clear_recaptcha_secret: bool = False,
 ) -> CaptchaSettings:
-    """Validate and persist captcha provider and encrypted provider keys."""
+    """Validate and persist captcha provider, reCAPTCHA version/threshold, and encrypted keys."""
     clean_provider = (provider or "off").strip().lower()
     if clean_provider not in CAPTCHA_PROVIDERS:
         raise CaptchaValidationError("Invalid captcha provider.")
+
+    clean_version = (recaptcha_version or "v2").strip().lower()
+    if clean_version not in RECAPTCHA_VERSIONS:
+        raise CaptchaValidationError("Invalid reCAPTCHA version.")
+
+    try:
+        parsed_score = float(recaptcha_v3_min_score)
+    except (TypeError, ValueError):
+        raise CaptchaValidationError("Minimum score must be a number between 0.0 and 1.0.")
+    if not math.isfinite(parsed_score) or not (0.0 <= parsed_score <= 1.0):
+        raise CaptchaValidationError("Minimum score must be a number between 0.0 and 1.0.")
 
     rec = get_captcha_settings(db)
 
@@ -125,6 +173,8 @@ def update_captcha_settings(
     rec.hcaptcha_site_key = clean_h_site
     rec.hcaptcha_secret_key_encrypted = next_h_secret_enc
     rec.hcaptcha_secret_key_mask = next_h_secret_mask
+    rec.recaptcha_version = clean_version
+    rec.recaptcha_v3_min_score = round(parsed_score, 2)
     rec.recaptcha_site_key = clean_r_site
     rec.recaptcha_secret_key_encrypted = next_r_secret_enc
     rec.recaptcha_secret_key_mask = next_r_secret_mask
@@ -161,6 +211,9 @@ def verify_login_captcha(
     if provider == "off":
         return True, None
 
+    recaptcha_version = "v2"
+    recaptcha_min_score = DEFAULT_RECAPTCHA_V3_MIN_SCORE
+
     if provider == "hcaptcha":
         token = str(form_data.get("h-captcha-response") or "").strip()
         if not token:
@@ -193,6 +246,14 @@ def verify_login_captcha(
             logger.warning("Login captcha verification failed: unable to decrypt reCAPTCHA secret key.")
             return False, "decrypt_error"
 
+        recaptcha_version = (rec.recaptcha_version or "v2").strip().lower()
+        if recaptcha_version not in RECAPTCHA_VERSIONS:
+            recaptcha_version = "v2"
+        recaptcha_min_score = (
+            float(rec.recaptcha_v3_min_score)
+            if rec.recaptcha_v3_min_score is not None
+            else DEFAULT_RECAPTCHA_V3_MIN_SCORE
+        )
         verify_url = RECAPTCHA_VERIFY_URL
         payload = {
             "secret": secret,
@@ -218,16 +279,38 @@ def verify_login_captcha(
             return False, "http_error"
 
         data = resp.json()
-        if isinstance(data, dict) and data.get("success") is True:
-            return True, None
+        if not isinstance(data, dict) or data.get("success") is not True:
+            error_codes = data.get("error-codes") if isinstance(data, dict) else None
+            logger.warning(
+                "Captcha provider '%s' rejected challenge (error_codes=%s).",
+                provider,
+                error_codes,
+            )
+            return False, "failed"
 
-        error_codes = data.get("error-codes") if isinstance(data, dict) else None
-        logger.warning(
-            "Captcha provider '%s' rejected challenge (error_codes=%s).",
-            provider,
-            error_codes,
-        )
-        return False, "failed"
+        if provider == "recaptcha" and recaptcha_version == "v3":
+            action = data.get("action")
+            if action != RECAPTCHA_V3_EXPECTED_ACTION:
+                logger.warning(
+                    "reCAPTCHA v3 action mismatch (expected=%s, got=%s).",
+                    RECAPTCHA_V3_EXPECTED_ACTION,
+                    action,
+                )
+                return False, "action_mismatch"
+            try:
+                score = float(data.get("score"))
+            except (TypeError, ValueError):
+                logger.warning("reCAPTCHA v3 response missing valid score.")
+                return False, "failed"
+            if not math.isfinite(score) or score < recaptcha_min_score:
+                logger.warning(
+                    "reCAPTCHA v3 score %.2f below minimum threshold %.2f.",
+                    score,
+                    recaptcha_min_score,
+                )
+                return False, "low_score"
+
+        return True, None
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         logger.warning(
             "Captcha provider '%s' verification error: %s",

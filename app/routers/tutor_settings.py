@@ -184,6 +184,8 @@ def post_save_captcha_settings(
     hcaptcha_site_key: Optional[str] = Form(None),
     hcaptcha_secret_key: Optional[str] = Form(None),
     clear_hcaptcha_secret: Optional[str] = Form(None),
+    recaptcha_version: str = Form("v2"),
+    recaptcha_v3_min_score: Optional[str] = Form("0.5"),
     recaptcha_site_key: Optional[str] = Form(None),
     recaptcha_secret_key: Optional[str] = Form(None),
     clear_recaptcha_secret: Optional[str] = Form(None),
@@ -193,12 +195,26 @@ def post_save_captcha_settings(
     should_clear_recaptcha = clear_recaptcha_secret in ("1", "true", "on", "yes")
 
     try:
+        parsed_min_score = (
+            float(recaptcha_v3_min_score)
+            if recaptcha_v3_min_score is not None and recaptcha_v3_min_score.strip() != ""
+            else 0.5
+        )
+    except ValueError:
+        return RedirectResponse(
+            url=f"/tutor/settings/captcha?err={quote('Minimum score must be a number between 0.0 and 1.0.')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    try:
         update_captcha_settings(
             db,
             provider=provider,
             hcaptcha_site_key=hcaptcha_site_key,
             hcaptcha_secret_key=hcaptcha_secret_key,
             clear_hcaptcha_secret=should_clear_hcaptcha,
+            recaptcha_version=recaptcha_version,
+            recaptcha_v3_min_score=parsed_min_score,
             recaptcha_site_key=recaptcha_site_key,
             recaptcha_secret_key=recaptcha_secret_key,
             clear_recaptcha_secret=should_clear_recaptcha,

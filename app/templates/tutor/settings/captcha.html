@@ -10,7 +10,7 @@
     <div>
         <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('Login Captcha Protection') }}</h2>
         <p class="text-sm text-slate-500 mt-1">
-            {{ _('Protect the sign-in page against automated bots using hCaptcha or Google reCAPTCHA v2.') }}
+            {{ _('Protect the sign-in page against automated bots using hCaptcha or Google reCAPTCHA (v2 or v3).') }}
         </p>
     </div>
 
@@ -56,7 +56,11 @@
                     {% if captcha_settings.provider == 'hcaptcha' %}
                         {{ _('hCaptcha') }}
                     {% elif captcha_settings.provider == 'recaptcha' %}
-                        {{ _('Google reCAPTCHA (v2 Checkbox)') }}
+                        {% if (captcha_settings.recaptcha_version or 'v2') == 'v3' %}
+                            {{ _('Google reCAPTCHA v3 (Score)') }}
+                        {% else %}
+                            {{ _('Google reCAPTCHA v2 (Checkbox)') }}
+                        {% endif %}
                     {% else %}
                         {{ _('Off') }}
                     {% endif %}
@@ -89,9 +93,9 @@
                         <input type="radio" name="provider" value="recaptcha"
                             {% if captcha_settings.provider == 'recaptcha' %}checked{% endif %}
                             class="text-indigo-600 focus:ring-indigo-500">
-                        <span class="text-sm font-bold text-slate-800">{{ _('Google reCAPTCHA (v2 Checkbox)') }}</span>
+                        <span class="text-sm font-bold text-slate-800">{{ _('Google reCAPTCHA') }}</span>
                     </div>
-                    <p class="text-xs text-slate-500">{{ _('Classic v2 checkbox challenge.') }}</p>
+                    <p class="text-xs text-slate-500">{{ _('Supports v2 Checkbox or v3 Score-based.') }}</p>
                 </label>
             </div>
         </div>
@@ -141,8 +145,43 @@
         <!-- Google reCAPTCHA Keys -->
         <div class="border-t border-slate-200 pt-5 space-y-4">
             <div>
-                <h3 class="text-sm font-bold text-slate-900">{{ _('Google reCAPTCHA v2 Credentials') }}</h3>
-                <p class="text-xs text-slate-500 mt-0.5">{{ _('Use reCAPTCHA v2 ("I am not a robot" Checkbox) site and secret keys.') }}</p>
+                <h3 class="text-sm font-bold text-slate-900">{{ _('Google reCAPTCHA Credentials') }}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">{{ _('Select v2 or v3 to match the key type created in the Google reCAPTCHA Admin Console.') }}</p>
+            </div>
+
+            <div class="space-y-2">
+                <span class="block text-sm font-semibold text-slate-700">{{ _('reCAPTCHA Version') }}</span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="flex flex-col gap-1 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 cursor-pointer transition">
+                        <div class="flex items-center gap-2">
+                            <input type="radio" name="recaptcha_version" value="v2"
+                                {% if (captcha_settings.recaptcha_version or 'v2') == 'v2' %}checked{% endif %}
+                                class="text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-sm font-bold text-slate-800">{{ _('v2 — "I\'m not a robot" Checkbox') }}</span>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ _('Displays an interactive checkbox challenge on login.') }}</p>
+                    </label>
+                    <label class="flex flex-col gap-1 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 cursor-pointer transition">
+                        <div class="flex items-center gap-2">
+                            <input type="radio" name="recaptcha_version" value="v3"
+                                {% if captcha_settings.recaptcha_version == 'v3' %}checked{% endif %}
+                                class="text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-sm font-bold text-slate-800">{{ _('v3 — Score-based (Invisible)') }}</span>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ _('Verifies login requests silently using a risk score.') }}</p>
+                    </label>
+                </div>
+            </div>
+
+            <div class="space-y-1.5">
+                <label for="recaptcha_v3_min_score" class="block text-sm font-semibold text-slate-700">
+                    {{ _('v3 Minimum Score Threshold (0.0 – 1.0)') }}
+                </label>
+                <input type="number" id="recaptcha_v3_min_score" name="recaptcha_v3_min_score"
+                    min="0" max="1" step="0.1" dir="ltr"
+                    value="{{ '%.1f' % (captcha_settings.recaptcha_v3_min_score if captcha_settings.recaptcha_v3_min_score is not none else 0.5) }}"
+                    class="w-full sm:w-44 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500">
+                <p class="text-xs text-slate-500">{{ _('Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).') }}</p>
             </div>
 
             <div class="space-y-1.5">

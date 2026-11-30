@@ -23,7 +23,11 @@
   {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
   <script src="https://js.hcaptcha.com/1/api.js?hl={{ active_locale }}" async defer></script>
   {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
+    {% if captcha_variant == 'v3' %}
+  <script src="https://www.google.com/recaptcha/api.js?render={{ captcha_site_key }}&hl={{ active_locale }}" async defer></script>
+    {% else %}
   <script src="https://www.google.com/recaptcha/api.js?hl={{ active_locale }}" async defer></script>
+    {% endif %}
   {% endif %}
 
   <!-- Early theme bootstrap to prevent Flash of Unstyled Content (FOUC) -->
@@ -1493,9 +1497,13 @@
             <div class="h-captcha" data-sitekey="{{ captcha_site_key }}"></div>
           </div>
           {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
+            {% if captcha_variant == 'v3' %}
+          <input type="hidden" name="g-recaptcha-response" id="recaptchaResponseInput" value="">
+            {% else %}
           <div class="captcha-wrap" dir="ltr">
             <div class="g-recaptcha" data-sitekey="{{ captcha_site_key }}"></div>
           </div>
+            {% endif %}
           {% endif %}
 
           <button type="submit" class="submit-btn" id="submitBtn">
@@ -1541,11 +1549,16 @@
       const $$ = (s) => document.querySelectorAll(s);
 
       const LANG = '{{ "fa" if rtl else "en" }}';
+      const CAPTCHA_PROVIDER = {{ (captcha_provider or 'off') | tojson }};
+      const CAPTCHA_VARIANT = {{ (captcha_variant or '') | tojson }};
+      const CAPTCHA_SITE_KEY = {{ (captcha_site_key or '') | tojson }};
       const I18N = {
         fa: {
           errId: 'لطفاً ایمیل یا نام کاربری معتبر وارد کنید.',
           errPass: 'رمز عبور باید حداقل ۴ کاراکتر باشد.',
           errBanner: 'لطفاً خطاهای مشخص‌شده در فرم را برطرف کنید.',
+          errCaptchaLoad: 'امکان بارگذاری سرویس کپچا وجود ندارد. لطفاً صفحه را تازه‌سازی کنید.',
+          submitIdle: 'ورود به سامانه',
           loadingBtn: 'در حال احراز هویت...',
           termsTitle: 'قوانین و مقررات استفاده',
           termsDesc: 'تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در سامانه آموزش وال‌هالا محرمانه بوده و تنها در اختیار دانش‌آموز و مشاور مجاز قرار می‌گیرد.',
@@ -1556,6 +1569,8 @@
           errId: 'Please enter a valid username or email.',
           errPass: 'Password must be at least 4 characters.',
           errBanner: 'Please fix the highlighted fields before continuing.',
+          errCaptchaLoad: 'Unable to reach reCAPTCHA verification. Please refresh and try again.',
+          submitIdle: 'Sign In',
           loadingBtn: 'Signing in...',
           termsTitle: 'Terms & Privacy Policy',
           termsDesc: 'All study schedules, exam scores, and advising sessions on Valhalla Education are private and accessible only to authorized students and advisors.',
@@ -1645,6 +1660,35 @@
           banner.className = 'status-banner status-banner--error is-visible';
           banner.textContent = d.errBanner;
           (idVal.length < 2 ? idInput : passInput).focus();
+          return;
+        }
+
+        if (CAPTCHA_PROVIDER === 'recaptcha' && CAPTCHA_VARIANT === 'v3' && CAPTCHA_SITE_KEY && !form.dataset.recaptchaSubmitting) {
+          e.preventDefault();
+          submitBtn.disabled = true;
+          submitBtn.classList.add('is-loading');
+          $('#submitText').textContent = d.loadingBtn;
+
+          const resetRecaptchaErr = () => {
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('is-loading');
+            $('#submitText').textContent = d.submitIdle;
+            banner.className = 'status-banner status-banner--error is-visible';
+            banner.textContent = d.errCaptchaLoad;
+          };
+
+          if (window.grecaptcha && typeof window.grecaptcha.ready === 'function') {
+            window.grecaptcha.ready(() => {
+              window.grecaptcha.execute(CAPTCHA_SITE_KEY, { action: 'login' }).then((token) => {
+                const tokenEl = $('#recaptchaResponseInput');
+                if (tokenEl) tokenEl.value = token || '';
+                form.dataset.recaptchaSubmitting = '1';
+                form.submit();
+              }).catch(resetRecaptchaErr);
+            });
+          } else {
+            resetRecaptchaErr();
+          }
           return;
         }
 

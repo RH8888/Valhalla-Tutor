@@ -2398,5 +2398,21 @@
   "hCaptcha requires both a Site Key and a Secret Key.": "برای فعال‌سازی hCaptcha هر دو کلید سایت و کلید محرمانه الزامی است.",
   "Google reCAPTCHA requires both a Site Key and a Secret Key.": "برای فعال‌سازی Google reCAPTCHA هر دو کلید سایت و کلید محرمانه الزامی است.",
   "Please complete the captcha challenge.": "لطفاً چالش کپچا را تکمیل کنید.",
-  "Captcha verification failed. Please try again.": "تایید کپچا ناموفق بود. لطفاً دوباره تلاش کنید."
+  "Captcha verification failed. Please try again.": "تایید کپچا ناموفق بود. لطفاً دوباره تلاش کنید.",
+  "Protect the sign-in page against automated bots using hCaptcha or Google reCAPTCHA (v2 or v3).": "صفحه ورود را در برابر ربات‌های خودکار با hCaptcha یا Google reCAPTCHA (نسخه ۲ یا ۳) محافظت کنید.",
+  "Google reCAPTCHA v3 (Score)": "Google reCAPTCHA نسخه ۳ (امتیازی)",
+  "Google reCAPTCHA v2 (Checkbox)": "Google reCAPTCHA نسخه ۲ (چک‌باکس)",
+  "Google reCAPTCHA": "Google reCAPTCHA",
+  "Supports v2 Checkbox or v3 Score-based.": "پشتیبانی از نسخه ۲ چک‌باکس یا نسخه ۳ امتیازی.",
+  "Google reCAPTCHA Credentials": "اطلاعات احراز Google reCAPTCHA",
+  "Select v2 or v3 to match the key type created in the Google reCAPTCHA Admin Console.": "نسخه ۲ یا ۳ را مطابق نوع کلید ساخته‌شده در کنسول Google reCAPTCHA انتخاب کنید.",
+  "reCAPTCHA Version": "نسخه reCAPTCHA",
+  "v2 — \"I'm not a robot\" Checkbox": "نسخه ۲ — چک‌باکس «من ربات نیستم»",
+  "Displays an interactive checkbox challenge on login.": "چالش تعاملی چک‌باکس را در صفحه ورود نمایش می‌دهد.",
+  "v3 — Score-based (Invisible)": "نسخه ۳ — امتیازی (نامرئی)",
+  "Verifies login requests silently using a risk score.": "درخواست‌های ورود را به‌صورت نامرئی و با امتیاز ریسک بررسی می‌کند.",
+  "v3 Minimum Score Threshold (0.0 – 1.0)": "حداقل آستانه امتیاز نسخه ۳ (۰.۰ تا ۱.۰)",
+  "Used when v3 is selected. Logins scoring below this value are rejected (recommended: 0.5).": "هنگام انتخاب نسخه ۳ استفاده می‌شود. ورودهایی با امتیاز کمتر از این مقدار رد می‌شوند (پیشنهادی: 0.5).",
+  "Invalid reCAPTCHA version.": "نسخه reCAPTCHA نامعتبر است.",
+  "Minimum score must be a number between 0.0 and 1.0.": "حداقل امتیاز باید عددی بین ۰.۰ تا ۱.۰ باشد."
 }

@@ -431,15 +431,16 @@ def test_login_integration_and_dynamic_csp(
         return False, "failed"
 
     monkeypatch.setattr("app.routers.auth.verify_login_captcha", fake_verify_fail)
-    fail_post = client.post(
-        "/auth/login",
-        headers={"X-Forwarded-For": "198.51.100.42"},
-        data={
-            "identifier": "headtutor",
-            "password": "TutorSecretPassword123!",
-            "h-captcha-response": "bad-token",
-        },
-    )
+    with TestClient(client.app, client=("127.0.0.1", 50000)) as proxied_client:
+        fail_post = proxied_client.post(
+            "/auth/login",
+            headers={"X-Forwarded-For": "198.51.100.42"},
+            data={
+                "identifier": "headtutor",
+                "password": "TutorSecretPassword123!",
+                "h-captcha-response": "bad-token",
+            },
+        )
     assert fail_post.status_code == 400
     assert auth_called is False
     assert seen_ips == ["198.51.100.42"]
@@ -460,10 +461,11 @@ def test_login_integration_and_dynamic_csp(
     assert auth_called is True
     assert SESSION_COOKIE_NAME in ok_post.cookies
 
-    # 3. Provider == recaptcha
+    # 3. Provider == recaptcha (v2 checkbox)
     update_captcha_settings(
         db_session,
         provider="recaptcha",
+        recaptcha_version="v2",
         recaptcha_site_key="site-r-test",
         recaptcha_secret_key="secret-r-test",
     )
@@ -479,3 +481,106 @@ def test_login_integration_and_dynamic_csp(
     assert "hcaptcha.com" not in r_csp
     assert "'unsafe-eval'" not in r_csp
     assert "frame-ancestors 'self'" in r_csp
+
+    # 4. Provider == recaptcha (v3 score-based)
+    update_captcha_settings(
+        db_session,
+        provider="recaptcha",
+        recaptcha_version="v3",
+        recaptcha_v3_min_score=0.7,
+        recaptcha_site_key="site-r3-test",
+        recaptcha_secret_key="secret-r3-test",
+    )
+    login_r3 = client.get("/auth/login")
+    assert login_r3.status_code == 200
+    assert "https://www.google.com/recaptcha/api.js?render=site-r3-test&hl=en" in login_r3.text
+    assert 'id="recaptchaResponseInput"' in login_r3.text
+    assert 'class="g-recaptcha"' not in login_r3.text
+    assert "https://www.google.com https://www.gstatic.com https://www.recaptcha.net" in login_r3.headers["Content-Security-Policy"]
+
+
+def test_recaptcha_v3_settings_validation_and_score_verification(
+    client: TestClient,
+    db_session: Session,
+    tutor_session,
+):
+    t_token, t_rec = tutor_session
+
+    # Reject invalid version & out-of-range score
+    bad_ver = client.post(
+        "/tutor/settings/captcha",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "provider": "recaptcha",
+            "recaptcha_version": "v4",
+            "recaptcha_v3_min_score": "0.5",
+            "recaptcha_site_key": "r3-site",
+            "recaptcha_secret_key": "r3-secret-1234",
+        },
+        follow_redirects=False,
+    )
+    assert bad_ver.status_code == 303
+    assert "err=" in bad_ver.headers["location"]
+
+    bad_score = client.post(
+        "/tutor/settings/captcha",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "provider": "recaptcha",
+            "recaptcha_version": "v3",
+            "recaptcha_v3_min_score": "1.5",
+            "recaptcha_site_key": "r3-site",
+            "recaptcha_secret_key": "r3-secret-1234",
+        },
+        follow_redirects=False,
+    )
+    assert bad_score.status_code == 303
+    assert "err=" in bad_score.headers["location"]
+
+    # Save valid reCAPTCHA v3 config via UI route
+    ok_save = client.post(
+        "/tutor/settings/captcha",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "provider": "recaptcha",
+            "recaptcha_version": "v3",
+            "recaptcha_v3_min_score": "0.6",
+            "recaptcha_site_key": "r3-site",
+            "recaptcha_secret_key": "r3-secret-1234",
+        },
+        follow_redirects=False,
+    )
+    assert ok_save.status_code == 303
+    assert "msg=" in ok_save.headers["location"]
+    rec = get_captcha_settings(db_session)
+    assert rec.provider == "recaptcha"
+    assert rec.recaptcha_version == "v3"
+    assert rec.recaptcha_v3_min_score == 0.6
+
+    # Pass when score >= 0.6 and action == "login"
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(200, json={"success": True, "score": 0.8, "action": "login"})
+        )
+    ) as mock_client:
+        assert verify_login_captcha(db_session, {"g-recaptcha-response": "tok"}, client=mock_client) == (True, None)
+
+    # Reject when score < 0.6
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(200, json={"success": True, "score": 0.3, "action": "login"})
+        )
+    ) as mock_client:
+        assert verify_login_captcha(db_session, {"g-recaptcha-response": "tok"}, client=mock_client) == (False, "low_score")
+
+    # Reject when action != "login"
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(200, json={"success": True, "score": 0.9, "action": "signup"})
+        )
+    ) as mock_client:
+        assert verify_login_captcha(db_session, {"g-recaptcha-response": "tok"}, client=mock_client) == (False, "action_mismatch")
+
