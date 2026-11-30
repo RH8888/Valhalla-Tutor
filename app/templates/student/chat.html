@@ -4,20 +4,20 @@
 
 {% block content %}
 <div
-    class="max-w-4xl mx-auto h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-8.5rem)] min-h-[420px] flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+    class="vt-chat-card max-w-4xl mx-auto h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-8.5rem)] min-h-[420px] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
     <!-- Chat Header -->
     <div
-        class="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        class="px-4 py-3 sm:px-6 sm:py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-3 min-w-0">
             <div
                 class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
                 🎓
             </div>
             <div class="min-w-0">
-                <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">
+                <h1 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
                     {{ conversation.tutor.full_name if conversation.tutor else _('valhalla_head_tutor') }}
                 </h1>
-                <p class="text-xs text-slate-500 truncate">{{ _('academic_tutor_dm') }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ _('academic_tutor_dm') }}</p>
             </div>
         </div>
         <div
@@ -28,7 +28,7 @@
     </div>
 
     <!-- Messages Scroll Area -->
-    <div id="messages-container" class="flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50/70 space-y-1.5">
+    <div id="messages-container" class="vt-messages-bg flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50/70 dark:bg-[#070b14] space-y-1.5">
         <div id="older-messages-slot">
             {% if has_older and messages %}
             <div class="text-center py-2" id="load-older-wrapper">

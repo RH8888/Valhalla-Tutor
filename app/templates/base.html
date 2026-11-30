@@ -28,14 +28,14 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         if (window.tailwind) {
-            window.tailwind.config = { darkMode: ['selector', '[data-theme="dark"]'] };
+            window.tailwind.config = { darkMode: 'class' };
         }
     </script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     {% if is_rtl() %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
     {% endif %}
-    <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261130">
+    <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261130b">
     <style>
         .vt-icon-sun { display: none; }
         .vt-icon-moon { display: block; }
@@ -45,6 +45,24 @@
         html[data-theme="dark"] body,
         html[data-theme="dark"] .vt-shell-bg {
             background-color: #070b14 !important;
+            color: #f8fafc !important;
+        }
+        html[data-theme="dark"] #messages-container,
+        html[data-theme="dark"] .vt-messages-bg {
+            background-color: #070b14 !important;
+        }
+        html[data-theme="dark"] .vt-chat-card,
+        html[data-theme="dark"] .vt-composer-wrap,
+        html[data-theme="dark"] #conversation-pane {
+            background-color: #0f172a !important;
+        }
+        html[data-theme="dark"] .vt-composer-bar {
+            background-color: #0b1220 !important;
+            border-color: #334155 !important;
+        }
+        html[data-theme="dark"] .vt-msg-in {
+            background-color: #1e293b !important;
+            border-color: #334155 !important;
             color: #f8fafc !important;
         }
     </style>
