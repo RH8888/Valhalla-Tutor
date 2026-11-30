@@ -1,7 +1,11 @@
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.security import hash_session_token
+from app.core.timezone import now_utc
 from app.models.session import UserSession
 from app.models.user import User
 
@@ -114,4 +118,122 @@ def test_logout(client: TestClient, db_session: Session, tutor_session):
     # Verify session is revoked in database
     db_session.refresh(session_rec)
     assert session_rec.is_revoked is True
+
+
+def test_login_remember_me_checked_sets_14_day_persistent_cookie(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+):
+    response = client.post(
+        "/auth/login",
+        data={
+            "identifier": "headtutor",
+            "password": "TutorSecretPassword123!",
+            "remember": "on",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    cookie_header = response.headers.get("set-cookie", "").lower()
+    assert f"max-age={14 * 24 * 3600}" in cookie_header
+
+    raw_token = response.cookies.get(SESSION_COOKIE_NAME)
+    assert raw_token
+    sess = (
+        db_session.query(UserSession)
+        .filter(UserSession.token_hash == hash_session_token(raw_token))
+        .first()
+    )
+    assert sess is not None
+    assert round((sess.expires_at - sess.created_at).total_seconds()) == 14 * 24 * 3600
+
+
+def test_login_remember_me_unchecked_sets_session_cookie_and_12h_server_expiry(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+):
+    # Unchecked checkbox omits 'remember' from POST body -> session cookie + 12h cap
+    response = client.post(
+        "/auth/login",
+        data={"identifier": "headtutor", "password": "TutorSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    cookie_header = response.headers.get("set-cookie", "").lower()
+    assert "max-age=" not in cookie_header
+    assert "expires=" not in cookie_header
+
+    raw_token = response.cookies.get(SESSION_COOKIE_NAME)
+    assert raw_token
+    sess = (
+        db_session.query(UserSession)
+        .filter(UserSession.token_hash == hash_session_token(raw_token))
+        .first()
+    )
+    assert sess is not None
+    assert round((sess.expires_at - sess.created_at).total_seconds()) == 12 * 3600
+
+    # Explicit false flag also stays unchecked and preserves unchecked state on failed login
+    bad = client.post(
+        "/auth/login",
+        data={"identifier": "headtutor", "password": "WrongPassword!", "remember": "false"},
+    )
+    assert bad.status_code == 401
+    assert 'id="rememberCheckbox" name="remember" value="on" class="check-input" >' in bad.text or (
+        'id="rememberCheckbox"' in bad.text and "checked" not in bad.text.split('id="rememberCheckbox"')[1].split(">")[0]
+    )
+
+
+def test_maximum_login_time_logs_out_after_14_days(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+):
+    resp = client.post(
+        "/auth/login",
+        data={
+            "identifier": "headtutor",
+            "password": "TutorSecretPassword123!",
+            "remember": "on",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    raw_token = resp.cookies.get(SESSION_COOKIE_NAME)
+    assert raw_token
+
+    sess = (
+        db_session.query(UserSession)
+        .filter(UserSession.token_hash == hash_session_token(raw_token))
+        .first()
+    )
+    assert sess is not None
+
+    # Still logged in cleanly before 14 days
+    ok_resp = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: raw_token})
+    assert ok_resp.status_code == 200
+
+    # Simulate 14 days passing since login
+    sess.created_at = now_utc() - timedelta(days=14, seconds=5)
+    db_session.commit()
+
+    expired_resp = client.get(
+        "/tutor/students",
+        cookies={SESSION_COOKIE_NAME: raw_token},
+        follow_redirects=False,
+    )
+    assert expired_resp.status_code == 401
+    assert "Inactive or invalid session" in expired_resp.json()["detail"]
+
+    # Visiting /auth/login renders login page and clears the expired cookie
+    login_again = client.get(
+        "/auth/login",
+        cookies={SESSION_COOKIE_NAME: raw_token},
+        follow_redirects=False,
+    )
+    assert login_again.status_code == 200
+    assert "Sign In" in login_again.text
+    assert "max-age=0" in login_again.headers.get("set-cookie", "").lower()
 

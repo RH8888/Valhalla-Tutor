@@ -85,3 +85,30 @@ def test_session_expiration(db_session: Session):
     u, s = get_user_and_session_by_token(db_session, raw_token)
     assert u is None and s is None
 
+
+def test_create_session_remember_me_and_max_login_cap(db_session: Session):
+    student = create_student(
+        db=db_session,
+        username="cap_user",
+        full_name="Cap User",
+        password="PassWord123!",
+    )
+
+    # Remember me=True -> 14 days
+    tok_long, rec_long = create_session(db_session, student, remember_me=True)
+    assert round((rec_long.expires_at - rec_long.created_at).total_seconds()) == 14 * 24 * 3600
+    u_ok, _ = get_user_and_session_by_token(db_session, tok_long)
+    assert u_ok is not None
+
+    # Remember me=False -> 12 hours
+    tok_short, rec_short = create_session(db_session, student, remember_me=False)
+    assert round((rec_short.expires_at - rec_short.created_at).total_seconds()) == 12 * 3600
+
+    # Absolute max login time (14d since created_at) must reject even if expires_at were pushed forward
+    rec_long.created_at = now_utc() - timedelta(days=14, seconds=1)
+    rec_long.expires_at = now_utc() + timedelta(days=5)
+    db_session.commit()
+
+    u_max_exp, s_max_exp = get_user_and_session_by_token(db_session, tok_long)
+    assert u_max_exp is None and s_max_exp is None
+

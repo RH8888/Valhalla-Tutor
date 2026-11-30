@@ -5,6 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.security import (
+    MAX_LOGIN_LIFETIME,
     calculate_session_expiry,
     generate_csrf_token,
     generate_session_token,
@@ -41,13 +42,15 @@ def authenticate_user(db: Session, identifier: str, password: str) -> Optional[U
     return user
 
 
-def create_session(db: Session, user: User) -> Tuple[str, UserSession]:
-    """Create a fixed 14-day server-side session. Returns (raw_token, session_record)."""
+def create_session(
+    db: Session, user: User, *, remember_me: bool = True
+) -> Tuple[str, UserSession]:
+    """Create a fixed server-side session (14d with remember_me, 12h without). Returns (raw_token, session_record)."""
     raw_token = generate_session_token()
     token_hash = hash_session_token(raw_token)
     csrf_token = generate_csrf_token()
     created_at = now_utc()
-    expires_at = calculate_session_expiry(created_at)
+    expires_at = calculate_session_expiry(created_at, remember_me=remember_me)
 
     session_record = UserSession(
         user_id=user.id,
@@ -82,9 +85,14 @@ def get_user_and_session_by_token(
     if session_record.is_revoked:
         return None, None
 
-    # Strict fixed expiration (non-rolling)
-    if now_utc() >= to_utc(session_record.expires_at):
+    # Strict fixed expiration & absolute maximum login time since login (non-rolling)
+    current_time = now_utc()
+    if current_time >= to_utc(session_record.expires_at):
         return None, None
+    if session_record.created_at is not None:
+        max_login_expiry = to_utc(session_record.created_at) + MAX_LOGIN_LIFETIME
+        if current_time >= max_login_expiry:
+            return None, None
 
     user = db.query(User).filter(User.id == session_record.user_id).first()
     if not user or not user.is_active:

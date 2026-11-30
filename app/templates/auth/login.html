@@ -1010,6 +1010,12 @@
       box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
+    .remember-hint {
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
     .submit-btn {
       position: relative;
       overflow: hidden;
@@ -1484,12 +1490,19 @@
 
           <div class="form-meta">
             <label class="check-label">
-              <input type="checkbox" name="remember" class="check-input" checked>
+              <input type="checkbox" id="rememberCheckbox" name="remember" value="on" class="check-input" {% if remember_me is not defined or remember_me %}checked{% endif %}>
               <span class="check-box" aria-hidden="true">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
               </span>
               <span>{{ 'مرا به خاطر بسپار' if rtl else 'Remember me' }}</span>
             </label>
+            <span class="remember-hint" id="rememberHint">
+              {% if remember_me is not defined or remember_me %}
+                {{ 'ماندگاری تا ۱۴ روز پس از ورود' if rtl else 'Stays signed in up to 14 days' }}
+              {% else %}
+                {{ 'خروج با بستن مرورگر (حداکثر ۱۲ ساعت)' if rtl else 'Logs out on close (max 12h)' }}
+              {% endif %}
+            </span>
           </div>
 
           {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
@@ -1558,6 +1571,8 @@
           errPass: 'رمز عبور باید حداقل ۴ کاراکتر باشد.',
           errBanner: 'لطفاً خطاهای مشخص‌شده در فرم را برطرف کنید.',
           errCaptchaLoad: 'امکان بارگذاری سرویس کپچا وجود ندارد. لطفاً صفحه را تازه‌سازی کنید.',
+          rememberOn: 'ماندگاری تا ۱۴ روز پس از ورود',
+          rememberOff: 'خروج با بستن مرورگر (حداکثر ۱۲ ساعت)',
           submitIdle: 'ورود به سامانه',
           loadingBtn: 'در حال احراز هویت...',
           termsTitle: 'قوانین و مقررات استفاده',
@@ -1570,6 +1585,8 @@
           errPass: 'Password must be at least 4 characters.',
           errBanner: 'Please fix the highlighted fields before continuing.',
           errCaptchaLoad: 'Unable to reach reCAPTCHA verification. Please refresh and try again.',
+          rememberOn: 'Stays signed in up to 14 days',
+          rememberOff: 'Logs out on close (max 12h)',
           submitIdle: 'Sign In',
           loadingBtn: 'Signing in...',
           termsTitle: 'Terms & Privacy Policy',
@@ -1587,6 +1604,16 @@
       const banner = $('#statusBanner');
       const submitBtn = $('#submitBtn');
       const modal = $('#modalBackdrop');
+      const rememberCheckbox = $('#rememberCheckbox');
+      const rememberHint = $('#rememberHint');
+
+      if (rememberCheckbox && rememberHint) {
+        const syncRememberHint = () => {
+          rememberHint.textContent = rememberCheckbox.checked ? d.rememberOn : d.rememberOff;
+        };
+        syncRememberHint();
+        rememberCheckbox.addEventListener('change', syncRememberHint);
+      }
 
       const currentTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       $$('.h-captcha, .g-recaptcha').forEach((el) => el.setAttribute('data-theme', currentTheme));

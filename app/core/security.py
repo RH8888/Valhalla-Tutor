@@ -8,6 +8,11 @@ from argon2.exceptions import VerificationError
 
 _ph = PasswordHasher()
 
+MAX_LOGIN_DURATION_DAYS = 14
+MAX_LOGIN_LIFETIME = timedelta(days=MAX_LOGIN_DURATION_DAYS)
+SESSION_ONLY_LIFETIME_HOURS = 12
+SESSION_ONLY_LIFETIME = timedelta(hours=SESSION_ONLY_LIFETIME_HOURS)
+
 
 def hash_password(password: str) -> str:
     """Hash a plaintext password using Argon2id."""
@@ -39,7 +44,13 @@ def generate_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def calculate_session_expiry(created_at: datetime) -> datetime:
-    """Calculate fixed 14-day expiration timestamp."""
-    return created_at + timedelta(days=14)
+def get_session_lifetime(*, remember_me: bool = True) -> timedelta:
+    """Return session duration capped by the absolute maximum login lifetime."""
+    lifetime = MAX_LOGIN_LIFETIME if remember_me else SESSION_ONLY_LIFETIME
+    return min(lifetime, MAX_LOGIN_LIFETIME)
+
+
+def calculate_session_expiry(created_at: datetime, *, remember_me: bool = True) -> datetime:
+    """Calculate fixed (non-rolling) session expiration timestamp from login time."""
+    return created_at + get_session_lifetime(remember_me=remember_me)
 
