@@ -15,6 +15,11 @@ from app.core.dependencies import (
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.captcha_service import (
+    CaptchaValidationError,
+    get_captcha_settings,
+    update_captcha_settings,
+)
 from app.services.telegram_backup_service import (
     TelegramBackupValidationError,
     create_and_deliver_manual_backup,
@@ -31,6 +36,15 @@ router = APIRouter(
     tags=["tutor_settings"],
     dependencies=[Depends(require_tutor), Depends(verify_csrf_token)],
 )
+
+
+@router.get("", include_in_schema=False)
+@router.get("/")
+def get_tutor_settings_index():
+    return RedirectResponse(
+        url="/tutor/settings/backup",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 
 
 @router.get("/backup", response_class=HTMLResponse)
@@ -135,5 +149,67 @@ def post_run_telegram_backup_now(db: Session = Depends(get_db)):
     param = "msg" if res.delivered else "err"
     return RedirectResponse(
         url=f"/tutor/settings/backup?{param}={quote(res.message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/captcha", response_class=HTMLResponse)
+def get_captcha_settings_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    captcha_settings = get_captcha_settings(db)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/captcha.html",
+        context={
+            "captcha_settings": captcha_settings,
+            "has_hcaptcha_secret": bool(captcha_settings.hcaptcha_secret_key_encrypted),
+            "has_recaptcha_secret": bool(captcha_settings.recaptcha_secret_key_encrypted),
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/captcha")
+def post_save_captcha_settings(
+    provider: str = Form("off"),
+    hcaptcha_site_key: Optional[str] = Form(None),
+    hcaptcha_secret_key: Optional[str] = Form(None),
+    clear_hcaptcha_secret: Optional[str] = Form(None),
+    recaptcha_site_key: Optional[str] = Form(None),
+    recaptcha_secret_key: Optional[str] = Form(None),
+    clear_recaptcha_secret: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    should_clear_hcaptcha = clear_hcaptcha_secret in ("1", "true", "on", "yes")
+    should_clear_recaptcha = clear_recaptcha_secret in ("1", "true", "on", "yes")
+
+    try:
+        update_captcha_settings(
+            db,
+            provider=provider,
+            hcaptcha_site_key=hcaptcha_site_key,
+            hcaptcha_secret_key=hcaptcha_secret_key,
+            clear_hcaptcha_secret=should_clear_hcaptcha,
+            recaptcha_site_key=recaptcha_site_key,
+            recaptcha_secret_key=recaptcha_secret_key,
+            clear_recaptcha_secret=should_clear_recaptcha,
+        )
+    except CaptchaValidationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/captcha?err={quote(str(exc))}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    return RedirectResponse(
+        url=f"/tutor/settings/captcha?msg={quote('Captcha settings saved.')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )

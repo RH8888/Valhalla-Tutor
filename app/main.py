@@ -96,26 +96,80 @@ async def localized_http_exception_handler(request: Request, exc: StarletteHTTPE
     )
 
 
+def build_csp_header(
+    captcha_provider: Optional[str] = None,
+    *,
+    is_login_route: bool = False,
+) -> str:
+    """Build Content-Security-Policy header, extending directives only on /auth/login when captcha is active."""
+    if is_login_route:
+        script_src = "'self' 'unsafe-inline'"
+        style_src = "'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+        img_src = "'self' data: https:"
+        connect_src = "'self'"
+        frame_src = None
+
+        if captcha_provider == "hcaptcha":
+            script_src += " https://hcaptcha.com https://*.hcaptcha.com"
+            style_src += " https://hcaptcha.com https://*.hcaptcha.com"
+            connect_src += " https://hcaptcha.com https://*.hcaptcha.com"
+            frame_src = "'self' https://hcaptcha.com https://*.hcaptcha.com"
+        elif captcha_provider == "recaptcha":
+            script_src += " https://www.google.com https://www.gstatic.com https://www.recaptcha.net"
+            img_src += " https://www.gstatic.com"
+            connect_src += " https://www.google.com https://www.recaptcha.net"
+            frame_src = "'self' https://www.google.com https://www.recaptcha.net"
+
+        directives = [
+            "default-src 'self'",
+            f"script-src {script_src}",
+            f"style-src {style_src}",
+            f"img-src {img_src}",
+            "font-src 'self' data: https:",
+            f"connect-src {connect_src}",
+        ]
+        if frame_src:
+            directives.append(f"frame-src {frame_src}")
+        directives.extend(
+            [
+                "media-src 'self' blob:",
+                "object-src 'none'",
+                "frame-ancestors 'self'",
+                "base-uri 'self'",
+                "form-action 'self'",
+            ]
+        )
+        return "; ".join(directives) + ";"
+
+    return (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; "
+        "img-src 'self' data: https:; "
+        "font-src 'self' data: https:; "
+        "connect-src 'self'; "
+        "media-src 'self' blob:; "
+        "object-src 'none'; "
+        "frame-ancestors 'self'; "
+        "base-uri 'self'; "
+        "form-action 'self';"
+    )
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
+
+    is_login_route = request.url.path == "/auth/login"
+    captcha_provider = getattr(request.state, "captcha_provider", None) if is_login_route else None
 
     security_headers = {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Content-Security-Policy": (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; "
-            "img-src 'self' data: https:; "
-            "font-src 'self' data: https:; "
-            "connect-src 'self'; "
-            "media-src 'self' blob:; "
-            "object-src 'none'; "
-            "frame-ancestors 'self'; "
-            "base-uri 'self'; "
-            "form-action 'self';"
+        "Content-Security-Policy": build_csp_header(
+            captcha_provider=captcha_provider,
+            is_login_route=is_login_route,
         ),
     }
 

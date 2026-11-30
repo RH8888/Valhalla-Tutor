@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import Boolean, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.timezone import now_utc
@@ -38,6 +38,34 @@ class TelegramBackupSettings(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=now_utc,
+        onupdate=now_utc,
+    )
+
+
+class CaptchaSettings(Base):
+    """Singleton configuration for login captcha protection (Off, hCaptcha, reCAPTCHA)."""
+
+    __tablename__ = "captcha_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_captcha_settings_singleton"),
+        CheckConstraint(
+            "provider IN ('off', 'hcaptcha', 'recaptcha')",
+            name="ck_captcha_settings_provider",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="off")
+    hcaptcha_site_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    hcaptcha_secret_key_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    hcaptcha_secret_key_mask: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    recaptcha_site_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    recaptcha_secret_key_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recaptcha_secret_key_mask: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

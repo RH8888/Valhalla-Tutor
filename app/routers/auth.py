@@ -18,8 +18,32 @@ from app.services.auth_service import (
     get_user_and_session_by_token,
     revoke_session,
 )
+from app.services.captcha_service import get_active_login_captcha, verify_login_captcha
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _login_template_response(
+    request: Request,
+    *,
+    error: str | None,
+    captcha_provider: str,
+    captcha_site_key: str | None,
+    identifier: str | None = None,
+    status_code: int = status.HTTP_200_OK,
+):
+    request.state.captcha_provider = captcha_provider
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/login.html",
+        context={
+            "error": error,
+            "identifier": identifier,
+            "captcha_provider": captcha_provider,
+            "captcha_site_key": captcha_site_key,
+        },
+        status_code=status_code,
+    )
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -33,38 +57,64 @@ def get_login_page(request: Request, db: Session = Depends(get_db)):
                 return RedirectResponse(url="/tutor/students", status_code=status.HTTP_303_SEE_OTHER)
             return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
 
-    return templates.TemplateResponse(request=request, name="auth/login.html", context={"error": None})
+    captcha_provider, captcha_site_key = get_active_login_captcha(db)
+    return _login_template_response(
+        request,
+        error=None,
+        captcha_provider=captcha_provider,
+        captcha_site_key=captcha_site_key,
+    )
 
 
 @router.post("/login")
-def post_login(
+async def post_login(
     request: Request,
     response: Response,
     identifier: str = Form(...),
     password: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    """Authenticate credentials, rate-limit, and establish a new 14-day session."""
+    """Verify captcha, rate-limit, authenticate credentials, and establish a new 14-day session."""
     client_ip = get_client_ip(request)
+    captcha_provider, captcha_site_key = get_active_login_captcha(db)
+
     allowed, retry_after = login_limiter.check_allowed(client_ip)
     if not allowed:
-        return templates.TemplateResponse(
-            request=request,
-            name="auth/login.html",
-            context={
-                "error": f"Too many failed login attempts. Please try again in {retry_after} seconds.",
-                "identifier": identifier,
-            },
+        return _login_template_response(
+            request,
+            error=f"Too many failed login attempts. Please try again in {retry_after} seconds.",
+            identifier=identifier,
+            captcha_provider=captcha_provider,
+            captcha_site_key=captcha_site_key,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    form_data = await request.form()
+    captcha_ok, captcha_reason = verify_login_captcha(db, form_data, remote_ip=client_ip)
+    if not captcha_ok:
+        err_msg = (
+            "Please complete the captcha challenge."
+            if captcha_reason == "missing"
+            else "Captcha verification failed. Please try again."
+        )
+        return _login_template_response(
+            request,
+            error=err_msg,
+            identifier=identifier,
+            captcha_provider=captcha_provider,
+            captcha_site_key=captcha_site_key,
+            status_code=status.HTTP_400_BAD_REQUEST,
         )
 
     user = authenticate_user(db, identifier=identifier, password=password)
     if not user:
         login_limiter.record_attempt(client_ip)
-        return templates.TemplateResponse(
-            request=request,
-            name="auth/login.html",
-            context={"error": "Invalid username/email or password.", "identifier": identifier},
+        return _login_template_response(
+            request,
+            error="Invalid username/email or password.",
+            identifier=identifier,
+            captcha_provider=captcha_provider,
+            captcha_site_key=captcha_site_key,
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 

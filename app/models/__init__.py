@@ -49,7 +49,7 @@ from app.models.meeting import (
     WeeklyScheduleProposal,
     WeeklyScheduleItem,
 )
-from app.models.settings import TelegramBackupSettings
+from app.models.settings import CaptchaSettings, TelegramBackupSettings
 
 __all__ = [
     "Base",
@@ -105,4 +105,6 @@ __all__ = [
     "ProposalStatus",
     "WeeklyScheduleProposal",
     "WeeklyScheduleItem",
+    "TelegramBackupSettings",
+    "CaptchaSettings",
 ]

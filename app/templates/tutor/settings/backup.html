@@ -3,16 +3,15 @@
 
 {% block content %}
 <div class="max-w-3xl mx-auto space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">{{ _('Off-Site Telegram Backup') }}</h1>
-            <p class="text-sm text-slate-500 mt-1">
-                {{ _('Configure encrypted database & upload delivery to a Telegram chat or channel.') }}
-            </p>
-        </div>
-        <a href="/tutor/students" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
-            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('back_to_directory') }}
-        </a>
+    {% with active_tab='backup' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    <div>
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('Off-Site Telegram Backup') }}</h2>
+        <p class="text-sm text-slate-500 mt-1">
+            {{ _('Configure encrypted database & upload delivery to a Telegram chat or channel.') }}
+        </p>
     </div>
 
     {% if msg %}

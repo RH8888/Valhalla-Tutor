@@ -20,6 +20,11 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
   {% endif %}
+  {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
+  <script src="https://js.hcaptcha.com/1/api.js?hl={{ active_locale }}" async defer></script>
+  {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
+  <script src="https://www.google.com/recaptcha/api.js?hl={{ active_locale }}" async defer></script>
+  {% endif %}
 
   <!-- Early theme bootstrap to prevent Flash of Unstyled Content (FOUC) -->
   <script>
@@ -780,6 +785,16 @@
       gap: 13px;
     }
 
+    .captcha-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      min-height: 78px;
+      overflow-x: auto;
+      padding: 2px 0;
+    }
+
     .field-group {
       display: flex;
       flex-direction: column;
@@ -1473,6 +1488,16 @@
             </label>
           </div>
 
+          {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
+          <div class="captcha-wrap" dir="ltr">
+            <div class="h-captcha" data-sitekey="{{ captcha_site_key }}"></div>
+          </div>
+          {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
+          <div class="captcha-wrap" dir="ltr">
+            <div class="g-recaptcha" data-sitekey="{{ captcha_site_key }}"></div>
+          </div>
+          {% endif %}
+
           <button type="submit" class="submit-btn" id="submitBtn">
             <span class="spinner" aria-hidden="true"></span>
             <span id="submitText">{{ 'ورود به سامانه' if rtl else 'Sign In' }}</span>
@@ -1547,6 +1572,9 @@
       const banner = $('#statusBanner');
       const submitBtn = $('#submitBtn');
       const modal = $('#modalBackdrop');
+
+      const currentTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      $$('.h-captcha, .g-recaptcha').forEach((el) => el.setAttribute('data-theme', currentTheme));
 
       function setError(group, errEl, msg) {
         group.classList.toggle('has-error', Boolean(msg));
