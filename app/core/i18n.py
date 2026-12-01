@@ -723,6 +723,15 @@ def localize_html_content(html: str, locale: str = DEFAULT_LOCALE) -> str:
 
     html = re.sub(r'confirm\((["\'])(.*?)\1\)', replace_confirm, html)
 
+    def _to_persian_digits_safe(value: str) -> str:
+        if not preserved or placeholder_prefix not in value:
+            return to_persian_digits(value)
+        parts = re.split(rf"({re.escape(placeholder_prefix)}\d+__)", value)
+        return "".join(
+            part if re.fullmatch(rf"{re.escape(placeholder_prefix)}\d+__", part) else to_persian_digits(part)
+            for part in parts
+        )
+
     # 4. Localize text nodes between > and <
     def replace_text_node(m: re.Match) -> str:
         prefix = m.group(1)
@@ -749,12 +758,12 @@ def localize_html_content(html: str, locale: str = DEFAULT_LOCALE) -> str:
             l_ws = text[:len(text) - len(text.lstrip())]
             r_ws = text[len(text.rstrip()):]
             if re.search(r'[\u0600-\u06FF]', trans) or re.match(r'^[\s\d%—–\-\./\(\):•]+$', trans):
-                trans = to_persian_digits(trans)
+                trans = _to_persian_digits_safe(trans)
             return f"{prefix}{l_ws}{trans}{r_ws}{suffix}"
 
         # If already Persian text with ASCII digits, convert to Persian digits
         if re.search(r'[\u0600-\u06FF]', text) and re.search(r'\d', text):
-            text = to_persian_digits(text)
+            text = _to_persian_digits_safe(text)
             return f"{prefix}{text}{suffix}"
 
         return m.group(0)

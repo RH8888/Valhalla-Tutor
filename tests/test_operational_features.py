@@ -337,3 +337,13 @@ def test_alembic_and_restore_multipart_support():
 
     docs_text = Path("docs/BACKUP_AND_RESTORE.md").read_text(encoding="utf-8")
     assert "part001" in docs_text
+
+
+def test_localize_html_content_preserves_protected_code_next_to_persian_text():
+    from app.core.i18n import localize_html_content
+
+    html = '<div><span>نشانی IP: <code class="font-mono" dir="ltr">185.12.34.56</code></span><span>نسخه 2 فعال است</span></div>'
+    localized = localize_html_content(html, locale="fa")
+    assert "__VALHALLA_PROTECTED_" not in localized
+    assert '<code class="font-mono" dir="ltr">185.12.34.56</code>' in localized
+    assert "نسخه ۲ فعال است" in localized
