@@ -163,6 +163,17 @@ def _build_base_matrix(version: int) -> Tuple[List[List[Optional[bool]]], List[L
     place_finder(0, size - 7)
     place_finder(size - 7, 0)
 
+    # Alignment patterns (placed before timing patterns so timing-row centers like (6, 22) are not skipped)
+    centers = _ALIGNMENT_POSITIONS[version]
+    for r_c in centers:
+        for c_c in centers:
+            if mat[r_c][c_c] is not None:
+                continue
+            for dr in range(-2, 3):
+                for dc in range(-2, 3):
+                    val = abs(dr) == 2 or abs(dc) == 2 or (dr == 0 and dc == 0)
+                    set_fn(r_c + dr, c_c + dc, val)
+
     # Timing patterns
     for i in range(8, size - 8):
         bit = i % 2 == 0
@@ -170,17 +181,6 @@ def _build_base_matrix(version: int) -> Tuple[List[List[Optional[bool]]], List[L
             set_fn(6, i, bit)
         if not func[i][6]:
             set_fn(i, 6, bit)
-
-    # Alignment patterns
-    centers = _ALIGNMENT_POSITIONS[version]
-    for r_c in centers:
-        for c_c in centers:
-            if func[r_c][c_c]:
-                continue
-            for dr in range(-2, 3):
-                for dc in range(-2, 3):
-                    val = abs(dr) == 2 or abs(dc) == 2 or (dr == 0 and dc == 0)
-                    set_fn(r_c + dr, c_c + dc, val)
 
     # Dark module
     set_fn(4 * version + 9, 8, True)
@@ -257,7 +257,8 @@ def _mask_fn(mask_id: int, r: int, c: int) -> bool:
 
 def _apply_format_info(grid: List[List[bool]], mask_id: int) -> None:
     size = len(grid)
-    # ECC Level L (01) + 3-bit mask_id -> 5-bit data
+    # ECC Level L (01) + 3-bit mask_id -> 5-bit data, BCH(15,5), masked with 0x5412.
+    # MSB is bit 14, LSB is bit 0 (ISO/IEC 18004 Section 7.9).
     data = (0b01 << 3) | mask_id
     rem = data << 10
     for i in range(14, 9, -1):
@@ -265,20 +266,22 @@ def _apply_format_info(grid: List[List[bool]], mask_id: int) -> None:
             rem ^= 0x537 << (i - 10)
     fmt = ((data << 10) | rem) ^ 0x5412
 
+    def b(bit_pos: int) -> bool:
+        return bool((fmt >> bit_pos) & 1)
+
+    # Copy 1 (top-left around finder): bit 14 at (8, 0) .. bit 0 at (0, 8)
     for i in range(6):
-        bit = bool((fmt >> i) & 1)
-        grid[8][i] = bit
-        grid[size - 1 - i][8] = bit
-    grid[8][7] = bool((fmt >> 6) & 1)
-    grid[size - 7][8] = bool((fmt >> 6) & 1)
-    grid[8][8] = bool((fmt >> 7) & 1)
-    grid[8][size - 8] = bool((fmt >> 7) & 1)
-    grid[7][8] = bool((fmt >> 8) & 1)
-    grid[8][size - 7] = bool((fmt >> 8) & 1)
-    for i in range(9, 15):
-        bit = bool((fmt >> i) & 1)
-        grid[14 - i][8] = bit
-        grid[8][size - 15 + i] = bit
+        grid[8][i] = b(14 - i)
+        grid[i][8] = b(i)
+    grid[8][7] = b(8)
+    grid[8][8] = b(7)
+    grid[7][8] = b(6)
+
+    # Copy 2 (bottom-left vertical bits 14..8, top-right horizontal bits 7..0)
+    for i in range(7):
+        grid[size - 1 - i][8] = b(14 - i)
+    for i in range(8):
+        grid[8][size - 8 + i] = b(7 - i)
 
 
 def _penalty_score(grid: List[List[bool]]) -> int:
@@ -389,9 +392,10 @@ def render_qr_svg(text: str, *, border: int = 3) -> str:
     d = "".join(paths)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" '
-        f'class="w-44 h-44 rounded-xl border border-slate-200 bg-white p-1 shadow-xs" '
+        f'width="192" height="192" '
+        f'class="w-48 h-48 rounded-xl border border-slate-200 shadow-xs block shrink-0" '
         f'role="img" aria-label="2FA QR Code" shape-rendering="crispEdges">'
         f'<rect width="{total}" height="{total}" fill="#ffffff"/>'
-        f'<path d="{d}" fill="#0f172a"/>'
+        f'<path d="{d}" fill="#000000"/>'
         f"</svg>"
     )

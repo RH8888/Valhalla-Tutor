@@ -711,3 +711,148 @@ def test_two_factor_auth_login_and_tutor_reset(
     )
     assert direct_login.status_code == 303
     assert direct_login.headers["location"] == "/student/dashboard"
+
+
+def test_qr_code_svg_decodes_cleanly_across_versions():
+    from app.services.qr_svg import (
+        _ALIGNMENT_POSITIONS,
+        _GF_EXP,
+        _VERSION_L_SPECS,
+        _gf_mul,
+        _mask_fn,
+        generate_qr_matrix,
+        render_qr_svg,
+    )
+
+    def _decode_and_assert(text: str) -> int:
+        g = generate_qr_matrix(text)
+        n = len(g)
+        version = (n - 21) // 4 + 1
+        assert 21 + 4 * (version - 1) == n
+
+        # Both copies of BCH(15,5) format info must match and have syndrome 0
+        c1_bits = [
+            g[8][0], g[8][1], g[8][2], g[8][3], g[8][4], g[8][5],
+            g[8][7], g[8][8], g[7][8],
+            g[5][8], g[4][8], g[3][8], g[2][8], g[1][8], g[0][8],
+        ]
+        c2_bits = [g[n - 1 - i][8] for i in range(7)] + [g[8][n - 8 + i] for i in range(8)]
+        assert c1_bits == c2_bits
+
+        fmt_raw = 0
+        for b in c1_bits:
+            fmt_raw = (fmt_raw << 1) | int(b)
+        fmt = fmt_raw ^ 0x5412
+        rem = fmt
+        for i in range(14, 9, -1):
+            if (rem >> i) & 1:
+                rem ^= 0x537 << (i - 10)
+        assert rem == 0
+        assert ((fmt >> 13) & 0x3) == 0b01
+        mask_id = (fmt >> 10) & 0x7
+
+        # Alignment patterns must all be intact (including timing-row intersections on V7+)
+        centers = _ALIGNMENT_POSITIONS[version]
+        for rc in centers:
+            for cc in centers:
+                if (rc, cc) in ((centers[0], centers[0]), (centers[0], centers[-1]), (centers[-1], centers[0])):
+                    continue
+                assert g[rc][cc] is True
+
+        func = [[False] * n for _ in range(n)]
+        for rr in range(8):
+            for cc in range(8):
+                func[rr][cc] = True
+            for cc in range(n - 8, n):
+                func[rr][cc] = True
+        for rr in range(n - 8, n):
+            for cc in range(8):
+                func[rr][cc] = True
+        for rc in centers:
+            for cc in centers:
+                if not func[rc][cc]:
+                    for dr in range(-2, 3):
+                        for dc in range(-2, 3):
+                            func[rc + dr][cc + dc] = True
+        for i in range(8, n - 8):
+            func[6][i] = True
+            func[i][6] = True
+        func[4 * version + 9][8] = True
+        for i in range(9):
+            func[8][i] = True
+            func[i][8] = True
+        for i in range(8):
+            func[8][n - 1 - i] = True
+        for i in range(7):
+            func[n - 1 - i][8] = True
+        if version >= 7:
+            for i in range(18):
+                func[i // 3][n - 11 + (i % 3)] = True
+                func[n - 11 + (i % 3)][i // 3] = True
+
+        bits = []
+        upward = True
+        col = n - 1
+        while col > 0:
+            if col == 6:
+                col -= 1
+            for row in (range(n - 1, -1, -1) if upward else range(n)):
+                for dc in (0, -1):
+                    c = col + dc
+                    if not func[row][c]:
+                        val = g[row][c]
+                        if _mask_fn(mask_id, row, c):
+                            val = not val
+                        bits.append(int(val))
+            upward = not upward
+            col -= 2
+
+        _, total_data, ec_len, g1c, g1l, g2c, g2l = _VERSION_L_SPECS[version - 1]
+        total_cw = total_data + ec_len * (g1c + g2c)
+        cws = []
+        for idx in range(total_cw):
+            b = 0
+            for k in range(8):
+                b = (b << 1) | bits[idx * 8 + k]
+            cws.append(b)
+
+        blocks_d = [[] for _ in range(g1c + g2c)]
+        lengths = [g1l] * g1c + [g2l] * g2c
+        pos = 0
+        for i in range(max(lengths)):
+            for bi, blen in enumerate(lengths):
+                if i < blen:
+                    blocks_d[bi].append(cws[pos])
+                    pos += 1
+        blocks_e = [[] for _ in range(g1c + g2c)]
+        for i in range(ec_len):
+            for bi in range(g1c + g2c):
+                blocks_e[bi].append(cws[pos])
+                pos += 1
+
+        for bi in range(g1c + g2c):
+            poly = blocks_d[bi] + blocks_e[bi]
+            for j in range(ec_len):
+                root = _GF_EXP[j]
+                s = 0
+                for coeff in poly:
+                    s = _gf_mul(s, root) ^ coeff
+                assert s == 0
+
+        all_data = [b for blk in blocks_d for b in blk]
+        dbits = "".join(f"{b:08b}" for b in all_data)
+        c_bits = 8 if version <= 9 else 16
+        length = int(dbits[4 : 4 + c_bits], 2)
+        out = bytes(int(dbits[4 + c_bits + i * 8 : 4 + c_bits + (i + 1) * 8], 2) for i in range(length))
+        assert out.decode("utf-8") == text
+        return version
+
+    assert _decode_and_assert("HELLO WORLD") == 1
+    assert _decode_and_assert("otpauth://totp/Valhalla%20Tutor:kian?secret=JBSWY3DPEHPK3PXP&issuer=Valhalla%20Tutor&algorithm=SHA1&digits=6&period=30") == 6
+    assert _decode_and_assert("otpauth://totp/Valhalla%20Tutor:student_long_name_123?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&issuer=Valhalla%20Tutor&algorithm=SHA1&digits=6&period=30") == 7
+    assert _decode_and_assert("B" * 270) == 10
+
+    svg = render_qr_svg("otpauth://totp/Valhalla%20Tutor:kian?secret=JBSWY3DPEHPK3PXP&issuer=Valhalla%20Tutor")
+    assert 'fill="#ffffff"' in svg
+    assert 'fill="#000000"' in svg
+    assert "bg-white" not in svg
