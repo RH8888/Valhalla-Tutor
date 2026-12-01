@@ -1,0 +1,82 @@
+{% set active_locale = get_locale() %}
+{% set rtl = is_rtl() %}
+<!DOCTYPE html>
+<html lang="{{ active_locale }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ _('Two-Factor Verification') }} — {{ _('app_name') }}</title>
+  <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+  <link rel="shortcut icon" href="/icons/favicon.ico" />
+  <link rel="manifest" href="/icons/site.webmanifest" />
+  {% if rtl %}
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  {% endif %}
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('valhalla_theme');
+        var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: {{ "'Vazirmatn', system-ui, sans-serif" if rtl else "ui-sans-serif, system-ui, -apple-system, sans-serif" }};
+    }
+    html[data-theme="dark"] body { background-color: #0b1120; color: #f1f5f9; }
+    html[data-theme="dark"] .vt-card { background-color: #0f172a; border-color: #1e293b; }
+    html[data-theme="dark"] .vt-input { background-color: #1e293b; border-color: #334155; color: #f8fafc; }
+    html[data-theme="dark"] .vt-muted { color: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+  <div class="w-full max-w-md vt-card bg-white rounded-2xl border border-slate-200 shadow-lg p-6 sm:p-8 space-y-5">
+    <div class="text-center space-y-2">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center text-2xl">
+        🔐
+      </div>
+      <h1 class="text-xl font-black tracking-tight">{{ _('Two-Factor Verification') }}</h1>
+      <p class="text-xs sm:text-sm vt-muted text-slate-500">
+        {{ _('Enter the 6-digit code from your authenticator app or a recovery code.') }}
+      </p>
+      {% if username %}
+      <div class="text-xs font-mono text-indigo-600 font-semibold bidi-ltr" dir="ltr">@{{ username }}</div>
+      {% endif %}
+    </div>
+
+    {% if error %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-700">
+      {{ _(error) }}
+    </div>
+    {% endif %}
+
+    <form method="POST" action="/auth/2fa" class="space-y-4">
+      <div>
+        <label for="totp_code" class="block text-xs font-bold mb-1.5">
+          {{ _('Verification or Recovery Code') }}
+        </label>
+        <input id="totp_code" name="code" type="text" inputmode="text" autocomplete="one-time-code" required autofocus
+               placeholder="123456"
+               class="vt-input w-full rounded-xl border border-slate-300 px-4 py-3 text-center font-mono text-lg tracking-widest focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none bidi-ltr"
+               dir="ltr">
+      </div>
+      <button type="submit"
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition">
+        {{ _('Verify & Sign In') }}
+      </button>
+    </form>
+
+    <div class="text-center pt-2 border-t border-slate-100">
+      <a href="/auth/login" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+        {{ _('Back to Sign In') }}
+      </a>
+    </div>
+  </div>
+</body>
+</html>

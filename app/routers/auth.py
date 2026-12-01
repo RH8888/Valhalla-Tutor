@@ -14,7 +14,7 @@ from app.core.dependencies import (
 from app.core.rate_limit import enforce_login_rate_limit, get_client_ip, login_limiter
 from app.core.security import MAX_LOGIN_LIFETIME
 from app.core.templates import templates
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.services.auth_service import (
     authenticate_user,
     create_session,
@@ -22,6 +22,13 @@ from app.services.auth_service import (
     revoke_session,
 )
 from app.services.captcha_service import get_active_login_captcha_config, verify_login_captcha
+from app.services.two_factor_service import (
+    PENDING_2FA_COOKIE_NAME,
+    PENDING_2FA_TTL_SECONDS,
+    create_pending_2fa_token,
+    verify_pending_2fa_token,
+    verify_user_two_factor_code,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -91,6 +98,37 @@ def get_login_page(request: Request, db: Session = Depends(get_db)):
     return resp
 
 
+def _issue_login_session_response(
+    request: Request,
+    db: Session,
+    user: User,
+    remember_me: bool,
+) -> RedirectResponse:
+    """Create a server-side session, set valhalla_session cookie, and redirect to dashboard."""
+    raw_token, _ = create_session(
+        db,
+        user,
+        remember_me=remember_me,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+
+    redirect_url = "/tutor/students" if user.role == UserRole.TUTOR else "/student/dashboard"
+    resp = RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+
+    cookie_max_age = int(MAX_LOGIN_LIFETIME.total_seconds()) if remember_me else None
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=raw_token,
+        max_age=cookie_max_age,
+        httponly=True,
+        samesite="lax",
+        secure=True,
+        path="/",
+    )
+    return resp
+
+
 @router.post("/login")
 async def post_login(
     request: Request,
@@ -152,30 +190,94 @@ async def post_login(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
+    if user.totp_enabled:
+        pending_token = create_pending_2fa_token(user.id, remember_me=remember_me)
+        resp = RedirectResponse(url="/auth/2fa", status_code=status.HTTP_303_SEE_OTHER)
+        resp.set_cookie(
+            key=PENDING_2FA_COOKIE_NAME,
+            value=pending_token,
+            max_age=PENDING_2FA_TTL_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=True,
+            path="/",
+        )
+        return resp
+
     # Prevent session fixation: generate fresh session bounded by remember_me & MAX_LOGIN_LIFETIME
-    raw_token, _ = create_session(
-        db,
-        user,
-        remember_me=remember_me,
-        ip_address=get_client_ip(request),
-        user_agent=request.headers.get("user-agent"),
+    return _issue_login_session_response(request, db, user, remember_me)
+
+
+@router.get("/2fa", response_class=HTMLResponse)
+def get_two_factor_page(request: Request, db: Session = Depends(get_db)):
+    """Render the second-factor verification page for a pending login."""
+    pending = verify_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE_NAME))
+    if not pending:
+        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+        return resp
+
+    user_id, _ = pending
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True), User.totp_enabled.is_(True)).first()
+    if not user:
+        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+        return resp
+
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/two_factor.html",
+        context={"error": None, "username": user.username},
     )
 
-    redirect_url = "/tutor/students" if user.role == UserRole.TUTOR else "/student/dashboard"
-    resp = RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)
 
-    cookie_max_age = (
-        int(MAX_LOGIN_LIFETIME.total_seconds()) if remember_me else None
-    )
-    resp.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=raw_token,
-        max_age=cookie_max_age,
-        httponly=True,
-        samesite="lax",
-        secure=True,
-        path="/",
-    )
+@router.post("/2fa")
+def post_two_factor_challenge(
+    request: Request,
+    code: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Verify TOTP or recovery code for a pending 2FA login and issue the session."""
+    client_ip = get_client_ip(request)
+    pending = verify_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE_NAME))
+    if not pending:
+        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+        return resp
+
+    user_id, remember_me = pending
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True), User.totp_enabled.is_(True)).first()
+    if not user:
+        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+        return resp
+
+    allowed, retry_after = login_limiter.check_allowed(client_ip)
+    if not allowed:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/two_factor.html",
+            context={
+                "error": f"Too many failed login attempts. Please try again in {retry_after} seconds.",
+                "username": user.username,
+            },
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    if not verify_user_two_factor_code(db, user, code):
+        login_limiter.record_attempt(client_ip)
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/two_factor.html",
+            context={
+                "error": "Invalid verification code. Please try again.",
+                "username": user.username,
+            },
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    resp = _issue_login_session_response(request, db, user, remember_me)
+    resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
     return resp
 
 

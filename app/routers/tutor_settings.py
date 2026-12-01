@@ -42,6 +42,16 @@ from app.services.system_service import (
     collect_disk_and_uploads_stats,
     set_maintenance_state,
 )
+from app.services.two_factor_service import (
+    clear_flash_recovery_codes,
+    get_two_factor_context,
+    handle_2fa_cancel_redirect,
+    handle_2fa_disable_redirect,
+    handle_2fa_enable_redirect,
+    handle_2fa_regenerate_redirect,
+    handle_2fa_setup_redirect,
+    pop_flash_recovery_codes,
+)
 from app.services.captcha_service import (
     CaptchaValidationError,
     get_captcha_settings,
@@ -939,19 +949,24 @@ async def get_system_settings_page(
         current_user.id,
         current_session_id=current_session.id,
     )
-    return templates.TemplateResponse(
+    new_recovery_codes, clear_codes_cookie = pop_flash_recovery_codes(request)
+    resp = templates.TemplateResponse(
         request=request,
         name="tutor/settings/system.html",
         context={
             "disk_stats": disk_stats,
             "app_stats": app_stats,
             "sessions": sessions,
+            "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
             "msg": msg,
             "err": err,
             "current_user": current_user,
             "current_session": current_session,
         },
     )
+    if clear_codes_cookie:
+        clear_flash_recovery_codes(resp)
+    return resp
 
 
 @router.post("/system/maintenance")
@@ -1005,3 +1020,46 @@ def post_tutor_revoke_session(
         url=f"/tutor/settings/system?msg={quote('Session revoked.')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
+
+
+@router.post("/system/2fa/setup")
+def post_tutor_2fa_setup(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_setup_redirect(db, current_user, "/tutor/settings/system")
+
+
+@router.post("/system/2fa/cancel")
+def post_tutor_2fa_cancel(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_cancel_redirect(db, current_user, "/tutor/settings/system")
+
+
+@router.post("/system/2fa/enable")
+def post_tutor_2fa_enable(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_enable_redirect(db, current_user, code, "/tutor/settings/system")
+
+
+@router.post("/system/2fa/recovery-codes")
+def post_tutor_2fa_regenerate_codes(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_regenerate_redirect(db, current_user, code, "/tutor/settings/system")
+
+
+@router.post("/system/2fa/disable")
+def post_tutor_2fa_disable(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_disable_redirect(db, current_user, code, "/tutor/settings/system")

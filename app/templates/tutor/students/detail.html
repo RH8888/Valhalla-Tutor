@@ -377,16 +377,37 @@
     <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 gap-3">
             <div>
-                <h2 class="text-lg font-bold text-slate-900">
-                    {{ _('Active Sessions') }}
+                <h2 class="text-lg font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span>{{ _('Active Sessions') }}</span>
                     <span
-                        class="ms-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 tnum">
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 tnum">
                         {{ student_sessions|length | fa_digits }}
                     </span>
+                    {% if student.totp_enabled %}
+                    <span
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                        {{ _('2FA Active') }}
+                    </span>
+                    {% else %}
+                    <span
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                        {{ _('2FA Disabled') }}
+                    </span>
+                    {% endif %}
                 </h2>
                 <p class="text-xs text-slate-500 mt-0.5">{{ _('Monitor active devices for this student and revoke shared
                     or compromised logins.') }}</p>
             </div>
+            {% if student.totp_enabled or student.totp_pending_secret_encrypted %}
+            <form method="POST" action="/tutor/students/{{ student.id }}/2fa/reset">
+                <input type="hidden" name="csrf_token"
+                    value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit"
+                    class="min-h-[38px] px-3.5 py-1.5 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold shadow-xs transition w-full sm:w-auto">
+                    {{ _('Reset Student 2FA') }}
+                </button>
+            </form>
+            {% endif %}
             {% if student_sessions %}
             <form method="POST" action="/tutor/students/{{ student.id }}/sessions/revoke-all">
                 <input type="hidden" name="csrf_token"

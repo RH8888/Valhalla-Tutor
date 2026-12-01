@@ -18,8 +18,9 @@
         </div>
         <div class="flex items-center gap-1.5">
             {% if current_user.role == "STUDENT" %}
-            <a href="/student/sessions" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
-                {{ _('Active Sessions') }}
+            <a href="/student/sessions"
+                class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
+                {{ _('Security & 2FA') }}
             </a>
             {% endif %}
             <span

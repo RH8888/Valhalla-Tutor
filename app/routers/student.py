@@ -34,6 +34,16 @@ from app.services.plan_service import (
 )
 from app.services.exam_service import get_student_external_exams_in_date_range
 from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
+from app.services.two_factor_service import (
+    clear_flash_recovery_codes,
+    get_two_factor_context,
+    handle_2fa_cancel_redirect,
+    handle_2fa_disable_redirect,
+    handle_2fa_enable_redirect,
+    handle_2fa_regenerate_redirect,
+    handle_2fa_setup_redirect,
+    pop_flash_recovery_codes,
+)
 
 router = APIRouter(
     prefix="/student",
@@ -406,17 +416,65 @@ def get_student_sessions_page(
         current_user.id,
         current_session_id=current_session.id,
     )
-    return templates.TemplateResponse(
+    new_recovery_codes, clear_codes_cookie = pop_flash_recovery_codes(request)
+    resp = templates.TemplateResponse(
         request=request,
         name="student/sessions.html",
         context={
             "sessions": sessions,
+            "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
             "msg": msg,
             "err": err,
             "current_user": current_user,
             "current_session": current_session,
         },
     )
+    if clear_codes_cookie:
+        clear_flash_recovery_codes(resp)
+    return resp
+
+
+@router.post("/sessions/2fa/setup")
+def post_student_2fa_setup(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_setup_redirect(db, current_user, "/student/sessions")
+
+
+@router.post("/sessions/2fa/cancel")
+def post_student_2fa_cancel(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_cancel_redirect(db, current_user, "/student/sessions")
+
+
+@router.post("/sessions/2fa/enable")
+def post_student_2fa_enable(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_enable_redirect(db, current_user, code, "/student/sessions")
+
+
+@router.post("/sessions/2fa/recovery-codes")
+def post_student_2fa_regenerate_codes(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_regenerate_redirect(db, current_user, code, "/student/sessions")
+
+
+@router.post("/sessions/2fa/disable")
+def post_student_2fa_disable(
+    code: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return handle_2fa_disable_redirect(db, current_user, code, "/student/sessions")
 
 
 @router.post("/sessions/revoke-others")

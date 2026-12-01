@@ -40,6 +40,7 @@ from app.services.auth_service import (
     revoke_all_user_sessions,
     revoke_session_by_id,
 )
+from app.services.two_factor_service import reset_user_two_factor
 from app.services.user_service import (
     UserAlreadyExistsError,
     UserNotFoundError,
@@ -472,6 +473,22 @@ def get_assignment_audits_view(
             "current_user": current_user,
             "current_session": current_session,
         },
+    )
+
+
+@router.post("/students/{student_id}/2fa/reset")
+def post_reset_student_two_factor(
+    student_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    student = get_student_by_id(db, student_id)
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    reset_user_two_factor(db, student)
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?msg=Student two-factor authentication was reset.",
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 
 

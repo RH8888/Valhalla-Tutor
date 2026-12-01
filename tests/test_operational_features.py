@@ -556,3 +556,152 @@ def test_student_online_indicator_within_60_seconds(
     list_resp_off = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: tutor_tok})
     assert list_resp_off.status_code == 200
     assert 'title="Online now"' not in list_resp_off.text
+
+
+def test_two_factor_auth_login_and_tutor_reset(
+    client: TestClient,
+    db_session: Session,
+    tutor_user,
+    student_user,
+):
+    from app.services.two_factor_service import (
+        PENDING_2FA_COOKIE_NAME,
+        compute_totp_code,
+        get_active_two_factor_secret,
+        get_pending_two_factor_secret,
+    )
+
+    student_tok, student_sess = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
+
+    # 1. Student starts 2FA setup in /student/sessions
+    setup_resp = client.post(
+        "/student/sessions/2fa/setup",
+        data={"csrf_token": student_sess.csrf_token},
+        cookies={SESSION_COOKIE_NAME: student_tok},
+        follow_redirects=False,
+    )
+    assert setup_resp.status_code == 303
+    db_session.expire_all()
+    db_session.refresh(student_user)
+    pending_secret = get_pending_two_factor_secret(student_user)
+    assert pending_secret is not None
+
+    # Wrong code cannot activate 2FA
+    bad_enable = client.post(
+        "/student/sessions/2fa/enable",
+        data={"csrf_token": student_sess.csrf_token, "code": "000000"},
+        cookies={SESSION_COOKIE_NAME: student_tok},
+        follow_redirects=False,
+    )
+    assert bad_enable.status_code == 303
+    assert "err=" in bad_enable.headers["location"]
+    db_session.refresh(student_user)
+    assert student_user.totp_enabled is False
+
+    # Valid TOTP activates 2FA and returns recovery codes once
+    good_code = compute_totp_code(pending_secret)
+    good_enable = client.post(
+        "/student/sessions/2fa/enable",
+        data={"csrf_token": student_sess.csrf_token, "code": good_code},
+        cookies={SESSION_COOKIE_NAME: student_tok},
+        follow_redirects=False,
+    )
+    assert good_enable.status_code == 303
+    db_session.refresh(student_user)
+    assert student_user.totp_enabled is True
+    active_secret = get_active_two_factor_secret(student_user)
+    assert active_secret == pending_secret
+
+    # 2. Student logs in -> redirected to /auth/2fa, no valhalla_session yet
+    login_resp = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert login_resp.status_code == 303
+    assert login_resp.headers["location"] == "/auth/2fa"
+    assert SESSION_COOKIE_NAME not in login_resp.cookies
+    pending_cookie = login_resp.cookies.get(PENDING_2FA_COOKIE_NAME)
+    assert pending_cookie
+
+    # Wrong 2FA code rejected with 401
+    bad_2fa = client.post(
+        "/auth/2fa",
+        data={"code": "000000"},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_cookie},
+        follow_redirects=False,
+    )
+    assert bad_2fa.status_code == 401
+
+    # Valid 2FA code completes sign-in and sets valhalla_session
+    valid_2fa = client.post(
+        "/auth/2fa",
+        data={"code": compute_totp_code(active_secret)},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_cookie},
+        follow_redirects=False,
+    )
+    assert valid_2fa.status_code == 303
+    assert valid_2fa.headers["location"] == "/student/dashboard"
+    assert valid_2fa.cookies.get(SESSION_COOKIE_NAME)
+
+    # 3. Tutor enables and disables 2FA in /tutor/settings/system
+    tutor_tok, tutor_sess = auth_service.create_session(db_session, tutor_user, ip_address="127.0.0.1")
+    t_setup = client.post(
+        "/tutor/settings/system/2fa/setup",
+        data={"csrf_token": tutor_sess.csrf_token},
+        cookies={SESSION_COOKIE_NAME: tutor_tok},
+        follow_redirects=False,
+    )
+    assert t_setup.status_code == 303
+    db_session.refresh(tutor_user)
+    t_secret = get_pending_two_factor_secret(tutor_user)
+    assert t_secret is not None
+
+    t_enable = client.post(
+        "/tutor/settings/system/2fa/enable",
+        data={"csrf_token": tutor_sess.csrf_token, "code": compute_totp_code(t_secret)},
+        cookies={SESSION_COOKIE_NAME: tutor_tok},
+        follow_redirects=False,
+    )
+    assert t_enable.status_code == 303
+    db_session.refresh(tutor_user)
+    assert tutor_user.totp_enabled is True
+
+    t_disable = client.post(
+        "/tutor/settings/system/2fa/disable",
+        data={"csrf_token": tutor_sess.csrf_token, "code": compute_totp_code(t_secret)},
+        cookies={SESSION_COOKIE_NAME: tutor_tok},
+        follow_redirects=False,
+    )
+    assert t_disable.status_code == 303
+    db_session.refresh(tutor_user)
+    assert tutor_user.totp_enabled is False
+
+    # 4. RBAC: Student cannot reset another student's 2FA; Tutor can reset student's 2FA
+    forbidden_reset = client.post(
+        f"/tutor/students/{student_user.id}/2fa/reset",
+        data={"csrf_token": student_sess.csrf_token},
+        cookies={SESSION_COOKIE_NAME: student_tok},
+        follow_redirects=False,
+    )
+    assert forbidden_reset.status_code == 403
+
+    tutor_reset = client.post(
+        f"/tutor/students/{student_user.id}/2fa/reset",
+        data={"csrf_token": tutor_sess.csrf_token},
+        cookies={SESSION_COOKIE_NAME: tutor_tok},
+        follow_redirects=False,
+    )
+    assert tutor_reset.status_code == 303
+    db_session.refresh(student_user)
+    assert student_user.totp_enabled is False
+    assert student_user.totp_secret_encrypted is None
+
+    # After reset, student logs in directly without 2FA challenge
+    direct_login = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert direct_login.status_code == 303
+    assert direct_login.headers["location"] == "/student/dashboard"

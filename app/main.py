@@ -431,6 +431,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
 
         is_maintenance_bypass = (
             path == "/auth/login"
+            or path == "/auth/2fa"
             or path == "/auth/logout"
             or path == "/set-language"
         )

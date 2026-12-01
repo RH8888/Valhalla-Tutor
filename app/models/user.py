@@ -78,6 +78,24 @@ class User(Base):
         nullable=True,
         index=True,
     )
+    totp_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+    totp_secret_encrypted: Mapped[Optional[str]] = mapped_column(
+        String(512),
+        nullable=True,
+    )
+    totp_pending_secret_encrypted: Mapped[Optional[str]] = mapped_column(
+        String(512),
+        nullable=True,
+    )
+    totp_recovery_codes_hash: Mapped[Optional[str]] = mapped_column(
+        String(2048),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -24,6 +24,9 @@
     </div>
     {% endif %}
 
+    {% set two_factor_prefix = '/student/sessions/2fa' %}
+    {% include "partials/two_factor_card.html" %}
+
     {% set revoke_action_prefix = '/student/sessions' %}
     {% set revoke_others_action = '/student/sessions/revoke-others' %}
     {% include "partials/active_sessions_card.html" %}
