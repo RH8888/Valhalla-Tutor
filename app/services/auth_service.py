@@ -17,7 +17,13 @@ from app.core.security import (
 from app.core.timezone import now_utc, to_utc
 from app.models.session import UserSession
 from app.models.user import User
-from app.services.geoip_service import country_code_to_flag, lookup_country_code
+from app.services.geoip_service import (
+    country_code_to_flag,
+    get_cached_country_code,
+    is_public_routable_ip,
+    lookup_country_code,
+    schedule_geoip_enrichment,
+)
 
 
 def authenticate_user(db: Session, identifier: str, password: str) -> Optional[User]:
@@ -44,7 +50,7 @@ def authenticate_user(db: Session, identifier: str, password: str) -> Optional[U
     return user
 
 
-SESSION_LAST_SEEN_THROTTLE = timedelta(minutes=5)
+SESSION_LAST_SEEN_THROTTLE = timedelta(seconds=60)
 
 
 def _truncate_field(value: Optional[str], max_len: int) -> Optional[str]:
@@ -114,11 +120,15 @@ def create_session(
     created_at = now_utc()
     expires_at = calculate_session_expiry(created_at, remember_me=remember_me)
     cleaned_ip = _truncate_field(ip_address, 64)
-    resolved_country = (
-        _truncate_field(country_code.upper(), 8)
-        if country_code
-        else lookup_country_code(cleaned_ip, client=geoip_client)
-    )
+    needs_bg_geoip = False
+    if country_code:
+        resolved_country = _truncate_field(country_code.upper(), 8)
+    elif geoip_client is not None:
+        resolved_country = lookup_country_code(cleaned_ip, client=geoip_client)
+    else:
+        hit, cached_code = get_cached_country_code(cleaned_ip)
+        resolved_country = cached_code if hit else None
+        needs_bg_geoip = (not hit) and (is_public_routable_ip(cleaned_ip) is not None)
 
     session_record = UserSession(
         user_id=user.id,
@@ -135,6 +145,8 @@ def create_session(
     db.add(session_record)
     db.commit()
     db.refresh(session_record)
+    if needs_bg_geoip and cleaned_ip:
+        schedule_geoip_enrichment(session_record.id, cleaned_ip)
     return raw_token, session_record
 
 
@@ -147,7 +159,7 @@ def touch_session_last_seen_if_stale(
     user_agent: Optional[str] = None,
     geoip_client: Optional[Any] = None,
 ) -> bool:
-    """Refresh session last_seen_at, IP, User-Agent, and country_code when stale or IP changed."""
+    """Refresh session last_seen_at (60s throttle), IP/UA immediately on change, and non-blocking GeoIP."""
     current_time = to_utc(now) if now is not None else now_utc()
     cleaned_ip = _truncate_field(ip_address, 64)
     if cleaned_ip:
@@ -160,25 +172,55 @@ def touch_session_last_seen_if_stale(
 
     last_seen = session_record.last_seen_at
     is_stale = last_seen is None or (current_time - to_utc(last_seen)) >= SESSION_LAST_SEEN_THROTTLE
-    if not is_stale and not ip_changed:
+
+    if not ip_changed and not is_stale:
+        # 0ms cache-only country backfill if background worker resolved it recently
+        if session_record.ip_address and session_record.country_code is None:
+            hit, cached_code = get_cached_country_code(session_record.ip_address)
+            if hit and cached_code is not None:
+                session_record.country_code = cached_code
+                try:
+                    db.commit()
+                    return True
+                except Exception:
+                    db.rollback()
+                    return False
         return False
+
+    needs_bg_geoip = False
+    target_ip: Optional[str] = None
 
     session_record.last_seen_at = current_time
     if ip_changed:
         session_record.ip_address = cleaned_ip
         if cleaned_ua:
             session_record.user_agent = cleaned_ua
-        session_record.country_code = lookup_country_code(cleaned_ip, client=geoip_client)
+        session_record.country_code = None
+        target_ip = cleaned_ip
     else:
         if cleaned_ua and cleaned_ua != session_record.user_agent:
             session_record.user_agent = cleaned_ua
         if session_record.ip_address and session_record.country_code is None:
-            session_record.country_code = lookup_country_code(
-                session_record.ip_address,
-                client=geoip_client,
-            )
+            target_ip = session_record.ip_address
 
-    db.commit()
+    if target_ip:
+        if geoip_client is not None:
+            session_record.country_code = lookup_country_code(target_ip, client=geoip_client)
+        else:
+            hit, cached_code = get_cached_country_code(target_ip)
+            if hit:
+                session_record.country_code = cached_code
+            elif is_public_routable_ip(target_ip) is not None:
+                needs_bg_geoip = True
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        return False
+
+    if needs_bg_geoip and target_ip:
+        schedule_geoip_enrichment(session_record.id, target_ip)
     return True
 
 
