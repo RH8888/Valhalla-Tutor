@@ -303,11 +303,21 @@ def get_two_factor_context(
 ) -> Dict[str, Any]:
     """Build template context for rendering `partials/two_factor_card.html`."""
     pending_secret = None if user.totp_enabled else get_pending_two_factor_secret(user)
+    pending_uri = build_otpauth_uri(pending_secret, user.username) if pending_secret else None
+    pending_qr_svg = None
+    if pending_uri:
+        try:
+            from app.services.qr_svg import render_qr_svg
+
+            pending_qr_svg = render_qr_svg(pending_uri, border=4)
+        except Exception:
+            pending_qr_svg = None
     return {
         "totp_enabled": bool(user.totp_enabled),
         "pending_secret": pending_secret,
         "pending_secret_formatted": format_secret_for_display(pending_secret) if pending_secret else None,
-        "pending_otpauth_uri": build_otpauth_uri(pending_secret, user.username) if pending_secret else None,
+        "pending_otpauth_uri": pending_uri,
+        "pending_qr_svg": pending_qr_svg,
         "recovery_codes_remaining": get_remaining_recovery_code_count(user) if user.totp_enabled else 0,
         "new_recovery_codes": new_recovery_codes or [],
     }

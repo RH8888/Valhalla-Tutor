@@ -2722,5 +2722,6 @@
   "Invalid 6-digit verification code. Could not regenerate recovery codes.": "کد تایید ۶ رقمی نامعتبر است. تولید مجدد کدهای بازیابی انجام نشد.",
   "New recovery codes generated. Previous codes are no longer valid.": "کدهای بازیابی جدید تولید شدند. کدهای قبلی دیگر معتبر نیستند.",
   "Invalid verification or recovery code. Two-factor authentication was not disabled.": "کد تایید یا کد بازیابی نامعتبر است. احراز هویت دو مرحله‌ای غیرفعال نشد.",
-  "Two-factor authentication disabled.": "احراز هویت دو مرحله‌ای غیرفعال شد."
+  "Two-factor authentication disabled.": "احراز هویت دو مرحله‌ای غیرفعال شد.",
+  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "۱. این کد QR را اسکن کنید یا کلید راه‌اندازی را در Google Authenticator، Authy یا 1Password وارد کنید:"
 }

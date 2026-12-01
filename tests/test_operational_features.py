@@ -586,6 +586,12 @@ def test_two_factor_auth_login_and_tutor_reset(
     pending_secret = get_pending_two_factor_secret(student_user)
     assert pending_secret is not None
 
+    # Pending setup page renders inline SVG QR code
+    pending_page = client.get("/student/sessions", cookies={SESSION_COOKIE_NAME: student_tok})
+    assert pending_page.status_code == 200
+    assert 'aria-label="2FA QR Code"' in pending_page.text
+    assert "<svg " in pending_page.text
+
     # Wrong code cannot activate 2FA
     bad_enable = client.post(
         "/student/sessions/2fa/enable",

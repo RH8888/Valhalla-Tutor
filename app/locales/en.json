@@ -2722,5 +2722,6 @@
   "Invalid 6-digit verification code. Could not regenerate recovery codes.": "Invalid 6-digit verification code. Could not regenerate recovery codes.",
   "New recovery codes generated. Previous codes are no longer valid.": "New recovery codes generated. Previous codes are no longer valid.",
   "Invalid verification or recovery code. Two-factor authentication was not disabled.": "Invalid verification or recovery code. Two-factor authentication was not disabled.",
-  "Two-factor authentication disabled.": "Two-factor authentication disabled."
+  "Two-factor authentication disabled.": "Two-factor authentication disabled.",
+  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:"
 }
