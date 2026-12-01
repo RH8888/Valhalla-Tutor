@@ -1,9 +1,11 @@
 import asyncio
 import logging
+from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -20,8 +22,11 @@ from app.models.user import User
 from app.services.db_migration_service import (
     DbMigrationError,
     DbMigrationValidationError,
+    create_active_db_snapshot,
     get_active_database_status,
+    get_local_rollback_status,
     migrate_to_target_database,
+    rollback_to_local_database,
     sanitize_db_error,
     test_target_database,
     validate_target_db_config,
@@ -622,6 +627,14 @@ def post_sync_all_calendar_settings(
     )
 
 
+def _safe_unlink_file(path: Path) -> None:
+    try:
+        if path.exists():
+            path.unlink()
+    except OSError:
+        logger.warning("Failed to clean up temporary snapshot file: %s", path)
+
+
 def _render_database_settings_page(
     request: Request,
     *,
@@ -638,11 +651,13 @@ def _render_database_settings_page(
     status_code: int = status.HTTP_200_OK,
 ):
     db_status = get_active_database_status()
+    local_rollback = get_local_rollback_status()
     return templates.TemplateResponse(
         request=request,
         name="tutor/settings/database.html",
         context={
             "db_status": db_status,
+            "local_rollback": local_rollback,
             "ssl_modes": VALID_SSL_MODES,
             "preflight": preflight,
             "form_host": form_host,
@@ -799,6 +814,95 @@ async def post_migrate_database(
             form_dbname=(dbname or "").strip(),
             form_user=(user or "").strip(),
             form_sslmode=clean_ssl,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    return RedirectResponse(
+        url=f"/tutor/settings/database?msg={quote(result.message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/database/snapshot")
+async def post_download_database_snapshot(
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    try:
+        dump_path, filename = await asyncio.to_thread(create_active_db_snapshot)
+    except DbMigrationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/database?err={quote(sanitize_db_error(str(exc)))}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except Exception as exc:
+        logger.exception("Unexpected error exporting active database snapshot")
+        return RedirectResponse(
+            url=f"/tutor/settings/database?err={quote(sanitize_db_error(f'Snapshot export failed: {exc}'))}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    return FileResponse(
+        path=str(dump_path),
+        filename=filename,
+        media_type="application/octet-stream",
+        background=BackgroundTask(_safe_unlink_file, dump_path),
+    )
+
+
+@router.post("/database/rollback-local")
+async def post_rollback_to_local_database(
+    request: Request,
+    confirm_rollback_maintenance: Optional[str] = Form(None),
+    confirm_rollback_phrase: str = Form(""),
+    local_host: str = Form(""),
+    local_port: str = Form("5432"),
+    local_dbname: str = Form(""),
+    local_user: str = Form(""),
+    local_password: str = Form(""),
+    local_sslmode: str = Form("disable"),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    if not _is_truthy_flag(confirm_rollback_maintenance) or (
+        (confirm_rollback_phrase or "").strip().upper() != "ROLLBACK"
+    ):
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err="Please confirm temporary maintenance pause and type ROLLBACK to proceed.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    override_target = None
+    try:
+        local_info = get_local_rollback_status()
+        if not local_info["can_use_env_credentials"] or (local_password or "").strip():
+            override_target = validate_target_db_config(
+                host=local_host or local_info["host"],
+                port=local_port or str(local_info["port"]),
+                dbname=local_dbname or local_info["dbname"],
+                user=local_user or local_info["user"],
+                password=local_password,
+                sslmode=local_sslmode or "disable",
+            )
+        result = await asyncio.to_thread(rollback_to_local_database, override_target)
+    except (DbMigrationValidationError, DbMigrationError) as exc:
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err=sanitize_db_error(str(exc), local_password),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    except Exception as exc:
+        logger.exception("Unexpected error during rollback to local PostgreSQL")
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err=sanitize_db_error(f"Local database rollback failed: {exc}", local_password),
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 

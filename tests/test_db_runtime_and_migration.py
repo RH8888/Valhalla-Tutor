@@ -488,11 +488,27 @@ def test_database_settings_routes_rbac_csrf_and_confirmation(
         },
     )
 
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.get_local_rollback_status",
+        lambda: {
+            "applicable": False,
+            "can_use_env_credentials": True,
+            "host": "db",
+            "port": 5432,
+            "dbname": "valhalla_db",
+            "user": "postgres",
+            "sslmode": "prefer",
+            "reachable": False,
+            "pg_version": None,
+            "error": None,
+        },
+    )
     page = client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: t_token})
     assert page.status_code == 200
     assert "PostgreSQL 16.4" in page.text
     assert "18 MB" in page.text
     assert "detach-local-db" not in page.text
+    assert "Roll Back to Local PostgreSQL" not in page.text
 
     monkeypatch.setattr(
         "app.routers.tutor_settings.get_active_database_status",
@@ -513,10 +529,92 @@ def test_database_settings_routes_rbac_csrf_and_confirmation(
             "is_postgres": True,
         },
     )
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.get_local_rollback_status",
+        lambda: {
+            "applicable": True,
+            "can_use_env_credentials": True,
+            "host": "db",
+            "port": 5432,
+            "dbname": "valhalla_db",
+            "user": "postgres",
+            "sslmode": "disable",
+            "reachable": False,
+            "pg_version": None,
+            "error": "connection refused",
+        },
+    )
     page_ext = client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: t_token})
     assert page_ext.status_code == 200
     assert "detach-local-db" in page_ext.text
     assert "PostgreSQL 19.1" in page_ext.text
+    assert "Roll Back to Local PostgreSQL" in page_ext.text
+    assert "start-local-db" in page_ext.text
+    assert "rollback-local" in page_ext.text
+
+    # Snapshot route: CSRF guard & file download + temp cleanup
+    no_csrf_snap = client.post("/tutor/settings/database/snapshot", cookies={SESSION_COOKIE_NAME: t_token})
+    assert no_csrf_snap.status_code == 403
+
+    snap_file = tmp_path / "test_snap.dump"
+    snap_file.write_bytes(b"PGDMP_SNAPSHOT_BYTES")
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.create_active_db_snapshot",
+        lambda: (snap_file, "valhalla_ext_20261201.dump"),
+    )
+    snap_resp = client.post(
+        "/tutor/settings/database/snapshot",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={"csrf_token": t_rec.csrf_token},
+    )
+    assert snap_resp.status_code == 200
+    assert snap_resp.content == b"PGDMP_SNAPSHOT_BYTES"
+    assert "valhalla_ext_20261201.dump" in snap_resp.headers.get("content-disposition", "")
+    assert not snap_file.exists()
+
+    # Rollback route: CSRF guard, phrase confirmation guard, and success redirect
+    no_csrf_rb = client.post("/tutor/settings/database/rollback-local", cookies={SESSION_COOKIE_NAME: t_token})
+    assert no_csrf_rb.status_code == 403
+
+    bad_rb = client.post(
+        "/tutor/settings/database/rollback-local",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "confirm_rollback_maintenance": "1",
+            "confirm_rollback_phrase": "NOPE",
+        },
+    )
+    assert bad_rb.status_code == 400
+    assert "ROLLBACK" in bad_rb.text
+
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.rollback_to_local_database",
+        lambda override_target=None: mig.MigrationResult(
+            ok=True,
+            message="Rolled back and switched to local database db:5432/valhalla_db (generation 0).",
+            generation=0,
+            host="db",
+            port=5432,
+            dbname="valhalla_db",
+            user="postgres",
+            sslmode="disable",
+            alembic_version="head123",
+            verified_tables={"users": 1},
+        ),
+    )
+    ok_rb = client.post(
+        "/tutor/settings/database/rollback-local",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "confirm_rollback_maintenance": "1",
+            "confirm_rollback_phrase": "ROLLBACK",
+        },
+        follow_redirects=False,
+    )
+    assert ok_rb.status_code == 303
+    assert "/tutor/settings/database?msg=" in ok_rb.headers["location"]
 
     # CSRF check
     no_csrf = client.post(
@@ -648,7 +746,12 @@ def test_docker_compose_and_i18n_database_parity():
 
     manage_text = Path("scripts/manage.sh").read_text(encoding="utf-8")
     assert "detach-local-db" in manage_text
+    assert "start-local-db" in manage_text
+    assert "rollback-local" in manage_text
     assert "active_db_is_external" in manage_text
+
+    cli_text = Path("app/cli.py").read_text(encoding="utf-8")
+    assert "rollback-local" in cli_text
 
     restore_text = Path("scripts/restore.sh").read_text(encoding="utf-8")
     assert "ACTIVE_DB_MODE" in restore_text
@@ -823,3 +926,162 @@ def test_preflight_and_migration_to_external_postgresql_19(tmp_path: Path, monke
     assert saved is not None
     assert saved.host == "pg19.remote.internal"
     assert db_runtime.get_effective_db_info(include_secrets=False).mode == "external"
+
+
+def test_rollback_to_local_database_same_and_cross_major_pg19_to_pg16(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://postgres:local_pw_16@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    pgdg_dir = tmp_path / "pgdg"
+    for ver in ("16", "19"):
+        bdir = pgdg_dir / ver / "bin"
+        bdir.mkdir(parents=True)
+        for tool in ("pg_dump", "pg_restore", "psql"):
+            (bdir / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(db_runtime, "_PGDG_BIN_ROOT", pgdg_dir)
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=160004, version_str="PostgreSQL 16.4", create_priv=True, table_count=5)),
+    )
+    monkeypatch.setattr(mig, "_verify_source_and_target_integrity", lambda **kw: ("head16", {"users": 3}))
+    monkeypatch.setattr(mig, "reload_database_engine", lambda force=False: 0)
+    monkeypatch.setattr(mig, "check_db_connectivity", lambda: (True, None))
+
+    class _DummyScalar:
+        def scalar(self):
+            return 3
+
+    class _DummySession:
+        def execute(self, stmt):
+            return _DummyScalar()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: _DummySession())
+
+    # Subcase A: External PG 16 -> Local PG 16 uses v16 pg_dump & v16 pg_restore
+    db_runtime.save_runtime_db_config(
+        host="ext-pg16.example.com",
+        port=5432,
+        dbname="valhalla_ext",
+        user="extu",
+        password="ext_pw_16",
+        sslmode="require",
+    )
+    monkeypatch.setattr(mig, "_get_source_pg_major", lambda info: 16)
+    cmds_a = []
+
+    def _fake_run_a(cmd, env=None, capture_output=False, timeout=None, check=False):
+        cmds_a.append(list(cmd))
+        if Path(cmd[0]).name == "pg_dump":
+            file_arg = cmd[cmd.index("-f") + 1]
+            Path(file_arg).write_bytes(b"PGDMP_16")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_run_a)
+    res_a = mig.rollback_to_local_database()
+    assert res_a.ok is True
+    assert res_a.generation == 0
+    assert res_a.host == "db"
+    assert db_runtime.load_runtime_db_config() is None
+    assert not db_runtime.is_migration_in_progress()
+    assert str(pgdg_dir / "16" / "bin" / "pg_dump") == cmds_a[0][0]
+    assert str(pgdg_dir / "16" / "bin" / "pg_restore") == cmds_a[1][0]
+    assert "--clean" in cmds_a[1] and "--if-exists" in cmds_a[1]
+
+    # Subcase B: External PG 19 -> Local PG 16 strips `SET transaction_timeout` and uses v19 psql atomically
+    db_runtime.save_runtime_db_config(
+        host="ext-pg19.example.com",
+        port=5432,
+        dbname="valhalla_pg19",
+        user="extu",
+        password="ext_pw_19",
+        sslmode="require",
+    )
+    monkeypatch.setattr(mig, "_get_source_pg_major", lambda info: 19)
+    cmds_b = []
+    psql_sql_seen = []
+
+    def _fake_run_b(cmd, env=None, capture_output=False, timeout=None, check=False):
+        cmds_b.append(list(cmd))
+        tool = Path(cmd[0]).name
+        if tool == "pg_dump":
+            Path(cmd[cmd.index("-f") + 1]).write_bytes(b"PGDMP_19")
+        elif tool == "pg_restore":
+            raw_sql_out = Path(cmd[cmd.index("-f") + 1])
+            raw_sql_out.write_text(
+                "\\restrict abcdef1234\nSET statement_timeout = 0;\nSET transaction_timeout = 0;\nINSERT INTO users VALUES (1);\n\\unrestrict abcdef1234\n",
+                encoding="utf-8",
+            )
+        elif tool == "psql":
+            clean_sql_in = Path(cmd[cmd.index("-f") + 1]).read_text(encoding="utf-8")
+            psql_sql_seen.append(clean_sql_in)
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_run_b)
+    res_b = mig.rollback_to_local_database()
+    assert res_b.ok is True
+    assert res_b.generation == 0
+    assert db_runtime.load_runtime_db_config() is None
+    assert not db_runtime.is_migration_in_progress()
+    assert str(pgdg_dir / "19" / "bin" / "pg_dump") == cmds_b[0][0]
+    assert str(pgdg_dir / "19" / "bin" / "pg_restore") == cmds_b[1][0]
+    assert str(pgdg_dir / "19" / "bin" / "psql") == cmds_b[2][0]
+    assert "SET transaction_timeout" not in psql_sql_seen[0]
+    assert "INSERT INTO users VALUES (1);" in psql_sql_seen[0]
+    assert "\\restrict abcdef1234" in psql_sql_seen[0]
+
+
+def test_rollback_guards_and_snapshot_export(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://postgres:local_pw@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    # Guard: cannot rollback when already running on local DB
+    with pytest.raises(mig.DbMigrationValidationError, match="already running on a local"):
+        mig.rollback_to_local_database()
+
+    # Guard: unreachable local container fails cleanly and leaves external override intact
+    db_runtime.save_runtime_db_config(
+        host="ext-pg.example.com",
+        port=5432,
+        dbname="valhalla_ext",
+        user="extu",
+        password="ext_pw",
+        sslmode="require",
+    )
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(mig, "_connect_pg", lambda **kw: (_ for _ in ()).throw(OSError("connection refused")))
+
+    with pytest.raises(mig.DbMigrationError, match="start-local-db"):
+        mig.rollback_to_local_database()
+    assert db_runtime.load_runtime_db_config() is not None
+    assert not db_runtime.is_migration_in_progress()
+
+    # Snapshot export creates temp file safely without exposing password on CLI
+    monkeypatch.setattr(mig, "_get_source_pg_major", lambda info: 19)
+
+    def _fake_snap_run(cmd, env=None, capture_output=False, timeout=None, check=False):
+        assert "ext_pw" not in " ".join(cmd)
+        assert env["PGPASSWORD"] == "ext_pw"
+        Path(cmd[cmd.index("-f") + 1]).write_bytes(b"PGDMP_EXPORT")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_snap_run)
+    snap_path, snap_name = mig.create_active_db_snapshot()
+    try:
+        assert snap_path.exists()
+        assert snap_name.startswith("valhalla_valhalla_ext_") and snap_name.endswith(".dump")
+    finally:
+        if snap_path.exists():
+            snap_path.unlink()

@@ -7,6 +7,7 @@ from app.core.db_runtime import (
     reset_runtime_db_config,
 )
 from app.services.captcha_service import disable_captcha
+from app.services.db_migration_service import rollback_to_local_database
 from app.services.tutor_provision import provision_tutor
 from app.services.academic_service import seed_default_academic_data
 
@@ -34,6 +35,10 @@ def main() -> None:
     subparsers.add_parser(
         "reset-db-config",
         help="Emergency recovery: remove runtime DB override and migration lock to revert to .env",
+    )
+    subparsers.add_parser(
+        "rollback-local",
+        help="Dump active external database, restore into local Docker PostgreSQL, and revert to local DB",
     )
 
     args = parser.parse_args()
@@ -85,6 +90,9 @@ def main() -> None:
             f"Runtime DB reset complete (removed_override={removed_cfg}, removed_lock={removed_lock}). "
             "Application will use .env DATABASE_URL / POSTGRES_* settings."
         )
+    elif args.command == "rollback-local":
+        result = rollback_to_local_database()
+        print(result.message)
     else:
         parser.print_help()
         sys.exit(1)

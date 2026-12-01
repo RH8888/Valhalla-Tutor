@@ -91,6 +91,19 @@
                 <span class="font-bold text-slate-800 mt-0.5 block bidi-ltr" dir="ltr">{{ db_status.updated_at[:19] if db_status.updated_at else '—' }}</span>
             </div>
         </div>
+
+        {% if db_status.is_postgres %}
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs text-slate-500">{{ _('Export a custom PostgreSQL snapshot (.dump) of the currently active database.') }}</span>
+            <form method="POST" action="/tutor/settings/database/snapshot">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit"
+                        class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold transition">
+                    {{ _('Download Active DB Snapshot (.dump)') }}
+                </button>
+            </form>
+        </div>
+        {% endif %}
     </div>
 
     {% if preflight %}
@@ -223,6 +236,110 @@
             </div>
         </div>
     </form>
+
+    {% if local_rollback and local_rollback.applicable %}
+    <!-- Roll Back to Local PostgreSQL Card -->
+    <form method="POST" action="/tutor/settings/database/rollback-local" class="bg-white rounded-2xl border border-amber-200 shadow-xs p-5 sm:p-6 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 pb-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">{{ _('Roll Back to Local PostgreSQL') }}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    {{ _('Dump all current data from the active external database, restore it cleanly into the local Docker database container, verify integrity, and switch the app back to local storage.') }}
+                </p>
+            </div>
+            {% if local_rollback.reachable %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                {{ _('Local Container Ready') }}{% if local_rollback.pg_version %} ({{ local_rollback.pg_version }}){% endif %}
+            </span>
+            {% else %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">
+                {{ _('Local Container Stopped or Unreachable') }}
+            </span>
+            {% endif %}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('Local Target Host') }}</span>
+                <span class="font-mono font-bold text-slate-800 mt-0.5 block bidi-ltr" dir="ltr">{{ local_rollback.host }}:{{ local_rollback.port }}</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('Database Name') }}</span>
+                <span class="font-mono font-bold text-slate-800 mt-0.5 block bidi-ltr" dir="ltr">{{ local_rollback.dbname }}</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('Username') }}</span>
+                <span class="font-mono font-bold text-slate-800 mt-0.5 block bidi-ltr" dir="ltr">{{ local_rollback.user }}</span>
+            </div>
+        </div>
+
+        {% if not local_rollback.reachable %}
+        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 space-y-2">
+            <p class="font-bold">{{ _('Need to start the local PostgreSQL container first?') }}</p>
+            <p>{{ _('Because this web container cannot control the host Docker daemon directly, start the local container on the server first and then submit rollback here:') }}</p>
+            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-950" dir="ltr">./scripts/manage.sh start-local-db</code>
+            <p>{{ _('Or run the complete container start, data sync, and rollback from the host terminal in one command:') }}</p>
+            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-950" dir="ltr">./scripts/manage.sh rollback-local</code>
+        </div>
+        {% endif %}
+
+        {% if not local_rollback.can_use_env_credentials %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="space-y-1">
+                <label for="local_host" class="block font-semibold text-slate-700">{{ _('Target Host') }}</label>
+                <input type="text" id="local_host" name="local_host" dir="ltr" value="{{ local_rollback.host }}" required
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            </div>
+            <div class="space-y-1">
+                <label for="local_port" class="block font-semibold text-slate-700">{{ _('Port') }}</label>
+                <input type="number" id="local_port" name="local_port" dir="ltr" value="{{ local_rollback.port }}" min="1" max="65535" required
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            </div>
+            <div class="space-y-1">
+                <label for="local_dbname" class="block font-semibold text-slate-700">{{ _('Database Name') }}</label>
+                <input type="text" id="local_dbname" name="local_dbname" dir="ltr" value="{{ local_rollback.dbname }}" required
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            </div>
+            <div class="space-y-1">
+                <label for="local_user" class="block font-semibold text-slate-700">{{ _('Username') }}</label>
+                <input type="text" id="local_user" name="local_user" dir="ltr" value="{{ local_rollback.user }}" required
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            </div>
+            <div class="sm:col-span-2 space-y-1">
+                <label for="local_password" class="block font-semibold text-slate-700">{{ _('Password') }}</label>
+                <input type="password" id="local_password" name="local_password" dir="ltr" required autocomplete="new-password"
+                       placeholder="••••••••••••"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            </div>
+        </div>
+        {% else %}
+        <p class="text-xs text-slate-500">
+            {{ _('Uses the local PostgreSQL credentials already stored in .env; stale tables in the local container will be replaced atomically with current external records.') }}
+        </p>
+        {% endif %}
+
+        <label class="flex items-start gap-2.5 text-xs font-semibold text-amber-950 cursor-pointer">
+            <input type="checkbox" name="confirm_rollback_maintenance" value="1"
+                   class="mt-0.5 rounded border-amber-400 text-indigo-600 focus:ring-indigo-500">
+            <span>{{ _('I understand all current external records will be synced to local PostgreSQL and the app will briefly pause (HTTP 503).') }}</span>
+        </label>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <label for="confirm_rollback_phrase" class="text-xs font-semibold text-amber-950 whitespace-nowrap">{{ _('Type ROLLBACK to confirm:') }}</label>
+                <input type="text" id="confirm_rollback_phrase" name="confirm_rollback_phrase" dir="ltr" autocomplete="off"
+                       placeholder="ROLLBACK"
+                       class="w-36 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-mono font-bold text-slate-900">
+            </div>
+            <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">
+                {{ _('Download Current DB & Roll Back to Local') }}
+            </button>
+        </div>
+    </form>
+    {% endif %}
 
     {% if db_status.source == 'runtime_override' and db_status.mode == 'external' %}
     <!-- Post-migration local DB cleanup notice -->

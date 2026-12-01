@@ -277,6 +277,34 @@ def get_effective_database_url() -> str:
     return settings.sync_database_url
 
 
+def get_env_db_info(*, include_secrets: bool = False) -> EffectiveDbInfo:
+    """Return structured .env database metadata ignoring runtime overrides (secrets omitted unless requested)."""
+    raw_url = settings.sync_database_url
+    parsed = make_url(raw_url)
+    host = (parsed.host or "").strip() or "localhost"
+    port = int(parsed.port or 5432)
+    dbname = (parsed.database or "").strip()
+    user = (parsed.username or "").strip()
+    sslmode = str(parsed.query.get("sslmode") or "prefer").strip().lower()
+    if sslmode not in VALID_SSL_MODES:
+        sslmode = "prefer"
+    mode = "local" if host.lower() in _LOCAL_HOSTS else "external"
+
+    return EffectiveDbInfo(
+        source="env",
+        mode=mode,
+        host=host,
+        port=port,
+        dbname=dbname,
+        user=user,
+        sslmode=sslmode,
+        generation=0,
+        updated_at=None,
+        url=raw_url if include_secrets else None,
+        password=parsed.password if include_secrets else None,
+    )
+
+
 def get_effective_db_info(*, include_secrets: bool = False) -> EffectiveDbInfo:
     """Return structured active database metadata (passwords omitted unless include_secrets=True)."""
     cfg = load_runtime_db_config()
@@ -309,30 +337,7 @@ def get_effective_db_info(*, include_secrets: bool = False) -> EffectiveDbInfo:
             password=cfg.password if include_secrets else None,
         )
 
-    raw_url = settings.sync_database_url
-    parsed = make_url(raw_url)
-    host = (parsed.host or "").strip() or "localhost"
-    port = int(parsed.port or 5432)
-    dbname = (parsed.database or "").strip()
-    user = (parsed.username or "").strip()
-    sslmode = str(parsed.query.get("sslmode") or "prefer").strip().lower()
-    if sslmode not in VALID_SSL_MODES:
-        sslmode = "prefer"
-    mode = "local" if host.lower() in _LOCAL_HOSTS else "external"
-
-    return EffectiveDbInfo(
-        source="env",
-        mode=mode,
-        host=host,
-        port=port,
-        dbname=dbname,
-        user=user,
-        sslmode=sslmode,
-        generation=0,
-        updated_at=None,
-        url=raw_url if include_secrets else None,
-        password=parsed.password if include_secrets else None,
-    )
+    return get_env_db_info(include_secrets=include_secrets)
 
 
 def is_migration_in_progress() -> bool:

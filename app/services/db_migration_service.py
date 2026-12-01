@@ -23,6 +23,7 @@ from app.core.db_runtime import (
     clear_migration_lock,
     get_data_dir,
     get_effective_db_info,
+    get_env_db_info,
     get_migration_mutex_path,
     load_runtime_db_config,
     reset_runtime_db_config,
@@ -31,11 +32,13 @@ from app.core.db_runtime import (
     select_pg_tool_for_server,
     write_migration_lock,
 )
+from app.core.timezone import now_utc
 
 logger = logging.getLogger(__name__)
 
 MIN_POSTGRES_VERSION_NUM = MIN_POSTGRES_MAJOR * 10000  # PostgreSQL 15+
 MAX_POSTGRES_VERSION_NUM = (MAX_SUPPORTED_POSTGRES_MAJOR + 1) * 10000 - 1  # Up through PG 19.x
+_TX_TIMEOUT_SET_RE = re.compile(r"^\s*SET\s+transaction_timeout\s*=.*;\s*$", re.IGNORECASE)
 CONNECT_TIMEOUT_SECONDS = 8
 CORE_VERIFICATION_TABLES: Tuple[str, ...] = (
     "users",
@@ -303,13 +306,18 @@ def _get_source_pg_major(source_info: Any) -> Optional[int]:
     return None
 
 
-def test_target_database(target: TargetDbConfig) -> PreflightResult:
+def _run_preflight_checks(
+    target: TargetDbConfig,
+    *,
+    require_empty: bool = True,
+    check_client_tool: bool = True,
+) -> PreflightResult:
     """
-    Run read-only/temp-table pre-flight verification against a target PostgreSQL server:
+    Inspect a target PostgreSQL server:
     1. Network/TCP, authentication, and SSL connectivity
-    2. PostgreSQL server version 15–19 & compatible local client tools
+    2. PostgreSQL server version 15–19 (& compatible local client tools when migrating forward)
     3. DDL / CREATE privileges on public schema and temp tables
-    4. Target public schema is empty (0 base tables)
+    4. Optionally verify target public schema is empty (0 base tables)
     """
     checks: List[PreflightCheckItem] = []
     pg_version: Optional[str] = None
@@ -346,7 +354,7 @@ def test_target_database(target: TargetDbConfig) -> PreflightResult:
             target_major = pg_version_num // 10000 if pg_version_num > 0 else 0
             ver_in_range = MIN_POSTGRES_VERSION_NUM <= pg_version_num <= MAX_POSTGRES_VERSION_NUM
             client_err: Optional[str] = None
-            if ver_in_range and target_major > 0 and shutil.which("pg_restore"):
+            if check_client_tool and ver_in_range and target_major > 0 and shutil.which("pg_restore"):
                 _, _, client_err = select_pg_tool_for_server(
                     "pg_restore",
                     target_major,
@@ -392,24 +400,25 @@ def test_target_database(target: TargetDbConfig) -> PreflightResult:
                 )
             )
 
-            cur.execute(
-                "SELECT COUNT(*) FROM information_schema.tables "
-                "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
-            )
-            table_count = int(cur.fetchone()[0])
-            empty_ok = table_count == 0
-            checks.append(
-                PreflightCheckItem(
-                    key="empty_target",
-                    label="Empty Target Database",
-                    passed=empty_ok,
-                    detail=(
-                        "Target schema 'public' is empty (0 tables)."
-                        if empty_ok
-                        else f"Target schema 'public' already has {table_count} table(s). Use an empty database."
-                    ),
+            if require_empty:
+                cur.execute(
+                    "SELECT COUNT(*) FROM information_schema.tables "
+                    "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
                 )
-            )
+                table_count = int(cur.fetchone()[0])
+                empty_ok = table_count == 0
+                checks.append(
+                    PreflightCheckItem(
+                        key="empty_target",
+                        label="Empty Target Database",
+                        passed=empty_ok,
+                        detail=(
+                            "Target schema 'public' is empty (0 tables)."
+                            if empty_ok
+                            else f"Target schema 'public' already has {table_count} table(s). Use an empty database."
+                        ),
+                    )
+                )
 
         all_passed = all(c.passed for c in checks)
         err_msg = None if all_passed else next((c.detail for c in checks if not c.passed), "Pre-flight check failed.")
@@ -445,6 +454,17 @@ def test_target_database(target: TargetDbConfig) -> PreflightResult:
                 conn.close()
             except Exception:
                 pass
+
+
+def test_target_database(target: TargetDbConfig) -> PreflightResult:
+    """
+    Run read-only/temp-table pre-flight verification against a target PostgreSQL server:
+    1. Network/TCP, authentication, and SSL connectivity
+    2. PostgreSQL server version 15–19 & compatible local client tools
+    3. DDL / CREATE privileges on public schema and temp tables
+    4. Target public schema is empty (0 base tables)
+    """
+    return _run_preflight_checks(target, require_empty=True, check_client_tool=True)
 
 
 @contextmanager
@@ -613,6 +633,115 @@ def _verify_source_and_target_integrity(
                     pass
 
 
+def _create_private_temp_file(prefix: str, suffix: str) -> Path:
+    tmp_dir = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+    fd, name = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=tmp_dir)
+    os.close(fd)
+    path = Path(name)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return path
+
+
+def _cleanup_paths(*paths: Optional[Path]) -> None:
+    for path in paths:
+        if path is not None and path.exists():
+            try:
+                path.unlink()
+            except OSError:
+                logger.warning("Failed to remove temporary file: %s", path)
+
+
+def _dump_source_database(
+    source_info: Any,
+    *,
+    pg_dump_bin: str,
+    other_secrets: Tuple[Optional[str], ...] = (),
+) -> Path:
+    dump_path = _create_private_temp_file("valhalla_db_mig_", ".dump")
+    try:
+        dump_cmd = [
+            pg_dump_bin,
+            "-h",
+            source_info.host,
+            "-p",
+            str(source_info.port),
+            "-U",
+            source_info.user,
+            "-d",
+            source_info.dbname,
+            "--format=custom",
+            "--no-owner",
+            "--no-acl",
+            "-f",
+            str(dump_path),
+        ]
+        _run_pg_tool(
+            dump_cmd,
+            password=source_info.password or "",
+            sslmode=source_info.sslmode,
+            tool_name="pg_dump",
+            other_secrets=other_secrets,
+        )
+        if not dump_path.exists() or dump_path.stat().st_size == 0:
+            raise DbMigrationError("Source database dump produced an empty archive.")
+        return dump_path
+    except Exception:
+        _cleanup_paths(dump_path)
+        raise
+
+
+def _commit_cutover_and_verify(
+    target: TargetDbConfig,
+    *,
+    source_info: Any,
+    previous_runtime_cfg: Any,
+    revert_to_env: bool = False,
+) -> int:
+    if revert_to_env:
+        reset_runtime_db_config()
+        new_generation = 0
+    else:
+        new_cfg = save_runtime_db_config(
+            host=target.host,
+            port=target.port,
+            dbname=target.dbname,
+            user=target.user,
+            password=target.password,
+            sslmode=target.sslmode,
+        )
+        new_generation = new_cfg.generation
+
+    try:
+        reload_database_engine(force=True)
+        ok_live, live_err = check_db_connectivity()
+        if not ok_live:
+            raise DbMigrationError(f"Cutover health check failed: {live_err}")
+        from app.core.database import SessionLocal
+
+        with SessionLocal() as check_db:
+            check_db.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        return new_generation
+    except Exception as cutover_exc:
+        if previous_runtime_cfg is not None:
+            save_runtime_db_config(
+                host=previous_runtime_cfg.host,
+                port=previous_runtime_cfg.port,
+                dbname=previous_runtime_cfg.dbname,
+                user=previous_runtime_cfg.user,
+                password=previous_runtime_cfg.password,
+                sslmode=previous_runtime_cfg.sslmode,
+            )
+        else:
+            reset_runtime_db_config()
+        reload_database_engine(force=True)
+        raise DbMigrationError(
+            sanitize_db_error(cutover_exc, target.password, source_info.password)
+        ) from cutover_exc
+
+
 def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
     """
     Safely dump the currently active PostgreSQL database, restore it to `target`,
@@ -649,40 +778,11 @@ def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
                 )
 
             # Step 3: Dump source database to a private temporary file (0600)
-            tmp_dir = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
-            fd, dump_name = tempfile.mkstemp(prefix="valhalla_db_mig_", suffix=".dump", dir=tmp_dir)
-            os.close(fd)
-            dump_path = Path(dump_name)
-            try:
-                os.chmod(dump_path, 0o600)
-            except OSError:
-                pass
-
-            dump_cmd = [
-                pg_dump_bin,
-                "-h",
-                source_info.host,
-                "-p",
-                str(source_info.port),
-                "-U",
-                source_info.user,
-                "-d",
-                source_info.dbname,
-                "--format=custom",
-                "--no-owner",
-                "--no-acl",
-                "-f",
-                str(dump_path),
-            ]
-            _run_pg_tool(
-                dump_cmd,
-                password=source_info.password or "",
-                sslmode=source_info.sslmode,
-                tool_name="pg_dump",
+            dump_path = _dump_source_database(
+                source_info,
+                pg_dump_bin=pg_dump_bin,
                 other_secrets=(target.password,),
             )
-            if not dump_path.exists() or dump_path.stat().st_size == 0:
-                raise DbMigrationError("Source database dump produced an empty archive.")
 
             # Step 4: Restore into target database in a single transaction
             restore_cmd = [
@@ -716,48 +816,20 @@ def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
             )
 
             # Step 6: Atomic cutover & live query check
-            new_cfg = save_runtime_db_config(
-                host=target.host,
-                port=target.port,
-                dbname=target.dbname,
-                user=target.user,
-                password=target.password,
-                sslmode=target.sslmode,
+            new_generation = _commit_cutover_and_verify(
+                target,
+                source_info=source_info,
+                previous_runtime_cfg=previous_runtime_cfg,
+                revert_to_env=False,
             )
-            try:
-                reload_database_engine(force=True)
-                ok_live, live_err = check_db_connectivity()
-                if not ok_live:
-                    raise DbMigrationError(f"Cutover health check failed: {live_err}")
-                from app.core.database import SessionLocal
-
-                with SessionLocal() as check_db:
-                    check_db.execute(text("SELECT COUNT(*) FROM users")).scalar()
-            except Exception as cutover_exc:
-                # Roll back runtime override file cleanly if cutover verification fails
-                if previous_runtime_cfg is not None:
-                    save_runtime_db_config(
-                        host=previous_runtime_cfg.host,
-                        port=previous_runtime_cfg.port,
-                        dbname=previous_runtime_cfg.dbname,
-                        user=previous_runtime_cfg.user,
-                        password=previous_runtime_cfg.password,
-                        sslmode=previous_runtime_cfg.sslmode,
-                    )
-                else:
-                    reset_runtime_db_config()
-                reload_database_engine(force=True)
-                raise DbMigrationError(
-                    sanitize_db_error(cutover_exc, target.password, source_info.password)
-                ) from cutover_exc
 
             return MigrationResult(
                 ok=True,
                 message=(
                     f"Database migrated and switched to {target.host}:{target.port}/{target.dbname} "
-                    f"(generation {new_cfg.generation})."
+                    f"(generation {new_generation})."
                 ),
-                generation=new_cfg.generation,
+                generation=new_generation,
                 host=target.host,
                 port=target.port,
                 dbname=target.dbname,
@@ -773,8 +845,310 @@ def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
                 sanitize_db_error(exc, target.password, source_info.password)
             ) from exc
         finally:
-            if dump_path is not None and dump_path.exists():
-                try:
-                    dump_path.unlink()
-                except OSError:
-                    logger.warning("Failed to remove temporary dump file: %s", dump_path)
+            _cleanup_paths(dump_path)
+
+
+def get_local_rollback_status() -> Dict[str, Any]:
+    """
+    Inspect readiness for rolling back from an external database to the local Docker PostgreSQL container.
+    Never exposes any database password.
+    """
+    active_info = get_effective_db_info(include_secrets=False)
+    env_info = get_env_db_info(include_secrets=True)
+
+    applicable = bool(active_info.mode == "external")
+    has_env_local = bool(env_info.mode == "local" and (env_info.password or "").strip())
+
+    host = env_info.host if env_info.mode == "local" else "db"
+    port = int(env_info.port if env_info.mode == "local" else 5432)
+    dbname = env_info.dbname or "valhalla_db"
+    user = env_info.user or "postgres"
+    sslmode = env_info.sslmode if env_info.mode == "local" else "disable"
+
+    status: Dict[str, Any] = {
+        "applicable": applicable,
+        "can_use_env_credentials": has_env_local,
+        "host": host,
+        "port": port,
+        "dbname": dbname,
+        "user": user,
+        "sslmode": sslmode,
+        "reachable": False,
+        "pg_version": None,
+        "error": None,
+    }
+    if not applicable or not has_env_local:
+        return status
+
+    conn = None
+    try:
+        conn = _connect_pg(
+            host=host,
+            port=port,
+            dbname=dbname,
+            user=user,
+            password=env_info.password or "",
+            sslmode=sslmode,
+            connect_timeout=2,
+        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT version()")
+            row = cur.fetchone()
+            full_ver = str(row[0] or "") if row else ""
+            status["reachable"] = True
+            status["pg_version"] = " ".join(full_ver.split()[:2]) if full_ver else "PostgreSQL"
+    except Exception as exc:
+        status["error"] = sanitize_db_error(exc, env_info.password)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return status
+
+
+def create_active_db_snapshot() -> Tuple[Path, str]:
+    """
+    Create a temporary custom-format pg_dump snapshot of the currently active PostgreSQL database
+    for browser download. Caller is responsible for deleting the returned temporary file path.
+    """
+    source_info = get_effective_db_info(include_secrets=True)
+    if not source_info.url or not source_info.url.startswith("postgresql"):
+        raise DbMigrationError("Database snapshot export is only supported when running on PostgreSQL.")
+
+    source_major = _get_source_pg_major(source_info)
+    pg_dump_bin, _, tool_err = select_pg_tool_for_server(
+        "pg_dump",
+        source_major,
+        which_fn=shutil.which,
+    )
+    if tool_err or not pg_dump_bin:
+        raise DbMigrationError(tool_err or "pg_dump client tool is required in the application container.")
+
+    dump_path = _dump_source_database(source_info, pg_dump_bin=pg_dump_bin)
+    safe_db = re.sub(r"[^A-Za-z0-9_.-]+", "_", source_info.dbname or "valhalla_db")
+    ts = now_utc().strftime("%Y%m%dT%H%M%SZ")
+    return dump_path, f"valhalla_{safe_db}_{ts}.dump"
+
+
+def rollback_to_local_database(override_target: Optional[TargetDbConfig] = None) -> MigrationResult:
+    """
+    Safely dump all live data from the active external PostgreSQL database, insert/restore it
+    into the local Docker PostgreSQL database (replacing stale tables cleanly inside a transaction),
+    verify schema version + core table counts, and switch the running application back to local DB.
+    """
+    source_info = get_effective_db_info(include_secrets=True)
+    if not source_info.url or not source_info.url.startswith("postgresql"):
+        raise DbMigrationError("Live database rollback is only supported when running on PostgreSQL.")
+    if source_info.mode == "local":
+        raise DbMigrationValidationError("Application is already running on a local database.")
+
+    env_info = get_env_db_info(include_secrets=True)
+    using_env_local = override_target is None
+    if override_target is not None:
+        target = override_target
+        if target.host.lower() not in {"db", "localhost", "127.0.0.1", "::1"}:
+            raise DbMigrationValidationError("Local rollback target host must be a local database host ('db' or 'localhost').")
+    else:
+        if env_info.mode != "local" or not (env_info.password or "").strip():
+            raise DbMigrationValidationError(
+                "Local database credentials were not found in .env; please enter target local database details."
+            )
+        target = validate_target_db_config(
+            host=env_info.host,
+            port=env_info.port,
+            dbname=env_info.dbname,
+            user=env_info.user,
+            password=env_info.password or "",
+            sslmode=env_info.sslmode,
+        )
+
+    if not shutil.which("pg_dump") or not shutil.which("pg_restore"):
+        raise DbMigrationError("pg_dump and pg_restore client tools are required in the application container.")
+
+    previous_runtime_cfg = load_runtime_db_config()
+    dump_path: Optional[Path] = None
+    raw_sql_path: Optional[Path] = None
+    clean_sql_path: Optional[Path] = None
+
+    with _acquire_migration_mutex():
+        try:
+            # Verify local container reachability, PG version >= 15, and CREATE privileges
+            preflight = _run_preflight_checks(target, require_empty=False, check_client_tool=False)
+            if not preflight.ok:
+                detail = preflight.error or "Local database container is unreachable."
+                raise DbMigrationError(
+                    f"Local PostgreSQL container check failed: {detail} "
+                    "(Start the local container with './scripts/manage.sh start-local-db' if stopped.)"
+                )
+
+            source_major = _get_source_pg_major(source_info)
+            target_major = (preflight.pg_version_num // 10000) if preflight.pg_version_num else None
+
+            is_downgrade = (
+                source_major is not None
+                and target_major is not None
+                and source_major > target_major
+            )
+            dump_target_major = source_major if is_downgrade else target_major
+            pg_dump_bin, _, dump_err = select_pg_tool_for_server(
+                "pg_dump",
+                dump_target_major,
+                which_fn=shutil.which,
+            )
+            if dump_err or not pg_dump_bin:
+                raise DbMigrationError(dump_err or "pg_dump client tool is required in the application container.")
+
+            dump_path = _dump_source_database(
+                source_info,
+                pg_dump_bin=pg_dump_bin,
+                other_secrets=(target.password,),
+            )
+
+            if is_downgrade:
+                # External PG 17-19 -> Local PG 16: extract SQL with source-matched pg_restore,
+                # strip PG 17+ `SET transaction_timeout`, and apply atomically with psql.
+                restore_sql_bin, _, r_err = select_pg_tool_for_server(
+                    "pg_restore",
+                    source_major,
+                    which_fn=shutil.which,
+                )
+                psql_bin, _, p_err = select_pg_tool_for_server(
+                    "psql",
+                    source_major,
+                    which_fn=shutil.which,
+                )
+                if r_err or not restore_sql_bin or p_err or not psql_bin:
+                    raise DbMigrationError(
+                        r_err or p_err or "pg_restore and psql client tools are required for local rollback."
+                    )
+
+                raw_sql_path = _create_private_temp_file("valhalla_db_raw_", ".sql")
+                clean_sql_path = _create_private_temp_file("valhalla_db_clean_", ".sql")
+                _run_pg_tool(
+                    [
+                        restore_sql_bin,
+                        "--clean",
+                        "--if-exists",
+                        "--no-owner",
+                        "--no-acl",
+                        "-f",
+                        str(raw_sql_path),
+                        str(dump_path),
+                    ],
+                    password="",
+                    sslmode="",
+                    tool_name="pg_restore",
+                    other_secrets=(source_info.password, target.password),
+                )
+                with (
+                    open(raw_sql_path, "r", encoding="utf-8", errors="replace") as src_f,
+                    open(clean_sql_path, "w", encoding="utf-8") as dst_f,
+                ):
+                    for line in src_f:
+                        if not _TX_TIMEOUT_SET_RE.match(line):
+                            dst_f.write(line)
+
+                _run_pg_tool(
+                    [
+                        psql_bin,
+                        "-h",
+                        target.host,
+                        "-p",
+                        str(target.port),
+                        "-U",
+                        target.user,
+                        "-d",
+                        target.dbname,
+                        "-X",
+                        "--single-transaction",
+                        "-v",
+                        "ON_ERROR_STOP=1",
+                        "-f",
+                        str(clean_sql_path),
+                    ],
+                    password=target.password,
+                    sslmode=target.sslmode,
+                    tool_name="psql",
+                    other_secrets=(source_info.password,),
+                )
+            else:
+                pg_restore_bin, _, r_err = select_pg_tool_for_server(
+                    "pg_restore",
+                    target_major,
+                    which_fn=shutil.which,
+                )
+                if r_err or not pg_restore_bin:
+                    raise DbMigrationError(r_err or "pg_restore client tool is required in the application container.")
+
+                _run_pg_tool(
+                    [
+                        pg_restore_bin,
+                        "-h",
+                        target.host,
+                        "-p",
+                        str(target.port),
+                        "-U",
+                        target.user,
+                        "-d",
+                        target.dbname,
+                        "--clean",
+                        "--if-exists",
+                        "--no-owner",
+                        "--no-acl",
+                        "--exit-on-error",
+                        "--single-transaction",
+                        str(dump_path),
+                    ],
+                    password=target.password,
+                    sslmode=target.sslmode,
+                    tool_name="pg_restore",
+                    other_secrets=(source_info.password,),
+                )
+
+            alembic_rev, verified_counts = _verify_source_and_target_integrity(
+                source_info=source_info,
+                target=target,
+            )
+
+            revert_to_env = bool(
+                (using_env_local or (
+                    env_info.mode == "local"
+                    and target.host == env_info.host
+                    and int(target.port) == int(env_info.port)
+                    and target.dbname == env_info.dbname
+                    and target.user == env_info.user
+                    and target.password == (env_info.password or "")
+                ))
+            )
+            new_generation = _commit_cutover_and_verify(
+                target,
+                source_info=source_info,
+                previous_runtime_cfg=previous_runtime_cfg,
+                revert_to_env=revert_to_env,
+            )
+
+            return MigrationResult(
+                ok=True,
+                message=(
+                    f"Rolled back and switched to local database {target.host}:{target.port}/{target.dbname} "
+                    f"(generation {new_generation})."
+                ),
+                generation=new_generation,
+                host=target.host,
+                port=target.port,
+                dbname=target.dbname,
+                user=target.user,
+                sslmode=target.sslmode,
+                alembic_version=alembic_rev,
+                verified_tables=verified_counts,
+            )
+        except DbMigrationError:
+            raise
+        except Exception as exc:
+            raise DbMigrationError(
+                sanitize_db_error(exc, target.password, source_info.password)
+            ) from exc
+        finally:
+            _cleanup_paths(dump_path, raw_sql_path, clean_sql_path)

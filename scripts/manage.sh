@@ -307,6 +307,80 @@ cmd_status() {
     fi
 }
 
+_set_env_compose_profiles() {
+    local profile_val="$1"
+    if [[ ! -f "$ENV_FILE" ]]; then
+        return 0
+    fi
+    local ts backup_env tmp_env
+    ts="$(date -u '+%Y%m%dT%H%M%SZ')"
+    backup_env="${ENV_FILE}.bak.${ts}"
+    cp "$ENV_FILE" "$backup_env"
+    chmod 600 "$backup_env" 2>/dev/null || true
+
+    tmp_env="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
+    if grep -qE '^COMPOSE_PROFILES=' "$ENV_FILE"; then
+        sed "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=${profile_val}/" "$ENV_FILE" > "$tmp_env"
+    else
+        cp "$ENV_FILE" "$tmp_env"
+        printf '\nCOMPOSE_PROFILES=%s\n' "$profile_val" >> "$tmp_env"
+    fi
+    chmod 600 "$tmp_env" 2>/dev/null || true
+    mv "$tmp_env" "$ENV_FILE"
+    log_info "Updated $ENV_FILE (COMPOSE_PROFILES=${profile_val}). Backup saved at $backup_env"
+}
+
+_start_local_db_container_and_enable_profile() {
+    log_step "Enabling local-db profile in .env and starting local PostgreSQL (valhalla_db)"
+    _set_env_compose_profiles "local-db"
+    COMPOSE_PROFILES=local-db compose up -d db
+
+    local pg_user="${POSTGRES_USER:-postgres}"
+    local pg_db="${POSTGRES_DB:-valhalla_db}"
+    if [[ -f "$ENV_FILE" ]]; then
+        local env_user env_db
+        env_user="$(grep -E '^POSTGRES_USER=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
+        env_db="$(grep -E '^POSTGRES_DB=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
+        [[ -n "$env_user" ]] && pg_user="$env_user"
+        [[ -n "$env_db" ]] && pg_db="$env_db"
+    fi
+
+    local ready=0
+    for _ in $(seq 1 30); do
+        if COMPOSE_PROFILES=local-db compose exec -T db pg_isready -U "$pg_user" -d "$pg_db" >/dev/null 2>&1; then
+            ready=1
+            break
+        fi
+        sleep 2
+    done
+    [[ "$ready" -eq 1 ]] || fail "Local PostgreSQL container did not become ready within 60 seconds."
+    log_info "Local PostgreSQL container (valhalla_db) is running and ready."
+}
+
+cmd_start_local_db() {
+    require_prereqs
+    _start_local_db_container_and_enable_profile
+}
+
+cmd_rollback_local() {
+    require_prereqs
+
+    log_step "Checking active external database"
+    if ! active_db_is_external; then
+        fail "Active database is already local."
+    fi
+
+    _start_local_db_container_and_enable_profile
+
+    log_step "Dumping current external database, restoring into local db, and switching app to local"
+    run_web_py -m app.cli rollback-local
+
+    log_step "Ensuring web container runs cleanly on local database"
+    compose up -d
+    wait_for_health
+    log_step "Rollback to local PostgreSQL complete"
+}
+
 cmd_detach_local_db() {
     require_prereqs
 
@@ -337,25 +411,8 @@ print(f'Verified external DB: {info.host}:{info.port}/{info.dbname} (source={inf
     COMPOSE_PROFILES=local-db compose rm -f db >/dev/null 2>&1 || true
     log_info "Local 'db' container stopped/removed (postgres_data volume preserved as fallback)."
 
-    if [[ -f "$ENV_FILE" ]]; then
-        log_step "Disabling local-db profile in .env"
-        local ts backup_env tmp_env
-        ts="$(date -u '+%Y%m%dT%H%M%SZ')"
-        backup_env="${ENV_FILE}.bak.${ts}"
-        cp "$ENV_FILE" "$backup_env"
-        chmod 600 "$backup_env" 2>/dev/null || true
-
-        tmp_env="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
-        if grep -qE '^COMPOSE_PROFILES=' "$ENV_FILE"; then
-            sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' "$ENV_FILE" > "$tmp_env"
-        else
-            cp "$ENV_FILE" "$tmp_env"
-            printf '\nCOMPOSE_PROFILES=\n' >> "$tmp_env"
-        fi
-        chmod 600 "$tmp_env" 2>/dev/null || true
-        mv "$tmp_env" "$ENV_FILE"
-        log_info "Updated $ENV_FILE (COMPOSE_PROFILES=). Backup saved at $backup_env"
-    fi
+    log_step "Disabling local-db profile in .env"
+    _set_env_compose_profiles ""
 
     log_step "Ensuring web container runs cleanly without local db"
     compose up -d --no-deps web
@@ -382,6 +439,8 @@ Commands:
   restart                 Restart the application and verify /health/db
   status                  Show container status, Git commit, Alembic revision, and /health/db status
   detach-local-db         Stop/remove idle local 'db' container and disable COMPOSE_PROFILES=local-db after migrating to external DB
+  start-local-db          Enable COMPOSE_PROFILES=local-db and start the local PostgreSQL container (valhalla_db)
+  rollback-local          Start local 'db', dump external DB, restore into local 'db', and switch back to local DB
   logs                    Stream recent web container logs
   help                    Show this help message
 EOF
@@ -414,6 +473,12 @@ main() {
             ;;
         detach-local-db)
             cmd_detach_local_db "$@"
+            ;;
+        start-local-db)
+            cmd_start_local_db "$@"
+            ;;
+        rollback-local)
+            cmd_rollback_local "$@"
             ;;
         logs)
             cmd_logs "$@"
