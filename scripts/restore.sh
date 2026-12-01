@@ -167,7 +167,12 @@ log "Verifying SHA-256 checksums..."
     sha256sum -c SHA256SUMS >/dev/null
 ) || die "SHA-256 checksum verification failed; aborting without touching live data"
 
-if dc config --services 2>/dev/null | grep -qx "db"; then
+ACTIVE_DB_MODE="$(run_web_py -c "
+from app.core.db_runtime import get_effective_db_info
+print(get_effective_db_info(include_secrets=False).mode)
+" 2>/dev/null || echo "local")"
+
+if [[ "$ACTIVE_DB_MODE" == "local" ]] && dc config --services 2>/dev/null | grep -qx "db"; then
     if ! dc ps --status running --services 2>/dev/null | grep -qx "db"; then
         log "Starting local PostgreSQL container ('db')..."
         dc up -d db

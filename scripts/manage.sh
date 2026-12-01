@@ -37,6 +37,14 @@ run_web_py() {
     fi
 }
 
+active_db_is_external() {
+    run_web_py -c "
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=False)
+raise SystemExit(0 if info.mode == 'external' else 1)
+" >/dev/null 2>&1
+}
+
 read_port() {
     if [[ -n "${PORT:-}" ]]; then
         printf '%s' "$PORT"
@@ -63,7 +71,9 @@ require_prereqs() {
 }
 
 wait_for_db() {
-    if has_local_db_profile; then
+    if active_db_is_external; then
+        log_step "External active database detected (skipping local 'db' container startup)"
+    elif has_local_db_profile; then
         log_step "Ensuring local PostgreSQL container (db) is running and healthy"
         compose up -d db
 
@@ -210,7 +220,12 @@ EOF
 cmd_start() {
     require_prereqs
     log_step "Starting Docker Compose stack"
-    compose up -d
+    if active_db_is_external; then
+        log_info "Active database is external; starting 'web' without starting local 'db'."
+        compose up -d --no-deps web
+    else
+        compose up -d
+    fi
     wait_for_health
 }
 
@@ -224,8 +239,14 @@ cmd_stop() {
 cmd_restart() {
     require_prereqs
     log_step "Restarting application"
-    compose up -d
-    compose restart web
+    if active_db_is_external; then
+        log_info "Active database is external; restarting 'web' without starting local 'db'."
+        compose up -d --no-deps web
+        compose restart web
+    else
+        compose up -d
+        compose restart web
+    fi
     wait_for_health
 }
 
@@ -253,6 +274,9 @@ cmd_status() {
     log_step "Active database configuration"
     if compose ps --status running --services 2>/dev/null | grep -qx "web"; then
         compose exec -T web python -m app.cli show-db-config || log_info "Could not read active database config."
+        if active_db_is_external && COMPOSE_PROFILES=local-db compose ps --status running --services 2>/dev/null | grep -qx "db"; then
+            log_info "Notice: Unused local 'db' container is still running. Run './scripts/manage.sh detach-local-db' to stop/remove it cleanly."
+        fi
     else
         log_info "web container is not running."
     fi
@@ -283,6 +307,62 @@ cmd_status() {
     fi
 }
 
+cmd_detach_local_db() {
+    require_prereqs
+
+    log_step "Verifying active database is healthy and external"
+    if ! active_db_is_external; then
+        fail "Active database is currently local. Migrate to an external PostgreSQL database in Settings first."
+    fi
+
+    run_web_py -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+conn = psycopg2.connect(
+    host=info.host,
+    port=int(info.port),
+    user=info.user,
+    password=info.password or '',
+    dbname=info.dbname,
+    sslmode=info.sslmode,
+    connect_timeout=5,
+)
+conn.close()
+print(f'Verified external DB: {info.host}:{info.port}/{info.dbname} (source={info.source}, sslmode={info.sslmode})')
+" || fail "Active external database is not reachable; keeping local 'db' container untouched."
+
+    log_step "Stopping and removing unused local PostgreSQL container (valhalla_db)"
+    COMPOSE_PROFILES=local-db compose stop db >/dev/null 2>&1 || true
+    COMPOSE_PROFILES=local-db compose rm -f db >/dev/null 2>&1 || true
+    log_info "Local 'db' container stopped/removed (postgres_data volume preserved as fallback)."
+
+    if [[ -f "$ENV_FILE" ]]; then
+        log_step "Disabling local-db profile in .env"
+        local ts backup_env tmp_env
+        ts="$(date -u '+%Y%m%dT%H%M%SZ')"
+        backup_env="${ENV_FILE}.bak.${ts}"
+        cp "$ENV_FILE" "$backup_env"
+        chmod 600 "$backup_env" 2>/dev/null || true
+
+        tmp_env="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
+        if grep -qE '^COMPOSE_PROFILES=' "$ENV_FILE"; then
+            sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' "$ENV_FILE" > "$tmp_env"
+        else
+            cp "$ENV_FILE" "$tmp_env"
+            printf '\nCOMPOSE_PROFILES=\n' >> "$tmp_env"
+        fi
+        chmod 600 "$tmp_env" 2>/dev/null || true
+        mv "$tmp_env" "$ENV_FILE"
+        log_info "Updated $ENV_FILE (COMPOSE_PROFILES=). Backup saved at $backup_env"
+    fi
+
+    log_step "Ensuring web container runs cleanly without local db"
+    compose up -d --no-deps web
+    wait_for_health
+    log_info "Local database container detached cleanly."
+}
+
 cmd_logs() {
     require_prereqs
     log_step "Streaming web logs (Ctrl+C to exit)"
@@ -301,6 +381,7 @@ Commands:
   stop                    Gracefully stop running containers without deleting volumes or data
   restart                 Restart the application and verify /health/db
   status                  Show container status, Git commit, Alembic revision, and /health/db status
+  detach-local-db         Stop/remove idle local 'db' container and disable COMPOSE_PROFILES=local-db after migrating to external DB
   logs                    Stream recent web container logs
   help                    Show this help message
 EOF
@@ -330,6 +411,9 @@ main() {
             ;;
         status)
             cmd_status "$@"
+            ;;
+        detach-local-db)
+            cmd_detach_local_db "$@"
             ;;
         logs)
             cmd_logs "$@"

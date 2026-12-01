@@ -2616,5 +2616,7 @@
   "Database migration in progress, retry in a moment.": "Database migration in progress, retry in a moment.",
   "Maintenance": "Maintenance",
   "Target database must be an empty PostgreSQL 15–19 database. Test connectivity first, then confirm migration.": "Target database must be an empty PostgreSQL 15–19 database. Test connectivity first, then confirm migration.",
-  "PostgreSQL Version Compatibility (15–19)": "PostgreSQL Version Compatibility (15–19)"
+  "PostgreSQL Version Compatibility (15–19)": "PostgreSQL Version Compatibility (15–19)",
+  "Migrated from Bundled Local PostgreSQL?": "Migrated from Bundled Local PostgreSQL?",
+  "For container security, the web app does not stop host Docker containers automatically after cutover. Your application is already using the external database; to stop and remove the idle local PostgreSQL container without deleting its fallback volume, run on the server:": "For container security, the web app does not stop host Docker containers automatically after cutover. Your application is already using the external database; to stop and remove the idle local PostgreSQL container without deleting its fallback volume, run on the server:"
 }

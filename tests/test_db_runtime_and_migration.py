@@ -492,6 +492,31 @@ def test_database_settings_routes_rbac_csrf_and_confirmation(
     assert page.status_code == 200
     assert "PostgreSQL 16.4" in page.text
     assert "18 MB" in page.text
+    assert "detach-local-db" not in page.text
+
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.get_active_database_status",
+        lambda: {
+            "source": "runtime_override",
+            "mode": "external",
+            "host": "ext-pg19.example.com",
+            "port": 5432,
+            "dbname": "valhalla_ext",
+            "user": "valhalla_user",
+            "sslmode": "require",
+            "generation": 1,
+            "updated_at": "2026-12-01T12:00:00",
+            "healthy": True,
+            "pg_version": "PostgreSQL 19.1",
+            "size_pretty": "22 MB",
+            "error": None,
+            "is_postgres": True,
+        },
+    )
+    page_ext = client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: t_token})
+    assert page_ext.status_code == 200
+    assert "detach-local-db" in page_ext.text
+    assert "PostgreSQL 19.1" in page_ext.text
 
     # CSRF check
     no_csrf = client.post(
@@ -620,6 +645,13 @@ def test_docker_compose_and_i18n_database_parity():
 
     setup_text = Path("scripts/setup.sh").read_text(encoding="utf-8")
     assert "postgres:19-alpine" in setup_text
+
+    manage_text = Path("scripts/manage.sh").read_text(encoding="utf-8")
+    assert "detach-local-db" in manage_text
+    assert "active_db_is_external" in manage_text
+
+    restore_text = Path("scripts/restore.sh").read_text(encoding="utf-8")
+    assert "ACTIVE_DB_MODE" in restore_text
 
     env_example = Path(".env.example").read_text(encoding="utf-8")
     assert "COMPOSE_PROFILES=local-db" in env_example
