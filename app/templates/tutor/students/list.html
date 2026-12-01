@@ -185,6 +185,9 @@
                 <tr class="hover:bg-slate-50 transition">
                     <td class="px-6 py-4 whitespace-nowrap">
                         <div class="flex items-center gap-2">
+                            {% if online_student_ids is defined and s.id in online_student_ids %}
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0" title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
+                            {% endif %}
                             <span class="font-semibold text-slate-900">{{ s.full_name }}</span>
                             {% if s.grade %}
                             <span

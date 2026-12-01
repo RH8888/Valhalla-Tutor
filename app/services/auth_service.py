@@ -51,6 +51,19 @@ def authenticate_user(db: Session, identifier: str, password: str) -> Optional[U
 
 
 SESSION_LAST_SEEN_THROTTLE = timedelta(seconds=60)
+ONLINE_ACTIVITY_WINDOW = timedelta(seconds=60)
+
+
+def is_session_online(
+    last_seen_at: Optional[datetime],
+    *,
+    now: Optional[datetime] = None,
+) -> bool:
+    """Return True when a session had activity within ONLINE_ACTIVITY_WINDOW (60 seconds)."""
+    if last_seen_at is None:
+        return False
+    current_time = to_utc(now) if now is not None else now_utc()
+    return (current_time - to_utc(last_seen_at)) <= ONLINE_ACTIVITY_WINDOW
 
 
 def _truncate_field(value: Optional[str], max_len: int) -> Optional[str]:
@@ -321,9 +334,34 @@ def list_active_sessions_for_user(
             "last_seen_at": s.last_seen_at or s.created_at,
             "expires_at": s.expires_at,
             "is_current": bool(current_session_id is not None and s.id == current_session_id),
+            "is_online": is_session_online(s.last_seen_at, now=current_time),
         }
         for s in rows
     ]
+
+
+def get_online_user_ids(
+    db: Session,
+    user_ids: Optional[List[uuid.UUID]] = None,
+    *,
+    now: Optional[datetime] = None,
+) -> set[uuid.UUID]:
+    """Return set of user IDs with an active session seen within the last 60 seconds."""
+    if user_ids is not None and len(user_ids) == 0:
+        return set()
+    current_time = to_utc(now) if now is not None else now_utc()
+    online_cutoff = current_time - ONLINE_ACTIVITY_WINDOW
+    max_login_cutoff = current_time - MAX_LOGIN_LIFETIME
+    query = db.query(UserSession.user_id).filter(
+        UserSession.is_revoked.is_(False),
+        UserSession.expires_at > current_time,
+        UserSession.created_at > max_login_cutoff,
+        UserSession.last_seen_at.isnot(None),
+        UserSession.last_seen_at >= online_cutoff,
+    )
+    if user_ids is not None:
+        query = query.filter(UserSession.user_id.in_(user_ids))
+    return {row[0] for row in query.distinct().all()}
 
 
 def revoke_session_by_id(

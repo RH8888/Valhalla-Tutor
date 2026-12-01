@@ -524,3 +524,35 @@ def test_session_updates_ip_ua_and_country_on_subsequent_activity(client, db_ses
 
     listed = list_active_sessions_for_user(db_session, user.id, current_session_id=sess2.id)
     assert any(item["ip_address"] == "185.10.20.30" and item["country_code"] == "NL" for item in listed)
+
+
+def test_student_online_indicator_within_60_seconds(
+    client: TestClient,
+    db_session: Session,
+    tutor_user,
+    student_user,
+):
+    tutor_tok, _ = auth_service.create_session(db_session, tutor_user, ip_address="127.0.0.1")
+    _, student_sess = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
+
+    # Fresh session (< 60s) -> online
+    assert student_user.id in auth_service.get_online_user_ids(db_session, [student_user.id])
+
+    list_resp = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    assert list_resp.status_code == 200
+    assert "bg-emerald-500" in list_resp.text
+    assert 'title="Online now"' in list_resp.text
+
+    detail_resp = client.get(f"/tutor/students/{student_user.id}", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    assert detail_resp.status_code == 200
+    assert "bg-emerald-500" in detail_resp.text
+    assert "Online" in detail_resp.text
+
+    # Older than 60s -> offline
+    student_sess.last_seen_at = now_utc() - timedelta(seconds=90)
+    db_session.commit()
+    assert student_user.id not in auth_service.get_online_user_ids(db_session, [student_user.id])
+
+    list_resp_off = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    assert list_resp_off.status_code == 200
+    assert 'title="Online now"' not in list_resp_off.text

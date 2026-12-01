@@ -35,6 +35,7 @@ from app.services.meeting_service import (
     list_student_meetings,
 )
 from app.services.auth_service import (
+    get_online_user_ids,
     list_active_sessions_for_user,
     revoke_all_user_sessions,
     revoke_session_by_id,
@@ -65,12 +66,14 @@ def get_students_list(
     current_session: UserSession = Depends(get_current_session),
 ):
     students = list_students(db, include_inactive=True)
+    online_student_ids = get_online_user_ids(db, [s.id for s in students])
     meeting_dashboard = get_dashboard_meetings(db, current_user)
     return templates.TemplateResponse(
         request=request,
         name="tutor/students/list.html",
         context={
             "students": students,
+            "online_student_ids": online_student_ids,
             "meeting_dashboard": meeting_dashboard,
             "current_user": current_user,
             "current_session": current_session,
@@ -182,12 +185,14 @@ def get_student_detail(
     monitoring_data = get_student_monitoring_data(db, student_id, tutor_id=current_user.id)
     student_upcoming, student_previous = list_student_meetings(db, student_id, tutor_id=current_user.id)
     student_sessions = list_active_sessions_for_user(db, student.id)
+    student_is_online = any(s.get("is_online") for s in student_sessions)
 
     return templates.TemplateResponse(
         request=request,
         name="tutor/students/detail.html",
         context={
             "student": student,
+            "student_is_online": student_is_online,
             "tracks": tracks,
             "all_subjects": all_subjects,
             "effective_subjects": effective_subjects,

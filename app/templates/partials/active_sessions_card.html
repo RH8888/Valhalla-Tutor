@@ -23,7 +23,15 @@
         <div class="p-3.5 rounded-xl border {% if sess.is_current %}border-emerald-200 bg-emerald-50/40{% else %}border-slate-200 bg-slate-50/60{% endif %} flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div class="space-y-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
+                    {% if sess.is_online %}
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0" title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
+                    {% endif %}
                     <span class="font-bold text-slate-900">{{ _(sess.device_label) }}</span>
+                    {% if sess.is_online %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        {{ _('Online') }}
+                    </span>
+                    {% endif %}
                     {% if sess.is_current %}
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
                         {{ _('Current device') }}
