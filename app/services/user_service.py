@@ -2,9 +2,9 @@ import uuid
 from typing import List, Optional
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.user import User, UserRole
-from app.services.auth_service import revoke_all_user_sessions
+from app.services.auth_service import revoke_all_user_sessions, revoke_other_user_sessions
 
 
 class UserAlreadyExistsError(Exception):
@@ -117,3 +117,34 @@ def set_student_active_status(
     db.refresh(student)
     return student
 
+
+def change_user_password(
+    db: Session,
+    user: User,
+    *,
+    current_password: str,
+    new_password: str,
+    confirm_password: str,
+    current_session_id: Optional[uuid.UUID] = None,
+) -> int:
+    """Verify current password, validate and update to new password, and revoke other sessions."""
+    if not current_password or not verify_password(current_password, user.hashed_password):
+        raise ValueError("Current password is incorrect.")
+    if not new_password or len(new_password) < 8:
+        raise ValueError("New password must be at least 8 characters long.")
+    if len(new_password) > 128:
+        raise ValueError("New password must be at most 128 characters long.")
+    if new_password != confirm_password:
+        raise ValueError("New password and confirmation do not match.")
+
+    user.hashed_password = hash_password(new_password)
+    db.commit()
+    db.refresh(user)
+
+    if current_session_id is not None:
+        return revoke_other_user_sessions(
+            db,
+            user_id=user.id,
+            keep_session_id=current_session_id,
+        )
+    return revoke_all_user_sessions(db, user.id)

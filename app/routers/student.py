@@ -34,6 +34,7 @@ from app.services.plan_service import (
 )
 from app.services.exam_service import get_student_external_exams_in_date_range
 from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
+from app.services.user_service import change_user_password
 from app.services.two_factor_service import (
     clear_flash_recovery_codes,
     get_two_factor_context,
@@ -475,6 +476,35 @@ def post_student_2fa_disable(
     current_user: User = Depends(get_current_user),
 ):
     return handle_2fa_disable_redirect(db, current_user, code, "/student/sessions")
+
+
+@router.post("/sessions/password")
+def post_student_change_password(
+    current_password: str = Form(""),
+    new_password: str = Form(""),
+    confirm_password: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    try:
+        change_user_password(
+            db,
+            current_user,
+            current_password=current_password,
+            new_password=new_password,
+            confirm_password=confirm_password,
+            current_session_id=current_session.id,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/student/sessions?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/student/sessions?msg={quote('Your password was updated and other devices were signed out.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 
 
 @router.post("/sessions/revoke-others")

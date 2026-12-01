@@ -856,3 +856,98 @@ def test_qr_code_svg_decodes_cleanly_across_versions():
     assert 'fill="#ffffff"' in svg
     assert 'fill="#000000"' in svg
     assert "bg-white" not in svg
+
+
+def test_student_change_password(
+    client: TestClient,
+    db_session: Session,
+    student_user,
+):
+    tok1, sess1 = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
+    tok2, sess2 = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
+
+    page = client.get("/student/sessions", cookies={SESSION_COOKIE_NAME: tok1})
+    assert page.status_code == 200
+    assert "Change Password" in page.text
+
+    # Wrong current password
+    bad_cur = client.post(
+        "/student/sessions/password",
+        data={
+            "csrf_token": sess1.csrf_token,
+            "current_password": "WrongPassword!",
+            "new_password": "NewStrongPassword123!",
+            "confirm_password": "NewStrongPassword123!",
+        },
+        cookies={SESSION_COOKIE_NAME: tok1},
+        follow_redirects=False,
+    )
+    assert bad_cur.status_code == 303
+    assert "Current%20password%20is%20incorrect" in bad_cur.headers["location"]
+
+    # Too short password
+    short_pw = client.post(
+        "/student/sessions/password",
+        data={
+            "csrf_token": sess1.csrf_token,
+            "current_password": "StudentSecretPassword123!",
+            "new_password": "short",
+            "confirm_password": "short",
+        },
+        cookies={SESSION_COOKIE_NAME: tok1},
+        follow_redirects=False,
+    )
+    assert short_pw.status_code == 303
+    assert "at%20least%208%20characters" in short_pw.headers["location"]
+
+    # Mismatched confirmation
+    mismatch = client.post(
+        "/student/sessions/password",
+        data={
+            "csrf_token": sess1.csrf_token,
+            "current_password": "StudentSecretPassword123!",
+            "new_password": "NewStrongPassword123!",
+            "confirm_password": "DifferentPassword123!",
+        },
+        cookies={SESSION_COOKIE_NAME: tok1},
+        follow_redirects=False,
+    )
+    assert mismatch.status_code == 303
+    assert "do%20not%20match" in mismatch.headers["location"]
+
+    # Valid update succeeds, keeps current session active, and revokes other sessions
+    ok = client.post(
+        "/student/sessions/password",
+        data={
+            "csrf_token": sess1.csrf_token,
+            "current_password": "StudentSecretPassword123!",
+            "new_password": "NewStrongPassword123!",
+            "confirm_password": "NewStrongPassword123!",
+        },
+        cookies={SESSION_COOKIE_NAME: tok1},
+        follow_redirects=False,
+    )
+    assert ok.status_code == 303
+    assert "msg=" in ok.headers["location"]
+
+    db_session.expire_all()
+    db_session.refresh(sess1)
+    db_session.refresh(sess2)
+    assert sess1.is_revoked is False
+    assert sess2.is_revoked is True
+
+    # Old password rejected, new password works
+    old_login = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert old_login.status_code == 401
+
+    new_login = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "NewStrongPassword123!"},
+        follow_redirects=False,
+    )
+    assert new_login.status_code == 303
+    assert new_login.headers["location"] == "/student/dashboard"

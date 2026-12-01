@@ -2723,5 +2723,15 @@
   "New recovery codes generated. Previous codes are no longer valid.": "New recovery codes generated. Previous codes are no longer valid.",
   "Invalid verification or recovery code. Two-factor authentication was not disabled.": "Invalid verification or recovery code. Two-factor authentication was not disabled.",
   "Two-factor authentication disabled.": "Two-factor authentication disabled.",
-  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:"
+  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:",
+  "Change Password": "Change Password",
+  "Update your sign-in password. Other active devices will be signed out automatically.": "Update your sign-in password. Other active devices will be signed out automatically.",
+  "Current Password": "Current Password",
+  "Confirm New Password": "Confirm New Password",
+  "Minimum 8 characters.": "Minimum 8 characters.",
+  "Current password is incorrect.": "Current password is incorrect.",
+  "New password must be at least 8 characters long.": "New password must be at least 8 characters long.",
+  "New password must be at most 128 characters long.": "New password must be at most 128 characters long.",
+  "New password and confirmation do not match.": "New password and confirmation do not match.",
+  "Your password was updated and other devices were signed out.": "Your password was updated and other devices were signed out."
 }

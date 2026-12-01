@@ -2723,5 +2723,15 @@
   "New recovery codes generated. Previous codes are no longer valid.": "کدهای بازیابی جدید تولید شدند. کدهای قبلی دیگر معتبر نیستند.",
   "Invalid verification or recovery code. Two-factor authentication was not disabled.": "کد تایید یا کد بازیابی نامعتبر است. احراز هویت دو مرحله‌ای غیرفعال نشد.",
   "Two-factor authentication disabled.": "احراز هویت دو مرحله‌ای غیرفعال شد.",
-  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "۱. این کد QR را اسکن کنید یا کلید راه‌اندازی را در Google Authenticator، Authy یا 1Password وارد کنید:"
+  "1. Scan this QR code or add the setup key in Google Authenticator, Authy, or 1Password:": "۱. این کد QR را اسکن کنید یا کلید راه‌اندازی را در Google Authenticator، Authy یا 1Password وارد کنید:",
+  "Change Password": "تغییر رمز عبور",
+  "Update your sign-in password. Other active devices will be signed out automatically.": "رمز عبور ورود خود را تغییر دهید. سایر دستگاه‌های فعال به صورت خودکار خارج می‌شوند.",
+  "Current Password": "رمز عبور فعلی",
+  "Confirm New Password": "تایید رمز عبور جدید",
+  "Minimum 8 characters.": "حداقل ۸ کاراکتر.",
+  "Current password is incorrect.": "رمز عبور فعلی نادرست است.",
+  "New password must be at least 8 characters long.": "رمز عبور جدید باید حداقل ۸ کاراکتر باشد.",
+  "New password must be at most 128 characters long.": "رمز عبور جدید نباید بیشتر از ۱۲۸ کاراکتر باشد.",
+  "New password and confirmation do not match.": "رمز عبور جدید و تکرار آن مطابقت ندارند.",
+  "Your password was updated and other devices were signed out.": "رمز عبور شما تغییر یافت و سایر دستگاه‌ها خارج شدند."
 }
