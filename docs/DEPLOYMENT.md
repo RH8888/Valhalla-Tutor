@@ -6,8 +6,8 @@ This guide provides end-to-end instructions for deploying, updating, and maintai
 
 ## 1. System Architecture & Overview
 
-* **Host-level Nginx**: Terminates TLS/HTTPS, enforces rate limiting on login routes, manages SSL via Certbot, and proxies requests to `127.0.0.1:8000`.
-* **valhalla_web**: FastAPI + Uvicorn (2+ workers), non-root execution (`appuser:10001`), database connectivity checking, automatic migration handling, persistent uploads volume (`uploads_data`), and healthcheck monitoring via `/health/db`.
+* **Host-level Nginx**: Terminates TLS/HTTPS, enforces rate limiting on login routes, manages SSL via Certbot, and proxies requests to the active Blue/Green upstream (`127.0.0.1:8001` or `127.0.0.1:8002`) via `/etc/nginx/snippets/valhalla-upstream.conf`.
+* **valhalla_web_blue / valhalla_web_green**: FastAPI + Uvicorn (2+ workers) slots for zero-downtime deployments, non-root execution (`appuser:10001`), persistent `/app/data` and `/app/uploads` volumes, and `/health/db` verification before Nginx traffic cutover.
 * **valhalla_db**: PostgreSQL 16 on private Docker network `valhalla_network` (never exposed to host or internet), persistent data in `postgres_data`, host backup mounting to `./backups`.
 
 ---
@@ -66,24 +66,33 @@ mkdir -p backups
 
 ---
 
-## 4. Host Nginx & SSL Configuration
+## 4. Host Nginx & SSL Configuration (Blue/Green Upstream)
 
 ```bash
-# 1. Copy Nginx configuration template
+# 1. Create the initial Blue/Green upstream snippet on the host (one-time setup)
+sudo mkdir -p /etc/nginx/snippets
+sudo tee /etc/nginx/snippets/valhalla-upstream.conf >/dev/null <<'EOF'
+upstream valhalla_backend {
+    server 127.0.0.1:8001;
+    keepalive 32;
+}
+EOF
+
+# 2. Copy Nginx site template
 sudo cp nginx/valhalla.conf /etc/nginx/sites-available/valhalla.conf
 
-# 2. Edit domain name in configuration
+# 3. Edit domain name in configuration
 sudo nano /etc/nginx/sites-available/valhalla.conf
 # Replace 'your-domain.com' with your actual domain
 
-# 3. Enable site configuration
+# 4. Enable site configuration
 sudo ln -s /etc/nginx/sites-available/valhalla.conf /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 
-# 4. Obtain SSL certificate with Certbot
+# 5. Obtain SSL certificate with Certbot
 sudo certbot --nginx -d your-domain.com
 
-# 5. Verify Nginx configuration and reload
+# 6. Verify Nginx configuration and reload
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -113,20 +122,29 @@ curl -f http://127.0.0.1:8000/health/db
 docker inspect --format='{{json .State.Health}}' valhalla_web
 ```
 
-### Quick Management Script (`scripts/manage.sh`)
+### Zero-Downtime Blue/Green Management (`scripts/manage.sh`)
 
-For day-to-day VPS operations from any directory, use `scripts/manage.sh` (ensure it is executable with `chmod +x scripts/manage.sh`):
+For zero-downtime VPS updates and operations, use `scripts/manage.sh` (`chmod +x scripts/manage.sh`):
 
 ```bash
-# Safe end-to-end update (checks clean git tree, runs local backup, pulls, rebuilds, migrates, restarts, verifies /health/db)
+# Inspect active Blue/Green slot, Nginx upstream target, DB/Alembic revision, and /health/db
+./scripts/manage.sh status
+
+# Zero-downtime Blue/Green update:
+# 1. Pre-update backup -> git pull -> build new image -> run alembic upgrade head
+# 2. Start standby slot (blue:8001 <-> green:8002) and verify /health/db for up to 35s
+# 3. Atomically switch /etc/nginx/snippets/valhalla-upstream.conf, validate (nginx -t), reload Nginx
+# 4. Drain 5s for in-flight requests, then stop and remove the old slot container
 ./scripts/manage.sh update
 ./scripts/manage.sh update --skip-backup   # skip pre-update backup if you just took one
 
-# Stack lifecycle & inspection
+# Instant rollback to previous image/slot if an issue appears after deploy
+./scripts/manage.sh rollback
+
+# Stack lifecycle & logs
 ./scripts/manage.sh start
 ./scripts/manage.sh stop
 ./scripts/manage.sh restart
-./scripts/manage.sh status
 ./scripts/manage.sh logs
 ```
 

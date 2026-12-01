@@ -157,12 +157,33 @@ dc() {
     docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
 }
 
-run_web_py() {
-    if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
-        dc exec -T web python "$@"
+_active_web_profile_and_service() {
+    local svc
+    for pair in "blue:web_blue" "green:web_green" "legacy:web"; do
+        local prof="${pair%%:*}"
+        svc="${pair##*:}"
+        if dc --profile "$prof" ps --status running --services 2>/dev/null | grep -qx "$svc"; then
+            printf '%s:%s' "$prof" "$svc"
+            return 0
+        fi
+    done
+    printf 'blue:web_blue'
+}
+
+run_web_exec_or_run() {
+    local target prof svc
+    target="$(_active_web_profile_and_service)"
+    prof="${target%%:*}"
+    svc="${target##*:}"
+    if dc --profile "$prof" ps --status running --services 2>/dev/null | grep -qx "$svc"; then
+        dc --profile "$prof" exec -T "$svc" "$@"
     else
-        dc run --rm -T --no-deps --entrypoint "" web python "$@"
+        dc --profile "$prof" run --rm -T --no-deps --entrypoint "" "$svc" "$@"
     fi
+}
+
+run_web_py() {
+    run_web_exec_or_run python "$@"
 }
 
 ACTIVE_DB_DESC="$(run_web_py -c "
@@ -244,11 +265,7 @@ subprocess.run([pg_restore_bin, '--list'], check=True)
     || die "Database dump failed pg_restore --list verification"
 
 log "Capturing uploaded files archive..."
-if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
-    dc exec -T web tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz"
-else
-    dc run --rm -T --no-deps --entrypoint "" web tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz"
-fi
+run_web_exec_or_run tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz"
 
 log "Verifying uploaded files archive..."
 gzip -t "$STAGING_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"
@@ -330,15 +347,9 @@ log "Backup created and verified: $BACKUP_DIR/$FINAL_NAME"
 # Optional off-site Telegram delivery (never fails local backup)
 if [[ "$SKIP_TELEGRAM" -eq 0 ]]; then
     log "Attempting off-site Telegram delivery (if enabled in DB settings)..."
-    if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
-        dc exec -T web python -m app.services.telegram_backup_service \
-            --stdin --filename "$FINAL_NAME" < "$BACKUP_DIR/$FINAL_NAME" \
-            || log "Warning: Telegram delivery step failed; local backup remains intact."
-    else
-        dc run --rm -T --no-deps --entrypoint "" web python -m app.services.telegram_backup_service \
-            --stdin --filename "$FINAL_NAME" < "$BACKUP_DIR/$FINAL_NAME" \
-            || log "Warning: Telegram delivery step failed; local backup remains intact."
-    fi
+    run_web_exec_or_run python -m app.services.telegram_backup_service \
+        --stdin --filename "$FINAL_NAME" < "$BACKUP_DIR/$FINAL_NAME" \
+        || log "Warning: Telegram delivery step failed; local backup remains intact."
 fi
 
 # Retention cleanup (only after new backup succeeds)

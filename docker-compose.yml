@@ -1,4 +1,49 @@
 
+x-web-base: &web-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: valhalla-tutor-web:latest
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    - POSTGRES_SERVER=${POSTGRES_SERVER:-db}
+    - POSTGRES_PORT=${POSTGRES_PORT:-5432}
+    - POSTGRES_USER=${POSTGRES_USER:-postgres}
+    - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
+    - POSTGRES_DB=${POSTGRES_DB:-valhalla_db}
+    - DATABASE_URL=${DATABASE_URL:-}
+    - BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY:-}
+    - DATA_DIR=/app/data
+    - UPLOAD_DIR=/app/uploads
+    - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+  volumes:
+    - app_data:/app/data
+    - uploads_data:/app/uploads
+  healthcheck:
+    test: ["CMD-SHELL", "curl -f http://localhost:8000/health/db || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    start_period: 25s
+  stop_grace_period: 30s
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+  security_opt:
+    - no-new-privileges:true
+  deploy:
+    resources:
+      limits:
+        memory: 1G
+      reservations:
+        memory: 256M
+  networks:
+    - valhalla_network
+
 services:
   db:
     image: postgres:16-alpine
@@ -37,52 +82,26 @@ services:
     networks:
       - valhalla_network
 
+  web_blue:
+    <<: *web-base
+    profiles: ["blue"]
+    container_name: valhalla_web_blue
+    ports:
+      - "127.0.0.1:${BLUE_PORT:-8001}:8000"
+
+  web_green:
+    <<: *web-base
+    profiles: ["green"]
+    container_name: valhalla_web_green
+    ports:
+      - "127.0.0.1:${GREEN_PORT:-8002}:8000"
+
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *web-base
+    profiles: ["legacy"]
     container_name: valhalla_web
-    restart: unless-stopped
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"
-    env_file:
-      - .env
-    environment:
-      - POSTGRES_SERVER=${POSTGRES_SERVER:-db}
-      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
-      - POSTGRES_DB=${POSTGRES_DB:-valhalla_db}
-      - DATABASE_URL=${DATABASE_URL:-}
-      - BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY:-}
-      - DATA_DIR=/app/data
-      - UPLOAD_DIR=/app/uploads
-      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
-    volumes:
-      - app_data:/app/data
-      - uploads_data:/app/uploads
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health/db || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 25s
-    stop_grace_period: 30s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    security_opt:
-      - no-new-privileges:true
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-        reservations:
-          memory: 256M
-    networks:
-      - valhalla_network
 
 networks:
   valhalla_network:
