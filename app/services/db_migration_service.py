@@ -17,6 +17,8 @@ from sqlalchemy.engine.url import make_url
 from app.core.config import settings
 from app.core.database import check_db_connectivity, reload_database_engine
 from app.core.db_runtime import (
+    MAX_SUPPORTED_POSTGRES_MAJOR,
+    MIN_POSTGRES_MAJOR,
     VALID_SSL_MODES,
     clear_migration_lock,
     get_data_dir,
@@ -25,12 +27,15 @@ from app.core.db_runtime import (
     load_runtime_db_config,
     reset_runtime_db_config,
     save_runtime_db_config,
+    select_pg_migration_tools,
+    select_pg_tool_for_server,
     write_migration_lock,
 )
 
 logger = logging.getLogger(__name__)
 
-MIN_POSTGRES_VERSION_NUM = 150000  # PostgreSQL 15+ / 16
+MIN_POSTGRES_VERSION_NUM = MIN_POSTGRES_MAJOR * 10000  # PostgreSQL 15+
+MAX_POSTGRES_VERSION_NUM = (MAX_SUPPORTED_POSTGRES_MAJOR + 1) * 10000 - 1  # Up through PG 19.x
 CONNECT_TIMEOUT_SECONDS = 8
 CORE_VERIFICATION_TABLES: Tuple[str, ...] = (
     "users",
@@ -269,11 +274,40 @@ def get_active_database_status() -> Dict[str, Any]:
     }
 
 
+def _get_source_pg_major(source_info: Any) -> Optional[int]:
+    """Best-effort lookup of active source PostgreSQL major version."""
+    conn = None
+    try:
+        conn = _connect_pg(
+            host=source_info.host,
+            port=source_info.port,
+            dbname=source_info.dbname,
+            user=source_info.user,
+            password=source_info.password or "",
+            sslmode=source_info.sslmode,
+            connect_timeout=3,
+        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_setting('server_version_num')::int")
+            row = cur.fetchone()
+            if row and row[0] is not None:
+                return int(row[0]) // 10000
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return None
+
+
 def test_target_database(target: TargetDbConfig) -> PreflightResult:
     """
     Run read-only/temp-table pre-flight verification against a target PostgreSQL server:
     1. Network/TCP, authentication, and SSL connectivity
-    2. PostgreSQL server version >= 15
+    2. PostgreSQL server version 15–19 & compatible local client tools
     3. DDL / CREATE privileges on public schema and temp tables
     4. Target public schema is empty (0 base tables)
     """
@@ -309,17 +343,28 @@ def test_target_database(target: TargetDbConfig) -> PreflightResult:
             full_ver = str(row[0] or "") if row else ""
             pg_version = " ".join(full_ver.split()[:2]) if full_ver else "PostgreSQL"
             pg_version_num = int(row[1]) if row and row[1] is not None else 0
-            ver_ok = pg_version_num >= MIN_POSTGRES_VERSION_NUM
+            target_major = pg_version_num // 10000 if pg_version_num > 0 else 0
+            ver_in_range = MIN_POSTGRES_VERSION_NUM <= pg_version_num <= MAX_POSTGRES_VERSION_NUM
+            client_err: Optional[str] = None
+            if ver_in_range and target_major > 0 and shutil.which("pg_restore"):
+                _, _, client_err = select_pg_tool_for_server(
+                    "pg_restore",
+                    target_major,
+                    which_fn=shutil.which,
+                )
+            ver_ok = ver_in_range and client_err is None
+            if not ver_in_range:
+                ver_detail = f"Detected {pg_version}; PostgreSQL 15–19 is required."
+            elif client_err:
+                ver_detail = client_err
+            else:
+                ver_detail = f"Detected {pg_version}."
             checks.append(
                 PreflightCheckItem(
                     key="version",
-                    label="PostgreSQL Version Compatibility (15+ / 16)",
+                    label="PostgreSQL Version Compatibility (15–19)",
                     passed=ver_ok,
-                    detail=(
-                        f"Detected {pg_version}."
-                        if ver_ok
-                        else f"Detected {pg_version}; PostgreSQL 15+ is required."
-                    ),
+                    detail=ver_detail,
                 )
             )
 
@@ -578,9 +623,7 @@ def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
     if not source_info.url or not source_info.url.startswith("postgresql"):
         raise DbMigrationError("Live database migration is only supported when running on PostgreSQL.")
 
-    pg_dump_bin = shutil.which("pg_dump")
-    pg_restore_bin = shutil.which("pg_restore")
-    if not pg_dump_bin or not pg_restore_bin:
+    if not shutil.which("pg_dump") or not shutil.which("pg_restore"):
         raise DbMigrationError("pg_dump and pg_restore client tools are required in the application container.")
 
     previous_runtime_cfg = load_runtime_db_config()
@@ -592,6 +635,18 @@ def migrate_to_target_database(target: TargetDbConfig) -> MigrationResult:
             preflight = test_target_database(target)
             if not preflight.ok:
                 raise DbMigrationError(preflight.error or "Target database pre-flight verification failed.")
+
+            source_major = _get_source_pg_major(source_info)
+            target_major = (preflight.pg_version_num // 10000) if preflight.pg_version_num else None
+            pg_dump_bin, pg_restore_bin, tool_err = select_pg_migration_tools(
+                source_major,
+                target_major,
+                which_fn=shutil.which,
+            )
+            if tool_err or not pg_dump_bin or not pg_restore_bin:
+                raise DbMigrationError(
+                    tool_err or "pg_dump and pg_restore client tools are required in the application container."
+                )
 
             # Step 3: Dump source database to a private temporary file (0600)
             tmp_dir = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()

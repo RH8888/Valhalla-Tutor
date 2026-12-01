@@ -2582,7 +2582,6 @@
   "All Checks Passed": "همه بررسی‌ها موفق بود",
   "Checks Failed": "بررسی‌ها ناموفق بود",
   "Target PostgreSQL Server": "سرور PostgreSQL مقصد",
-  "Target database must be an empty PostgreSQL 15+ / 16 database. Test connectivity first, then confirm migration.": "پایگاه‌داده مقصد باید یک پایگاه‌داده خالی PostgreSQL نسخه ۱۵ یا ۱۶ باشد. ابتدا اتصال را آزمایش کنید و سپس انتقال را تأیید نمایید.",
   "Target Host": "آدرس سرور مقصد",
   "Password": "رمز عبور",
   "Passwords are never rendered in HTML or logged.": "رمزهای عبور هرگز در HTML نمایش داده نمی‌شوند و ثبت لاگ نمی‌گردند.",
@@ -2596,7 +2595,6 @@
   "Emergency CLI Recovery": "بازیابی اضطراری از خط فرمان",
   "If a remote database ever becomes unreachable, revert to .env settings via:": "اگر پایگاه‌داده خارجی در دسترس نباشد، با دستور زیر به تنظیمات .env بازگردید:",
   "Network, Authentication & SSL": "شبکه، احراز هویت و SSL",
-  "PostgreSQL Version Compatibility (15+ / 16)": "سازگاری نسخه PostgreSQL (۱۵ یا ۱۶)",
   "DDL & Write Privileges": "دسترسی‌های نوشتن و DDL",
   "Empty Target Database": "خالی بودن پایگاه‌داده مقصد",
   "Target schema 'public' is empty (0 tables).": "طرح‌واره 'public' مقصد خالی است (۰ جدول).",
@@ -2616,5 +2614,7 @@
   "pg_dump and pg_restore client tools are required in the application container.": "ابزارهای pg_dump و pg_restore در کانتینر برنامه مورد نیاز هستند.",
   "Source database dump produced an empty archive.": "نسخه پشتیبان استخراج‌شده از پایگاه‌داده مبدأ خالی است.",
   "Database migration in progress, retry in a moment.": "انتقال پایگاه‌داده در حال انجام است، لطفاً لحظاتی دیگر دوباره تلاش کنید.",
-  "Maintenance": "در حال نگهداری"
+  "Maintenance": "در حال نگهداری",
+  "Target database must be an empty PostgreSQL 15–19 database. Test connectivity first, then confirm migration.": "پایگاه‌داده مقصد باید یک پایگاه‌داده خالی PostgreSQL نسخه ۱۵ تا ۱۹ باشد. ابتدا اتصال را آزمایش کنید و سپس انتقال را تأیید نمایید.",
+  "PostgreSQL Version Compatibility (15–19)": "سازگاری نسخه PostgreSQL (۱۵ تا ۱۹)"
 }

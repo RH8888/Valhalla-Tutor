@@ -196,13 +196,25 @@ TIMESTAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
 
 log "Capturing consistent PostgreSQL snapshot ($ACTIVE_DB_NAME)..."
 run_web_py -c "
-import os, subprocess
-from app.core.db_runtime import get_effective_db_info
+import os, subprocess, sys, psycopg2
+from app.core.db_runtime import get_effective_db_info, select_pg_tool_for_server
 info = get_effective_db_info(include_secrets=True)
+with psycopg2.connect(
+    host=info.host, port=int(info.port), user=info.user,
+    password=info.password or '', dbname=info.dbname, sslmode=info.sslmode, connect_timeout=5
+) as conn:
+    with conn.cursor() as cur:
+        cur.execute(\"SELECT current_setting('server_version_num')::int\")
+        ver_num = int(cur.fetchone()[0])
+server_major = ver_num // 10000
+pg_dump_bin, _, err = select_pg_tool_for_server('pg_dump', server_major)
+if err or not pg_dump_bin:
+    print(err or 'pg_dump not found', file=sys.stderr)
+    sys.exit(1)
 env = {**os.environ, 'PGPASSWORD': info.password or '', 'PGSSLMODE': info.sslmode}
 subprocess.run(
     [
-        'pg_dump',
+        pg_dump_bin,
         '-h', info.host,
         '-p', str(info.port),
         '-U', info.user,
@@ -220,7 +232,15 @@ subprocess.run(
 [[ -s "$STAGING_DIR/db.dump" ]] || die "Database dump is empty"
 
 log "Verifying PostgreSQL dump archive..."
-run_web_py -c "import subprocess; subprocess.run(['pg_restore', '--list'], check=True)" < "$STAGING_DIR/db.dump" >/dev/null \
+run_web_py -c "
+import subprocess, sys
+from app.core.db_runtime import select_pg_tool_for_server
+pg_restore_bin, _, err = select_pg_tool_for_server('pg_restore', None)
+if err or not pg_restore_bin:
+    print(err or 'pg_restore not found', file=sys.stderr)
+    sys.exit(1)
+subprocess.run([pg_restore_bin, '--list'], check=True)
+" < "$STAGING_DIR/db.dump" >/dev/null \
     || die "Database dump failed pg_restore --list verification"
 
 log "Capturing uploaded files archive..."

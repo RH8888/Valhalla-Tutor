@@ -2,9 +2,12 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
-from typing import Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy.engine.url import URL, make_url
 
@@ -16,6 +19,11 @@ RUNTIME_DB_FILENAME = "db_runtime.enc"
 MIGRATION_LOCK_FILENAME = "db_migration.lock"
 MIGRATION_MUTEX_FILENAME = "db_migration.mutex"
 VALID_SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
+MIN_POSTGRES_MAJOR = 15
+MAX_SUPPORTED_POSTGRES_MAJOR = 19
+_PGDG_BIN_ROOT = Path("/usr/lib/postgresql")
+_PGDG_PATH_MAJOR_RE = re.compile(r"[/\\]postgresql[/\\](\d+)[/\\]bin[/\\]")
+_PG_VERSION_MAJOR_RE = re.compile(r"\b(\d+)(?:\.\d+)?\b")
 _LOCAL_HOSTS = {"db", "localhost", "127.0.0.1", "::1"}
 
 _stat_lock = threading.Lock()
@@ -381,3 +389,149 @@ def reset_runtime_db_config() -> Tuple[bool, bool]:
     with _stat_lock:
         _stat_cache = None
     return removed_cfg, removed_lock
+
+
+def parse_pg_tool_major(binary_path: str) -> Optional[int]:
+    """Return the PostgreSQL major version of a client binary, if determinable."""
+    if not binary_path:
+        return None
+    path_match = _PGDG_PATH_MAJOR_RE.search(binary_path)
+    if path_match:
+        return int(path_match.group(1))
+    if not Path(binary_path).exists():
+        return None
+    try:
+        proc = subprocess.run(
+            [binary_path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            ver_match = _PG_VERSION_MAJOR_RE.search(proc.stdout)
+            if ver_match:
+                return int(ver_match.group(1))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None
+
+
+def discover_pg_tools(
+    tool_name: str,
+    *,
+    which_fn: Callable[[str], Optional[str]] = shutil.which,
+    pgdg_root: Optional[Path] = None,
+) -> List[Tuple[int, str]]:
+    """
+    Discover available PostgreSQL client tool binaries as (major_version, path) sorted descending.
+    Returns an empty list if the tool is missing from PATH (`which_fn(tool_name)` is None).
+    """
+    default_bin = which_fn(tool_name)
+    if not default_bin:
+        return []
+
+    by_major: Dict[int, str] = {}
+    root = pgdg_root if pgdg_root is not None else _PGDG_BIN_ROOT
+    if root.is_dir():
+        try:
+            for entry in root.iterdir():
+                if not entry.is_dir() or not entry.name.isdigit():
+                    continue
+                candidate = entry / "bin" / tool_name
+                if candidate.is_file() and os.access(candidate, os.X_OK):
+                    by_major[int(entry.name)] = str(candidate)
+        except OSError:
+            pass
+
+    default_major = parse_pg_tool_major(default_bin)
+    if default_major is not None and default_major not in by_major:
+        by_major[default_major] = default_bin
+
+    if not by_major:
+        return [(0, default_bin)]
+
+    return sorted(by_major.items(), key=lambda item: (item[0], item[1]), reverse=True)
+
+
+def select_pg_tool_for_server(
+    tool_name: str,
+    server_major: Optional[int],
+    *,
+    which_fn: Callable[[str], Optional[str]] = shutil.which,
+    pgdg_root: Optional[Path] = None,
+) -> Tuple[Optional[str], Optional[int], Optional[str]]:
+    """
+    Choose the safest PostgreSQL client binary for talking to `server_major`.
+    - For PostgreSQL <= 16: prefers v16 (or <= 16 matching >= server_major) to avoid PG 17+ `transaction_timeout` on restore.
+    - For PostgreSQL >= 17 (e.g., 19): chooses the smallest installed client >= server_major (e.g., 19).
+    """
+    candidates = discover_pg_tools(tool_name, which_fn=which_fn, pgdg_root=pgdg_root)
+    if not candidates:
+        return None, None, f"{tool_name} client tool is required in the application container."
+
+    known = sorted([item for item in candidates if item[0] > 0], key=lambda item: item[0])
+    if not known:
+        return candidates[0][1], None, None
+
+    if server_major is None:
+        major, path = known[-1]
+        return path, major, None
+
+    if server_major <= 16:
+        safe_legacy = [item for item in known if server_major <= item[0] <= 16]
+        if safe_legacy:
+            major, path = safe_legacy[-1]
+            return path, major, None
+
+    ge_candidates = [item for item in known if item[0] >= server_major]
+    if ge_candidates:
+        major, path = ge_candidates[0]
+        return path, major, None
+
+    max_client_major = known[-1][0]
+    needed = max(int(server_major), MAX_SUPPORTED_POSTGRES_MAJOR if server_major >= 17 else int(server_major))
+    return (
+        None,
+        max_client_major,
+        f"Installed {tool_name} client (PostgreSQL {max_client_major}) is older than PostgreSQL {server_major}. "
+        f"Rebuild container with postgresql-client-{needed}.",
+    )
+
+
+def select_pg_migration_tools(
+    source_major: Optional[int],
+    target_major: Optional[int],
+    *,
+    which_fn: Callable[[str], Optional[str]] = shutil.which,
+    pgdg_root: Optional[Path] = None,
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Select compatible (pg_dump, pg_restore) binaries for migrating source_major -> target_major."""
+    if source_major is not None and target_major is not None and source_major > target_major:
+        return (
+            None,
+            None,
+            f"Migrating down from PostgreSQL {source_major} to PostgreSQL {target_major} is not supported; "
+            f"target server must be PostgreSQL {source_major} or newer.",
+        )
+
+    effective_major = target_major if target_major is not None else source_major
+    dump_bin, _, dump_err = select_pg_tool_for_server(
+        "pg_dump",
+        effective_major,
+        which_fn=which_fn,
+        pgdg_root=pgdg_root,
+    )
+    if dump_err or not dump_bin:
+        return None, None, dump_err or "pg_dump client tool is required in the application container."
+
+    restore_bin, _, restore_err = select_pg_tool_for_server(
+        "pg_restore",
+        effective_major,
+        which_fn=which_fn,
+        pgdg_root=pgdg_root,
+    )
+    if restore_err or not restore_bin:
+        return None, None, restore_err or "pg_restore client tool is required in the application container."
+
+    return dump_bin, restore_bin, None

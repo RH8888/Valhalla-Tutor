@@ -2582,7 +2582,6 @@
   "All Checks Passed": "All Checks Passed",
   "Checks Failed": "Checks Failed",
   "Target PostgreSQL Server": "Target PostgreSQL Server",
-  "Target database must be an empty PostgreSQL 15+ / 16 database. Test connectivity first, then confirm migration.": "Target database must be an empty PostgreSQL 15+ / 16 database. Test connectivity first, then confirm migration.",
   "Target Host": "Target Host",
   "Password": "Password",
   "Passwords are never rendered in HTML or logged.": "Passwords are never rendered in HTML or logged.",
@@ -2596,7 +2595,6 @@
   "Emergency CLI Recovery": "Emergency CLI Recovery",
   "If a remote database ever becomes unreachable, revert to .env settings via:": "If a remote database ever becomes unreachable, revert to .env settings via:",
   "Network, Authentication & SSL": "Network, Authentication & SSL",
-  "PostgreSQL Version Compatibility (15+ / 16)": "PostgreSQL Version Compatibility (15+ / 16)",
   "DDL & Write Privileges": "DDL & Write Privileges",
   "Empty Target Database": "Empty Target Database",
   "Target schema 'public' is empty (0 tables).": "Target schema 'public' is empty (0 tables).",
@@ -2616,5 +2614,7 @@
   "pg_dump and pg_restore client tools are required in the application container.": "pg_dump and pg_restore client tools are required in the application container.",
   "Source database dump produced an empty archive.": "Source database dump produced an empty archive.",
   "Database migration in progress, retry in a moment.": "Database migration in progress, retry in a moment.",
-  "Maintenance": "Maintenance"
+  "Maintenance": "Maintenance",
+  "Target database must be an empty PostgreSQL 15–19 database. Test connectivity first, then confirm migration.": "Target database must be an empty PostgreSQL 15–19 database. Test connectivity first, then confirm migration.",
+  "PostgreSQL Version Compatibility (15–19)": "PostgreSQL Version Compatibility (15–19)"
 }

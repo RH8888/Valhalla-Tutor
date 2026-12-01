@@ -138,13 +138,15 @@ test_external_postgres() {
     log_step "Running mandatory pre-flight checks against external PostgreSQL (${host}:${port}/${dbname}, sslmode=${sslmode})"
 
     local output=""
+    local err_file=""
     local status=0
+    err_file="$(mktemp)"
     set +e
     output="$(docker run --rm \
         -e PGPASSWORD="$password" \
         -e PGSSLMODE="$sslmode" \
         -e PGCONNECT_TIMEOUT="10" \
-        postgres:16-alpine \
+        postgres:19-alpine \
         psql \
         -h "$host" \
         -p "$port" \
@@ -152,23 +154,30 @@ test_external_postgres() {
         -d "$dbname" \
         -v ON_ERROR_STOP=1 \
         -X \
+        -q \
         -A \
         -t \
         -c "SHOW server_version_num;" \
         -c "SHOW server_version;" \
         -c "CREATE TEMP TABLE _valhalla_setup_check (id int); DROP TABLE _valhalla_setup_check; SELECT has_schema_privilege(current_user, 'public', 'CREATE');" \
         -c "SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public';" \
-        2>&1)"
+        2>"$err_file")"
     status=$?
     set -e
 
     if [[ "$status" -ne 0 ]]; then
-        local safe_err
-        safe_err="$(redact_secret "$output" "$password")"
+        local raw_err safe_err
+        raw_err="$(cat "$err_file" 2>/dev/null || true)"
+        rm -f "$err_file"
+        if [[ -z "$raw_err" ]]; then
+            raw_err="$output"
+        fi
+        safe_err="$(redact_secret "$raw_err" "$password")"
         log_warn "Pre-flight check failed (exit code $status):"
         printf '%s\n' "$safe_err" >&2
         return 1
     fi
+    rm -f "$err_file"
 
     mapfile -t LINES <<< "$output"
     local version_num="" version_str="" create_priv="" table_count=""
@@ -194,8 +203,8 @@ test_external_postgres() {
 
     log_info "Connection & SSL (${sslmode}) verified: PostgreSQL ${version_str}"
 
-    if [[ "$version_num" -lt 150000 ]]; then
-        log_warn "PostgreSQL 15+ (16 recommended) is required. Detected version: ${version_str}."
+    if [[ "$version_num" -lt 150000 || "$version_num" -gt 199999 ]]; then
+        log_warn "PostgreSQL 15 through 19 is supported for external servers. Detected version: ${version_str}."
         return 1
     fi
 

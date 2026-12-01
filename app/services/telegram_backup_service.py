@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret, mask_bot_token
 from app.core.database import SessionLocal
-from app.core.db_runtime import get_effective_database_url
+from app.core.db_runtime import get_effective_database_url, select_pg_tool_for_server
 from app.core.storage import get_upload_base_path
 from app.core.timezone import get_timezone, now_utc, to_utc
 from app.models.base import Base
@@ -478,14 +478,31 @@ def create_and_deliver_manual_backup(
         staging = tmp_dir / "staging"
         staging.mkdir(parents=True, exist_ok=True)
 
-        pg_dump_bin = shutil.which("pg_dump")
         db_url = get_effective_database_url()
         is_postgres = db_url.startswith("postgresql") and (
             db.bind is None or db.bind.dialect.name == "postgresql"
         )
         if is_postgres:
+            server_major: Optional[int] = None
+            if db.bind is not None and db.bind.dialect.name == "postgresql":
+                try:
+                    ver_num = db.execute(text("SELECT current_setting('server_version_num')::int")).scalar()
+                    if ver_num is not None:
+                        server_major = int(ver_num) // 10000
+                except Exception:
+                    server_major = None
+
+            pg_dump_bin, _, tool_err = select_pg_tool_for_server(
+                "pg_dump",
+                server_major,
+                which_fn=shutil.which,
+            )
             if not pg_dump_bin:
-                msg = "pg_dump is unavailable in the web container; cannot create a restorable PostgreSQL backup (db.dump)."
+                msg = (
+                    tool_err
+                    if tool_err and "older than" in tool_err
+                    else "pg_dump is unavailable in the web container; cannot create a restorable PostgreSQL backup (db.dump)."
+                )
                 rec.last_backup_at = now_utc()
                 rec.last_backup_success = False
                 rec.last_backup_message = msg

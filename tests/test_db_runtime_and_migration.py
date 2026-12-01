@@ -329,6 +329,7 @@ def test_migrate_to_target_database_success_and_failure_rollback(tmp_path: Path,
     )
 
     monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(mig, "_get_source_pg_major", lambda info: 16)
     monkeypatch.setattr(
         mig,
         "test_target_database",
@@ -609,8 +610,16 @@ def test_telegram_backup_service_uses_effective_database_url(tmp_path: Path, mon
 def test_docker_compose_and_i18n_database_parity():
     compose_text = Path("docker-compose.yml").read_text(encoding="utf-8")
     assert 'profiles: ["local-db"]' in compose_text
+    assert "image: postgres:16-alpine" in compose_text
     assert "app_data:/app/data" in compose_text
     assert "depends_on:" not in compose_text
+
+    dockerfile_text = Path("Dockerfile").read_text(encoding="utf-8")
+    assert "postgresql-client-16" in dockerfile_text
+    assert "postgresql-client-19" in dockerfile_text
+
+    setup_text = Path("scripts/setup.sh").read_text(encoding="utf-8")
+    assert "postgres:19-alpine" in setup_text
 
     env_example = Path(".env.example").read_text(encoding="utf-8")
     assert "COMPOSE_PROFILES=local-db" in env_example
@@ -621,3 +630,164 @@ def test_docker_compose_and_i18n_database_parity():
 
     preflight_fa = translate("Target schema 'public' already has 3 table(s). Use an empty database.", locale="fa")
     assert "۳" in preflight_fa
+
+    mismatch_fa = translate(
+        "Installed pg_dump client (PostgreSQL 16) is older than PostgreSQL 19. Rebuild container with postgresql-client-19.",
+        locale="fa",
+    )
+    assert "۱۹" in mismatch_fa
+    assert "postgresql-client-19" in mismatch_fa
+
+    downgrade_fa = translate(
+        "Migrating down from PostgreSQL 19 to PostgreSQL 16 is not supported; target server must be PostgreSQL 19 or newer.",
+        locale="fa",
+    )
+    assert "۱۹" in downgrade_fa
+    assert "۱۶" in downgrade_fa
+
+
+def test_pg_tool_resolution_for_pg16_and_pg19(tmp_path: Path):
+    for ver in ("16", "19"):
+        bin_dir = tmp_path / ver / "bin"
+        bin_dir.mkdir(parents=True)
+        for tool in ("pg_dump", "pg_restore"):
+            p = bin_dir / tool
+            p.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    which_ok = lambda name: f"/usr/bin/{name}"
+
+    # Single-server selection avoids PG 17+ transaction_timeout on PG 16 and uses v19 for PG 19
+    dump16, major16, err16 = db_runtime.select_pg_tool_for_server("pg_dump", 16, which_fn=which_ok, pgdg_root=tmp_path)
+    assert err16 is None
+    assert major16 == 16
+    assert str(tmp_path / "16" / "bin" / "pg_dump") == dump16
+
+    dump19, major19, err19 = db_runtime.select_pg_tool_for_server("pg_dump", 19, which_fn=which_ok, pgdg_root=tmp_path)
+    assert err19 is None
+    assert major19 == 19
+    assert str(tmp_path / "19" / "bin" / "pg_dump") == dump19
+
+    # Migration tool selection matrix: 16->16 uses 16, 16->19 & 19->19 use 19, 19->16 is rejected
+    d_16_16, r_16_16, e_16_16 = db_runtime.select_pg_migration_tools(16, 16, which_fn=which_ok, pgdg_root=tmp_path)
+    assert e_16_16 is None
+    assert "16" in d_16_16 and "16" in r_16_16
+
+    d_16_19, r_16_19, e_16_19 = db_runtime.select_pg_migration_tools(16, 19, which_fn=which_ok, pgdg_root=tmp_path)
+    assert e_16_19 is None
+    assert "19" in d_16_19 and "19" in r_16_19
+
+    d_19_19, r_19_19, e_19_19 = db_runtime.select_pg_migration_tools(19, 19, which_fn=which_ok, pgdg_root=tmp_path)
+    assert e_19_19 is None
+    assert "19" in d_19_19 and "19" in r_19_19
+
+    _, _, e_19_16 = db_runtime.select_pg_migration_tools(19, 16, which_fn=which_ok, pgdg_root=tmp_path)
+    assert e_19_16 is not None
+    assert "Migrating down from PostgreSQL 19 to PostgreSQL 16" in e_19_16
+
+    # Missing PG 19 binary reports clear upgrade diagnostic
+    only_16_root = tmp_path / "only16"
+    (only_16_root / "16" / "bin").mkdir(parents=True)
+    for tool in ("pg_dump", "pg_restore"):
+        (only_16_root / "16" / "bin" / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+
+    missing_bin, found_major, err_missing = db_runtime.select_pg_tool_for_server(
+        "pg_restore", 19, which_fn=which_ok, pgdg_root=only_16_root
+    )
+    assert missing_bin is None
+    assert found_major == 16
+    assert "older than PostgreSQL 19" in (err_missing or "")
+
+
+def test_preflight_and_migration_to_external_postgresql_19(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://srcu:src_pw_123@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    pgdg_dir = tmp_path / "pgdg"
+    for ver in ("16", "19"):
+        bdir = pgdg_dir / ver / "bin"
+        bdir.mkdir(parents=True)
+        for tool in ("pg_dump", "pg_restore"):
+            (bdir / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(db_runtime, "_PGDG_BIN_ROOT", pgdg_dir)
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    target = mig.TargetDbConfig(
+        host="pg19.remote.internal",
+        port=5432,
+        dbname="valhalla_pg19",
+        user="tgtu",
+        password="pg19_SECRET_pw!42",
+        sslmode="require",
+    )
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=190001, version_str="PostgreSQL 19.1", create_priv=True, table_count=0)),
+    )
+    res_19 = mig.test_target_database(target)
+    assert res_19.ok is True
+    assert res_19.pg_version == "PostgreSQL 19.1"
+    assert res_19.pg_version_num == 190001
+    assert any(c.key == "version" and c.passed and "15–19" in c.label for c in res_19.checks)
+
+    # PG 20+ rejected clearly
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=200000, version_str="PostgreSQL 20.0", create_priv=True, table_count=0)),
+    )
+    res_20 = mig.test_target_database(target)
+    assert res_20.ok is False
+    assert any(c.key == "version" and not c.passed and "15–19" in c.detail for c in res_20.checks)
+
+    # Full migration from local PG 16 -> external PG 19 selects v19 binaries
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=190001, version_str="PostgreSQL 19.1", create_priv=True, table_count=0)),
+    )
+    monkeypatch.setattr(mig, "_get_source_pg_major", lambda info: 16)
+
+    executed_bins = []
+
+    class _DummyScalar:
+        def scalar(self):
+            return 1
+
+    class _DummySession:
+        def execute(self, stmt):
+            return _DummyScalar()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    def _fake_run(cmd, env=None, capture_output=False, timeout=None, check=False):
+        executed_bins.append(cmd[0])
+        if Path(cmd[0]).name == "pg_dump":
+            file_arg = cmd[cmd.index("-f") + 1]
+            Path(file_arg).write_bytes(b"PGDMP_19")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_run)
+    monkeypatch.setattr(mig, "_verify_source_and_target_integrity", lambda **kw: ("head19", {"users": 2}))
+    monkeypatch.setattr(mig, "reload_database_engine", lambda force=False: 1)
+    monkeypatch.setattr(mig, "check_db_connectivity", lambda: (True, None))
+    monkeypatch.setattr(database, "SessionLocal", lambda: _DummySession())
+
+    migrated = mig.migrate_to_target_database(target)
+    assert migrated.ok is True
+    assert migrated.generation == 1
+    assert len(executed_bins) == 2
+    assert str(pgdg_dir / "19" / "bin" / "pg_dump") == executed_bins[0]
+    assert str(pgdg_dir / "19" / "bin" / "pg_restore") == executed_bins[1]
+    saved = db_runtime.load_runtime_db_config()
+    assert saved is not None
+    assert saved.host == "pg19.remote.internal"
+    assert db_runtime.get_effective_db_info(include_secrets=False).mode == "external"
