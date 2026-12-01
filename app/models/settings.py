@@ -82,3 +82,20 @@ class CaptchaSettings(Base):
         default=now_utc,
         onupdate=now_utc,
     )
+
+
+class SystemSettings(Base):
+    """Singleton configuration for runtime system state such as Maintenance Mode."""
+
+    __tablename__ = "system_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="singleton"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=1)
+    maintenance_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    maintenance_message: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=now_utc,
+        onupdate=now_utc,
+    )

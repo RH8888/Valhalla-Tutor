@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
@@ -33,8 +34,8 @@ from app.models.settings import TelegramBackupSettings
 
 logger = logging.getLogger(__name__)
 
-# Leave 2 MB headroom below Telegram Bot API's 50 MB (52,428,800 B) limit for multipart framing.
-TELEGRAM_MAX_PART_BYTES = 48 * 1024 * 1024
+# Leave 5 MB headroom below Telegram Bot API's 50 MB (52,428,800 B) limit for multipart framing.
+TELEGRAM_MAX_PART_BYTES = 45 * 1024 * 1024
 TELEGRAM_API_BASE = "https://api.telegram.org"
 _SCHEDULER_ADVISORY_LOCK_ID = 88421001
 _DAILY_TIME_RE = re.compile(r"^(\d{2}):(\d{2})$")
@@ -327,20 +328,35 @@ def _send_document_part(
     chat_id: str,
     part_path: Path,
     caption: str,
+    *,
+    max_rate_limit_retries: int = 3,
+    sleep_fn=time.sleep,
 ) -> None:
     url = f"{TELEGRAM_API_BASE}/bot{bot_token}/sendDocument"
-    with open(part_path, "rb") as f:
-        resp = http_client.post(
-            url,
-            data={"chat_id": chat_id, "caption": caption[:1024]},
-            files={"document": (part_path.name, f, "application/octet-stream")},
-        )
-    data = {}
-    try:
-        data = resp.json()
-    except Exception:
-        pass
-    if resp.status_code != 200 or data.get("ok") is not True:
+    for attempt in range(max_rate_limit_retries + 1):
+        with open(part_path, "rb") as f:
+            resp = http_client.post(
+                url,
+                data={"chat_id": chat_id, "caption": caption[:1024]},
+                files={"document": (part_path.name, f, "application/octet-stream")},
+            )
+        data = {}
+        try:
+            data = resp.json()
+        except Exception:
+            pass
+        if resp.status_code == 200 and data.get("ok") is True:
+            return
+        if resp.status_code == 429 and attempt < max_rate_limit_retries:
+            retry_after = 2
+            params = data.get("parameters")
+            if isinstance(params, dict) and params.get("retry_after") is not None:
+                try:
+                    retry_after = max(1, min(30, int(params["retry_after"])))
+                except (TypeError, ValueError):
+                    retry_after = 2
+            sleep_fn(retry_after)
+            continue
         desc = data.get("description") or f"HTTP {resp.status_code}"
         raise RuntimeError(f"Telegram upload failed for {part_path.name}: {desc}")
 
@@ -351,6 +367,8 @@ def deliver_backup_to_telegram(
     *,
     max_part_bytes: int = TELEGRAM_MAX_PART_BYTES,
     client: Optional[httpx.Client] = None,
+    inter_part_delay: Optional[float] = None,
+    sleep_fn=time.sleep,
 ) -> TelegramDeliveryResult:
     """
     Deliver a backup archive to Telegram, splitting if > max_part_bytes.
@@ -420,7 +438,11 @@ def deliver_backup_to_telegram(
                     rec.chat_id,
                     part_path,
                     caption,
+                    sleep_fn=sleep_fn,
                 )
+                delay_secs = (1.0 if client is None else 0.0) if inter_part_delay is None else inter_part_delay
+                if idx < total_parts and delay_secs > 0:
+                    sleep_fn(delay_secs)
 
         ok_msg = f"Delivered {backup_path.name} in {total_parts} part(s) ({total_size} bytes)."
         _record_status(db, rec, success=True, message=ok_msg)

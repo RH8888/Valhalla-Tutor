@@ -2,7 +2,8 @@ import uuid
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
+from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -11,6 +12,11 @@ from app.core.templates import templates
 from app.models.plan import PlanAssignment, PlanStatus
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.auth_service import (
+    list_active_sessions_for_user,
+    revoke_other_user_sessions,
+    revoke_session_by_id,
+)
 from app.services.academic_service import get_student_effective_subjects
 from app.services.plan_service import (
     AssignmentNotFoundError,
@@ -384,4 +390,69 @@ def post_undo_assignment(
         )
 
     return HTMLResponse('<div class="text-xs text-slate-600 font-semibold">Pending</div>')
+
+
+@router.get("/sessions", response_class=HTMLResponse)
+def get_student_sessions_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    sessions = list_active_sessions_for_user(
+        db,
+        current_user.id,
+        current_session_id=current_session.id,
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="student/sessions.html",
+        context={
+            "sessions": sessions,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/sessions/revoke-others")
+def post_student_revoke_other_sessions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    revoked_count = revoke_other_user_sessions(
+        db,
+        user_id=current_user.id,
+        keep_session_id=current_session.id,
+    )
+    return RedirectResponse(
+        url=f"/student/sessions?msg={quote(f'Signed out {revoked_count} other device(s).', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/sessions/{session_id}/revoke")
+def post_student_revoke_session(
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    if session_id == current_session.id:
+        return RedirectResponse(
+            url=f"/student/sessions?err={quote('Use Sign Out to end your current session.', safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    ok = revoke_session_by_id(db, session_id=session_id, user_id=current_user.id)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return RedirectResponse(
+        url=f"/student/sessions?msg={quote('Session revoked.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 

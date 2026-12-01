@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,6 +47,19 @@ class UserSession(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
+        default=now_utc,
+    )
+    ip_address: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+    user_agent: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
         default=now_utc,
     )
 

@@ -499,7 +499,14 @@
                 <div id="tutor-reminders-container" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML"></div>
                 {% endif %}
                 {% if current_user %}
+                {% if current_user.role == "STUDENT" %}
+                <a href="/student/sessions" title="{{ _('Active Sessions') }}"
+                   class="text-sm font-medium text-slate-700 hover:text-indigo-600 transition">
+                    {{ current_user.full_name }}
+                </a>
+                {% else %}
                 <span class="text-sm font-medium text-slate-700">{{ current_user.full_name }}</span>
+                {% endif %}
                 <span
                     class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {% if current_user.role == 'TUTOR' %}bg-indigo-100 text-indigo-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
                     {{ current_user.role | fa_role }}
@@ -559,6 +566,12 @@
         {% include "partials/mobile_nav_drawer.html" %}
     </nav>
     <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6 overflow-x-hidden">
+        {% if current_user and current_user.role == "TUTOR" and request and request.state.maintenance_active %}
+        <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <span class="font-bold">🛠️ {{ _('Maintenance Mode is currently active — students see an HTTP 503 maintenance notice.') }}</span>
+            <a href="/tutor/settings/system" class="font-bold underline hover:text-amber-700">{{ _('Manage') }}</a>
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
     <div id="modal-container"></div>

@@ -16,10 +16,17 @@
                 <div class="text-[10px] text-slate-500 bidi-ltr text-start" dir="ltr">@{{ current_user.username }}</div>
             </div>
         </div>
-        <span
-            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold {% if current_user.role == 'TUTOR' %}bg-indigo-100 text-indigo-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
-            {{ current_user.role | fa_role }}
-        </span>
+        <div class="flex items-center gap-1.5">
+            {% if current_user.role == "STUDENT" %}
+            <a href="/student/sessions" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
+                {{ _('Active Sessions') }}
+            </a>
+            {% endif %}
+            <span
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold {% if current_user.role == 'TUTOR' %}bg-indigo-100 text-indigo-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                {{ current_user.role | fa_role }}
+            </span>
+        </div>
     </div>
 
     <!-- Language Selector Strip -->

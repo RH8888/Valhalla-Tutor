@@ -1,0 +1,56 @@
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+            <h3 class="text-base font-bold text-slate-900">{{ _('Active Sessions') }}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+                {{ _('Devices currently signed in to your account.') }}
+            </p>
+        </div>
+        {% if sessions|length > 1 %}
+        <form method="POST" action="{{ revoke_others_action }}">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <button type="submit"
+                    class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+                {{ _('Log out all other devices') }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if sessions %}
+    <div class="space-y-2.5">
+        {% for sess in sessions %}
+        <div class="p-3.5 rounded-xl border {% if sess.is_current %}border-emerald-200 bg-emerald-50/40{% else %}border-slate-200 bg-slate-50/60{% endif %} flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-bold text-slate-900">{{ _(sess.device_label) }}</span>
+                    {% if sess.is_current %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                        {{ _('Current device') }}
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500">
+                    <span>{{ _('IP') }}: <code class="font-mono font-semibold text-slate-700 bidi-ltr" dir="ltr">{{ sess.ip_address }}</code></span>
+                    <span>{{ _('Last active') }}: <span class="font-semibold text-slate-700 tnum">{{ sess.last_seen_at | local_dt(current_user.timezone) }}</span></span>
+                    <span>{{ _('Signed in') }}: <span class="tnum">{{ sess.created_at | local_dt(current_user.timezone) }}</span></span>
+                </div>
+            </div>
+            {% if not sess.is_current %}
+            <form method="POST" action="{{ revoke_action_prefix }}/{{ sess.id }}/revoke" class="shrink-0">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit"
+                        class="px-3 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 font-bold transition">
+                    {{ _('Revoke') }}
+                </button>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-4 rounded-xl bg-slate-50 text-slate-400 text-xs text-center">
+        {{ _('No active sessions found.') }}
+    </div>
+    {% endif %}
+</div>

@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime
-from typing import Optional, Tuple
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -42,8 +42,66 @@ def authenticate_user(db: Session, identifier: str, password: str) -> Optional[U
     return user
 
 
+SESSION_LAST_SEEN_THROTTLE = timedelta(minutes=5)
+
+
+def _truncate_field(value: Optional[str], max_len: int) -> Optional[str]:
+    if not value:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    return cleaned[:max_len]
+
+
+def parse_user_agent_summary(user_agent: Optional[str]) -> str:
+    """Return a concise, human-readable browser/OS label from a User-Agent header."""
+    if not user_agent or not user_agent.strip():
+        return "Unknown device"
+    ua = user_agent.lower()
+
+    browser = "Browser"
+    if "edg/" in ua or "edge/" in ua:
+        browser = "Edge"
+    elif "opr/" in ua or "opera" in ua:
+        browser = "Opera"
+    elif "chrome/" in ua or "crios/" in ua:
+        browser = "Chrome"
+    elif "firefox/" in ua or "fxios/" in ua:
+        browser = "Firefox"
+    elif "safari/" in ua:
+        browser = "Safari"
+    elif "curl/" in ua:
+        browser = "curl"
+    elif "python" in ua or "httpx" in ua:
+        browser = "API Client"
+
+    os_name = ""
+    if "iphone" in ua:
+        os_name = "iPhone"
+    elif "ipad" in ua:
+        os_name = "iPad"
+    elif "android" in ua:
+        os_name = "Android"
+    elif "windows" in ua:
+        os_name = "Windows"
+    elif "mac os x" in ua or "macintosh" in ua:
+        os_name = "macOS"
+    elif "linux" in ua:
+        os_name = "Linux"
+
+    if os_name:
+        return f"{browser} on {os_name}"
+    return browser
+
+
 def create_session(
-    db: Session, user: User, *, remember_me: bool = True
+    db: Session,
+    user: User,
+    *,
+    remember_me: bool = True,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
 ) -> Tuple[str, UserSession]:
     """Create a fixed server-side session (14d with remember_me, 12h without). Returns (raw_token, session_record)."""
     raw_token = generate_session_token()
@@ -59,11 +117,30 @@ def create_session(
         created_at=created_at,
         expires_at=expires_at,
         is_revoked=False,
+        ip_address=_truncate_field(ip_address, 64),
+        user_agent=_truncate_field(user_agent, 255),
+        last_seen_at=created_at,
     )
     db.add(session_record)
     db.commit()
     db.refresh(session_record)
     return raw_token, session_record
+
+
+def touch_session_last_seen_if_stale(
+    db: Session,
+    session_record: UserSession,
+    *,
+    now: Optional[datetime] = None,
+) -> bool:
+    """Update last_seen_at only when missing or older than SESSION_LAST_SEEN_THROTTLE."""
+    current_time = to_utc(now) if now is not None else now_utc()
+    last_seen = session_record.last_seen_at
+    if last_seen is not None and (current_time - to_utc(last_seen)) < SESSION_LAST_SEEN_THROTTLE:
+        return False
+    session_record.last_seen_at = current_time
+    db.commit()
+    return True
 
 
 def get_user_and_session_by_token(
@@ -123,6 +200,86 @@ def revoke_all_user_sessions(db: Session, user_id: uuid.UUID) -> int:
     rows = (
         db.query(UserSession)
         .filter(UserSession.user_id == user_id, UserSession.is_revoked.is_(False))
+        .all()
+    )
+    for s in rows:
+        s.is_revoked = True
+    db.commit()
+    return len(rows)
+
+
+def list_active_sessions_for_user(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    current_session_id: Optional[uuid.UUID] = None,
+) -> List[Dict[str, Any]]:
+    """Return all active (non-revoked, non-expired) sessions for `user_id`."""
+    current_time = now_utc()
+    max_login_cutoff = current_time - MAX_LOGIN_LIFETIME
+    rows = (
+        db.query(UserSession)
+        .filter(
+            UserSession.user_id == user_id,
+            UserSession.is_revoked.is_(False),
+            UserSession.expires_at > current_time,
+            UserSession.created_at > max_login_cutoff,
+        )
+        .order_by(UserSession.last_seen_at.desc().nullslast(), UserSession.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": s.id,
+            "ip_address": s.ip_address or "—",
+            "user_agent": s.user_agent or "",
+            "device_label": parse_user_agent_summary(s.user_agent),
+            "created_at": s.created_at,
+            "last_seen_at": s.last_seen_at or s.created_at,
+            "expires_at": s.expires_at,
+            "is_current": bool(current_session_id is not None and s.id == current_session_id),
+        }
+        for s in rows
+    ]
+
+
+def revoke_session_by_id(
+    db: Session,
+    *,
+    session_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> bool:
+    """Revoke a single active session strictly owned by `user_id`."""
+    row = (
+        db.query(UserSession)
+        .filter(
+            UserSession.id == session_id,
+            UserSession.user_id == user_id,
+            UserSession.is_revoked.is_(False),
+        )
+        .first()
+    )
+    if not row:
+        return False
+    row.is_revoked = True
+    db.commit()
+    return True
+
+
+def revoke_other_user_sessions(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    keep_session_id: uuid.UUID,
+) -> int:
+    """Revoke all active sessions for `user_id` except `keep_session_id`."""
+    rows = (
+        db.query(UserSession)
+        .filter(
+            UserSession.user_id == user_id,
+            UserSession.id != keep_session_id,
+            UserSession.is_revoked.is_(False),
+        )
         .all()
     )
     for s in rows:

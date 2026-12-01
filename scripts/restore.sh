@@ -17,9 +17,10 @@ BACKUP_FILE=""
 
 usage() {
     cat <<'EOF'
-Usage: restore.sh [OPTIONS] <backup_file>
+Usage: restore.sh [OPTIONS] <backup_file_or_part001_or_dir>
 
-Verify and safely restore a Valhalla Tutor backup (.tar.gz or .tar.gz.enc).
+Verify and safely restore a Valhalla Tutor backup (.tar.gz, .tar.gz.enc,
+a .part001 multi-part file, or a directory containing .part001..partNNN files).
 
 Options:
   --yes, -y               Skip interactive confirmation prompt (for automation)
@@ -92,7 +93,14 @@ die() {
 }
 
 [[ -n "$BACKUP_FILE" ]] || { usage >&2; exit 1; }
-[[ -r "$BACKUP_FILE" ]] || die "Backup file not found or not readable: $BACKUP_FILE"
+[[ -e "$BACKUP_FILE" ]] || die "Backup path not found: $BACKUP_FILE"
+if [[ -f "$BACKUP_FILE" ]]; then
+    [[ -r "$BACKUP_FILE" ]] || die "Backup file not readable: $BACKUP_FILE"
+elif [[ -d "$BACKUP_FILE" ]]; then
+    [[ -r "$BACKUP_FILE" && -x "$BACKUP_FILE" ]] || die "Backup directory not accessible: $BACKUP_FILE"
+else
+    die "Unsupported backup path: $BACKUP_FILE"
+fi
 
 if [[ -f "$ENV_FILE" ]]; then
     set -a
@@ -131,24 +139,71 @@ cleanup() {
 trap cleanup EXIT ERR INT TERM
 
 BUNDLE_PATH="$WORK_DIR/bundle.tar.gz"
+SOURCE_ARCHIVE="$BACKUP_FILE"
+BASE_ARCHIVE_NAME="$(basename "$BACKUP_FILE")"
 
-if [[ "$BACKUP_FILE" == *.enc ]]; then
+if [[ -d "$BACKUP_FILE" || "$BACKUP_FILE" =~ \.part[0-9]{3,}$ ]]; then
+    PART_LIST=()
+    BASE_PREFIX=""
+    if [[ -d "$BACKUP_FILE" ]]; then
+        mapfile -t PART_LIST < <(
+            LC_ALL=C find "$BACKUP_FILE" -maxdepth 1 -type f -name '*.part[0-9][0-9][0-9]*' | sort
+        )
+        [[ "${#PART_LIST[@]}" -gt 0 ]] || die "No multi-part backup files (*.part001...) found in directory: $BACKUP_FILE"
+        FIRST_NAME="$(basename "${PART_LIST[0]}")"
+        BASE_PREFIX="${FIRST_NAME%.part*}"
+        BASE_DIR="$BACKUP_FILE"
+    else
+        PART_FILE_NAME="$(basename "$BACKUP_FILE")"
+        BASE_PREFIX="${PART_FILE_NAME%.part*}"
+        BASE_DIR="$(dirname "$BACKUP_FILE")"
+        mapfile -t PART_LIST < <(
+            LC_ALL=C find "$BASE_DIR" -maxdepth 1 -type f -name "${BASE_PREFIX}.part[0-9][0-9][0-9]*" | sort
+        )
+        [[ "${#PART_LIST[@]}" -gt 0 ]] || die "No matching multi-part files found for prefix: $BASE_PREFIX"
+    fi
+
+    EXPECTED_IDX=1
+    for part in "${PART_LIST[@]}"; do
+        part_base="$(basename "$part")"
+        part_prefix="${part_base%.part*}"
+        [[ "$part_prefix" == "$BASE_PREFIX" ]] || die "Mixed backup prefixes found in directory ($part_prefix != $BASE_PREFIX)"
+        part_num_str="${part_base##*.part}"
+        [[ "$part_num_str" =~ ^[0-9]+$ ]] || die "Invalid part suffix on file: $part_base"
+        part_num=$((10#$part_num_str))
+        if [[ "$part_num" -ne "$EXPECTED_IDX" ]]; then
+            die "Missing backup part $(printf '%03d' "$EXPECTED_IDX") before $part_base"
+        fi
+        EXPECTED_IDX=$((EXPECTED_IDX + 1))
+    done
+
+    REASSEMBLED_PATH="$WORK_DIR/$BASE_PREFIX"
+    log "Reassembling ${#PART_LIST[@]} multi-part archive segments into $BASE_PREFIX..."
+    cat "${PART_LIST[@]}" > "$REASSEMBLED_PATH"
+    chmod 600 "$REASSEMBLED_PATH" 2>/dev/null || true
+    REASSEMBLED_SHA="$(sha256sum "$REASSEMBLED_PATH" | awk '{print $1}')"
+    log "Reassembled archive SHA-256: $REASSEMBLED_SHA"
+    SOURCE_ARCHIVE="$REASSEMBLED_PATH"
+    BASE_ARCHIVE_NAME="$BASE_PREFIX"
+fi
+
+if [[ "$BASE_ARCHIVE_NAME" == *.enc ]]; then
     command -v openssl >/dev/null 2>&1 || die "openssl is required to decrypt .enc backups"
     log "Decrypting backup archive..."
     if [[ -n "$PASSPHRASE_FILE" ]]; then
         [[ -r "$PASSPHRASE_FILE" ]] || die "Passphrase file not readable: $PASSPHRASE_FILE"
         openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
-            -in "$BACKUP_FILE" -out "$BUNDLE_PATH" -pass "file:$PASSPHRASE_FILE" \
+            -in "$SOURCE_ARCHIVE" -out "$BUNDLE_PATH" -pass "file:$PASSPHRASE_FILE" \
             || die "Decryption failed (check passphrase)"
     elif [[ -n "${BACKUP_ENCRYPTION_KEY:-}" ]]; then
         openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
-            -in "$BACKUP_FILE" -out "$BUNDLE_PATH" -pass env:BACKUP_ENCRYPTION_KEY \
+            -in "$SOURCE_ARCHIVE" -out "$BUNDLE_PATH" -pass env:BACKUP_ENCRYPTION_KEY \
             || die "Decryption failed (check BACKUP_ENCRYPTION_KEY)"
     else
         die "Encrypted backup requires BACKUP_ENCRYPTION_KEY or --passphrase-file"
     fi
 else
-    cp "$BACKUP_FILE" "$BUNDLE_PATH"
+    cp "$SOURCE_ARCHIVE" "$BUNDLE_PATH"
 fi
 
 log "Verifying bundle archive integrity..."

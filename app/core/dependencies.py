@@ -7,7 +7,10 @@ from starlette.datastructures import FormData
 from app.core.database import get_db
 from app.models.session import UserSession
 from app.models.user import User, UserRole
-from app.services.auth_service import get_user_and_session_by_token
+from app.services.auth_service import (
+    get_user_and_session_by_token,
+    touch_session_last_seen_if_stale,
+)
 
 SESSION_COOKIE_NAME = "valhalla_session"
 
@@ -29,6 +32,14 @@ def get_current_user_and_session(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Inactive or invalid session",
         )
+
+    try:
+        touch_session_last_seen_if_stale(db, session_obj)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
     request.state.user = user
     request.state.session = session_obj

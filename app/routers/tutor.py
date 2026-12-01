@@ -34,6 +34,11 @@ from app.services.meeting_service import (
     get_dashboard_meetings,
     list_student_meetings,
 )
+from app.services.auth_service import (
+    list_active_sessions_for_user,
+    revoke_all_user_sessions,
+    revoke_session_by_id,
+)
 from app.services.user_service import (
     UserAlreadyExistsError,
     UserNotFoundError,
@@ -176,6 +181,7 @@ def get_student_detail(
     custom_subject_ids = {s.id for s in student.custom_subjects}
     monitoring_data = get_student_monitoring_data(db, student_id, tutor_id=current_user.id)
     student_upcoming, student_previous = list_student_meetings(db, student_id, tutor_id=current_user.id)
+    student_sessions = list_active_sessions_for_user(db, student.id)
 
     return templates.TemplateResponse(
         request=request,
@@ -189,12 +195,49 @@ def get_student_detail(
             "monitoring": monitoring_data,
             "student_upcoming_meetings": student_upcoming,
             "student_previous_meetings": student_previous,
+            "student_sessions": student_sessions,
             "supported_grades": ["10", "11", "12"],
             "message": msg,
             "error": err,
             "current_user": current_user,
             "current_session": current_session,
         },
+    )
+
+
+@router.post("/students/{student_id}/sessions/revoke-all")
+def post_revoke_all_student_sessions(
+    student_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    student = get_student_by_id(db, student_id)
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    revoked_count = revoke_all_user_sessions(db, student.id)
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?msg={quote(f'Revoked {revoked_count} active session(s) for student.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/students/{student_id}/sessions/{session_id}/revoke")
+def post_revoke_single_student_session(
+    student_id: uuid.UUID,
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    student = get_student_by_id(db, student_id)
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    ok = revoke_session_by_id(db, session_id=session_id, user_id=student.id)
+    if not ok:
+        return RedirectResponse(
+            url=f"/tutor/students/{student_id}?err={quote('Active session not found or already revoked.', safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?msg={quote('Student session revoked.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 
 

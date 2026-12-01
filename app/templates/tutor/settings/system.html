@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{{ _('System Status') }} - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    {% with active_tab='system' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    <div>
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('System Status & Maintenance') }}</h2>
+        <p class="text-sm text-slate-500 mt-1">
+            {{ _('Monitor server storage, active logins, backup health, and control Maintenance Mode across all application workers.') }}
+        </p>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ _(msg) }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ _(err) }}
+    </div>
+    {% endif %}
+
+    <!-- System Health Metrics -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h3 class="text-base font-bold text-slate-900">{{ _('System Health Metrics') }}</h3>
+            <span class="text-xs font-mono font-semibold text-slate-500 bidi-ltr" dir="ltr">
+                Python {{ app_stats.python_version }} &middot; FastAPI {{ app_stats.fastapi_version }}
+            </span>
+        </div>
+
+        <!-- Disk Usage Bar -->
+        <div class="p-4 rounded-xl border {% if disk_stats.disk_warning %}border-amber-200 bg-amber-50/60{% else %}border-slate-200 bg-slate-50/70{% endif %} space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-slate-900">{{ _('Disk Partition Usage') }}</span>
+                <span class="font-mono font-bold {% if disk_stats.disk_warning %}text-amber-700{% else %}text-slate-700{% endif %} tnum bidi-ltr" dir="ltr">
+                    {{ disk_stats.disk_used_pretty }} / {{ disk_stats.disk_total_pretty }} ({{ disk_stats.disk_percent }}%)
+                </span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                <div class="h-full rounded-full {% if disk_stats.disk_warning %}bg-amber-500{% else %}bg-indigo-600{% endif %}"
+                     style="width: {{ [disk_stats.disk_percent, 100]|min }}%;"></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
+                <span>{{ _('Free Space') }}: <strong class="text-slate-700 bidi-ltr" dir="ltr">{{ disk_stats.disk_free_pretty }}</strong></span>
+                {% if disk_stats.disk_warning %}
+                <span class="font-bold text-amber-800">{{ _('Warning: Disk usage exceeds 80%') }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Summary Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('Uploads Directory') }}</span>
+                <span class="font-bold text-slate-900 mt-1 block tnum bidi-ltr" dir="ltr">{{ disk_stats.uploads_pretty }}</span>
+                <span class="text-[11px] text-slate-500 mt-0.5 block tnum">{{ disk_stats.uploads_files | fa_digits }} {{ _('files') }}</span>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('PostgreSQL Database Size') }}</span>
+                <span class="font-bold text-slate-900 mt-1 block tnum bidi-ltr" dir="ltr">{{ app_stats.db_size_pretty }}</span>
+                <span class="text-[11px] text-slate-500 mt-0.5 block">{{ app_stats.environment }} &middot; {{ app_stats.default_timezone }}</span>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span class="text-slate-400 font-semibold block">{{ _('Active Users & Sessions') }}</span>
+                <span class="font-bold text-slate-900 mt-1 block tnum">{{ app_stats.active_sessions_count | fa_digits }} {{ _('active sessions') }}</span>
+                <span class="text-[11px] text-slate-500 mt-0.5 block tnum">{{ app_stats.active_students | fa_digits }} / {{ app_stats.total_students | fa_digits }} {{ _('students') }}</span>
+            </div>
+        </div>
+
+        <!-- Last Telegram Backup Card -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div>
+                <span class="text-slate-400 font-semibold block">{{ _('Last Telegram Backup') }}</span>
+                <span class="text-slate-800 font-semibold mt-0.5 block">
+                    {% if app_stats.last_backup_at %}
+                        {{ app_stats.last_backup_at | local_dt(current_user.timezone) }}
+                    {% else %}
+                        {{ _('No backup recorded yet') }}
+                    {% endif %}
+                </span>
+                {% if app_stats.last_backup_message %}
+                <span class="text-[11px] text-slate-500 block mt-0.5">{{ app_stats.last_backup_message }}</span>
+                {% endif %}
+            </div>
+            <div>
+                {% if app_stats.last_backup_success is sameas true %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">{{ _('Success') }}</span>
+                {% elif app_stats.last_backup_success is sameas false %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">{{ _('Failed') }}</span>
+                {% else %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">{{ _('Pending') }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Maintenance Mode Control -->
+    <form method="POST" action="/tutor/settings/system/maintenance" class="bg-white rounded-2xl border {% if app_stats.maintenance_enabled %}border-amber-300{% else %}border-slate-200{% endif %} shadow-xs p-5 sm:p-6 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">{{ _('Maintenance Mode') }}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    {{ _('When enabled, students and anonymous visitors receive an HTTP 503 maintenance notice while tutors keep full access.') }}
+                </p>
+            </div>
+            {% if app_stats.maintenance_enabled %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">{{ _('Active') }}</span>
+            {% else %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">{{ _('Inactive') }}</span>
+            {% endif %}
+        </div>
+
+        <label class="flex items-start gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+            <input type="checkbox" name="enabled" value="1" {% if app_stats.maintenance_enabled %}checked{% endif %}
+                   class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            <span>{{ _('Enable Maintenance Mode (HTTP 503 for students and visitors)') }}</span>
+        </label>
+
+        <div class="space-y-1.5">
+            <label for="maintenance_message" class="block text-xs font-semibold text-slate-700">{{ _('Custom Maintenance Notice (Optional)') }}</label>
+            <textarea id="maintenance_message" name="message" rows="2" maxlength="500"
+                      placeholder="{{ _('Valhalla Tutor is temporarily unavailable while we perform system maintenance. Please check back in a few minutes.') }}"
+                      class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500">{{ app_stats.maintenance_message }}</textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <code class="bidi-ltr font-mono text-[11px] px-2.5 py-1 rounded bg-slate-100 text-slate-700" dir="ltr">python -m app.cli disable-maintenance</code>
+            <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">
+                {{ _('Save Maintenance Settings') }}
+            </button>
+        </div>
+    </form>
+
+    <!-- Tutor Active Sessions -->
+    {% set revoke_action_prefix = '/tutor/settings/system/sessions' %}
+    {% set revoke_others_action = '/tutor/settings/system/sessions/revoke-others' %}
+    {% include "partials/active_sessions_card.html" %}
+</div>
+{% endblock %}

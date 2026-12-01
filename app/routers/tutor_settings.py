@@ -1,9 +1,10 @@
 import asyncio
 import logging
+import uuid
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
@@ -30,6 +31,16 @@ from app.services.db_migration_service import (
     sanitize_db_error,
     test_target_database,
     validate_target_db_config,
+)
+from app.services.auth_service import (
+    list_active_sessions_for_user,
+    revoke_other_user_sessions,
+    revoke_session_by_id,
+)
+from app.services.system_service import (
+    collect_db_and_app_stats,
+    collect_disk_and_uploads_stats,
+    set_maintenance_state,
 )
 from app.services.captcha_service import (
     CaptchaValidationError,
@@ -908,5 +919,89 @@ async def post_rollback_to_local_database(
 
     return RedirectResponse(
         url=f"/tutor/settings/database?msg={quote(result.message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/system", response_class=HTMLResponse)
+async def get_system_settings_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    disk_stats = await asyncio.to_thread(collect_disk_and_uploads_stats)
+    app_stats = collect_db_and_app_stats(db)
+    sessions = list_active_sessions_for_user(
+        db,
+        current_user.id,
+        current_session_id=current_session.id,
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/system.html",
+        context={
+            "disk_stats": disk_stats,
+            "app_stats": app_stats,
+            "sessions": sessions,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/system/maintenance")
+def post_toggle_maintenance_mode(
+    enabled: Optional[str] = Form(None),
+    message: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    is_enabled = _is_truthy_flag(enabled)
+    set_maintenance_state(db, enabled=is_enabled, message=message)
+    status_msg = "Maintenance Mode enabled." if is_enabled else "Maintenance Mode disabled."
+    return RedirectResponse(
+        url=f"/tutor/settings/system?msg={quote(status_msg)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/system/sessions/revoke-others")
+def post_tutor_revoke_other_sessions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    revoked_count = revoke_other_user_sessions(
+        db,
+        user_id=current_user.id,
+        keep_session_id=current_session.id,
+    )
+    return RedirectResponse(
+        url=f"/tutor/settings/system?msg={quote(f'Signed out {revoked_count} other device(s).')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/system/sessions/{session_id}/revoke")
+def post_tutor_revoke_session(
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    if session_id == current_session.id:
+        return RedirectResponse(
+            url=f"/tutor/settings/system?err={quote('Use Sign Out to end your current session.')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    ok = revoke_session_by_id(db, session_id=session_id, user_id=current_user.id)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return RedirectResponse(
+        url=f"/tutor/settings/system?msg={quote('Session revoked.')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )

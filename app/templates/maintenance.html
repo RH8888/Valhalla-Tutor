@@ -1,0 +1,163 @@
+{% set active_locale = get_locale() if get_locale is defined else 'en' %}
+{% set rtl = is_rtl() if is_rtl is defined else (active_locale == 'fa') %}
+<!DOCTYPE html>
+<html lang="{{ active_locale }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ _('Maintenance Mode') }} — {{ _('app_name') }}</title>
+  <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+  <link rel="shortcut icon" href="/icons/favicon.ico" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('valhalla_theme');
+        var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var theme = dark ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --amber-text: #92400e;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --sec-bg: #f1f5f9;
+      --sec-hover: #e2e8f0;
+      --sec-text: #1e293b;
+      --shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.22);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #070b14;
+      --surface: #0f172a;
+      --surface-muted: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --border: #334155;
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --amber-border: rgba(245, 158, 11, 0.35);
+      --amber-text: #fcd34d;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --sec-bg: #1e293b;
+      --sec-hover: #334155;
+      --sec-text: #f1f5f9;
+      --shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100svh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: {{ "'Vazirmatn', Tahoma, 'Segoe UI', system-ui, sans-serif" if rtl else "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }};
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      line-height: 1.65;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 28px;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-text);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .message {
+      font-size: 14px;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 22px;
+      word-break: break-word;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-secondary {
+      background: var(--sec-bg);
+      color: var(--sec-text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: var(--sec-hover); }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <div class="badge">🛠️ {{ _('Maintenance Mode') }}</div>
+    <h1>{{ _('We are performing scheduled maintenance') }}</h1>
+    <p class="message">
+      {{ maintenance_message or _('Valhalla Tutor is temporarily unavailable while we perform system maintenance. Please check back in a few minutes.') }}
+    </p>
+    <div class="actions">
+      <a href="/" class="btn btn-primary">{{ _('Retry') }}</a>
+      <a href="/auth/login" class="btn btn-secondary">{{ _('Tutor Sign In') }}</a>
+    </div>
+  </main>
+</body>
+</html>

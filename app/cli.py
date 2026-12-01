@@ -8,6 +8,7 @@ from app.core.db_runtime import (
 )
 from app.services.captcha_service import disable_captcha
 from app.services.db_migration_service import rollback_to_local_database
+from app.services.system_service import disable_maintenance_mode
 from app.services.tutor_provision import provision_tutor
 from app.services.academic_service import seed_default_academic_data
 
@@ -39,6 +40,10 @@ def main() -> None:
     subparsers.add_parser(
         "rollback-local",
         help="Dump active external database, restore into local Docker PostgreSQL, and revert to local DB",
+    )
+    subparsers.add_parser(
+        "disable-maintenance",
+        help="Emergency recovery: disable Maintenance Mode immediately",
     )
 
     args = parser.parse_args()
@@ -93,6 +98,14 @@ def main() -> None:
     elif args.command == "rollback-local":
         result = rollback_to_local_database()
         print(result.message)
+    elif args.command == "disable-maintenance":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            disable_maintenance_mode(db)
+            print("Maintenance Mode disabled successfully.")
+        finally:
+            db.close()
     else:
         parser.print_help()
         sys.exit(1)

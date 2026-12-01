@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Active Sessions') }} - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-black text-slate-900 tracking-tight">{{ _('Account Security & Active Sessions') }}</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('Review active logins and sign out unrecognized or unused devices.') }}</p>
+        </div>
+        <a href="/student/dashboard" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 shrink-0">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('dashboard') }}
+        </a>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ _(msg) }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ _(err) }}
+    </div>
+    {% endif %}
+
+    {% set revoke_action_prefix = '/student/sessions' %}
+    {% set revoke_others_action = '/student/sessions/revoke-others' %}
+    {% include "partials/active_sessions_card.html" %}
+</div>
+{% endblock %}

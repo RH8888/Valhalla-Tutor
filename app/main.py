@@ -389,6 +389,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
     path = request.url.path
     if not (
         path == "/health"
+        or path == "/health/db"
         or path == "/favicon.ico"
         or path.startswith("/static/")
         or path.startswith("/icons/")
@@ -420,9 +421,80 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
                 headers=headers,
             )
 
-        from app.core.database import ensure_current_engine
+        from app.core.database import SessionLocal, ensure_current_engine, get_db
+        from app.core.dependencies import SESSION_COOKIE_NAME
+        from app.models.user import UserRole
+        from app.services.auth_service import get_user_and_session_by_token
+        from app.services.system_service import get_maintenance_state
 
         ensure_current_engine()
+
+        is_maintenance_bypass = (
+            path == "/auth/login"
+            or path == "/auth/logout"
+            or path == "/set-language"
+        )
+        maintenance_enabled = False
+        maintenance_msg = None
+        override_get_db = app.dependency_overrides.get(get_db)
+        if override_get_db is not None:
+            gen = override_get_db()
+            mw_db = next(gen)
+            try:
+                maintenance_enabled, maintenance_msg = get_maintenance_state(mw_db)
+                if maintenance_enabled:
+                    request.state.maintenance_active = True
+                    if not is_maintenance_bypass:
+                        token = request.cookies.get(SESSION_COOKIE_NAME)
+                        user_obj, _ = get_user_and_session_by_token(mw_db, token) if token else (None, None)
+                        if not user_obj or user_obj.role != UserRole.TUTOR:
+                            is_tutor = False
+                        else:
+                            is_tutor = True
+                    else:
+                        is_tutor = True
+                else:
+                    is_tutor = True
+            finally:
+                try:
+                    next(gen)
+                except StopIteration:
+                    pass
+        else:
+            with SessionLocal() as mw_db:
+                maintenance_enabled, maintenance_msg = get_maintenance_state(mw_db)
+                if maintenance_enabled:
+                    request.state.maintenance_active = True
+                    if not is_maintenance_bypass:
+                        token = request.cookies.get(SESSION_COOKIE_NAME)
+                        user_obj, _ = get_user_and_session_by_token(mw_db, token) if token else (None, None)
+                        is_tutor = bool(user_obj and user_obj.role == UserRole.TUTOR)
+                    else:
+                        is_tutor = True
+                else:
+                    is_tutor = True
+
+        if maintenance_enabled and not is_maintenance_bypass and not is_tutor:
+            from app.core.i18n import get_locale_from_request, translate
+            from app.core.templates import templates
+
+            locale = get_locale_from_request(request)
+            default_msg = "Valhalla Tutor is temporarily unavailable while we perform system maintenance. Please check back in a few minutes."
+            display_msg = maintenance_msg or (translate(default_msg, locale=locale) if locale == "fa" else default_msg)
+            headers = {"Retry-After": "300"}
+            if _wants_html_error_response(request):
+                return templates.TemplateResponse(
+                    request=request,
+                    name="maintenance.html",
+                    context={"maintenance_message": display_msg},
+                    status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                    headers=headers,
+                )
+            return JSONResponse(
+                status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"detail": display_msg},
+                headers=headers,
+            )
 
     return await call_next(request)
 

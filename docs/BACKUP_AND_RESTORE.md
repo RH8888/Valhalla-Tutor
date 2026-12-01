@@ -76,10 +76,17 @@ Always test a backup's decryption, SHA-256 manifest, `pg_restore --list`, and `u
 3. Click **Test Connection** to verify delivery, or **Backup to Telegram Now** to trigger an immediate off-site snapshot.
 4. Scheduled runs via `scripts/backup.sh` automatically stream each verified local backup to Telegram when enabled (pass `--no-telegram` to skip). If Telegram is disabled, misconfigured, or unreachable, the local backup still succeeds.
 
-### Reassembling & Restoring Split Telegram Backups (>48 MB)
-Telegram limits bot document uploads to 50 MB, so `telegram_backup_service` automatically splits larger archives into numbered parts (`.part001`, `.part002`, ...) with the full archive SHA-256 in the message caption.
+### Reassembling & Restoring Split Telegram Backups (>45 MB)
+Telegram limits bot document uploads to 50 MB, so `telegram_backup_service` automatically stream-splits larger encrypted archives into numbered parts (`.part001`, `.part002`, ...) of up to 45 MB each, including the part index, total size, and full archive SHA-256 in the Telegram caption.
 
-To reassemble and restore from split parts downloaded from Telegram:
+`scripts/restore.sh` supports multi-part backups directly—pass either the `.part001` file or the directory containing the downloaded parts:
+```bash
+# Automatic reassembly + SHA-256 printout + verification/restore
+./scripts/restore.sh --dry-run --passphrase-file /root/.valhalla_backup_key /path/to/valhalla_backup_<TIMESTAMP>.tar.gz.enc.part001
+./scripts/restore.sh --passphrase-file /root/.valhalla_backup_key /path/to/parts_directory/
+```
+
+Or reassemble manually if preferred:
 ```bash
 # 1. Concatenate parts in numeric order
 cat valhalla_backup_<TIMESTAMP>.tar.gz.enc.part* > valhalla_backup_<TIMESTAMP>.tar.gz.enc

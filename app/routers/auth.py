@@ -153,7 +153,13 @@ async def post_login(
         )
 
     # Prevent session fixation: generate fresh session bounded by remember_me & MAX_LOGIN_LIFETIME
-    raw_token, _ = create_session(db, user, remember_me=remember_me)
+    raw_token, _ = create_session(
+        db,
+        user,
+        remember_me=remember_me,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
 
     redirect_url = "/tutor/students" if user.role == UserRole.TUTOR else "/student/dashboard"
     resp = RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)
