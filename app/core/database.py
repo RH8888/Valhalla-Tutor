@@ -105,15 +105,29 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def check_db_connectivity() -> Tuple[bool, Optional[str]]:
+def check_db_connectivity(session: Optional[Session] = None) -> Tuple[bool, Optional[str]]:
     """
-    Execute a low-level SELECT 1 query to verify database connectivity.
+    Verify database connectivity (SELECT 1 with short timeout on PostgreSQL)
+    and schema readiness (core `users` table queryable).
     Returns (True, None) on success or (False, error_message) on failure.
     """
     try:
+        if session is not None:
+            session.execute(text("SELECT 1"))
+            session.execute(text("SELECT 1 FROM users LIMIT 1"))
+            return True, None
+
         ensure_current_engine()
         with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+            dialect_name = getattr(getattr(engine, "dialect", None), "name", "")
+            if dialect_name == "postgresql":
+                with connection.begin():
+                    connection.execute(text("SET LOCAL statement_timeout = 2000"))
+                    connection.execute(text("SELECT 1"))
+                    connection.execute(text("SELECT 1 FROM users LIMIT 1"))
+            else:
+                connection.execute(text("SELECT 1"))
+                connection.execute(text("SELECT 1 FROM users LIMIT 1"))
         return True, None
     except Exception as exc:
         return False, str(exc)

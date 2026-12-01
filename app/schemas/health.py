@@ -5,6 +5,9 @@ from pydantic import BaseModel, Field
 
 class HealthCheckResponse(BaseModel):
     status: str = Field(..., description="Overall health status: 'healthy' or 'unhealthy'")
+    ok: Optional[bool] = None
+    reason: Optional[str] = None
+    latency_ms: Optional[float] = None
     app_name: str
     environment: str
     database_connected: bool

@@ -389,7 +389,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
     path = request.url.path
     if not (
         path == "/health"
-        or path == "/health/db"
+        or path.startswith("/health/")
         or path == "/favicon.ico"
         or path.startswith("/static/")
         or path.startswith("/icons/")
