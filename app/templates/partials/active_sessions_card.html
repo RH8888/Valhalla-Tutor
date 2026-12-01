@@ -31,7 +31,12 @@
                     {% endif %}
                 </div>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500">
-                    <span>{{ _('IP') }}: <code class="font-mono font-semibold text-slate-700 bidi-ltr" dir="ltr">{{ sess.ip_address }}</code></span>
+                    <span>
+                        {{ _('IP') }}: <code class="font-mono font-semibold text-slate-700 bidi-ltr" dir="ltr">{{ sess.ip_address }}</code>
+                        {% if sess.country_code %}
+                        <span class="ms-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">{{ sess.country_code | country_label }}</span>
+                        {% endif %}
+                    </span>
                     <span>{{ _('Last active') }}: <span class="font-semibold text-slate-700 tnum">{{ sess.last_seen_at | local_dt(current_user.timezone) }}</span></span>
                     <span>{{ _('Signed in') }}: <span class="tnum">{{ sess.created_at | local_dt(current_user.timezone) }}</span></span>
                 </div>

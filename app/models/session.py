@@ -53,6 +53,10 @@ class UserSession(Base):
         String(64),
         nullable=True,
     )
+    country_code: Mapped[Optional[str]] = mapped_column(
+        String(8),
+        nullable=True,
+    )
     user_agent: Mapped[Optional[str]] = mapped_column(
         String(255),
         nullable=True,

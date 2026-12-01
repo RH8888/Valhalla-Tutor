@@ -106,6 +106,13 @@ def format_chat_time(context: Any, dt: Optional[datetime], tz_name: Optional[str
 
 
 @pass_context
+def jinja_country_label(context: Any, country_code: Optional[str]) -> str:
+    from app.services.geoip_service import format_country_label
+
+    return format_country_label(country_code, locale=jinja_get_locale(context))
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -132,6 +139,7 @@ templates.env.filters["fa_duration"] = jinja_duration_format
 templates.env.filters["fa_currency"] = jinja_currency_format
 templates.env.filters["fa_role"] = jinja_role_format
 templates.env.filters["fa_status"] = jinja_status_format
+templates.env.filters["country_label"] = jinja_country_label
 
 templates.env.globals["_"] = jinja_translate
 templates.env.globals["get_locale"] = jinja_get_locale

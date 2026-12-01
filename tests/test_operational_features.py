@@ -347,3 +347,137 @@ def test_localize_html_content_preserves_protected_code_next_to_persian_text():
     assert "__VALHALLA_PROTECTED_" not in localized
     assert '<code class="font-mono" dir="ltr">185.12.34.56</code>' in localized
     assert "نسخه ۲ فعال است" in localized
+
+
+def test_geoip_lookup_public_private_and_fail_open():
+    from app.services.geoip_service import format_country_label, lookup_country_code
+
+    called_urls = []
+
+    def _ok_handler(request: httpx.Request) -> httpx.Response:
+        called_urls.append(str(request.url))
+        if str(request.url).endswith("/5.160.1.1"):
+            return httpx.Response(200, json={"ip": "5.160.1.1", "country": "ir"})
+        if str(request.url).endswith("/116.202.1.1"):
+            return httpx.Response(200, json={"ip": "116.202.1.1", "country": "DE"})
+        return httpx.Response(500, json={"error": "upstream down"})
+
+    with httpx.Client(transport=httpx.MockTransport(_ok_handler)) as mock_client:
+        assert lookup_country_code("5.160.1.1", client=mock_client) == "IR"
+        assert lookup_country_code("116.202.1.1", client=mock_client) == "DE"
+        assert lookup_country_code("8.8.8.8", client=mock_client) is None
+
+        # Private, loopback, link-local, and invalid IPs must skip HTTP calls completely
+        before_calls = len(called_urls)
+        for non_public in ("127.0.0.1", "10.0.0.5", "192.168.1.10", "::1", "169.254.10.2", "not-an-ip", None):
+            assert lookup_country_code(non_public, client=mock_client) is None
+        assert len(called_urls) == before_calls
+
+    def _timeout_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with httpx.Client(transport=httpx.MockTransport(_timeout_handler)) as timeout_client:
+        assert lookup_country_code("5.160.1.1", client=timeout_client) is None
+
+    assert "Iran (IR)" in format_country_label("IR", locale="en")
+    assert "ایران (IR)" in format_country_label("IR", locale="fa")
+
+
+def test_session_updates_ip_ua_and_country_on_subsequent_activity(client, db_session, monkeypatch):
+    from app.core.security import hash_password
+    from app.core.timezone import now_utc
+    from app.models.user import User, UserRole
+    from app.services.auth_service import (
+        create_session,
+        list_active_sessions_for_user,
+        touch_session_last_seen_if_stale,
+    )
+
+    user = User(
+        username="geo_student",
+        email="geo_student@example.com",
+        hashed_password=hash_password("Pass123!"),
+        full_name="Geo Student",
+        role=UserRole.STUDENT,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    def _geo_handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith("/5.160.10.20"):
+            return httpx.Response(200, json={"country": "IR"})
+        if str(request.url).endswith("/116.202.10.20"):
+            return httpx.Response(200, json={"country": "DE"})
+        return httpx.Response(500)
+
+    with httpx.Client(transport=httpx.MockTransport(_geo_handler)) as mock_client:
+        _, sess = create_session(
+            db_session,
+            user,
+            ip_address="5.160.10.20",
+            user_agent="Mozilla/5.0 Chrome/120.0 Windows",
+            geoip_client=mock_client,
+        )
+        assert sess.ip_address == "5.160.10.20"
+        assert sess.country_code == "IR"
+
+        # Same IP within 5-minute throttle window does not write
+        t_within = now_utc() + timedelta(minutes=1)
+        assert (
+            touch_session_last_seen_if_stale(
+                db_session,
+                sess,
+                now=t_within,
+                ip_address="5.160.10.20",
+                user_agent="Mozilla/5.0 Chrome/120.0 Windows",
+                geoip_client=mock_client,
+            )
+            is False
+        )
+
+        # New IP updates ip_address, user_agent, country_code, and last_seen_at immediately
+        t_new_ip = now_utc() + timedelta(minutes=2)
+        assert (
+            touch_session_last_seen_if_stale(
+                db_session,
+                sess,
+                now=t_new_ip,
+                ip_address="116.202.10.20",
+                user_agent="Mozilla/5.0 Firefox/125.0 Linux",
+                geoip_client=mock_client,
+            )
+            is True
+        )
+        db_session.refresh(sess)
+        assert sess.ip_address == "116.202.10.20"
+        assert sess.country_code == "DE"
+        assert "Firefox/125.0" in (sess.user_agent or "")
+
+    monkeypatch.setattr("app.services.auth_service.lookup_country_code", lambda ip, client=None: "NL" if ip == "185.10.20.30" else None)
+    raw_token, sess2 = create_session(
+        db_session,
+        user,
+        ip_address="127.0.0.1",
+        user_agent="Mozilla/5.0 Chrome/120.0",
+    )
+    assert sess2.country_code is None
+
+    touch_session_last_seen_if_stale(
+        db_session,
+        sess2,
+        ip_address="185.10.20.30",
+        user_agent="Mozilla/5.0 Safari/17.0 Mac OS X",
+    )
+    db_session.refresh(sess2)
+    assert sess2.ip_address == "185.10.20.30"
+    assert sess2.country_code == "NL"
+
+    listed = list_active_sessions_for_user(db_session, user.id, current_session_id=sess2.id)
+    assert any(item["ip_address"] == "185.10.20.30" and item["country_code"] == "NL" for item in listed)
+
+    monkeypatch.setattr("app.core.dependencies.get_client_ip", lambda req: "185.10.20.30")
+    res = client.get("/student/sessions", cookies={SESSION_COOKIE_NAME: raw_token})
+    assert res.status_code == 200
+    assert "Netherlands (NL)" in res.text

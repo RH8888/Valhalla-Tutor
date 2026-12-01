@@ -1,3 +1,4 @@
+import ipaddress
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -16,6 +17,7 @@ from app.core.security import (
 from app.core.timezone import now_utc, to_utc
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.geoip_service import country_code_to_flag, lookup_country_code
 
 
 def authenticate_user(db: Session, identifier: str, password: str) -> Optional[User]:
@@ -102,6 +104,8 @@ def create_session(
     remember_me: bool = True,
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
+    country_code: Optional[str] = None,
+    geoip_client: Optional[Any] = None,
 ) -> Tuple[str, UserSession]:
     """Create a fixed server-side session (14d with remember_me, 12h without). Returns (raw_token, session_record)."""
     raw_token = generate_session_token()
@@ -109,6 +113,12 @@ def create_session(
     csrf_token = generate_csrf_token()
     created_at = now_utc()
     expires_at = calculate_session_expiry(created_at, remember_me=remember_me)
+    cleaned_ip = _truncate_field(ip_address, 64)
+    resolved_country = (
+        _truncate_field(country_code.upper(), 8)
+        if country_code
+        else lookup_country_code(cleaned_ip, client=geoip_client)
+    )
 
     session_record = UserSession(
         user_id=user.id,
@@ -117,7 +127,8 @@ def create_session(
         created_at=created_at,
         expires_at=expires_at,
         is_revoked=False,
-        ip_address=_truncate_field(ip_address, 64),
+        ip_address=cleaned_ip,
+        country_code=resolved_country,
         user_agent=_truncate_field(user_agent, 255),
         last_seen_at=created_at,
     )
@@ -132,13 +143,41 @@ def touch_session_last_seen_if_stale(
     session_record: UserSession,
     *,
     now: Optional[datetime] = None,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+    geoip_client: Optional[Any] = None,
 ) -> bool:
-    """Update last_seen_at only when missing or older than SESSION_LAST_SEEN_THROTTLE."""
+    """Refresh session last_seen_at, IP, User-Agent, and country_code when stale or IP changed."""
     current_time = to_utc(now) if now is not None else now_utc()
+    cleaned_ip = _truncate_field(ip_address, 64)
+    if cleaned_ip:
+        try:
+            ipaddress.ip_address(cleaned_ip)
+        except ValueError:
+            cleaned_ip = None
+    cleaned_ua = _truncate_field(user_agent, 255)
+    ip_changed = bool(cleaned_ip and cleaned_ip != session_record.ip_address)
+
     last_seen = session_record.last_seen_at
-    if last_seen is not None and (current_time - to_utc(last_seen)) < SESSION_LAST_SEEN_THROTTLE:
+    is_stale = last_seen is None or (current_time - to_utc(last_seen)) >= SESSION_LAST_SEEN_THROTTLE
+    if not is_stale and not ip_changed:
         return False
+
     session_record.last_seen_at = current_time
+    if ip_changed:
+        session_record.ip_address = cleaned_ip
+        if cleaned_ua:
+            session_record.user_agent = cleaned_ua
+        session_record.country_code = lookup_country_code(cleaned_ip, client=geoip_client)
+    else:
+        if cleaned_ua and cleaned_ua != session_record.user_agent:
+            session_record.user_agent = cleaned_ua
+        if session_record.ip_address and session_record.country_code is None:
+            session_record.country_code = lookup_country_code(
+                session_record.ip_address,
+                client=geoip_client,
+            )
+
     db.commit()
     return True
 
@@ -232,6 +271,8 @@ def list_active_sessions_for_user(
         {
             "id": s.id,
             "ip_address": s.ip_address or "—",
+            "country_code": s.country_code,
+            "country_flag": country_code_to_flag(s.country_code),
             "user_agent": s.user_agent or "",
             "device_label": parse_user_agent_summary(s.user_agent),
             "created_at": s.created_at,

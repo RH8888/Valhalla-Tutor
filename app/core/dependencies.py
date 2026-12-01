@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
 
 from app.core.database import get_db
+from app.core.rate_limit import get_client_ip
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 from app.services.auth_service import (
@@ -34,7 +35,12 @@ def get_current_user_and_session(
         )
 
     try:
-        touch_session_last_seen_if_stale(db, session_obj)
+        touch_session_last_seen_if_stale(
+            db,
+            session_obj,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+        )
     except Exception:
         try:
             db.rollback()
