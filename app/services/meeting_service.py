@@ -15,6 +15,7 @@ from app.models.meeting import (
     TutorMeeting,
 )
 from app.models.user import User, UserRole
+from app.services.calendar_integration_service import find_overlapping_external_event
 
 
 class MeetingServiceError(Exception):
@@ -157,6 +158,14 @@ def create_meeting(
             conflicting_meeting=conflict,
         )
 
+    ext_conflict = find_overlapping_external_event(db, tutor.id, start_time, end_time)
+    if ext_conflict:
+        provider_label = "Google Calendar" if ext_conflict.provider == "google" else "Notion"
+        raise MeetingOverlapError(
+            f"Meeting overlaps with an external {provider_label} event '{ext_conflict.title}' scheduled from "
+            f"{ext_conflict.start_time.strftime('%Y-%m-%d %H:%M UTC')} to {ext_conflict.end_time.strftime('%H:%M UTC')}."
+        )
+
     clean_url = _validate_meeting_url(meeting_url)
     clean_location = location.strip() if location else None
     clean_notes = notes.strip() if notes else None
@@ -239,6 +248,14 @@ def reschedule_meeting(
             f"Rescheduled slot overlaps with an existing meeting scheduled from "
             f"{conflict.start_time.strftime('%Y-%m-%d %H:%M UTC')} to {conflict.end_time.strftime('%H:%M UTC')}.",
             conflicting_meeting=conflict,
+        )
+
+    ext_conflict = find_overlapping_external_event(db, tutor.id, new_start_time, new_end_time)
+    if ext_conflict:
+        provider_label = "Google Calendar" if ext_conflict.provider == "google" else "Notion"
+        raise MeetingOverlapError(
+            f"Rescheduled slot overlaps with an external {provider_label} event '{ext_conflict.title}' scheduled from "
+            f"{ext_conflict.start_time.strftime('%Y-%m-%d %H:%M UTC')} to {ext_conflict.end_time.strftime('%H:%M UTC')}."
         )
 
     # Record history
@@ -355,6 +372,7 @@ def get_meeting_by_id(
             joinedload(TutorMeeting.student),
             joinedload(TutorMeeting.reschedule_history),
             joinedload(TutorMeeting.reminders),
+            joinedload(TutorMeeting.sync_links),
         )
         .where(TutorMeeting.id == meeting_id)
     )

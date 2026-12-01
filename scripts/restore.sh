@@ -111,7 +111,15 @@ command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
 docker compose version >/dev/null 2>&1 || die "docker compose plugin is required"
 
 dc() {
-    docker compose -f "$COMPOSE_FILE" "$@"
+    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
+}
+
+run_web_py() {
+    if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
+        dc exec -T web python "$@"
+    else
+        dc run --rm -T --no-deps --entrypoint "" web python "$@"
+    fi
 }
 
 WORK_DIR="$(mktemp -d)"
@@ -159,10 +167,45 @@ log "Verifying SHA-256 checksums..."
     sha256sum -c SHA256SUMS >/dev/null
 ) || die "SHA-256 checksum verification failed; aborting without touching live data"
 
-log "Verifying PostgreSQL dump readability..."
-dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 \
-    || die "PostgreSQL container 'db' is not ready"
-dc exec -T db pg_restore --list < "$EXTRACTED_DIR/db.dump" >/dev/null \
+if dc config --services 2>/dev/null | grep -qx "db"; then
+    if ! dc ps --status running --services 2>/dev/null | grep -qx "db"; then
+        log "Starting local PostgreSQL container ('db')..."
+        dc up -d db
+        for _ in $(seq 1 20); do
+            if dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+                break
+            fi
+            sleep 1
+        done
+    fi
+fi
+
+ACTIVE_DB_DESC="$(run_web_py -c "
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=False)
+print(f'{info.dbname}|{info.host}:{info.port}/{info.dbname}')
+" 2>/dev/null || echo "${POSTGRES_DB}|${POSTGRES_SERVER:-db}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}")"
+ACTIVE_DB_NAME="${ACTIVE_DB_DESC%%|*}"
+ACTIVE_DB_TARGET="${ACTIVE_DB_DESC#*|}"
+
+log "Verifying target PostgreSQL readiness ($ACTIVE_DB_TARGET) and dump readability..."
+run_web_py -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+conn = psycopg2.connect(
+    host=info.host,
+    port=int(info.port),
+    user=info.user,
+    password=info.password or '',
+    dbname=info.dbname,
+    sslmode=info.sslmode,
+    connect_timeout=5,
+)
+conn.close()
+" >/dev/null 2>&1 || die "Active PostgreSQL database ($ACTIVE_DB_TARGET) is not ready or unreachable"
+
+run_web_py -c "import subprocess; subprocess.run(['pg_restore', '--list'], check=True)" < "$EXTRACTED_DIR/db.dump" >/dev/null \
     || die "db.dump failed pg_restore --list verification"
 
 log "Verifying uploads archive integrity..."
@@ -181,7 +224,7 @@ fi
 
 if [[ "$AUTO_YES" -ne 1 ]]; then
     echo ""
-    echo "WARNING: This will overwrite live data in database '$POSTGRES_DB' and/or '/app/uploads'."
+    echo "WARNING: This will overwrite live data in database '$ACTIVE_DB_NAME' ($ACTIVE_DB_TARGET) and/or '/app/uploads'."
     read -r -p "Type 'RESTORE' to continue: " CONFIRM
     if [[ "$CONFIRM" != "RESTORE" ]]; then
         die "Restore cancelled by operator"
@@ -189,25 +232,56 @@ if [[ "$AUTO_YES" -ne 1 ]]; then
 fi
 
 log "Stopping 'web' container to prevent concurrent writes during restore..."
-dc stop web
+dc stop web || true
 
 if [[ "$RESTORE_DB" -eq 1 ]]; then
-    log "Terminating active connections to '$POSTGRES_DB'..."
-    dc exec -T db psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -c \
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$POSTGRES_DB' AND pid <> pg_backend_pid();" \
-        >/dev/null
+    log "Terminating other active connections to '$ACTIVE_DB_NAME' (best effort)..."
+    run_web_py -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+try:
+    conn = psycopg2.connect(
+        host=info.host,
+        port=int(info.port),
+        user=info.user,
+        password=info.password or '',
+        dbname=info.dbname,
+        sslmode=info.sslmode,
+        connect_timeout=5,
+    )
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();')
+    conn.close()
+except Exception as exc:
+    print(f'Notice: skipped terminating some DB connections: {exc}')
+"
 
-    log "Restoring PostgreSQL database '$POSTGRES_DB' (single transaction)..."
-    dc exec -T db pg_restore \
-        -U "$POSTGRES_USER" \
-        -d "$POSTGRES_DB" \
-        --clean \
-        --if-exists \
-        --no-owner \
-        --no-privileges \
-        --single-transaction \
-        --exit-on-error \
-        < "$EXTRACTED_DIR/db.dump"
+    log "Restoring PostgreSQL database '$ACTIVE_DB_NAME' ($ACTIVE_DB_TARGET, single transaction)..."
+    run_web_py -c "
+import os, subprocess
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+env = {**os.environ, 'PGPASSWORD': info.password or '', 'PGSSLMODE': info.sslmode}
+subprocess.run(
+    [
+        'pg_restore',
+        '-h', info.host,
+        '-p', str(info.port),
+        '-U', info.user,
+        '-d', info.dbname,
+        '--clean',
+        '--if-exists',
+        '--no-owner',
+        '--no-privileges',
+        '--single-transaction',
+        '--exit-on-error',
+    ],
+    env=env,
+    check=True,
+)
+" < "$EXTRACTED_DIR/db.dump"
     log "Database restore completed."
 fi
 

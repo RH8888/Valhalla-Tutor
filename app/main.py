@@ -15,6 +15,7 @@ from starlette import status as http_status
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.core.db_runtime import is_migration_in_progress
 from app.routers import (
     auth,
     health,
@@ -42,9 +43,10 @@ _logger = logging.getLogger(__name__)
 
 
 def _run_scheduled_backup_once() -> None:
-    from app.core.database import SessionLocal
+    from app.core.database import SessionLocal, ensure_current_engine
     from app.services.telegram_backup_service import run_scheduled_backup_tick
 
+    ensure_current_engine()
     with SessionLocal() as db:
         run_scheduled_backup_tick(db)
 
@@ -60,18 +62,41 @@ async def _telegram_backup_scheduler_loop() -> None:
             _logger.exception("Scheduled Telegram backup tick failed")
 
 
+def _run_scheduled_calendar_sync_once() -> None:
+    from app.core.database import SessionLocal, ensure_current_engine
+    from app.services.calendar_integration_service import run_scheduled_calendar_sync_tick
+
+    ensure_current_engine()
+    with SessionLocal() as db:
+        run_scheduled_calendar_sync_tick(db)
+
+
+async def _calendar_sync_scheduler_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(_run_scheduled_calendar_sync_once)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            _logger.exception("Scheduled calendar sync tick failed")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_settings()
     scheduler_task = asyncio.create_task(_telegram_backup_scheduler_loop())
+    calendar_sync_task = asyncio.create_task(_calendar_sync_scheduler_loop())
     try:
         yield
     finally:
-        scheduler_task.cancel()
-        try:
-            await scheduler_task
-        except asyncio.CancelledError:
-            pass
+        for task in (scheduler_task, calendar_sync_task):
+            task.cancel()
+        for task in (scheduler_task, calendar_sync_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 _is_production = settings.ENVIRONMENT.lower() == "production"
@@ -357,6 +382,49 @@ def build_csp_header(
         "base-uri 'self'; "
         "form-action 'self';"
     )
+
+
+@app.middleware("http")
+async def database_migration_maintenance_middleware(request: Request, call_next):
+    path = request.url.path
+    if not (
+        path == "/health"
+        or path == "/favicon.ico"
+        or path.startswith("/static/")
+        or path.startswith("/icons/")
+    ):
+        if is_migration_in_progress():
+            from app.core.i18n import get_locale_from_request, translate
+            from app.core.templates import templates
+
+            locale = get_locale_from_request(request)
+            raw_msg = "Database migration in progress, retry in a moment."
+            msg = translate(raw_msg, locale=locale) if locale == "fa" else raw_msg
+            headers = {"Retry-After": "5"}
+            if _wants_html_error_response(request):
+                title = translate("Maintenance", locale=locale) if locale == "fa" else "Maintenance"
+                return templates.TemplateResponse(
+                    request=request,
+                    name="errors/popup.html",
+                    context={
+                        "status_code": http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                        "error_title": title,
+                        "error_message": msg,
+                    },
+                    status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                    headers=headers,
+                )
+            return JSONResponse(
+                status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"detail": msg},
+                headers=headers,
+            )
+
+        from app.core.database import ensure_current_engine
+
+        ensure_current_engine()
+
+    return await call_next(request)
 
 
 @app.middleware("http")

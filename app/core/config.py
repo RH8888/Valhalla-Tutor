@@ -45,9 +45,11 @@ class Settings(BaseSettings):
 
     # Security Configuration
     SECRET_KEY: str = "dev-secret-key-please-change-in-production-min-32-chars"
+    BACKUP_ENCRYPTION_KEY: Optional[str] = None
     TRUSTED_PROXIES: str = "127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8"
 
-    # Uploads Configuration
+    # Persistent Runtime Data & Uploads Configuration
+    DATA_DIR: str = "data"
     UPLOAD_DIR: str = "uploads"
 
     model_config = SettingsConfigDict(

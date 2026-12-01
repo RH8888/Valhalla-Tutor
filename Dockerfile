@@ -21,14 +21,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Create dedicated non-root user and ensure permissions on runtime directories
 RUN groupadd -r -g 10001 appuser && useradd -r -u 10001 -g appuser -d /app -s /sbin/nologin appuser \
-    && mkdir -p /app/uploads/practice_booklets /app/uploads/report_cards \
+    && mkdir -p /app/data /app/uploads/practice_booklets /app/uploads/report_cards \
     && chown -R appuser:appuser /app
 
 COPY --chown=appuser:appuser . .
 
-# Ensure entrypoint script is executable and normalized to Unix line endings
-RUN sed -i 's/\r$//' /app/scripts/entrypoint.sh \
-    && chmod +x /app/scripts/entrypoint.sh
+# Ensure scripts are executable and normalized to Unix line endings
+RUN sed -i 's/\r$//' /app/scripts/*.sh \
+    && chmod +x /app/scripts/*.sh
 
 USER appuser
 

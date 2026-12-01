@@ -1,0 +1,23 @@
+{% if error %}
+<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 font-medium">
+    {{ error }}
+</div>
+{% elif databases %}
+<div class="space-y-1.5">
+    <label for="notion_database_picker_select" class="block text-xs font-semibold text-slate-600">
+        {{ _('Select a Shared Notion Database') }}
+    </label>
+    <select id="notion_database_picker_select"
+            onchange="if (this.value) { document.getElementById('notion_database_id').value = this.value; }"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:ring-indigo-500">
+        <option value="">{{ _('Choose a database...') }}</option>
+        {% for db_item in databases %}
+        <option value="{{ db_item.id }}" {% if db_item.id == selected_database_id %}selected{% endif %}>
+            {{ db_item.title }} — {{ db_item.id }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% else %}
+<p class="text-xs text-slate-500 italic">{{ _('No Notion databases found. Share your Notion database with this integration first.') }}</p>
+{% endif %}

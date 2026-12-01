@@ -29,6 +29,7 @@
                 {% set is_current_month = d.month == cal.current_date.month %}
                 {% set is_today = d_str == cal.today_date %}
                 {% set day_meetings = cal.meetings_by_date.get(d_str, []) %}
+                {% set day_ext_events = cal.external_events_by_date.get(d_str, []) if cal.external_events_by_date else [] %}
 
                 <div ondragover="event.preventDefault()" ondrop="handleMeetingDrop(event, '{{ d_str }}')" class="min-h-[110px] p-2 flex flex-col justify-between transition hover:bg-slate-50/70 relative group {% if not is_current_month %}bg-slate-50/50 text-slate-400{% else %}bg-white text-slate-800{% endif %}">
                     <div class="flex items-center justify-between mb-1">
@@ -62,6 +63,19 @@
                                 {% elif m.status == 'STUDENT_ABSENT' %}
                                     <span class="text-[9px] font-bold text-amber-600">A</span>
                                 {% endif %}
+                            </div>
+                        {% endfor %}
+                        {% for ext in day_ext_events %}
+                            {% set ev = ext.event %}
+                            <div hx-get="/tutor/calendar/external-events/{{ ev.id }}"
+                                 hx-target="#modal-container"
+                                 class="cursor-pointer text-[11px] leading-tight px-1.5 py-1 rounded border flex items-center justify-between gap-1 transition shadow-2xs truncate {% if ev.provider == 'google' %}bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100{% else %}bg-stone-100 border-stone-300 text-stone-800 hover:bg-stone-200{% endif %}"
+                                 title="{{ ev.title }} ({% if ev.provider == 'google' %}Google Calendar{% else %}Notion{% endif %})">
+                                <span class="font-medium truncate">
+                                    <span class="inline-block px-1 rounded text-[9px] font-black {% if ev.provider == 'google' %}bg-sky-200 text-sky-900{% else %}bg-stone-300 text-stone-900{% endif %}">{% if ev.provider == 'google' %}G{% else %}N{% endif %}</span>
+                                    {% if not ev.is_all_day %}<span class="font-bold tnum">{{ ext.time_str | fa_digits }}</span>{% endif %}
+                                    {{ ev.title }}
+                                </span>
                             </div>
                         {% endfor %}
                     </div>

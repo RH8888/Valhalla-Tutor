@@ -50,6 +50,13 @@ from app.models.meeting import (
     WeeklyScheduleItem,
 )
 from app.models.settings import CaptchaSettings, TelegramBackupSettings
+from app.models.calendar_integration import (
+    CalendarProvider,
+    CalendarSyncDirection,
+    CalendarIntegrationSettings,
+    CalendarMeetingSyncLink,
+    ExternalCalendarEvent,
+)
 
 __all__ = [
     "Base",
@@ -107,4 +114,9 @@ __all__ = [
     "WeeklyScheduleItem",
     "TelegramBackupSettings",
     "CaptchaSettings",
+    "CalendarProvider",
+    "CalendarSyncDirection",
+    "CalendarIntegrationSettings",
+    "CalendarMeetingSyncLink",
+    "ExternalCalendarEvent",
 ]

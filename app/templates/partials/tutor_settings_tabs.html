@@ -20,5 +20,15 @@
             <span>🛡️</span>
             <span>{{ _('Captcha') }}</span>
         </a>
+        <a href="/tutor/settings/calendar"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'calendar' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>🗓️</span>
+            <span>{{ _('Calendar Sync') }}</span>
+        </a>
+        <a href="/tutor/settings/database"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'database' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>🗄️</span>
+            <span>{{ _('Database') }}</span>
+        </a>
     </nav>
 </div>

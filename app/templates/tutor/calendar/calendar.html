@@ -7,6 +7,17 @@
     {% set active_tab = 'calendar' %}
     {% include "partials/tutor_schedule_tabs.html" %}
 
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ err }}
+    </div>
+    {% endif %}
+
     <!-- Header Controls -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-sm">
         <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-4">
@@ -64,6 +75,33 @@
                     <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
                 </a>
             </div>
+
+            {% if cal_integration and cal_integration.any_enabled %}
+            <form method="POST" action="/tutor/calendar/sync-now" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="view" value="{{ view }}">
+                <input type="hidden" name="date" value="{{ cal.current_date.strftime('%Y-%m-%d') }}">
+                <button type="submit"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 rounded-lg shadow-2xs text-xs font-semibold text-slate-700 transition"
+                        title="{{ _('Sync with Google Calendar & Notion') }}">
+                    <span>🔄</span>
+                    <span>{{ _('Sync Now') }}</span>
+                </button>
+            </form>
+            {% endif %}
+
+            <a href="/tutor/settings/calendar"
+               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-lg text-xs font-semibold text-slate-700 transition"
+               title="{{ _('Calendar Integrations') }}">
+                <span>⚙️</span>
+                <span class="hidden sm:inline">{{ _('Integrations') }}</span>
+                {% if cal_integration and cal_integration.google_enabled %}
+                <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-black">G</span>
+                {% endif %}
+                {% if cal_integration and cal_integration.notion_enabled %}
+                <span class="px-1.5 py-0.5 rounded bg-stone-200 text-stone-800 text-[10px] font-black">N</span>
+                {% endif %}
+            </a>
 
             <button type="button"
                     hx-get="/tutor/meetings/new?date={{ cal.current_date.strftime('%Y-%m-%d') }}"

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Optional
 from urllib.parse import quote
@@ -6,6 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.db_runtime import VALID_SSL_MODES
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
@@ -15,10 +17,42 @@ from app.core.dependencies import (
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.db_migration_service import (
+    DbMigrationError,
+    DbMigrationValidationError,
+    get_active_database_status,
+    migrate_to_target_database,
+    sanitize_db_error,
+    test_target_database,
+    validate_target_db_config,
+)
 from app.services.captcha_service import (
     CaptchaValidationError,
     get_captcha_settings,
     update_captcha_settings,
+)
+from app.services.calendar_integration_service import (
+    OAUTH_STATE_COOKIE_NAME,
+    CalendarIntegrationValidationError,
+    build_google_connect_redirect,
+    complete_google_oauth_callback,
+    disconnect_google_calendar,
+    get_or_create_calendar_settings,
+    is_google_configured,
+    is_google_connected,
+    is_notion_connected,
+    list_google_calendars_for_tutor,
+    list_notion_databases_for_tutor,
+    resolve_oauth_redirect_uri,
+    sanitize_integration_error,
+    setup_notion_database_columns,
+    sync_all_for_tutor,
+    sync_google_for_tutor,
+    sync_notion_for_tutor,
+    test_google_connection,
+    test_notion_connection,
+    update_calendar_settings,
+    verify_google_oauth_state,
 )
 from app.services.telegram_backup_service import (
     TelegramBackupValidationError,
@@ -227,5 +261,548 @@ def post_save_captcha_settings(
 
     return RedirectResponse(
         url=f"/tutor/settings/captcha?msg={quote('Captcha settings saved.')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+def _is_truthy_flag(raw: Optional[str]) -> bool:
+    return (raw or "").strip().lower() in ("1", "true", "on", "yes")
+
+
+@router.get("/calendar", response_class=HTMLResponse)
+def get_calendar_integration_settings_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    cal_settings = get_or_create_calendar_settings(db, current_user.id)
+    redirect_uri = resolve_oauth_redirect_uri(request, cal_settings)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/calendar.html",
+        context={
+            "cal_settings": cal_settings,
+            "google_configured": is_google_configured(cal_settings),
+            "google_connected": is_google_connected(cal_settings),
+            "has_google_client_secret": bool(cal_settings.google_client_secret_encrypted),
+            "has_google_refresh_token": bool(cal_settings.google_refresh_token_encrypted),
+            "has_notion_token": bool(cal_settings.notion_token_encrypted),
+            "notion_connected": is_notion_connected(cal_settings),
+            "oauth_redirect_uri": redirect_uri,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/calendar")
+def post_save_calendar_integration_settings(
+    auto_sync_enabled: Optional[str] = Form(None),
+    background_sync_enabled: Optional[str] = Form(None),
+    sync_interval_minutes: Optional[str] = Form("15"),
+    respect_external_busy: Optional[str] = Form(None),
+    include_private_notes: Optional[str] = Form(None),
+    public_base_url: Optional[str] = Form(None),
+    google_enabled: Optional[str] = Form(None),
+    google_sync_direction: str = Form("two_way"),
+    google_client_id: Optional[str] = Form(None),
+    google_client_secret: Optional[str] = Form(None),
+    clear_google_client_secret: Optional[str] = Form(None),
+    google_refresh_token: Optional[str] = Form(None),
+    clear_google_refresh_token: Optional[str] = Form(None),
+    google_calendar_id: Optional[str] = Form("primary"),
+    google_invite_students: Optional[str] = Form(None),
+    google_delete_on_cancel: Optional[str] = Form(None),
+    notion_enabled: Optional[str] = Form(None),
+    notion_sync_direction: str = Form("two_way"),
+    notion_token: Optional[str] = Form(None),
+    clear_notion_token: Optional[str] = Form(None),
+    notion_database_id: Optional[str] = Form(None),
+    notion_title_prop: Optional[str] = Form("Name"),
+    notion_date_prop: Optional[str] = Form("Date"),
+    notion_status_prop: Optional[str] = Form("Status"),
+    notion_type_prop: Optional[str] = Form("Type"),
+    notion_student_prop: Optional[str] = Form("Student"),
+    notion_url_prop: Optional[str] = Form("Meeting Link"),
+    notion_location_prop: Optional[str] = Form("Location"),
+    notion_archive_on_cancel: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        parsed_interval = (
+            int(sync_interval_minutes)
+            if sync_interval_minutes is not None and sync_interval_minutes.strip() != ""
+            else 15
+        )
+    except ValueError:
+        return RedirectResponse(
+            url=f"/tutor/settings/calendar?err={quote('Sync interval must be between 5 and 1440 minutes.')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    try:
+        update_calendar_settings(
+            db,
+            current_user.id,
+            auto_sync_enabled=_is_truthy_flag(auto_sync_enabled),
+            background_sync_enabled=_is_truthy_flag(background_sync_enabled),
+            sync_interval_minutes=parsed_interval,
+            respect_external_busy=_is_truthy_flag(respect_external_busy),
+            include_private_notes=_is_truthy_flag(include_private_notes),
+            public_base_url=public_base_url,
+            google_enabled=_is_truthy_flag(google_enabled),
+            google_sync_direction=google_sync_direction,
+            google_client_id=google_client_id,
+            google_client_secret=google_client_secret,
+            clear_google_client_secret=_is_truthy_flag(clear_google_client_secret),
+            google_refresh_token=google_refresh_token,
+            clear_google_refresh_token=_is_truthy_flag(clear_google_refresh_token),
+            google_calendar_id=google_calendar_id,
+            google_invite_students=_is_truthy_flag(google_invite_students),
+            google_delete_on_cancel=_is_truthy_flag(google_delete_on_cancel),
+            notion_enabled=_is_truthy_flag(notion_enabled),
+            notion_sync_direction=notion_sync_direction,
+            notion_token=notion_token,
+            clear_notion_token=_is_truthy_flag(clear_notion_token),
+            notion_database_id=notion_database_id,
+            notion_title_prop=notion_title_prop,
+            notion_date_prop=notion_date_prop,
+            notion_status_prop=notion_status_prop,
+            notion_type_prop=notion_type_prop,
+            notion_student_prop=notion_student_prop,
+            notion_url_prop=notion_url_prop,
+            notion_location_prop=notion_location_prop,
+            notion_archive_on_cancel=_is_truthy_flag(notion_archive_on_cancel),
+        )
+    except CalendarIntegrationValidationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/calendar?err={quote(str(exc))}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?msg={quote('Calendar integration settings saved.')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/calendar/google/connect")
+def get_google_calendar_connect(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    try:
+        auth_url, state = build_google_connect_redirect(
+            request,
+            db,
+            tutor_id=current_user.id,
+            session_id=current_session.id,
+        )
+    except CalendarIntegrationValidationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/calendar?err={quote(str(exc))}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    resp = RedirectResponse(url=auth_url, status_code=status.HTTP_302_FOUND)
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    resp.set_cookie(
+        key=OAUTH_STATE_COOKIE_NAME,
+        value=state,
+        max_age=900,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        path="/tutor/settings/calendar",
+    )
+    return resp
+
+
+@router.get("/calendar/google/callback")
+def get_google_calendar_callback(
+    request: Request,
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME)
+
+    def _redirect_with_cleanup(url: str) -> RedirectResponse:
+        resp = RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
+        resp.delete_cookie(key=OAUTH_STATE_COOKIE_NAME, path="/tutor/settings/calendar")
+        return resp
+
+    if error:
+        return _redirect_with_cleanup(
+            f"/tutor/settings/calendar?err={quote(f'Google authorization cancelled or failed: {error}')}"
+        )
+
+    if not verify_google_oauth_state(
+        state,
+        cookie_state,
+        tutor_id=current_user.id,
+        session_id=current_session.id,
+    ):
+        return _redirect_with_cleanup(
+            f"/tutor/settings/calendar?err={quote('Invalid or expired Google OAuth state. Please try connecting again.')}"
+        )
+
+    if not code or not code.strip():
+        return _redirect_with_cleanup(
+            f"/tutor/settings/calendar?err={quote('Google OAuth callback did not include an authorization code.')}"
+        )
+
+    try:
+        rec = complete_google_oauth_callback(
+            request, db, tutor_id=current_user.id, code=code.strip()
+        )
+    except Exception as exc:
+        err_msg = sanitize_integration_error(str(exc))
+        return _redirect_with_cleanup(
+            f"/tutor/settings/calendar?err={quote(err_msg)}"
+        )
+
+    acct = rec.google_account_email or "Google Calendar"
+    return _redirect_with_cleanup(
+        f"/tutor/settings/calendar?msg={quote(f'Connected Google Calendar ({acct}).')}"
+    )
+
+
+@router.post("/calendar/google/disconnect")
+def post_disconnect_google_calendar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    disconnect_google_calendar(db, current_user.id)
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?msg={quote('Google Calendar disconnected.')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/calendar/google/test")
+def post_test_google_calendar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message, _ = test_google_connection(db, current_user.id)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/calendar/google/sync")
+def post_sync_google_calendar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message = sync_google_for_tutor(db, current_user)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/calendar/google/calendars", response_class=HTMLResponse)
+def get_google_calendars_picker(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cal_settings = get_or_create_calendar_settings(db, current_user.id)
+    try:
+        calendars = list_google_calendars_for_tutor(db, current_user.id)
+        err = None
+    except Exception as exc:
+        calendars = []
+        err = sanitize_integration_error(str(exc))
+
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/partials/google_calendars_picker.html",
+        context={
+            "calendars": calendars,
+            "selected_calendar_id": cal_settings.google_calendar_id,
+            "error": err,
+        },
+    )
+
+
+@router.post("/calendar/notion/test")
+def post_test_notion_calendar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message, _ = test_notion_connection(db, current_user.id)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/calendar/notion/setup-database")
+def post_setup_notion_database(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message = setup_notion_database_columns(db, current_user.id)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/calendar/notion/sync")
+def post_sync_notion_calendar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message = sync_notion_for_tutor(db, current_user)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/calendar/notion/databases", response_class=HTMLResponse)
+def get_notion_databases_picker(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cal_settings = get_or_create_calendar_settings(db, current_user.id)
+    try:
+        databases = list_notion_databases_for_tutor(db, current_user.id)
+        err = None
+    except Exception as exc:
+        databases = []
+        err = sanitize_integration_error(str(exc))
+
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/partials/notion_databases_picker.html",
+        context={
+            "databases": databases,
+            "selected_database_id": cal_settings.notion_database_id,
+            "error": err,
+        },
+    )
+
+
+@router.post("/calendar/sync-all")
+def post_sync_all_calendar_settings(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ok, message = sync_all_for_tutor(db, current_user)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/settings/calendar?{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+def _render_database_settings_page(
+    request: Request,
+    *,
+    current_user: User,
+    current_session: UserSession,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    preflight=None,
+    form_host: str = "",
+    form_port: str = "5432",
+    form_dbname: str = "",
+    form_user: str = "",
+    form_sslmode: str = "require",
+    status_code: int = status.HTTP_200_OK,
+):
+    db_status = get_active_database_status()
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/database.html",
+        context={
+            "db_status": db_status,
+            "ssl_modes": VALID_SSL_MODES,
+            "preflight": preflight,
+            "form_host": form_host,
+            "form_port": form_port,
+            "form_dbname": form_dbname,
+            "form_user": form_user,
+            "form_sslmode": form_sslmode,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/database", response_class=HTMLResponse)
+def get_database_settings_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    return _render_database_settings_page(
+        request,
+        current_user=current_user,
+        current_session=current_session,
+        msg=msg,
+        err=err,
+    )
+
+
+@router.post("/database/test", response_class=HTMLResponse)
+def post_test_target_database(
+    request: Request,
+    host: str = Form(""),
+    port: str = Form("5432"),
+    dbname: str = Form(""),
+    user: str = Form(""),
+    password: str = Form(""),
+    sslmode: str = Form("require"),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    clean_ssl = (sslmode or "require").strip().lower()
+    if clean_ssl not in VALID_SSL_MODES:
+        clean_ssl = "require"
+
+    try:
+        target = validate_target_db_config(
+            host=host,
+            port=port,
+            dbname=dbname,
+            user=user,
+            password=password,
+            sslmode=sslmode,
+        )
+    except DbMigrationValidationError as exc:
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err=str(exc),
+            form_host=(host or "").strip(),
+            form_port=(port or "5432").strip(),
+            form_dbname=(dbname or "").strip(),
+            form_user=(user or "").strip(),
+            form_sslmode=clean_ssl,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    preflight = test_target_database(target)
+    return _render_database_settings_page(
+        request,
+        current_user=current_user,
+        current_session=current_session,
+        preflight=preflight,
+        msg="Target database pre-flight checks passed. Ready to migrate." if preflight.ok else None,
+        err=preflight.error if not preflight.ok else None,
+        form_host=target.host,
+        form_port=str(target.port),
+        form_dbname=target.dbname,
+        form_user=target.user,
+        form_sslmode=target.sslmode,
+        status_code=status.HTTP_200_OK if preflight.ok else status.HTTP_400_BAD_REQUEST,
+    )
+
+
+@router.post("/database/migrate")
+async def post_migrate_database(
+    request: Request,
+    host: str = Form(""),
+    port: str = Form("5432"),
+    dbname: str = Form(""),
+    user: str = Form(""),
+    password: str = Form(""),
+    sslmode: str = Form("require"),
+    confirm_maintenance: Optional[str] = Form(None),
+    confirm_phrase: str = Form(""),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    clean_ssl = (sslmode or "require").strip().lower()
+    if clean_ssl not in VALID_SSL_MODES:
+        clean_ssl = "require"
+
+    if not _is_truthy_flag(confirm_maintenance) or (confirm_phrase or "").strip().upper() != "MIGRATE":
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err="Please confirm temporary maintenance pause and type MIGRATE to proceed.",
+            form_host=(host or "").strip(),
+            form_port=(port or "5432").strip(),
+            form_dbname=(dbname or "").strip(),
+            form_user=(user or "").strip(),
+            form_sslmode=clean_ssl,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        target = validate_target_db_config(
+            host=host,
+            port=port,
+            dbname=dbname,
+            user=user,
+            password=password,
+            sslmode=sslmode,
+        )
+        result = await asyncio.to_thread(migrate_to_target_database, target)
+    except (DbMigrationValidationError, DbMigrationError) as exc:
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err=sanitize_db_error(str(exc), password),
+            form_host=(host or "").strip(),
+            form_port=(port or "5432").strip(),
+            form_dbname=(dbname or "").strip(),
+            form_user=(user or "").strip(),
+            form_sslmode=clean_ssl,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    except Exception as exc:
+        logger.exception("Unexpected error during live database migration")
+        return _render_database_settings_page(
+            request,
+            current_user=current_user,
+            current_session=current_session,
+            err=sanitize_db_error(f"Database migration failed: {exc}", password),
+            form_host=(host or "").strip(),
+            form_port=(port or "5432").strip(),
+            form_dbname=(dbname or "").strip(),
+            form_user=(user or "").strip(),
+            form_sslmode=clean_ssl,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    return RedirectResponse(
+        url=f"/tutor/settings/database?msg={quote(result.message)}",
         status_code=status.HTTP_303_SEE_OTHER,
     )

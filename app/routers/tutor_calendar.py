@@ -2,6 +2,7 @@ import calendar
 import uuid
 from datetime import date, datetime, time, timedelta
 from typing import List, Optional
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
@@ -31,6 +32,15 @@ from app.models.meeting import (
 )
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.calendar_integration_service import (
+    get_calendar_settings,
+    get_external_event_by_id,
+    is_google_connected,
+    is_notion_connected,
+    list_external_events,
+    sync_all_for_tutor,
+    sync_meeting_outbound,
+)
 from app.services.meeting_service import (
     MeetingNotFoundError,
     MeetingOverlapError,
@@ -77,6 +87,46 @@ def parse_time_or_default(time_str: Optional[str], default_hour: int = 10) -> ti
     return time(default_hour, 0)
 
 
+def _build_integration_summary(db: Session, tutor_id: uuid.UUID) -> dict:
+    cfg = get_calendar_settings(db, tutor_id)
+    google_on = bool(cfg and cfg.google_enabled)
+    notion_on = bool(cfg and cfg.notion_enabled)
+    return {
+        "google_enabled": google_on,
+        "google_connected": bool(google_on and is_google_connected(cfg)),
+        "notion_enabled": notion_on,
+        "notion_connected": bool(notion_on and is_notion_connected(cfg)),
+        "any_enabled": bool(google_on or notion_on),
+    }
+
+
+def _map_external_events_by_date(ext_events, tz_name: str, valid_dates: set[date]) -> dict:
+    by_date: dict[str, list[dict]] = {}
+    for ev in ext_events:
+        local_start = to_local(ev.start_time, tz_name)
+        local_end = to_local(ev.end_time, tz_name)
+        first_d = local_start.date()
+        last_d = max(first_d, (local_end - timedelta(seconds=1)).date())
+        cur_d = first_d
+        while cur_d <= last_d:
+            if cur_d in valid_dates:
+                d_key = cur_d.strftime("%Y-%m-%d")
+                by_date.setdefault(d_key, []).append(
+                    {
+                        "event": ev,
+                        "local_start": local_start,
+                        "local_end": local_end,
+                        "time_str": (
+                            "All day"
+                            if ev.is_all_day
+                            else local_start.strftime("%H:%M")
+                        ),
+                    }
+                )
+            cur_d += timedelta(days=1)
+    return by_date
+
+
 def build_month_context(db: Session, tutor: User, current_date: date, locale: str = "en"):
     tz = get_timezone(tutor.timezone)
     year = current_date.year
@@ -95,6 +145,9 @@ def build_month_context(db: Session, tutor: User, current_date: date, locale: st
     grid_end_utc = to_utc(datetime.combine(month_days[-1][-1], time.max, tzinfo=tz))
 
     meetings = list_tutor_meetings(db, tutor.id, start_range=grid_start_utc, end_range=grid_end_utc)
+    ext_events = list_external_events(db, tutor.id, start_range=grid_start_utc, end_range=grid_end_utc)
+    valid_dates = {d for week in month_days for d in week}
+    external_events_by_date = _map_external_events_by_date(ext_events, tutor.timezone, valid_dates)
 
     # Map meetings by local date string YYYY-MM-DD
     meetings_by_date = {}
@@ -121,6 +174,7 @@ def build_month_context(db: Session, tutor: User, current_date: date, locale: st
         "title": title,
         "month_days": month_days,
         "meetings_by_date": meetings_by_date,
+        "external_events_by_date": external_events_by_date,
         "prev_date": prev_month_date.strftime("%Y-%m-%d"),
         "next_date": next_month_date.strftime("%Y-%m-%d"),
         "today_date": datetime.now(tz).strftime("%Y-%m-%d"),
@@ -141,6 +195,8 @@ def build_week_context(db: Session, tutor: User, current_date: date, locale: str
     end_utc = to_utc(datetime.combine(week_days[-1], time.max, tzinfo=tz))
 
     meetings = list_tutor_meetings(db, tutor.id, start_range=start_utc, end_range=end_utc)
+    ext_events = list_external_events(db, tutor.id, start_range=start_utc, end_range=end_utc)
+    external_events_by_date = _map_external_events_by_date(ext_events, tutor.timezone, set(week_days))
 
     meetings_by_date = {}
     for m in meetings:
@@ -169,6 +225,7 @@ def build_week_context(db: Session, tutor: User, current_date: date, locale: str
         "title": title,
         "week_days": week_days,
         "meetings_by_date": meetings_by_date,
+        "external_events_by_date": external_events_by_date,
         "prev_date": prev_week_date.strftime("%Y-%m-%d"),
         "next_date": next_week_date.strftime("%Y-%m-%d"),
         "today_date": datetime.now(tz).strftime("%Y-%m-%d"),
@@ -181,6 +238,7 @@ def build_day_context(db: Session, tutor: User, current_date: date, locale: str 
     end_utc = to_utc(datetime.combine(current_date, time.max, tzinfo=tz))
 
     meetings = list_tutor_meetings(db, tutor.id, start_range=start_utc, end_range=end_utc)
+    ext_events = list_external_events(db, tutor.id, start_range=start_utc, end_range=end_utc)
 
     meetings_with_local = []
     for m in meetings:
@@ -191,6 +249,21 @@ def build_day_context(db: Session, tutor: User, current_date: date, locale: str 
             "local_start": local_start,
             "local_end": local_end,
             "time_str": f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}",
+        })
+
+    external_with_local = []
+    for ev in ext_events:
+        local_start = to_local(ev.start_time, tutor.timezone)
+        local_end = to_local(ev.end_time, tutor.timezone)
+        external_with_local.append({
+            "event": ev,
+            "local_start": local_start,
+            "local_end": local_end,
+            "time_str": (
+                "All day"
+                if ev.is_all_day
+                else f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}"
+            ),
         })
 
     prev_day = current_date - timedelta(days=1)
@@ -207,6 +280,7 @@ def build_day_context(db: Session, tutor: User, current_date: date, locale: str 
         "current_date": current_date,
         "title": title,
         "meetings": meetings_with_local,
+        "external_events": external_with_local,
         "hours": list(range(8, 22)), # 08:00 to 21:00
         "prev_date": prev_day.strftime("%Y-%m-%d"),
         "next_date": next_day.strftime("%Y-%m-%d"),
@@ -220,6 +294,8 @@ def get_calendar(
     view: str = Query("month", pattern="^(month|week|day)$"),
     date_str: Optional[str] = Query(None, alias="date"),
     partial: bool = Query(False),
+    msg: Optional[str] = Query(None),
+    err: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
@@ -240,6 +316,9 @@ def get_calendar(
         "current_session": current_session,
         "cal": cal_data,
         "view": view,
+        "cal_integration": _build_integration_summary(db, current_user.id),
+        "msg": msg,
+        "err": err,
     }
 
     if partial or request.headers.get("HX-Target") == "calendar-view-container":
@@ -247,6 +326,55 @@ def get_calendar(
         return templates.TemplateResponse(request=request, name=template_name, context=context)
 
     return templates.TemplateResponse(request=request, name="tutor/calendar/calendar.html", context=context)
+
+
+@router.post("/calendar/sync-now")
+def post_calendar_sync_now(
+    view: str = Form("month"),
+    date_str: Optional[str] = Form(None, alias="date"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    safe_view = view if view in ("month", "week", "day") else "month"
+    target_date = parse_date_or_today(date_str, current_user.timezone).strftime("%Y-%m-%d")
+    ok, message = sync_all_for_tutor(db, current_user)
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"/tutor/calendar?view={safe_view}&date={target_date}&{param}={quote(message)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/calendar/external-events/{event_id}", response_class=HTMLResponse)
+def get_external_event_modal(
+    event_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    ev = get_external_event_by_id(db, event_id, tutor_id=current_user.id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="External calendar event not found")
+    local_start = to_local(ev.start_time, current_user.timezone)
+    local_end = to_local(ev.end_time, current_user.timezone)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/calendar/partials/external_event_modal.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "current_session": current_session,
+            "event": ev,
+            "local_start": local_start,
+            "local_end": local_end,
+            "time_str": (
+                "All day"
+                if ev.is_all_day
+                else f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}"
+            ),
+        },
+    )
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
@@ -322,7 +450,7 @@ def post_create_meeting(
         else:
             rem_val = None
 
-        create_meeting(
+        created_meeting = create_meeting(
             db=db,
             tutor=current_user,
             student_id=student_id,
@@ -335,6 +463,7 @@ def post_create_meeting(
             notes=notes,
             reminder_minutes=rem_val,
         )
+        sync_meeting_outbound(db, tutor=current_user, meeting=created_meeting)
     except (MeetingValidationError, MeetingOverlapError, ValueError) as e:
         err_msg = "Reminder minutes must be a valid non-negative integer." if isinstance(e, ValueError) else str(e)
         return templates.TemplateResponse(
@@ -395,6 +524,7 @@ def get_meeting_modal(
             "local_end": local_end,
             "time_str": f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}",
             "date_str": local_start.strftime("%A, %B %d, %Y"),
+            "cal_integration": _build_integration_summary(db, current_user.id),
         },
     )
 
@@ -455,7 +585,7 @@ def post_edit_meeting(
         else:
             rem_val = None
 
-        update_meeting_details(
+        updated_meeting = update_meeting_details(
             db=db,
             meeting_id=meeting_id,
             tutor=current_user,
@@ -465,6 +595,7 @@ def post_edit_meeting(
             notes=notes,
             reminder_minutes=rem_val,
         )
+        sync_meeting_outbound(db, tutor=current_user, meeting=updated_meeting)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
     except (MeetingServiceError, ValueError) as e:
@@ -511,7 +642,7 @@ def post_reschedule_meeting(
     parsed_time = parse_time_or_default(new_time)
 
     try:
-        reschedule_meeting(
+        rescheduled_meeting = reschedule_meeting(
             db=db,
             meeting_id=meeting_id,
             tutor=current_user,
@@ -520,6 +651,7 @@ def post_reschedule_meeting(
             new_duration_minutes=new_duration_minutes,
             reason=reason,
         )
+        sync_meeting_outbound(db, tutor=current_user, meeting=rescheduled_meeting)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
     except (MeetingValidationError, MeetingOverlapError) as e:
@@ -538,6 +670,7 @@ def post_reschedule_meeting(
                 "local_end": local_end,
                 "time_str": f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}",
                 "date_str": local_start.strftime("%A, %B %d, %Y"),
+                "cal_integration": _build_integration_summary(db, current_user.id),
                 "error": str(e),
             },
             status_code=400,
@@ -558,12 +691,13 @@ def post_meeting_status(
 ):
     try:
         status_enum = MeetingStatus(new_status)
-        update_meeting_status(
+        updated_meeting = update_meeting_status(
             db=db,
             meeting_id=meeting_id,
             tutor=current_user,
             new_status=status_enum,
         )
+        sync_meeting_outbound(db, tutor=current_user, meeting=updated_meeting)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
     except (MeetingValidationError, ValueError) as exc:
@@ -571,6 +705,41 @@ def post_meeting_status(
     response = Response(status_code=200)
     response.headers["HX-Trigger"] = "meetingChanged"
     return response
+
+
+@router.post("/meetings/{meeting_id}/sync", response_class=HTMLResponse)
+def post_sync_single_meeting(
+    meeting_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    try:
+        meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
+    except MeetingNotFoundError:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+
+    sync_meeting_outbound(db, tutor=current_user, meeting=meeting, force=True)
+    meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
+    local_start = to_local(meeting.start_time, current_user.timezone)
+    local_end = to_local(meeting.end_time, current_user.timezone)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/calendar/partials/meeting_detail_modal.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "current_session": current_session,
+            "meeting": meeting,
+            "local_start": local_start,
+            "local_end": local_end,
+            "time_str": f"{local_start.strftime('%H:%M')} - {local_end.strftime('%H:%M')}",
+            "date_str": local_start.strftime("%A, %B %d, %Y"),
+            "cal_integration": _build_integration_summary(db, current_user.id),
+        },
+    )
 
 
 @router.get("/reminders/unread", response_class=HTMLResponse)

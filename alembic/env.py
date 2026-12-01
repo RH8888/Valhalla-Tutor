@@ -3,7 +3,8 @@ from sqlalchemy import create_engine
 from alembic import context
 
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import ensure_current_engine
+from app.core.db_runtime import get_effective_database_url
 from app.models import Base
 
 # Alembic Config object
@@ -16,15 +17,13 @@ if config.config_file_name is not None:
 # Set model's MetaData object for 'autogenerate' support
 target_metadata = Base.metadata
 
-# Ensure sqlalchemy.url is populated from Pydantic settings if not explicitly specified
 raw_url = config.get_main_option("sqlalchemy.url")
-if not raw_url or "driver://user:pass" in raw_url:
-    config.set_main_option("sqlalchemy.url", settings.sync_database_url)
+_USE_EFFECTIVE_URL = not raw_url or "driver://user:pass" in raw_url
 
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = config.get_main_option("sqlalchemy.url")
+    url = get_effective_database_url() if _USE_EFFECTIVE_URL else raw_url
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -41,11 +40,10 @@ def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     connectable = config.attributes.get("connection", None)
     if connectable is None:
-        url = config.get_main_option("sqlalchemy.url")
-        if url == settings.sync_database_url:
-            connectable = engine
+        if _USE_EFFECTIVE_URL:
+            connectable = ensure_current_engine()
         else:
-            connectable = create_engine(url)
+            connectable = create_engine(raw_url)
 
     with connectable.connect() as connection:
         context.configure(

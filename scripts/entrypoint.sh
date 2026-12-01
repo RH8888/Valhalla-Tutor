@@ -1,40 +1,53 @@
 #!/bin/sh
 set -e
 
-# Ensure uploads directories exist
-mkdir -p /app/uploads/practice_booklets /app/uploads/report_cards
+# Ensure runtime and uploads directories exist
+mkdir -p /app/data /app/uploads/practice_booklets /app/uploads/report_cards
 
-# Wait for PostgreSQL to become reachable and ready
-if [ -n "$POSTGRES_SERVER" ]; then
-    echo "Verifying database connectivity at $POSTGRES_SERVER:${POSTGRES_PORT:-5432}..."
-    MAX_RETRIES=${DB_WAIT_RETRIES:-30}
-    COUNT=0
-    until python -c "
-import sys, psycopg2, os
+# Clear any stale maintenance lock left over from an unclean container shutdown
+python -c "
+from app.core.db_runtime import clear_migration_lock
+clear_migration_lock()
+" 2>/dev/null || true
+
+# Resolve effective database target (runtime override first, then .env / env vars)
+DB_TARGET_DESC="$(python -c "
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=False)
+print(f'{info.host}:{info.port}/{info.dbname} (mode={info.mode}, source={info.source}, sslmode={info.sslmode})')
+" 2>/dev/null || echo "${POSTGRES_SERVER:-db}:${POSTGRES_PORT:-5432}")"
+
+echo "Verifying database connectivity at $DB_TARGET_DESC..."
+MAX_RETRIES=${DB_WAIT_RETRIES:-30}
+COUNT=0
+until python -c "
+import sys, psycopg2
+from app.core.db_runtime import get_effective_db_info
 try:
+    info = get_effective_db_info(include_secrets=True)
     conn = psycopg2.connect(
-        host=os.environ.get('POSTGRES_SERVER', 'db'),
-        port=int(os.environ.get('POSTGRES_PORT', 5432)),
-        user=os.environ.get('POSTGRES_USER', 'postgres'),
-        password=os.environ.get('POSTGRES_PASSWORD', ''),
-        dbname=os.environ.get('POSTGRES_DB', 'valhalla_db'),
-        connect_timeout=3
+        host=info.host,
+        port=int(info.port),
+        user=info.user,
+        password=info.password or '',
+        dbname=info.dbname,
+        sslmode=info.sslmode,
+        connect_timeout=3,
     )
     conn.close()
     sys.exit(0)
 except Exception:
     sys.exit(1)
 " 2>/dev/null; do
-        COUNT=$((COUNT + 1))
-        if [ "$COUNT" -ge "$MAX_RETRIES" ]; then
-            echo "Error: Timed out waiting for database at $POSTGRES_SERVER:${POSTGRES_PORT:-5432}." >&2
-            exit 1
-        fi
-        echo "Database is not ready yet (attempt $COUNT/$MAX_RETRIES). Waiting 1s..."
-        sleep 1
-    done
-    echo "Database connection established successfully."
-fi
+    COUNT=$((COUNT + 1))
+    if [ "$COUNT" -ge "$MAX_RETRIES" ]; then
+        echo "Error: Timed out waiting for database at $DB_TARGET_DESC." >&2
+        exit 1
+    fi
+    echo "Database is not ready yet (attempt $COUNT/$MAX_RETRIES). Waiting 1s..."
+    sleep 1
+done
+echo "Database connection established successfully."
 
 # Run database migrations if AUTO_MIGRATE is not explicitly disabled
 if [ "${AUTO_MIGRATE:-true}" = "true" ]; then

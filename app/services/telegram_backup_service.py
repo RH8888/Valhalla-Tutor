@@ -23,7 +23,9 @@ from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.crypto import decrypt_secret, encrypt_secret, mask_bot_token
 from app.core.database import SessionLocal
+from app.core.db_runtime import get_effective_database_url
 from app.core.storage import get_upload_base_path
 from app.core.timezone import get_timezone, now_utc, to_utc
 from app.models.base import Base
@@ -34,7 +36,6 @@ logger = logging.getLogger(__name__)
 # Leave 2 MB headroom below Telegram Bot API's 50 MB (52,428,800 B) limit for multipart framing.
 TELEGRAM_MAX_PART_BYTES = 48 * 1024 * 1024
 TELEGRAM_API_BASE = "https://api.telegram.org"
-_TOKEN_PREFIX = "v1:"
 _SCHEDULER_ADVISORY_LOCK_ID = 88421001
 _DAILY_TIME_RE = re.compile(r"^(\d{2}):(\d{2})$")
 
@@ -104,73 +105,6 @@ class TelegramDeliveryResult:
     parts_sent: int = 0
 
 
-def _derive_keys(secret: str) -> Tuple[bytes, bytes]:
-    raw = secret.encode("utf-8")
-    enc_key = hmac.new(raw, b"valhalla-telegram-token-enc-v1", hashlib.sha256).digest()
-    mac_key = hmac.new(raw, b"valhalla-telegram-token-mac-v1", hashlib.sha256).digest()
-    return enc_key, mac_key
-
-
-def _keystream_block(enc_key: bytes, nonce: bytes, counter: int) -> bytes:
-    return hmac.new(enc_key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
-
-
-def _xor_stream(enc_key: bytes, nonce: bytes, data: bytes) -> bytes:
-    out = bytearray(len(data))
-    offset = 0
-    counter = 0
-    while offset < len(data):
-        block = _keystream_block(enc_key, nonce, counter)
-        chunk_len = min(len(block), len(data) - offset)
-        for i in range(chunk_len):
-            out[offset + i] = data[offset + i] ^ block[i]
-        offset += chunk_len
-        counter += 1
-    return bytes(out)
-
-
-def encrypt_secret(plaintext: str, secret_key: Optional[str] = None) -> str:
-    """Encrypt a secret string using HMAC-SHA256 CTR + Encrypt-then-MAC."""
-    if not plaintext:
-        raise ValueError("Cannot encrypt empty secret")
-    enc_key, mac_key = _derive_keys(secret_key or settings.SECRET_KEY)
-    nonce = os.urandom(16)
-    ciphertext = _xor_stream(enc_key, nonce, plaintext.encode("utf-8"))
-    tag = hmac.new(mac_key, nonce + ciphertext, hashlib.sha256).digest()
-    payload = base64.urlsafe_b64encode(nonce + ciphertext + tag).decode("ascii")
-    return f"{_TOKEN_PREFIX}{payload}"
-
-
-def decrypt_secret(token_blob: str, secret_key: Optional[str] = None) -> str:
-    """Verify MAC and decrypt a secret encrypted with encrypt_secret."""
-    if not token_blob or not token_blob.startswith(_TOKEN_PREFIX):
-        raise ValueError("Unsupported encrypted secret format")
-    raw = base64.urlsafe_b64decode(token_blob[len(_TOKEN_PREFIX):].encode("ascii"))
-    if len(raw) < 16 + 32 + 1:
-        raise ValueError("Corrupted encrypted secret")
-    nonce = raw[:16]
-    tag = raw[-32:]
-    ciphertext = raw[16:-32]
-    enc_key, mac_key = _derive_keys(secret_key or settings.SECRET_KEY)
-    expected_tag = hmac.new(mac_key, nonce + ciphertext, hashlib.sha256).digest()
-    if not hmac.compare_digest(tag, expected_tag):
-        raise ValueError("Encrypted secret integrity check failed")
-    plaintext_bytes = _xor_stream(enc_key, nonce, ciphertext)
-    return plaintext_bytes.decode("utf-8")
-
-
-def mask_bot_token(token: Optional[str]) -> Optional[str]:
-    """Return a safe masked representation of a Telegram bot token."""
-    if not token:
-        return None
-    stripped = token.strip()
-    if not stripped:
-        return None
-    if len(stripped) < 8:
-        return "••••••••"
-    return f"••••{stripped[-4:]}"
-
-
 _DB_CRED_URL_RE = re.compile(
     r"(postgres(?:ql)?(?:\+[A-Za-z0-9_]+)?://[^:\s@/]+:)[^\s/]+(@)"
 )
@@ -178,7 +112,7 @@ _DB_CRED_URL_RE = re.compile(
 
 def _extract_db_password() -> Optional[str]:
     try:
-        url_pwd = make_url(settings.sync_database_url).password
+        url_pwd = make_url(get_effective_database_url()).password
     except Exception:
         url_pwd = None
     return url_pwd or settings.POSTGRES_PASSWORD or None
@@ -545,7 +479,7 @@ def create_and_deliver_manual_backup(
         staging.mkdir(parents=True, exist_ok=True)
 
         pg_dump_bin = shutil.which("pg_dump")
-        db_url = settings.sync_database_url
+        db_url = get_effective_database_url()
         is_postgres = db_url.startswith("postgresql") and (
             db.bind is None or db.bind.dialect.name == "postgresql"
         )
@@ -577,6 +511,9 @@ def create_and_deliver_manual_backup(
             pg_dump_env = os.environ.copy()
             if parsed_url.password:
                 pg_dump_env["PGPASSWORD"] = parsed_url.password
+            sslmode_val = parsed_url.query.get("sslmode")
+            if sslmode_val:
+                pg_dump_env["PGSSLMODE"] = str(sslmode_val)
 
             try:
                 subprocess.run(

@@ -25,6 +25,10 @@ from app.models.meeting import (
 )
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.calendar_integration_service import (
+    sync_meeting_outbound,
+    sync_meetings_batch_outbound,
+)
 from app.services.meeting_service import (
     MeetingOverlapError,
     MeetingValidationError,
@@ -358,7 +362,8 @@ def post_approve_proposal(
         raise HTTPException(status_code=404, detail="Proposal not found.")
 
     try:
-        approve_weekly_proposal(db, proposal_id, current_user)
+        created_meetings = approve_weekly_proposal(db, proposal_id, current_user)
+        sync_meetings_batch_outbound(db, tutor=current_user, meetings=created_meetings)
     except (SchedulerError, MeetingValidationError, MeetingOverlapError, ValueError) as exc:
         return RedirectResponse(
             url=f"/tutor/scheduler/proposals/{proposal_id}?err={quote(str(exc), safe='')}",
@@ -384,7 +389,7 @@ def post_quick_move(
     """
     try:
         t_date = datetime.strptime(target_date.strip(), "%Y-%m-%d").date()
-        quick_move_meeting(
+        moved_meeting = quick_move_meeting(
             db=db,
             meeting_id=meeting_id,
             tutor=current_user,
@@ -392,6 +397,7 @@ def post_quick_move(
             target_time_str=target_time.strip(),
             notify_student=notify,
         )
+        sync_meeting_outbound(db, tutor=current_user, meeting=moved_meeting)
     except Exception as e:
         if isinstance(e, (SchedulerError, MeetingValidationError, MeetingOverlapError, ValueError)):
             error_msg = str(e)

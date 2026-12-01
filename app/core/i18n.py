@@ -106,6 +106,9 @@ _STATUS_LABELS = {
         "NO_EXAM": "بدون آزمون",
         "ACTIVE": "فعال",
         "INACTIVE": "غیرفعال",
+        "SYNCED": "همگام‌سازی شده",
+        "ERROR": "خطا",
+        "CONFLICT": "تداخل",
     },
     "en": {
         "SCHEDULED": "Scheduled",
@@ -131,6 +134,9 @@ _STATUS_LABELS = {
         "NO_EXAM": "No Exam",
         "ACTIVE": "Active",
         "INACTIVE": "Inactive",
+        "SYNCED": "Synced",
+        "ERROR": "Error",
+        "CONFLICT": "Conflict",
     },
 }
 
@@ -251,6 +257,12 @@ def format_persian_currency(amount: Union[int, float, str, None], unit: str = "�
     return f"{format_persian_number(amount)} {unit}"
 
 
+_DB_FIELD_FA = {
+    "database host": "آدرس سرور پایگاه‌داده",
+    "database name": "نام پایگاه‌داده",
+    "database username": "نام کاربری پایگاه‌داده",
+}
+
 _DYNAMIC_PATTERNS = [
     (re.compile(r'^Too many failed login attempts\. Please try again in (\d+) seconds\.$', re.I), lambda m: f"تلاش‌های ناموفق بیش از حد مجاز بوده است. لطفاً پس از {to_persian_digits(m.group(1))} ثانیه دوباره تلاش کنید."),
     (re.compile(r'^Occurrence on (.+?) cancelled$', re.I), lambda m: f"نوبت مورخ {m.group(1)} لغو شد"),
@@ -304,6 +316,32 @@ _DYNAMIC_PATTERNS = [
         if m.group(3)
         else f"فایل \u2066{m.group(1)}\u2069 در {to_persian_digits(m.group(2))} بخش با موفقیت ارسال شد."
     )),
+    (re.compile(r"^Connected Google Calendar \((.+?)\)\.$", re.I), lambda m: f"تقویم گوگل (\u2066{m.group(1)}\u2069) با موفقیت متصل شد."),
+    (re.compile(r"^Connected to Google Calendar \((.+?)\)\. Found (\d+) calendar\(s\)\.$", re.I), lambda m: f"اتصال به تقویم گوگل (\u2066{m.group(1)}\u2069) برقرار شد. {to_persian_digits(m.group(2))} تقویم یافت شد."),
+    (re.compile(r"^Google Calendar synced \((\d+) pushed, (\d+) external, (\d+) updated\)\.$", re.I), lambda m: f"تقویم گوگل همگام‌سازی شد ({to_persian_digits(m.group(1))} ارسال، {to_persian_digits(m.group(2))} رویداد خارجی، {to_persian_digits(m.group(3))} بروزرسانی)."),
+    (re.compile(r"^Connected to Notion \((.+?)\)\. Database '(.+?)' verified\.$", re.I), lambda m: f"اتصال به نوشن (\u2066{m.group(1)}\u2069) برقرار شد. پایگاه‌داده «{m.group(2)}» تأیید گردید."),
+    (re.compile(r"^Connected to Notion \((.+?)\)\. Found (\d+) shared database\(s\).*$", re.I), lambda m: f"اتصال به نوشن (\u2066{m.group(1)}\u2069) برقرار شد. {to_persian_digits(m.group(2))} پایگاه‌داده مشترک یافت شد."),
+    (re.compile(r"^Notion synced \((\d+) pushed, (\d+) external, (\d+) updated\)\.$", re.I), lambda m: f"نوشن همگام‌سازی شد ({to_persian_digits(m.group(1))} ارسال، {to_persian_digits(m.group(2))} رویداد خارجی، {to_persian_digits(m.group(3))} بروزرسانی)."),
+    (re.compile(r"^Added Notion database columns: (.+)\.$", re.I), lambda m: f"ستون‌های پایگاه‌داده نوشن اضافه شدند: \u2066{m.group(1)}\u2069"),
+    (re.compile(r"^Meeting overlaps with an external (.+?) event '(.+?)' scheduled from (.+)$", re.I), lambda m: f"این زمان با رویداد خارجی {m.group(1)} «{m.group(2)}» در بازه {to_persian_digits(m.group(3))} تداخل دارد."),
+    (re.compile(r"^Rescheduled slot overlaps with an external (.+?) event '(.+?)' scheduled from (.+)$", re.I), lambda m: f"زمان جدید با رویداد خارجی {m.group(1)} «{m.group(2)}» در بازه {to_persian_digits(m.group(3))} تداخل دارد."),
+    (re.compile(r"^(Database host|Database name|Database username) is required\.$", re.I), lambda m: f"{_DB_FIELD_FA.get(m.group(1).lower(), m.group(1))} الزامی است."),
+    (re.compile(r"^(Database host|Database name|Database username) must not exceed (\d+) characters\.$", re.I), lambda m: f"{_DB_FIELD_FA.get(m.group(1).lower(), m.group(1))} نباید بیشتر از {to_persian_digits(m.group(2))} کاراکتر باشد."),
+    (re.compile(r"^(Database host|Database name|Database username) cannot start with '-'\.$", re.I), lambda m: f"{_DB_FIELD_FA.get(m.group(1).lower(), m.group(1))} نمی‌تواند با '-' شروع شود."),
+    (re.compile(r"^(Database host|Database name|Database username) contains invalid whitespace or control characters\.$", re.I), lambda m: f"{_DB_FIELD_FA.get(m.group(1).lower(), m.group(1))} دارای فاصله یا کاراکتر نامعتبر است."),
+    (re.compile(r"^Connected to ([^\s]+) \(sslmode=([a-z0-9-]+)\)\.$", re.I), lambda m: f"اتصال به \u2066{m.group(1)}\u2069 (حالت SSL: \u2066{m.group(2)}\u2069) برقرار شد."),
+    (re.compile(r"^Detected PostgreSQL ([^;]+); PostgreSQL 15\+ is required\.$", re.I), lambda m: f"نسخه PostgreSQL {to_persian_digits(m.group(1))} شناسایی شد؛ حداقل نسخه ۱۵ مورد نیاز است."),
+    (re.compile(r"^Detected PostgreSQL (.+)$", re.I), lambda m: f"PostgreSQL نسخه {to_persian_digits(m.group(1))} شناسایی شد."),
+    (re.compile(r"^Target schema 'public' already has (\d+) table\(s\)\. Use an empty database\.$", re.I), lambda m: f"طرح‌واره 'public' مقصد در حال حاضر دارای {to_persian_digits(m.group(1))} جدول است. از یک پایگاه‌داده خالی استفاده کنید."),
+    (re.compile(r"^Post-transfer verification failed: alembic_version mismatch \(source=([^,]+), target=([^)]+)\)\.$", re.I), lambda m: f"راستی‌آزمایی پس از انتقال ناموفق بود: عدم تطابق نسخه Alembic (مبدأ={m.group(1)}، مقصد={m.group(2)})."),
+    (re.compile(r"^Post-transfer verification failed: table '([^']+)' missing on target database\.$", re.I), lambda m: f"راستی‌آزمایی پس از انتقال ناموفق بود: جدول '{m.group(1)}' در پایگاه‌داده مقصد یافت نشد."),
+    (re.compile(r"^Post-transfer verification failed: row count mismatch on '([^']+)' \(source=(\d+), target=(\d+)\)\.$", re.I), lambda m: f"راستی‌آزمایی پس از انتقال ناموفق بود: عدم تطابق تعداد ردیف‌ها در جدول '{m.group(1)}' (مبدأ={to_persian_digits(m.group(2))}، مقصد={to_persian_digits(m.group(3))})."),
+    (re.compile(r"^Database migrated and switched to ([^\s]+) \(generation (\d+)\)\.$", re.I), lambda m: f"پایگاه‌داده با موفقیت به \u2066{m.group(1)}\u2069 منتقل و فعال شد (نسل {to_persian_digits(m.group(2))})."),
+    (re.compile(r"^Pre-flight check failed: (.+)$", re.I), lambda m: f"بررسی پیش‌نیاز ناموفق بود: {m.group(1)}"),
+    (re.compile(r"^Cutover health check failed: (.+)$", re.I), lambda m: f"بررسی سلامت پس از جابه‌جایی ناموفق بود: {m.group(1)}"),
+    (re.compile(r"^Database migration failed: (.+)$", re.I), lambda m: f"انتقال پایگاه‌داده ناموفق بود: {m.group(1)}"),
+    (re.compile(r"^(pg_dump|pg_restore) failed with exit code (\d+): (.+)$", re.I), lambda m: f"اجرای {m.group(1)} با کد خطای {to_persian_digits(m.group(2))} متوقف شد: {m.group(3)}"),
+    (re.compile(r"^(pg_dump|pg_restore) failed with exit code (\d+)\.$", re.I), lambda m: f"اجرای {m.group(1)} با کد خطای {to_persian_digits(m.group(2))} متوقف شد."),
 ]
 
 

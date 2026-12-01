@@ -1,6 +1,11 @@
 import argparse
 import sys
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, ensure_current_engine
+from app.core.db_runtime import (
+    get_effective_db_info,
+    is_migration_in_progress,
+    reset_runtime_db_config,
+)
 from app.services.captcha_service import disable_captcha
 from app.services.tutor_provision import provision_tutor
 from app.services.academic_service import seed_default_academic_data
@@ -22,9 +27,18 @@ def main() -> None:
         "disable-captcha",
         help="Emergency recovery: disable login captcha by setting provider to 'off'",
     )
+    subparsers.add_parser(
+        "show-db-config",
+        help="Display active database connection details without exposing passwords",
+    )
+    subparsers.add_parser(
+        "reset-db-config",
+        help="Emergency recovery: remove runtime DB override and migration lock to revert to .env",
+    )
 
     args = parser.parse_args()
     if args.command == "create-tutor":
+        ensure_current_engine()
         db = SessionLocal()
         try:
             tutor = provision_tutor(
@@ -39,6 +53,7 @@ def main() -> None:
         finally:
             db.close()
     elif args.command == "seed-academic":
+        ensure_current_engine()
         db = SessionLocal()
         try:
             seed_default_academic_data(db)
@@ -46,12 +61,30 @@ def main() -> None:
         finally:
             db.close()
     elif args.command == "disable-captcha":
+        ensure_current_engine()
         db = SessionLocal()
         try:
             rec = disable_captcha(db)
             print(f"Login captcha disabled (provider set to '{rec.provider}').")
         finally:
             db.close()
+    elif args.command == "show-db-config":
+        info = get_effective_db_info(include_secrets=False)
+        print(f"source={info.source}")
+        print(f"mode={info.mode}")
+        print(f"host={info.host}")
+        print(f"port={info.port}")
+        print(f"dbname={info.dbname}")
+        print(f"user={info.user}")
+        print(f"sslmode={info.sslmode}")
+        print(f"generation={info.generation}")
+        print(f"migration_lock={is_migration_in_progress()}")
+    elif args.command == "reset-db-config":
+        removed_cfg, removed_lock = reset_runtime_db_config()
+        print(
+            f"Runtime DB reset complete (removed_override={removed_cfg}, removed_lock={removed_lock}). "
+            "Application will use .env DATABASE_URL / POSTGRES_* settings."
+        )
     else:
         parser.print_help()
         sys.exit(1)

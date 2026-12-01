@@ -16,6 +16,7 @@ from app.models.meeting import (
     WeeklyScheduleProposal,
 )
 from app.models.user import User, UserRole
+from app.services.calendar_integration_service import find_overlapping_external_event
 from app.services.meeting_service import (
     MeetingOverlapError,
     MeetingValidationError,
@@ -149,6 +150,11 @@ def find_available_slot(
         # Check existing database meetings
         db_conflict = check_meeting_overlap(db, tutor_id, utc_start, utc_end)
         if db_conflict:
+            continue
+
+        # Check external Google Calendar / Notion busy events if enabled
+        ext_conflict = find_overlapping_external_event(db, tutor_id, utc_start, utc_end)
+        if ext_conflict:
             continue
 
         # Check in-memory booked slots for this proposal

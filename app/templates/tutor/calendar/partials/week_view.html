@@ -18,6 +18,7 @@
             {% set d_str = d.strftime('%Y-%m-%d') %}
             {% set is_today = d_str == cal.today_date %}
             {% set day_meetings = cal.meetings_by_date.get(d_str, []) %}
+            {% set day_ext_events = cal.external_events_by_date.get(d_str, []) if cal.external_events_by_date else [] %}
 
             <div class="p-2 space-y-2 flex flex-col justify-between hover:bg-slate-50/50 transition {% if is_today %}bg-indigo-50/20{% endif %}">
                 <div class="space-y-2 flex-1">
@@ -38,9 +39,24 @@
                                 <span class="font-medium">{{ m.status | fa_status }}</span>
                             </div>
                         </div>
-                    {% else %}
-                        <div class="text-center py-8 text-xs text-slate-400 italic">{{ _('no_meetings_short') }}</div>
                     {% endfor %}
+                    {% for ext in day_ext_events %}
+                        {% set ev = ext.event %}
+                        <div hx-get="/tutor/calendar/external-events/{{ ev.id }}"
+                             hx-target="#modal-container"
+                             class="cursor-pointer p-2 rounded-lg border text-xs shadow-2xs transition hover:shadow-xs {% if ev.provider == 'google' %}bg-sky-50 border-sky-200 text-sky-900{% else %}bg-stone-100 border-stone-300 text-stone-800{% endif %}">
+                            <div class="flex items-center justify-between font-bold gap-1">
+                                <span class="tnum">{% if ev.is_all_day %}{{ _('All day') }}{% else %}{{ ext.time_str | fa_digits }}{% endif %}</span>
+                                <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded font-bold {% if ev.provider == 'google' %}bg-sky-200 text-sky-900{% else %}bg-stone-300 text-stone-900{% endif %}">
+                                    {% if ev.provider == 'google' %}Google{% else %}Notion{% endif %}
+                                </span>
+                            </div>
+                            <div class="font-semibold mt-1 truncate">{{ ev.title }}</div>
+                        </div>
+                    {% endfor %}
+                    {% if not day_meetings and not day_ext_events %}
+                        <div class="text-center py-8 text-xs text-slate-400 italic">{{ _('no_meetings_short') }}</div>
+                    {% endif %}
                 </div>
 
                 <button type="button"

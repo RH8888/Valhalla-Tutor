@@ -9,6 +9,7 @@ from app.core.timezone import now_utc
 from app.models.base import Base
 
 if TYPE_CHECKING:
+    from app.models.calendar_integration import CalendarMeetingSyncLink
     from app.models.user import User
 
 
@@ -120,6 +121,12 @@ class TutorMeeting(Base):
         back_populates="meeting",
         cascade="all, delete-orphan",
         order_by="MeetingReminder.created_at.desc()",
+    )
+    sync_links: Mapped[List["CalendarMeetingSyncLink"]] = relationship(
+        "CalendarMeetingSyncLink",
+        back_populates="meeting",
+        cascade="all, delete-orphan",
+        order_by="CalendarMeetingSyncLink.provider.asc()",
     )
 
 

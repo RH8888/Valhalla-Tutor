@@ -25,6 +25,18 @@ compose() {
     docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
 }
 
+has_local_db_profile() {
+    compose config --services 2>/dev/null | grep -qx "db"
+}
+
+run_web_py() {
+    if compose ps --status running --services 2>/dev/null | grep -qx "web"; then
+        compose exec -T web python "$@"
+    else
+        compose run --rm -T --no-deps --entrypoint "" web python "$@"
+    fi
+}
+
 read_port() {
     if [[ -n "${PORT:-}" ]]; then
         printf '%s' "$PORT"
@@ -51,28 +63,64 @@ require_prereqs() {
 }
 
 wait_for_db() {
-    log_step "Ensuring PostgreSQL (db) is running and healthy"
-    compose up -d db
+    if has_local_db_profile; then
+        log_step "Ensuring local PostgreSQL container (db) is running and healthy"
+        compose up -d db
 
-    local pg_user="${POSTGRES_USER:-postgres}"
-    local pg_db="${POSTGRES_DB:-valhalla_db}"
-    if [[ -f "$ENV_FILE" ]]; then
-        local env_user env_db
-        env_user="$(grep -E '^POSTGRES_USER=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
-        env_db="$(grep -E '^POSTGRES_DB=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
-        [[ -n "$env_user" ]] && pg_user="$env_user"
-        [[ -n "$env_db" ]] && pg_db="$env_db"
+        local pg_user="${POSTGRES_USER:-postgres}"
+        local pg_db="${POSTGRES_DB:-valhalla_db}"
+        if [[ -f "$ENV_FILE" ]]; then
+            local env_user env_db
+            env_user="$(grep -E '^POSTGRES_USER=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
+            env_db="$(grep -E '^POSTGRES_DB=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- | tr -d '[:space:]"'\''' || true)"
+            [[ -n "$env_user" ]] && pg_user="$env_user"
+            [[ -n "$env_db" ]] && pg_db="$env_db"
+        fi
+
+        local local_ready=0
+        for _ in $(seq 1 30); do
+            if compose exec -T db pg_isready -U "$pg_user" -d "$pg_db" >/dev/null 2>&1; then
+                log_info "Local PostgreSQL container is ready."
+                local_ready=1
+                break
+            fi
+            sleep 2
+        done
+        if [[ "$local_ready" -ne 1 ]]; then
+            fail "Local PostgreSQL container did not become ready within 60 seconds."
+        fi
+    else
+        log_step "External database mode detected (local-db profile inactive)"
     fi
 
-    for _ in $(seq 1 30); do
-        if compose exec -T db pg_isready -U "$pg_user" -d "$pg_db" >/dev/null 2>&1; then
-            log_info "PostgreSQL is ready."
+    log_step "Verifying active database connectivity"
+    for _ in $(seq 1 15); do
+        if run_web_py -c "
+import sys, psycopg2
+from app.core.db_runtime import get_effective_db_info
+try:
+    info = get_effective_db_info(include_secrets=True)
+    conn = psycopg2.connect(
+        host=info.host,
+        port=int(info.port),
+        user=info.user,
+        password=info.password or '',
+        dbname=info.dbname,
+        sslmode=info.sslmode,
+        connect_timeout=5,
+    )
+    conn.close()
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+" >/dev/null 2>&1; then
+            log_info "Active database is reachable."
             return 0
         fi
         sleep 2
     done
 
-    fail "PostgreSQL did not become ready within 60 seconds."
+    fail "Active database did not become reachable within 30 seconds."
 }
 
 wait_for_health() {
@@ -112,7 +160,7 @@ Safely update the deployment:
   2. Create a local pre-update backup via scripts/backup.sh --no-telegram
   3. Pull latest code (git pull --ff-only)
   4. Rebuild web image
-  5. Ensure db is running and run alembic upgrade head
+  5. Ensure database connectivity and run alembic upgrade head
   6. Restart web and verify /health/db
 EOF
                 return 0
@@ -200,6 +248,13 @@ cmd_status() {
         log_info "$branch @ $commit ($dirty_state)"
     else
         log_info "Git metadata unavailable"
+    fi
+
+    log_step "Active database configuration"
+    if compose ps --status running --services 2>/dev/null | grep -qx "web"; then
+        compose exec -T web python -m app.cli show-db-config || log_info "Could not read active database config."
+    else
+        log_info "web container is not running."
     fi
 
     log_step "Alembic revision"

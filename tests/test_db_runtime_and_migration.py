@@ -1,0 +1,623 @@
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import cli
+from app.core import database, db_runtime
+from app.core.config import settings
+from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import LOCALE_COOKIE_NAME, translate
+from app.services import db_migration_service as mig
+from app.services import telegram_backup_service
+
+
+class _FakeCursor:
+    def __init__(self, *, version_num=160004, version_str="PostgreSQL 16.4", create_priv=True, table_count=0):
+        self.version_num = version_num
+        self.version_str = version_str
+        self.create_priv = create_priv
+        self.table_count = table_count
+        self._last = None
+
+    def execute(self, sql, params=None):
+        s = sql.strip()
+        if s == "SELECT 1":
+            self._last = (1,)
+        elif "server_version_num" in s:
+            self._last = (self.version_str, self.version_num)
+        elif "has_schema_privilege" in s:
+            self._last = (self.create_priv,)
+        elif "information_schema.tables" in s and "COUNT(*)" in s:
+            self._last = (self.table_count,)
+        else:
+            self._last = (1,)
+
+    def fetchone(self):
+        return self._last
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class _FakeConn:
+    def __init__(self, cursor_obj):
+        self._cursor = cursor_obj
+        self.autocommit = False
+
+    def cursor(self):
+        return self._cursor
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+def test_runtime_db_config_encryption_roundtrip_and_redaction(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://envu:envp@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    secret_pw = "p@ss:w#rd%123$!?"
+    saved = db_runtime.save_runtime_db_config(
+        host="db.remote.internal",
+        port=5433,
+        dbname="valhalla_prod",
+        user="valhalla_app",
+        password=secret_pw,
+        sslmode="verify-full",
+    )
+    assert saved.generation == 1
+    assert saved.sslmode == "verify-full"
+
+    enc_path = db_runtime.get_runtime_config_path()
+    assert enc_path.exists()
+    raw_blob = enc_path.read_text(encoding="utf-8")
+    assert secret_pw not in raw_blob
+    assert "db.remote.internal" not in raw_blob
+
+    info = db_runtime.get_effective_db_info(include_secrets=False)
+    assert info.source == "runtime_override"
+    assert info.mode == "external"
+    assert info.host == "db.remote.internal"
+    assert info.port == 5433
+    assert info.dbname == "valhalla_prod"
+    assert info.user == "valhalla_app"
+    assert info.sslmode == "verify-full"
+    assert info.generation == 1
+    assert info.password is None
+    assert info.url is None
+
+    eff_url = db_runtime.get_effective_database_url()
+    assert "sslmode=verify-full" in eff_url
+    assert "%24" in eff_url or "%25" in eff_url
+    info_secret = db_runtime.get_effective_db_info(include_secrets=True)
+    assert info_secret.password == secret_pw
+
+    # Generation increments on subsequent save
+    saved2 = db_runtime.save_runtime_db_config(
+        host="db",
+        port=5432,
+        dbname="valhalla_db",
+        user="postgres",
+        password="another_pw_value",
+        sslmode="disable",
+    )
+    assert saved2.generation == 2
+    assert db_runtime.get_effective_db_info(include_secrets=False).mode == "local"
+
+    # Reset reverts back to .env config
+    removed_cfg, removed_lock = db_runtime.reset_runtime_db_config()
+    assert removed_cfg is True
+    assert removed_lock is False
+    reverted = db_runtime.get_effective_db_info(include_secrets=False)
+    assert reverted.source == "env"
+    assert reverted.host == "db"
+    assert reverted.generation == 0
+
+
+def test_multi_worker_hot_swap_generation_reload(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    db_runtime._stat_cache = None
+
+    disposed_engines = []
+    built_urls = []
+
+    class _DummyEngine:
+        def __init__(self, url: str):
+            self.url = url
+
+        def dispose(self):
+            disposed_engines.append(self.url)
+
+    def _fake_build_engine(url: str):
+        built_urls.append(url)
+        return _DummyEngine(url)
+
+    orig_engine = database.engine
+    orig_sessionlocal = database.SessionLocal
+    orig_gen = database._loaded_generation
+
+    try:
+        initial_engine = _DummyEngine("sqlite:///initial.db")
+        monkeypatch.setattr(database, "create_engine_for_url", _fake_build_engine)
+        monkeypatch.setattr(database, "engine", initial_engine)
+        monkeypatch.setattr(database, "_loaded_generation", 0)
+
+        # Gen matches -> no reload, returns existing engine
+        assert database.ensure_current_engine() is initial_engine
+        assert len(disposed_engines) == 0
+
+        # Worker writes generation 1
+        db_runtime.save_runtime_db_config(
+            host="new-pg.internal",
+            port=5432,
+            dbname="valhalla_new",
+            user="appuser",
+            password="pw_new_secret",
+            sslmode="require",
+        )
+
+        # Peer worker detects generation mismatch -> disposes old engine and binds new one
+        new_engine = database.ensure_current_engine()
+        assert new_engine is not initial_engine
+        assert disposed_engines == ["sqlite:///initial.db"]
+        assert database.get_loaded_generation() == 1
+        assert "new-pg.internal" in built_urls[-1]
+
+        # Subsequent calls in same worker do not reload again until generation changes
+        assert database.ensure_current_engine() is new_engine
+        assert len(built_urls) == 1
+    finally:
+        database.engine = orig_engine
+        database.SessionLocal = orig_sessionlocal
+        database.SessionLocal.configure(bind=orig_engine)
+        database._loaded_generation = orig_gen
+        db_runtime._stat_cache = None
+
+
+def test_cli_show_db_config_and_reset_db_config(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    db_runtime._stat_cache = None
+
+    secret_pw = "TOP_SECRET_NEVER_PRINT_999"
+    db_runtime.save_runtime_db_config(
+        host="remote-pg.internal",
+        port=5432,
+        dbname="valhalla_ext",
+        user="ext_user",
+        password=secret_pw,
+        sslmode="require",
+    )
+    db_runtime.write_migration_lock()
+
+    monkeypatch.setattr(sys, "argv", ["cli", "show-db-config"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert "source=runtime_override" in out
+    assert "mode=external" in out
+    assert "host=remote-pg.internal" in out
+    assert "migration_lock=True" in out
+    assert secret_pw not in out
+
+    monkeypatch.setattr(sys, "argv", ["cli", "reset-db-config"])
+    cli.main()
+    out_reset = capsys.readouterr().out
+    assert "removed_override=True" in out_reset
+    assert "removed_lock=True" in out_reset
+    assert not db_runtime.get_runtime_config_path().exists()
+    assert not db_runtime.is_migration_in_progress()
+
+
+def test_target_validation_rejects_injection_and_same_target(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://postgres:pw@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="-oProxyCommand=id", port="5432", dbname="tdb", user="u", password="p", sslmode="require"
+        )
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="pg.example.com bad", port="5432", dbname="tdb", user="u", password="p", sslmode="require"
+        )
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="pg.example.com", port="70000", dbname="tdb", user="u", password="p", sslmode="require"
+        )
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="pg.example.com", port="5432", dbname="tdb", user="-Uadmin", password="p", sslmode="require"
+        )
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="pg.example.com", port="5432", dbname="tdb", user="u", password="p", sslmode="bogus"
+        )
+    with pytest.raises(mig.DbMigrationValidationError):
+        mig.validate_target_db_config(
+            host="pg.example.com", port="5432", dbname="tdb", user="u", password="", sslmode="require"
+        )
+    with pytest.raises(mig.DbMigrationValidationError, match="different"):
+        mig.validate_target_db_config(
+            host="db", port="5432", dbname="valhalla_db", user="postgres", password="pw2", sslmode="prefer"
+        )
+
+    valid = mig.validate_target_db_config(
+        host="db2.example.com", port="5432", dbname="valhalla_db", user="u", password="pw2", sslmode="require"
+    )
+    assert valid.host == "db2.example.com"
+    assert valid.port == 5432
+
+    redacted = mig.sanitize_db_error(
+        "Failed PGPASSWORD=my$pw connect postgresql+psycopg2://u:my$pw@host/db with raw my$pw",
+        "my$pw",
+    )
+    assert "my$pw" not in redacted
+    assert "[REDACTED]" in redacted
+
+
+def test_preflight_checks_version_privileges_and_non_empty_target(monkeypatch):
+    target = mig.TargetDbConfig(
+        host="pg2.example.com", port=5432, dbname="valhalla_new", user="u", password="secret_target_pw", sslmode="require"
+    )
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=160004, version_str="PostgreSQL 16.4", create_priv=True, table_count=0)),
+    )
+    res_ok = mig.test_target_database(target)
+    assert res_ok.ok is True
+    assert len(res_ok.checks) == 4
+    assert all(c.passed for c in res_ok.checks)
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=140011, version_str="PostgreSQL 14.11", create_priv=True, table_count=0)),
+    )
+    res_old = mig.test_target_database(target)
+    assert res_old.ok is False
+    assert any(c.key == "version" and not c.passed for c in res_old.checks)
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=160004, version_str="PostgreSQL 16.4", create_priv=False, table_count=0)),
+    )
+    res_priv = mig.test_target_database(target)
+    assert res_priv.ok is False
+    assert any(c.key == "privileges" and not c.passed for c in res_priv.checks)
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(_FakeCursor(version_num=160004, version_str="PostgreSQL 16.4", create_priv=True, table_count=4)),
+    )
+    res_non_empty = mig.test_target_database(target)
+    assert res_non_empty.ok is False
+    assert any(c.key == "empty_target" and not c.passed and "4 table(s)" in c.detail for c in res_non_empty.checks)
+
+
+def test_migrate_to_target_database_success_and_failure_rollback(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://srcu:src_pw_123@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    target = mig.TargetDbConfig(
+        host="target-pg.internal",
+        port=5432,
+        dbname="valhalla_prod",
+        user="tgtu",
+        password="tgt_SECRET_pw!99",
+        sslmode="verify-full",
+    )
+
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        mig,
+        "test_target_database",
+        lambda t: mig.PreflightResult(
+            ok=True,
+            pg_version="PostgreSQL 16.4",
+            pg_version_num=160004,
+            table_count=0,
+            checks=[],
+        ),
+    )
+
+    recorded_cmds = []
+    lock_seen_during_transfer = []
+    created_dump_paths = []
+
+    class _DummyCheckQueryResult:
+        def scalar(self):
+            return 1
+
+    class _DummySession:
+        def execute(self, stmt):
+            return _DummyCheckQueryResult()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    def _fake_subprocess_run(cmd, env=None, capture_output=False, timeout=None, check=False):
+        recorded_cmds.append((list(cmd), dict(env or {})))
+        lock_seen_during_transfer.append(db_runtime.is_migration_in_progress())
+        # Passwords must never be passed on CLI args
+        joined = " ".join(cmd)
+        assert "src_pw_123" not in joined
+        assert target.password not in joined
+        tool_name = Path(cmd[0]).name
+        if tool_name == "pg_dump":
+            assert env["PGPASSWORD"] == "src_pw_123"
+            file_arg = cmd[cmd.index("-f") + 1]
+            created_dump_paths.append(Path(file_arg))
+            Path(file_arg).write_bytes(b"PGDMP_TEST_BYTES")
+        elif tool_name == "pg_restore":
+            assert env["PGPASSWORD"] == target.password
+            assert env["PGSSLMODE"] == "verify-full"
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_subprocess_run)
+    monkeypatch.setattr(mig, "_verify_source_and_target_integrity", lambda **kw: ("abc123head", {"users": 1}))
+    monkeypatch.setattr(mig, "reload_database_engine", lambda force=False: 1)
+    monkeypatch.setattr(mig, "check_db_connectivity", lambda: (True, None))
+    monkeypatch.setattr(database, "SessionLocal", lambda: _DummySession())
+
+    result = mig.migrate_to_target_database(target)
+    assert result.generation == 1
+    assert result.alembic_version == "abc123head"
+    assert all(lock_seen_during_transfer)
+    assert not db_runtime.is_migration_in_progress()
+    assert not created_dump_paths[0].exists()
+    saved_cfg = db_runtime.load_runtime_db_config()
+    assert saved_cfg is not None
+    assert saved_cfg.host == "target-pg.internal"
+
+    # Rollback test: failure on restore must NOT write db_runtime.enc and must clean lock & temp file
+    db_runtime.reset_runtime_db_config()
+    db_runtime._stat_cache = None
+    created_dump_paths.clear()
+
+    def _failing_subprocess_run(cmd, env=None, capture_output=False, timeout=None, check=False):
+        if Path(cmd[0]).name == "pg_dump":
+            file_arg = cmd[cmd.index("-f") + 1]
+            created_dump_paths.append(Path(file_arg))
+            Path(file_arg).write_bytes(b"PGDMP_TEST_BYTES")
+            return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+        err_bytes = f"fatal error authenticating with password {target.password}".encode("utf-8")
+        if check:
+            raise subprocess.CalledProcessError(1, cmd, output=b"", stderr=err_bytes)
+        return subprocess.CompletedProcess(cmd, 1, stdout=b"", stderr=err_bytes)
+
+    monkeypatch.setattr(mig.subprocess, "run", _failing_subprocess_run)
+    with pytest.raises(mig.DbMigrationError) as exc_info:
+        mig.migrate_to_target_database(target)
+
+    assert target.password not in str(exc_info.value)
+    assert "[REDACTED]" in str(exc_info.value)
+    assert db_runtime.load_runtime_db_config() is None
+    assert not db_runtime.is_migration_in_progress()
+    assert not created_dump_paths[0].exists()
+
+
+def test_maintenance_middleware_returns_503_and_exempts_health(client: TestClient, tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    db_runtime.write_migration_lock()
+    try:
+        health_resp = client.get("/health")
+        assert health_resp.status_code == 200
+
+        json_resp = client.get("/tutor/settings/database", headers={"Accept": "application/json"})
+        assert json_resp.status_code == 503
+        assert json_resp.headers.get("retry-after") == "5"
+        assert "Database migration in progress" in json_resp.json()["detail"]
+
+        html_resp = client.get("/tutor/settings/database", headers={"Accept": "text/html"})
+        assert html_resp.status_code == 503
+        assert html_resp.headers.get("retry-after") == "5"
+
+        fa_resp = client.get(
+            "/tutor/settings/database",
+            headers={"Accept": "application/json"},
+            cookies={LOCALE_COOKIE_NAME: "fa"},
+        )
+        assert fa_resp.status_code == 503
+        assert "انتقال پایگاه‌داده در حال انجام است" in fa_resp.json()["detail"]
+    finally:
+        db_runtime.clear_migration_lock()
+
+    # Without lock, normal RBAC behavior returns 401 for unauthenticated access
+    recovered = client.get("/tutor/settings/database")
+    assert recovered.status_code == 401
+
+
+def test_database_settings_routes_rbac_csrf_and_confirmation(
+    client: TestClient,
+    tutor_session,
+    student_session,
+    tmp_path: Path,
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    db_runtime._stat_cache = None
+
+    assert client.get("/tutor/settings/database").status_code == 401
+
+    s_token, _ = student_session
+    assert client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: s_token}).status_code == 403
+
+    t_token, t_rec = tutor_session
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.get_active_database_status",
+        lambda: {
+            "source": "env",
+            "mode": "local",
+            "host": "db",
+            "port": 5432,
+            "dbname": "valhalla_db",
+            "user": "postgres",
+            "sslmode": "prefer",
+            "generation": 0,
+            "updated_at": None,
+            "healthy": True,
+            "pg_version": "PostgreSQL 16.4",
+            "size_pretty": "18 MB",
+            "error": None,
+            "is_postgres": True,
+        },
+    )
+
+    page = client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: t_token})
+    assert page.status_code == 200
+    assert "PostgreSQL 16.4" in page.text
+    assert "18 MB" in page.text
+
+    # CSRF check
+    no_csrf = client.post(
+        "/tutor/settings/database/test",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={"host": "pg.internal", "port": "5432", "dbname": "db2", "user": "u", "password": "pw", "sslmode": "require"},
+    )
+    assert no_csrf.status_code == 403
+
+    submitted_secret = "SecretShouldNeverAppearInHtml987"
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.validate_target_db_config",
+        lambda **kw: mig.TargetDbConfig(
+            host=kw["host"], port=int(kw["port"]), dbname=kw["dbname"], user=kw["user"], password=kw["password"], sslmode=kw["sslmode"]
+        ),
+    )
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.test_target_database",
+        lambda target: mig.PreflightResult(
+            ok=True,
+            pg_version="PostgreSQL 16.4",
+            pg_version_num=160004,
+            table_count=0,
+            checks=[mig.PreflightCheckItem(key="connectivity", label="Network, Authentication & SSL", passed=True, detail="Connected")],
+        ),
+    )
+
+    test_resp = client.post(
+        "/tutor/settings/database/test",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "host": "pg2.internal",
+            "port": "5432",
+            "dbname": "valhalla_ext",
+            "user": "ext_user",
+            "password": submitted_secret,
+            "sslmode": "require",
+        },
+    )
+    assert test_resp.status_code == 200
+    assert submitted_secret not in test_resp.text
+    assert "All Checks Passed" in test_resp.text
+
+    # Confirmation guard on migrate
+    bad_confirm = client.post(
+        "/tutor/settings/database/migrate",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "host": "pg2.internal",
+            "port": "5432",
+            "dbname": "valhalla_ext",
+            "user": "ext_user",
+            "password": submitted_secret,
+            "sslmode": "require",
+            "confirm_maintenance": "1",
+            "confirm_phrase": "NOPE",
+        },
+    )
+    assert bad_confirm.status_code == 400
+    assert "MIGRATE" in bad_confirm.text
+
+    monkeypatch.setattr(
+        "app.routers.tutor_settings.migrate_to_target_database",
+        lambda target: mig.MigrationResult(
+            ok=True,
+            message=f"Database migrated and switched to {target.host}:{target.port}/{target.dbname} (generation 1).",
+            generation=1,
+            host=target.host,
+            port=target.port,
+            dbname=target.dbname,
+            user=target.user,
+            sslmode=target.sslmode,
+            alembic_version="head123",
+            verified_tables={"users": 1},
+        ),
+    )
+    ok_migrate = client.post(
+        "/tutor/settings/database/migrate",
+        cookies={SESSION_COOKIE_NAME: t_token},
+        data={
+            "csrf_token": t_rec.csrf_token,
+            "host": "pg2.internal",
+            "port": "5432",
+            "dbname": "valhalla_ext",
+            "user": "ext_user",
+            "password": submitted_secret,
+            "sslmode": "require",
+            "confirm_maintenance": "1",
+            "confirm_phrase": "MIGRATE",
+        },
+        follow_redirects=False,
+    )
+    assert ok_migrate.status_code == 303
+    assert "/tutor/settings/database?msg=" in ok_migrate.headers["location"]
+    assert submitted_secret not in ok_migrate.headers["location"]
+
+
+def test_telegram_backup_service_uses_effective_database_url(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    db_runtime._stat_cache = None
+
+    db_runtime.save_runtime_db_config(
+        host="ext-pg.example.com",
+        port=5432,
+        dbname="valhalla_ext",
+        user="ext_user",
+        password="ext_pw_#123",
+        sslmode="require",
+    )
+    assert telegram_backup_service._extract_db_password() == "ext_pw_#123"
+
+
+def test_docker_compose_and_i18n_database_parity():
+    compose_text = Path("docker-compose.yml").read_text(encoding="utf-8")
+    assert 'profiles: ["local-db"]' in compose_text
+    assert "app_data:/app/data" in compose_text
+    assert "depends_on:" not in compose_text
+
+    env_example = Path(".env.example").read_text(encoding="utf-8")
+    assert "COMPOSE_PROFILES=local-db" in env_example
+
+    msg_fa = translate("Database migrated and switched to db2.example.com:5432/valhalla_prod (generation 2).", locale="fa")
+    assert "db2.example.com:5432/valhalla_prod" in msg_fa
+    assert "۲" in msg_fa
+
+    preflight_fa = translate("Target schema 'public' already has 3 table(s). Use an empty database.", locale="fa")
+    assert "۳" in preflight_fa

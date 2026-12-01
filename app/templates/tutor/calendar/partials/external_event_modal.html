@@ -1,0 +1,75 @@
+<div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4" id="external-event-modal-backdrop">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden my-4" onclick="event.stopPropagation()">
+        <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-xs font-black {% if event.provider == 'google' %}bg-sky-200 text-sky-900{% else %}bg-stone-300 text-stone-900{% endif %}">
+                    {% if event.provider == 'google' %}G{% else %}N{% endif %}
+                </span>
+                <h3 class="text-base font-bold text-slate-900">
+                    {% if event.provider == 'google' %}{{ _('Google Calendar Event') }}{% else %}{{ _('Notion Calendar Event') }}{% endif %}
+                </h3>
+            </div>
+            <button type="button" onclick="document.getElementById('external-event-modal-backdrop').remove()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1">&times;</button>
+        </div>
+
+        <div class="p-4 sm:p-6 space-y-4 text-xs">
+            <div>
+                <span class="text-slate-400 font-medium block">{{ _('Title') }}</span>
+                <span class="text-base font-bold text-slate-900 block mt-0.5 bidi-auto">{{ event.title }}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                <div>
+                    <span class="text-slate-400 font-medium block">{{ _('Date') }}</span>
+                    <span class="font-bold text-slate-900 block mt-0.5 tnum">{{ local_start | smart_date }}</span>
+                </div>
+                <div>
+                    <span class="text-slate-400 font-medium block">{{ _('Time') }}</span>
+                    <span class="font-bold text-indigo-700 block mt-0.5 tnum" dir="ltr">
+                        {% if event.is_all_day %}{{ _('All day') }}{% else %}{{ time_str | fa_digits }}{% endif %}
+                    </span>
+                </div>
+            </div>
+
+            {% if event.status %}
+            <div>
+                <span class="font-semibold text-slate-500 block">{{ _('Status') }}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold mt-0.5">{{ event.status }}</span>
+            </div>
+            {% endif %}
+
+            {% if event.location %}
+            <div>
+                <span class="font-semibold text-slate-500 block">{{ _('Location') }}</span>
+                <span class="text-slate-800 font-medium break-words">{{ event.location }}</span>
+            </div>
+            {% endif %}
+
+            {% if event.description %}
+            <div class="bg-slate-50 border border-slate-200 p-3 rounded-lg">
+                <span class="font-semibold text-slate-500 block mb-1">{{ _('Description') }}</span>
+                <p class="text-slate-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto bidi-auto">{{ event.description }}</p>
+            </div>
+            {% endif %}
+
+            <div class="text-[11px] text-slate-400">
+                {{ _('Last Sync:') }} <span class="bidi-ltr" dir="ltr">{{ event.last_synced_at | local_dt(current_user.timezone) }}</span>
+            </div>
+        </div>
+
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+            {% if event.external_url and event.external_url.startswith(('http://', 'https://')) %}
+            <a href="{{ event.external_url }}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800">
+                <span>{% if event.provider == 'google' %}{{ _('Open in Google Calendar') }}{% else %}{{ _('Open in Notion') }}{% endif %}</span>
+                <span>&nearr;</span>
+            </a>
+            {% else %}
+            <span></span>
+            {% endif %}
+            <button type="button" onclick="document.getElementById('external-event-modal-backdrop').remove()" class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-lg transition">
+                {{ _('close') }}
+            </button>
+        </div>
+    </div>
+</div>

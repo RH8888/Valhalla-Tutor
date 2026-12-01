@@ -1,0 +1,22 @@
+{% if error %}
+<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 font-medium">
+    {{ error }}
+</div>
+{% elif calendars %}
+<div class="space-y-1.5">
+    <label for="google_calendar_picker_select" class="block text-xs font-semibold text-slate-600">
+        {{ _('Select a Google Calendar') }}
+    </label>
+    <select id="google_calendar_picker_select"
+            onchange="if (this.value) { document.getElementById('google_calendar_id').value = this.value; }"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:ring-indigo-500">
+        {% for cal in calendars %}
+        <option value="{{ cal.id }}" {% if cal.id == selected_calendar_id %}selected{% endif %}>
+            {{ cal.summary }}{% if cal.primary %} ({{ _('Primary') }}){% endif %} — {{ cal.id }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% else %}
+<p class="text-xs text-slate-500 italic">{{ _('No Google calendars found for this account.') }}</p>
+{% endif %}

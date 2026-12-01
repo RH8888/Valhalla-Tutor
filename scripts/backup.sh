@@ -154,24 +154,73 @@ LOCK_ACQUIRED=1
 echo "$$" > "$LOCK_DIR/pid"
 
 dc() {
-    docker compose -f "$COMPOSE_FILE" "$@"
+    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
 }
 
-log "Checking database container readiness..."
-dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 \
-    || die "PostgreSQL container 'db' is not ready"
+run_web_py() {
+    if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
+        dc exec -T web python "$@"
+    else
+        dc run --rm -T --no-deps --entrypoint "" web python "$@"
+    fi
+}
+
+ACTIVE_DB_DESC="$(run_web_py -c "
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=False)
+print(f'{info.dbname}|{info.host}:{info.port}/{info.dbname}|{info.mode}|{info.source}|{info.sslmode}')
+" 2>/dev/null || echo "${POSTGRES_DB}|${POSTGRES_SERVER:-db}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}|local|env|prefer")"
+ACTIVE_DB_NAME="${ACTIVE_DB_DESC%%|*}"
+ACTIVE_DB_REST="${ACTIVE_DB_DESC#*|}"
+ACTIVE_DB_TARGET="${ACTIVE_DB_REST%%|*}"
+
+log "Checking database readiness ($ACTIVE_DB_TARGET)..."
+run_web_py -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+conn = psycopg2.connect(
+    host=info.host,
+    port=int(info.port),
+    user=info.user,
+    password=info.password or '',
+    dbname=info.dbname,
+    sslmode=info.sslmode,
+    connect_timeout=5,
+)
+conn.close()
+" >/dev/null 2>&1 || die "Active PostgreSQL database ($ACTIVE_DB_TARGET) is not ready or unreachable"
 
 STAGING_DIR="$(mktemp -d "$BACKUP_DIR/.staging.XXXXXX")"
 TIMESTAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
 
-log "Capturing consistent PostgreSQL snapshot ($POSTGRES_DB)..."
-dc exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c -b --no-owner --no-privileges \
-    > "$STAGING_DIR/db.dump"
+log "Capturing consistent PostgreSQL snapshot ($ACTIVE_DB_NAME)..."
+run_web_py -c "
+import os, subprocess
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+env = {**os.environ, 'PGPASSWORD': info.password or '', 'PGSSLMODE': info.sslmode}
+subprocess.run(
+    [
+        'pg_dump',
+        '-h', info.host,
+        '-p', str(info.port),
+        '-U', info.user,
+        '-d', info.dbname,
+        '-F', 'c',
+        '-b',
+        '--no-owner',
+        '--no-privileges',
+    ],
+    env=env,
+    check=True,
+)
+" > "$STAGING_DIR/db.dump"
 
 [[ -s "$STAGING_DIR/db.dump" ]] || die "Database dump is empty"
 
 log "Verifying PostgreSQL dump archive..."
-dc exec -T db pg_restore --list < "$STAGING_DIR/db.dump" >/dev/null \
+run_web_py -c "import subprocess; subprocess.run(['pg_restore', '--list'], check=True)" < "$STAGING_DIR/db.dump" >/dev/null \
     || die "Database dump failed pg_restore --list verification"
 
 log "Capturing uploaded files archive..."
@@ -185,13 +234,31 @@ log "Verifying uploaded files archive..."
 gzip -t "$STAGING_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"
 tar -tzf "$STAGING_DIR/uploads.tar.gz" >/dev/null || die "uploads.tar.gz failed tar listing check"
 
-ALEMBIC_REV="$(dc exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT version_num FROM alembic_version LIMIT 1;" 2>/dev/null || echo "unknown")"
+ALEMBIC_REV="$(run_web_py -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+with psycopg2.connect(
+    host=info.host,
+    port=int(info.port),
+    user=info.user,
+    password=info.password or '',
+    dbname=info.dbname,
+    sslmode=info.sslmode,
+    connect_timeout=5,
+) as conn:
+    with conn.cursor() as cur:
+        cur.execute('SELECT version_num FROM alembic_version LIMIT 1')
+        row = cur.fetchone()
+        print(row[0] if row else 'unknown')
+" 2>/dev/null || echo "unknown")"
 GIT_SHA="$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
 UPLOAD_COUNT="$(tar -tzf "$STAGING_DIR/uploads.tar.gz" | grep -v '/$' | wc -l | tr -d ' ')"
 
 cat > "$STAGING_DIR/metadata.txt" <<EOF
 timestamp_utc=$TIMESTAMP
-postgres_db=$POSTGRES_DB
+postgres_db=$ACTIVE_DB_NAME
+db_target=$ACTIVE_DB_DESC
 alembic_version=${ALEMBIC_REV:-unknown}
 git_commit=$GIT_SHA
 upload_file_count=$UPLOAD_COUNT

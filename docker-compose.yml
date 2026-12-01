@@ -3,13 +3,14 @@ services:
   db:
     image: postgres:16-alpine
     container_name: valhalla_db
+    profiles: ["local-db"]
     restart: unless-stopped
     command: ["postgres", "-c", "max_connections=150", "-c", "shared_buffers=256MB"]
     env_file:
       - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-valhalla_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -47,18 +48,19 @@ services:
     env_file:
       - .env
     environment:
-      - POSTGRES_SERVER=db
-      - POSTGRES_PORT=5432
+      - POSTGRES_SERVER=${POSTGRES_SERVER:-db}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
       - POSTGRES_DB=${POSTGRES_DB:-valhalla_db}
+      - DATABASE_URL=${DATABASE_URL:-}
+      - BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY:-}
+      - DATA_DIR=/app/data
       - UPLOAD_DIR=/app/uploads
       - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
     volumes:
+      - app_data:/app/data
       - uploads_data:/app/uploads
-    depends_on:
-      db:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health/db || exit 1"]
       interval: 15s
@@ -88,5 +90,6 @@ networks:
     driver: bridge
 
 volumes:
+  app_data:
   postgres_data:
   uploads_data:
