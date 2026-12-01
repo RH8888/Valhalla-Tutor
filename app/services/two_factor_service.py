@@ -27,6 +27,7 @@ PENDING_2FA_TTL_SECONDS = 300
 RECOVERY_FLASH_COOKIE_NAME = "valhalla_2fa_codes"
 
 _RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
 def generate_totp_secret() -> str:
@@ -73,7 +74,7 @@ def verify_totp_code(
     """Verify a 6-digit TOTP code allowing ±window time steps."""
     if not secret or not code:
         return False
-    cleaned = code.strip().replace(" ", "").replace("-", "")
+    cleaned = code.translate(_DIGIT_TRANSLATION).strip().replace(" ", "").replace("-", "")
     if len(cleaned) != TOTP_DIGITS or not cleaned.isdigit() or not cleaned.isascii():
         return False
 

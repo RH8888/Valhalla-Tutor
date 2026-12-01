@@ -630,7 +630,26 @@ def test_two_factor_auth_login_and_tutor_reset(
     pending_cookie = login_resp.cookies.get(PENDING_2FA_COOKIE_NAME)
     assert pending_cookie
 
-    # Wrong 2FA code rejected with 401
+    # GET /auth/2fa renders split-screen Valhalla 2FA UI in EN and FA with real user badge and no demo URLs
+    page_2fa_en = client.get("/auth/2fa", cookies={PENDING_2FA_COOKIE_NAME: pending_cookie})
+    assert page_2fa_en.status_code == 200
+    assert f"@{student_user.username}" in page_2fa_en.text
+    assert 'action="/auth/2fa"' in page_2fa_en.text
+    assert 'id="otp-0"' in page_2fa_en.text
+    assert 'id="recoveryCodeInput"' in page_2fa_en.text
+    assert "demo-tutor.valhalla-network.net" not in page_2fa_en.text
+    assert "@demotutor" not in page_2fa_en.text
+    assert "DEMO_MODE" not in page_2fa_en.text
+
+    page_2fa_fa = client.get(
+        "/auth/2fa",
+        cookies={PENDING_2FA_COOKIE_NAME: pending_cookie, "valhalla_locale": "fa"},
+    )
+    assert page_2fa_fa.status_code == 200
+    assert 'dir="rtl"' in page_2fa_fa.text
+    assert "تایید هویت دو مرحله‌ای" in page_2fa_fa.text
+
+    # Wrong 2FA code rejected with 401 and renders status banner error
     bad_2fa = client.post(
         "/auth/2fa",
         data={"code": "000000"},
@@ -638,11 +657,13 @@ def test_two_factor_auth_login_and_tutor_reset(
         follow_redirects=False,
     )
     assert bad_2fa.status_code == 401
+    assert "status-banner--error is-visible" in bad_2fa.text
 
-    # Valid 2FA code completes sign-in and sets valhalla_session
+    # Valid 2FA code (even if submitted with Persian digits) completes sign-in and sets valhalla_session
+    persian_code = compute_totp_code(active_secret).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
     valid_2fa = client.post(
         "/auth/2fa",
-        data={"code": compute_totp_code(active_secret)},
+        data={"code": persian_code},
         cookies={PENDING_2FA_COOKIE_NAME: pending_cookie},
         follow_redirects=False,
     )

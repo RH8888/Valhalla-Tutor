@@ -6,15 +6,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>{{ _('Two-Factor Verification') }} — {{ _('app_name') }}</title>
+  <title>{{ 'تایید هویت دو مرحله‌ای — سامانه آموزش وال‌هالا' if rtl else 'Two-Factor Verification — Valhalla Education' }}</title>
+
   <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
   <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
   <link rel="shortcut icon" href="/icons/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="Valhalla" />
   <link rel="manifest" href="/icons/site.webmanifest" />
+
   {% if rtl %}
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
   {% endif %}
+
+  <!-- Early FOUC-free theme bootstrap -->
   <script>
     (function () {
       try {
@@ -24,59 +30,1349 @@
       } catch (e) {}
     })();
   </script>
-  <script src="https://cdn.tailwindcss.com"></script>
+
   <style>
-    body {
-      font-family: {{ "'Vazirmatn', system-ui, sans-serif" if rtl else "ui-sans-serif, system-ui, -apple-system, sans-serif" }};
+    :root {
+      --font-fa: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+      --font-en: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+      --font-sans: {{ 'var(--font-fa)' if rtl else 'var(--font-en)' }};
+
+      --indigo-50: #eef2ff;
+      --indigo-100: #e0e7ff;
+      --indigo-500: #6366f1;
+      --indigo-600: #4f46e5;
+      --indigo-700: #4338ca;
+      --indigo-900: #312e81;
+      --emerald-500: #10b981;
+      --amber-500: #f59e0b;
+      --sky-500: #0ea5e9;
+      --rose-500: #ef4444;
+
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --accent: var(--indigo-600);
+      --accent-hover: var(--indigo-700);
+      --accent-deep: var(--indigo-900);
+      --accent-soft: rgba(79, 70, 229, 0.09);
+      --accent-ring: rgba(79, 70, 229, 0.22);
+
+      --danger: #dc2626;
+      --danger-soft: rgba(239, 68, 68, 0.1);
+      --danger-ring: rgba(239, 68, 68, 0.2);
+
+      --success: #059669;
+      --success-soft: rgba(16, 185, 129, 0.12);
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 14px 36px -14px rgba(15, 23, 42, 0.16);
+      --shadow-btn: 0 10px 24px -8px rgba(79, 70, 229, 0.52);
+
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
-    html[data-theme="dark"] body { background-color: #0b1120; color: #f1f5f9; }
-    html[data-theme="dark"] .vt-card { background-color: #0f172a; border-color: #1e293b; }
-    html[data-theme="dark"] .vt-input { background-color: #1e293b; border-color: #334155; color: #f8fafc; }
-    html[data-theme="dark"] .vt-muted { color: #94a3b8; }
+
+    [data-theme="dark"] {
+      --bg: #070b14;
+      --surface: #0f172a;
+      --surface-muted: #1e293b;
+      --surface-hover: #293548;
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border: #1e293b;
+      --border-strong: #334155;
+
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-deep: #4338ca;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-ring: rgba(99, 102, 241, 0.34);
+
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --danger-ring: rgba(248, 113, 113, 0.28);
+
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.16);
+
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 18px 40px -14px rgba(0, 0, 0, 0.6);
+      --shadow-btn: 0 12px 26px -8px rgba(99, 102, 241, 0.5);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html {
+      font-family: var(--font-sans);
+      font-size: 16px;
+      background-color: var(--bg);
+      -webkit-text-size-adjust: 100%;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    body {
+      min-height: 100svh;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      overflow-x: clip;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; background: none; border: none; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .is-hidden { display: none !important; }
+
+    html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { letter-spacing: 0; }
+    html[dir="ltr"] h1, html[dir="ltr"] h2 { letter-spacing: -0.025em; }
+
+    .auth-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 100svh;
+      width: 100%;
+    }
+
+    @media (min-width: 1024px) {
+      .auth-shell { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+
+    .showcase-wrap { position: relative; display: flex; padding: 0; }
+    @media (min-width: 1024px) { .showcase-wrap { padding: 16px; } }
+
+    .showcase-card {
+      position: relative;
+      width: 100%;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px 40px;
+      color: #ffffff;
+      overflow: hidden;
+      isolation: isolate;
+      background:
+        radial-gradient(85% 65% at 14% 12%, rgba(99, 102, 241, 0.55), transparent 60%),
+        radial-gradient(70% 60% at 88% 18%, rgba(245, 158, 11, 0.16), transparent 55%),
+        radial-gradient(75% 70% at 86% 86%, rgba(16, 185, 129, 0.24), transparent 58%),
+        linear-gradient(148deg, #1e1b4b 0%, #312e81 36%, #4338ca 72%, #1d4ed8 100%);
+    }
+
+    @media (min-width: 1024px) {
+      .showcase-card {
+        min-height: 0;
+        height: 100%;
+        border-radius: 24px;
+        padding: 26px 32px 28px;
+        gap: 18px;
+        box-shadow: 0 24px 60px -20px rgba(30, 27, 75, 0.58);
+      }
+    }
+
+    .showcase-grid {
+      position: absolute;
+      inset: 0;
+      z-index: -3;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+      background-size: 40px 40px;
+      mask-image: radial-gradient(78% 76% at 50% 45%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(78% 76% at 50% 45%, #000 35%, transparent 100%);
+    }
+
+    .glow-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(68px);
+      pointer-events: none;
+      z-index: -4;
+      opacity: 0.58;
+      will-change: transform;
+      animation: orbFloat 15s ease-in-out infinite alternate;
+    }
+
+    .glow-orb--1 { width: 310px; height: 310px; background: #4f46e5; top: -95px; inset-inline-start: -70px; }
+    .glow-orb--2 { width: 330px; height: 330px; background: #2563eb; bottom: -115px; inset-inline-end: -80px; animation-delay: -5s; }
+    .glow-orb--3 { width: 210px; height: 210px; background: #f59e0b; top: 32%; inset-inline-end: 8%; opacity: 0.22; animation-delay: -9s; }
+
+    @keyframes orbFloat {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to   { transform: translate3d(16px, -18px, 0) scale(1.07); }
+    }
+
+    .noise-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -2;
+      opacity: 0.2;
+      mix-blend-mode: soft-light;
+      pointer-events: none;
+    }
+
+    .ship-watermark {
+      position: absolute;
+      bottom: -24px;
+      inset-inline-end: -42px;
+      width: 240px;
+      height: 180px;
+      color: #ffffff;
+      opacity: 0.08;
+      z-index: -1;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    @media (min-width: 1024px) {
+      .ship-watermark { bottom: -24px; inset-inline-end: -48px; width: 440px; height: 330px; }
+    }
+
+    .ship-watermark svg { width: 100%; height: 100%; display: block; }
+
+    .showcase-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-lockup { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      padding: 6px;
+      color: #ffffff;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.07));
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 22px -8px rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      flex-shrink: 0;
+    }
+
+    .brand-mark svg { width: 100%; height: 100%; display: block; }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.28; min-width: 0; }
+    .brand-name { font-size: 0.96rem; font-weight: 800; color: #ffffff; }
+    .brand-tag { font-size: 0.72rem; color: rgba(224, 231, 255, 0.85); font-weight: 400; }
+
+    .showcase-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .glass-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      white-space: nowrap;
+      transition: background-color 0.2s ease, transform 0.2s var(--ease), border-color 0.2s ease;
+    }
+
+    .glass-pill:hover { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.34); transform: translateY(-1px); }
+    .glass-pill--icon { width: 36px; padding: 0; justify-content: center; }
+
+    .dir-chevron { transition: transform 0.2s var(--ease); }
+    html[dir="ltr"] .dir-chevron { transform: rotate(180deg); }
+    .glass-pill:hover .dir-chevron { transform: translateX(3px); }
+    html[dir="ltr"] .glass-pill:hover .dir-chevron { transform: rotate(180deg) translateX(3px); }
+
+    .mobile-controls { display: inline-flex; align-items: center; gap: 6px; }
+    @media (min-width: 1024px) { .mobile-controls { display: none; } }
+
+    .parallax-stage { display: none; }
+    @media (min-width: 1024px) {
+      .parallax-stage {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        flex: 1 1 0%;
+        width: 100%;
+        max-width: 455px;
+        margin: 0 auto;
+        gap: 18px;
+        padding: 8px 0;
+      }
+    }
+
+    .float-layer { will-change: transform; }
+
+    .ui-glass {
+      background: rgba(15, 23, 42, 0.44);
+      border: 1px solid rgba(255, 255, 255, 0.19);
+      box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .card-totp-pill {
+      align-self: flex-start;
+      padding: 10px 16px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .dot-emerald-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald-500);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+      flex-shrink: 0;
+      animation: pulseRing 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50%      { transform: scale(1.18); opacity: 0.82; }
+    }
+
+    .card-security {
+      width: 100%;
+      border-radius: 22px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .security-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .security-title-group { display: inline-flex; align-items: center; gap: 10px; }
+
+    .security-badge-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      flex-shrink: 0;
+    }
+
+    .security-title { font-size: 0.92rem; font-weight: 800; color: #f8fafc; }
+
+    .pill-emerald {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .totp-cycle-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 15px;
+      border-radius: 15px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .totp-cycle-meta { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .totp-cycle-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: #e2e8f0; font-weight: 600; }
+    .totp-seconds { font-weight: 800; color: #fde68a; }
+
+    .totp-bar-track { width: 100%; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    .totp-bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #38bdf8 55%, #f59e0b 100%);
+      transform-origin: right center;
+      will-change: transform;
+      transition: transform 0.25s linear;
+    }
+    html[dir="ltr"] .totp-bar-fill { transform-origin: left center; }
+
+    .totp-ring-wrap { position: relative; width: 44px; height: 44px; display: grid; place-items: center; flex-shrink: 0; }
+    .totp-ring-svg { width: 44px; height: 44px; transform: rotate(-90deg); }
+    .totp-ring-num { position: absolute; font-size: 0.78rem; font-weight: 800; color: #ffffff; }
+
+    .security-footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.75rem;
+      color: rgba(226, 232, 240, 0.92);
+    }
+
+    .security-device-tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .dot-gold { width: 7px; height: 7px; border-radius: 50%; background: var(--amber-500); flex-shrink: 0; }
+
+    .showcase-footer { display: flex; flex-direction: column; gap: 8px; }
+    .hero-heading { font-size: 1.32rem; font-weight: 800; line-height: 1.4; color: #ffffff; }
+    .hero-heading .accent-grad {
+      background: linear-gradient(95deg, #ffffff 8%, #fde68a 58%, #6ee7b7 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-subtitle { font-size: 0.82rem; color: rgba(226, 232, 240, 0.9); max-width: 52ch; line-height: 1.65; }
+
+    @media (min-width: 1024px) {
+      .hero-heading { font-size: 1.8rem; line-height: 1.36; }
+      .hero-subtitle { font-size: 0.88rem; }
+    }
+
+    .form-pane {
+      position: relative;
+      z-index: 2;
+      margin-top: -22px;
+      border-radius: 24px 24px 0 0;
+      background: var(--surface);
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.14);
+      transition: background-color 0.25s ease;
+    }
+
+    @media (min-width: 640px) { .form-pane { padding: 28px 36px 26px; } }
+    @media (min-width: 1024px) {
+      .form-pane {
+        margin-top: 0;
+        border-radius: 0;
+        background: var(--bg);
+        box-shadow: none;
+        padding: 20px 44px;
+        gap: 14px;
+      }
+    }
+
+    .utility-bar { display: none; }
+    @media (min-width: 1024px) {
+      .utility-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    }
+
+    .util-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+    .util-btn--icon { width: 36px; padding: 0; }
+
+    .icon-sun { display: none; }
+    .icon-moon { display: block; }
+    [data-theme="dark"] .icon-sun { display: block; }
+    [data-theme="dark"] .icon-moon { display: none; }
+
+    .form-container {
+      width: 100%;
+      max-width: 432px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .form-brand { display: flex; align-items: center; gap: 12px; padding-bottom: 2px; }
+    .form-brand-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      padding: 7px;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+      background: linear-gradient(140deg, var(--indigo-600) 0%, var(--indigo-700) 55%, var(--indigo-900) 100%);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      box-shadow: 0 10px 22px -8px rgba(79, 70, 229, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+    .form-brand-icon svg { width: 100%; height: 100%; display: block; }
+    .form-brand-meta { display: flex; flex-direction: column; line-height: 1.3; }
+    .form-brand-title { font-size: 1rem; font-weight: 800; color: var(--text); }
+    .form-brand-sub { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); }
+
+    .form-header { display: flex; flex-direction: column; gap: 6px; }
+    .title-user-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .form-title { font-size: 1.4rem; font-weight: 800; color: var(--text); line-height: 1.3; }
+
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(99, 102, 241, 0.28);
+      direction: ltr;
+    }
+
+    .form-subtitle { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; }
+
+    .status-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.82rem;
+      font-weight: 600;
+      line-height: 1.55;
+      animation: fadeSlideIn 0.28s var(--ease);
+    }
+    .status-banner.is-visible { display: flex; }
+    .status-banner--error { background: var(--danger-soft); border: 1px solid rgba(239, 68, 68, 0.34); color: var(--danger); }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .twofa-form { display: flex; flex-direction: column; gap: 15px; }
+    .code-mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .field-label { font-size: 0.83rem; font-weight: 700; color: var(--text-secondary); }
+
+    .mode-switch-btn {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 8px;
+      transition: background-color 0.16s ease;
+    }
+    .mode-switch-btn:hover { background: var(--accent-soft); }
+
+    .otp-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; direction: ltr; }
+    @media (min-width: 400px) { .otp-grid { gap: 10px; } }
+
+    .otp-digit {
+      width: 100%;
+      height: 56px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 1.38rem;
+      font-weight: 800;
+      text-align: center;
+      caret-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s var(--ease), background-color 0.18s ease;
+    }
+    .otp-digit::placeholder { color: var(--text-muted); opacity: 0.35; font-weight: 500; }
+    .otp-digit:hover { border-color: var(--border-strong); }
+    .otp-digit:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-ring), 0 8px 18px -8px rgba(99, 102, 241, 0.45);
+      transform: translateY(-2px);
+    }
+    .otp-digit.is-filled {
+      border-color: var(--emerald-500);
+      background: var(--success-soft);
+      color: var(--success);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16), 0 8px 18px -8px rgba(16, 185, 129, 0.45);
+      animation: otpDigitPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .recovery-input {
+      width: 100%;
+      height: 52px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-align: center;
+      text-transform: uppercase;
+      direction: ltr;
+      padding: 0 14px;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .recovery-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-ring);
+    }
+
+    .otp-grid.is-complete .otp-digit.is-filled {
+      animation: otpCompleteWave 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--i, 0) * 42ms) both;
+    }
+
+    @keyframes otpDigitPop {
+      0%   { transform: scale(0.84) translateY(3px); }
+      55%  { transform: scale(1.09) translateY(-3px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+
+    @keyframes otpCompleteWave {
+      0%   { transform: scale(1) translateY(0); }
+      45%  { transform: scale(1.1) translateY(-5px); box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28), 0 12px 22px -6px rgba(16, 185, 129, 0.55); }
+      100% { transform: scale(1) translateY(0); }
+    }
+
+    .code-group.has-error .otp-digit,
+    .code-group.has-error .recovery-input { border-color: var(--danger); box-shadow: 0 0 0 4px var(--danger-ring); }
+    .code-group.shake { animation: fieldShake 0.36s var(--ease); }
+
+    @keyframes fieldShake {
+      0%, 100% { transform: translateX(0); }
+      20%      { transform: translateX(-6px); }
+      40%      { transform: translateX(6px); }
+      60%      { transform: translateX(-4px); }
+      80%      { transform: translateX(4px); }
+    }
+
+    .field-error { font-size: 0.78rem; font-weight: 600; color: var(--danger); display: none; align-items: center; gap: 5px; margin-top: 6px; }
+    .code-group.has-error .field-error { display: flex; }
+
+    .twofa-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .help-link { display: inline-flex; align-items: center; gap: 5px; font-size: 0.79rem; font-weight: 600; color: var(--text-muted); transition: color 0.18s ease; }
+    .help-link:hover { color: var(--accent); }
+    .back-login-link { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 700; color: var(--accent); transition: color 0.18s ease; }
+    .back-login-link:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 4px; }
+
+    .submit-btn {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      height: 48px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--indigo-600) 0%, var(--indigo-700) 58%, var(--indigo-900) 100%);
+      color: #ffffff;
+      font-size: 0.94rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.14s var(--ease), box-shadow 0.22s ease, filter 0.2s ease;
+    }
+    .submit-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.24) 50%, transparent 75%);
+      transform: translateX(-120%);
+      transition: transform 0.65s var(--ease);
+      pointer-events: none;
+    }
+    .submit-btn:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 14px 28px -8px rgba(79, 70, 229, 0.62); }
+    .submit-btn:hover:not(:disabled)::after { transform: translateX(120%); }
+    .submit-btn:active:not(:disabled) { transform: scale(0.985); }
+    .submit-btn:disabled { opacity: 0.82; cursor: wait; }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.32);
+      border-top-color: #ffffff;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+    .submit-btn.is-loading .spinner { display: inline-block; }
+    .submit-btn.is-loading .btn-icon { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .form-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .footer-links { display: inline-flex; align-items: center; gap: 14px; }
+    .footer-link { font-weight: 600; color: var(--text-muted); transition: color 0.18s ease; }
+    .footer-link:hover { color: var(--accent); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .modal-backdrop.is-open { opacity: 1; pointer-events: auto; }
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform: translateY(10px) scale(0.98);
+      transition: transform 0.24s var(--ease);
+    }
+    .modal-backdrop.is-open .modal-card { transform: translateY(0) scale(1); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-title { font-size: 1.05rem; font-weight: 800; color: var(--text); }
+    .modal-close { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--text-muted); background: var(--surface-muted); }
+    .modal-close:hover { color: var(--text); background: var(--surface-hover); }
+    .modal-desc { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.72; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      .float-layer, .ship-watermark { transform: none !important; }
+    }
   </style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
-  <div class="w-full max-w-md vt-card bg-white rounded-2xl border border-slate-200 shadow-lg p-6 sm:p-8 space-y-5">
-    <div class="text-center space-y-2">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center text-2xl">
-        🔐
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="valhalla-ship-logo" viewBox="0 0 240 180">
+        <path fill="currentColor" d="
+          M 76 16 L 106 20 Q 87 58 102 95 Q 88 98 76 104 Q 58 58 76 16 Z
+          M 112 21 L 141 25 Q 123 60 137 93 Q 124 92 109 94 Q 94 58 112 21 Z
+          M 147 26 L 174 30 Q 155 64 176 101 Q 160 95 144 93 Q 130 60 147 26 Z
+          M 111 96 H 115.5 V 109.5 L 111 111.5 Z
+        "/>
+        <path fill="currentColor" fill-rule="evenodd" d="
+          M 69.8 116 A 9.2 9.2 0 1 0 88.2 116 A 9.2 9.2 0 1 0 69.8 116 Z
+          M 75.5 116 A 3.5 3.5 0 1 1 82.5 116 A 3.5 3.5 0 1 1 75.5 116 Z
+          M 91.3 121.5 A 9.2 9.2 0 1 0 109.7 121.5 A 9.2 9.2 0 1 0 91.3 121.5 Z
+          M 97 121.5 A 3.5 3.5 0 1 1 104 121.5 A 3.5 3.5 0 1 1 97 121.5 Z
+          M 113.3 123.5 A 9.2 9.2 0 1 0 131.7 123.5 A 9.2 9.2 0 1 0 113.3 123.5 Z
+          M 119 123.5 A 3.5 3.5 0 1 1 126 123.5 A 3.5 3.5 0 1 1 119 123.5 Z
+          M 135.3 121.5 A 9.2 9.2 0 1 0 153.7 121.5 A 9.2 9.2 0 1 0 135.3 121.5 Z
+          M 141 121.5 A 3.5 3.5 0 1 1 148 121.5 A 3.5 3.5 0 1 1 141 121.5 Z
+          M 156.8 116 A 9.2 9.2 0 1 0 175.2 116 A 9.2 9.2 0 1 0 156.8 116 Z
+          M 162.5 116 A 3.5 3.5 0 1 1 169.5 116 A 3.5 3.5 0 1 1 162.5 116 Z
+        "/>
+        <path fill="currentColor" fill-rule="evenodd" d="
+          M 54 31 C 46 39, 36 42, 30 45 L 12 49 L 17 58 L 31 54 L 19 61 L 23 67 L 38 61
+          C 39 67, 24 82, 24 103 C 24 139, 69 165, 118 165 C 145 165, 166 157, 180 142
+          C 161 150, 141 152, 118 152 C 74 152, 38 128, 38 100 C 38 85, 45 74, 51 64
+          C 56 66, 61 69, 63 72 C 64 64, 60 58, 55 56 C 60 56, 64 58, 66 61
+          C 66 51, 60 44, 54 43 C 55 39, 56 35, 54 31 Z
+          M 37.8 48 A 3.2 3.2 0 1 1 44.2 48 A 3.2 3.2 0 1 1 37.8 48 Z
+        "/>
+        <path fill="currentColor" d="
+          M 45 79 C 41 103, 55 129, 86 141 C 111 149, 149 148, 182 135
+          C 195 119, 194 96, 194 73 C 194 62.5, 201 55.5, 210 55.5
+          C 219 55.5, 225.5 62.5, 225.5 72 C 225.5 81, 218.5 88.5, 209.5 88.5
+          C 205 88.5, 201 87, 198.5 84.5 L 198.5 92.5 C 201.5 94.8, 205.5 96, 209.5 96
+          C 222.5 96, 233 86, 233 72 C 233 58, 224 48, 210 48 C 197 48, 185 55, 185 72
+          L 185 94 C 184 101, 180 105, 176.5 109 A 12.6 12.6 0 0 1 156.7 124.5
+          A 12.6 12.6 0 0 1 134.1 128.6 A 12.6 12.6 0 0 1 110.9 128.6
+          A 12.6 12.6 0 0 1 88.3 124.5 A 12.6 12.6 0 0 1 68.5 109 C 55 103, 48 92, 45 79 Z
+        "/>
+        <circle fill="currentColor" cx="209.5" cy="72" r="4.2"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <main class="auth-shell">
+    <section class="showcase-wrap" aria-label="{{ 'سپر امنیتی سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education Security Shield' }}">
+      <div class="showcase-card" id="showcaseCard">
+        <div class="glow-orb glow-orb--1" aria-hidden="true"></div>
+        <div class="glow-orb glow-orb--2" aria-hidden="true"></div>
+        <div class="glow-orb glow-orb--3" aria-hidden="true"></div>
+        <div class="showcase-grid" aria-hidden="true"></div>
+
+        <svg class="noise-overlay" aria-hidden="true" focusable="false">
+          <filter id="valhallaGrain">
+            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#valhallaGrain)" />
+        </svg>
+
+        <div class="ship-watermark float-layer" data-depth="8" aria-hidden="true">
+          <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+        </div>
+
+        <header class="showcase-top">
+          <div class="brand-lockup">
+            <div class="brand-mark" aria-hidden="true">
+              <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+            </div>
+            <div class="brand-text">
+              <span class="brand-name">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
+              <span class="brand-tag">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Smart Academic Planning System' }}</span>
+            </div>
+          </div>
+
+          <div class="showcase-actions">
+            <div class="mobile-controls">
+              <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" class="glass-pill" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
+                <span>{{ '🇺🇸 EN' if rtl else '🇮🇷 فا' }}</span>
+              </a>
+              <button type="button" class="glass-pill glass-pill--icon" data-action="theme" aria-label="{{ 'تغییر حالت روشن و تاریک' if rtl else 'Toggle dark mode' }}">
+                <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+              </button>
+            </div>
+
+            <a href="/auth/login" class="glass-pill">
+              <span>{{ _('Back to Sign In') }}</span>
+              <svg class="dir-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6"/>
+              </svg>
+            </a>
+          </div>
+        </header>
+
+        <div class="parallax-stage" aria-hidden="true">
+          <div class="float-layer ui-glass card-totp-pill" data-depth="14">
+            <span class="dot-emerald-pulse"></span>
+            <span>{{ 'احراز هویت دو مرحله‌ای • TOTP' if rtl else 'Two-Factor Authentication • TOTP' }}</span>
+          </div>
+
+          <div class="float-layer ui-glass card-security" data-depth="20">
+            <div class="security-head">
+              <div class="security-title-group">
+                <span class="security-badge-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                </span>
+                <span class="security-title">{{ 'سپر امنیتی حساب وال‌هالا' if rtl else 'Valhalla Account Security Shield' }}</span>
+              </div>
+              <span class="pill-emerald">{{ 'گام ۲ از ۲' if rtl else 'Step 2 of 2' }}</span>
+            </div>
+
+            <div class="totp-cycle-box">
+              <div class="totp-cycle-meta">
+                <div class="totp-cycle-row">
+                  <span>{{ 'چرخه اعتبار کد ۳۰ ثانیه‌ای' if rtl else '30-second TOTP token cycle' }}</span>
+                  <span class="totp-seconds tnum" id="totpRemainingText">30s</span>
+                </div>
+                <div class="totp-bar-track">
+                  <div class="totp-bar-fill" id="totpBarFill"></div>
+                </div>
+              </div>
+
+              <div class="totp-ring-wrap tnum">
+                <svg class="totp-ring-svg" viewBox="0 0 44 44">
+                  <circle cx="22" cy="22" r="17" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="3.5"/>
+                  <circle id="totpRingCircle" cx="22" cy="22" r="17" fill="none" stroke="#34d399" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="0"/>
+                </svg>
+                <span class="totp-ring-num" id="totpRingNum">30</span>
+              </div>
+            </div>
+
+            <div class="security-footer-row">
+              <span class="security-device-tag">
+                <span class="dot-gold"></span>
+                <span>{{ 'رمزنگاری نشست فعال • ۲FA' if rtl else 'Encrypted Session • 2FA' }}</span>
+              </span>
+              <span>{{ 'نشست در انتظار تایید' if rtl else 'Awaiting verification' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="showcase-footer">
+          <h2 class="hero-heading">
+            <span>{{ 'امنیت حساب شما،' if rtl else 'Your account security,' }}</span>
+            <span class="accent-grad">{{ 'اولویت اول ماست...' if rtl else 'is our top priority...' }}</span>
+          </h2>
+          <p class="hero-subtitle">
+            {{ 'حفاظت دو لایه از اطلاعات آموزشی، برنامه مطالعاتی و کارنامه‌های شما در سامانه وال‌هالا' if rtl else 'Two-layer protection for your academic schedule, study plan, and exam analytics inside Valhalla.' }}
+          </p>
+        </div>
       </div>
-      <h1 class="text-xl font-black tracking-tight">{{ _('Two-Factor Verification') }}</h1>
-      <p class="text-xs sm:text-sm vt-muted text-slate-500">
-        {{ _('Enter the 6-digit code from your authenticator app or a recovery code.') }}
-      </p>
-      {% if username %}
-      <div class="text-xs font-mono text-indigo-600 font-semibold bidi-ltr" dir="ltr">@{{ username }}</div>
-      {% endif %}
-    </div>
+    </section>
 
-    {% if error %}
-    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-700">
-      {{ _(error) }}
-    </div>
-    {% endif %}
-
-    <form method="POST" action="/auth/2fa" class="space-y-4">
-      <div>
-        <label for="totp_code" class="block text-xs font-bold mb-1.5">
-          {{ _('Verification or Recovery Code') }}
-        </label>
-        <input id="totp_code" name="code" type="text" inputmode="text" autocomplete="one-time-code" required autofocus
-               placeholder="123456"
-               class="vt-input w-full rounded-xl border border-slate-300 px-4 py-3 text-center font-mono text-lg tracking-widest focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none bidi-ltr"
-               dir="ltr">
+    <section class="form-pane" aria-label="{{ _('Two-Factor Verification') }}">
+      <div class="utility-bar">
+        <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" class="util-btn" aria-label="{{ 'تغییر زبان به فارسی یا انگلیسی' if rtl else 'Switch language' }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>{{ '🇺🇸 انگلیسی' if rtl else '🇮🇷 فارسی' }}</span>
+        </a>
+        <button type="button" class="util-btn util-btn--icon" data-action="theme" aria-label="{{ 'تغییر حالت روشن و تاریک' if rtl else 'Toggle dark mode' }}">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
       </div>
-      <button type="submit"
-              class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition">
-        {{ _('Verify & Sign In') }}
-      </button>
-    </form>
 
-    <div class="text-center pt-2 border-t border-slate-100">
-      <a href="/auth/login" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
-        {{ _('Back to Sign In') }}
-      </a>
+      <div class="form-container">
+        <div class="form-brand">
+          <div class="form-brand-icon" aria-hidden="true">
+            <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+          </div>
+          <div class="form-brand-meta">
+            <span class="form-brand-title">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
+            <span class="form-brand-sub">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Smart Academic Planning System' }}</span>
+          </div>
+        </div>
+
+        <div class="form-header">
+          <div class="title-user-row">
+            <h1 class="form-title">{{ _('Two-Factor Verification') }}</h1>
+            {% if username %}
+            <span class="user-pill" dir="ltr">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>@{{ username }}</span>
+            </span>
+            {% endif %}
+          </div>
+          <p class="form-subtitle">{{ _('Enter the 6-digit code from your authenticator app or a recovery code.') }}</p>
+        </div>
+
+        {% if error %}
+        <div class="status-banner status-banner--error is-visible" id="statusBanner" role="alert" aria-live="polite">
+          {{ _(error) }}
+        </div>
+        {% else %}
+        <div class="status-banner" id="statusBanner" role="status" aria-live="polite"></div>
+        {% endif %}
+
+        <form id="twofa-form" class="twofa-form" method="POST" action="/auth/2fa" novalidate>
+          <input type="hidden" id="unifiedCodeInput" name="code" value="">
+
+          <div class="code-group" id="codeGroup">
+            <div class="code-mode-bar">
+              <label class="field-label" id="codeFieldLabel" for="otp-0">
+                {{ 'کد ۶ رقمی احراز هویت' if rtl else '6-Digit Authenticator Code' }}
+              </label>
+              <button type="button" class="mode-switch-btn" id="toggleCodeModeBtn">
+                {{ 'استفاده از کد بازیابی' if rtl else 'Use recovery code' }}
+              </button>
+            </div>
+
+            <div class="otp-grid" id="otpGrid" dir="ltr" role="group" aria-label="{{ 'کد تایید ۶ رقمی' if rtl else '6-digit verification code' }}">
+              <input id="otp-0" class="otp-digit" style="--i:0" type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" placeholder="•" aria-label="{{ 'رقم ۱ از ۶' if rtl else 'Digit 1 of 6' }}" autofocus>
+              <input id="otp-1" class="otp-digit" style="--i:1" type="text" inputmode="numeric" maxlength="1" placeholder="•" aria-label="{{ 'رقم ۲ از ۶' if rtl else 'Digit 2 of 6' }}">
+              <input id="otp-2" class="otp-digit" style="--i:2" type="text" inputmode="numeric" maxlength="1" placeholder="•" aria-label="{{ 'رقم ۳ از ۶' if rtl else 'Digit 3 of 6' }}">
+              <input id="otp-3" class="otp-digit" style="--i:3" type="text" inputmode="numeric" maxlength="1" placeholder="•" aria-label="{{ 'رقم ۴ از ۶' if rtl else 'Digit 4 of 6' }}">
+              <input id="otp-4" class="otp-digit" style="--i:4" type="text" inputmode="numeric" maxlength="1" placeholder="•" aria-label="{{ 'رقم ۵ از ۶' if rtl else 'Digit 5 of 6' }}">
+              <input id="otp-5" class="otp-digit" style="--i:5" type="text" inputmode="numeric" maxlength="1" placeholder="•" aria-label="{{ 'رقم ۶ از ۶' if rtl else 'Digit 6 of 6' }}">
+            </div>
+
+            <input id="recoveryCodeInput" class="recovery-input is-hidden" type="text" autocomplete="off" placeholder="XXXX-XXXX" maxlength="20" aria-label="{{ 'کد بازیابی' if rtl else 'Recovery code' }}">
+
+            <span class="field-error" id="codeError" role="alert" aria-live="assertive"></span>
+          </div>
+
+          <div class="twofa-meta">
+            <button type="button" class="help-link" id="open2faHelp">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>{{ 'دسترسی به برنامه احراز هویت ندارید؟' if rtl else 'Lost access to your authenticator app?' }}</span>
+            </button>
+
+            <a href="/auth/login" class="back-login-link">{{ _('Back to Sign In') }}</a>
+          </div>
+
+          <button type="submit" class="submit-btn" id="submitBtn">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="submitText">{{ _('Verify & Sign In') }}</span>
+            <svg class="btn-icon dir-chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <footer class="form-footer">
+        <div class="footer-links">
+          <button type="button" class="footer-link" data-modal="terms">{{ 'قوانین و مقررات' if rtl else 'Terms & Privacy' }}</button>
+          <button type="button" class="footer-link" data-modal="support">{{ 'پشتیبانی و راهنما' if rtl else 'Help & Support' }}</button>
+        </div>
+        <span class="tnum">{{ 'سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026' }}</span>
+      </footer>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title" id="modalTitle"></h3>
+        <button type="button" class="modal-close" id="closeModal" aria-label="{{ 'بستن پنجره' if rtl else 'Close' }}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="modal-desc" id="modalDesc"></p>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" id="modalOkBtn" class="submit-btn" style="height:42px;font-size:0.86rem;width:auto;padding:0 22px;">{{ 'متوجه شدم' if rtl else 'Got it' }}</button>
+      </div>
     </div>
   </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var lang = document.documentElement.lang === 'en' ? 'en' : 'fa';
+      var $ = function (s) { return document.querySelector(s); };
+      var $$ = function (s) { return document.querySelectorAll(s); };
+
+      var TEXT = {
+        fa: {
+          otpLabel: 'کد ۶ رقمی احراز هویت',
+          recoveryLabel: 'کد بازیابی یک‌بارمصرف',
+          useRecovery: 'استفاده از کد بازیابی',
+          useOtp: 'استفاده از کد ۶ رقمی',
+          secUnit: ' ثانیه',
+          verifyingBtn: 'در حال بررسی کد...',
+          errOtp: 'لطفاً هر ۶ رقم کد برنامه احراز هویت را کامل وارد کنید.',
+          errRecovery: 'لطفاً کد بازیابی را وارد کنید.',
+          helpTitle: 'دسترسی به برنامه احراز هویت ندارید؟',
+          helpDesc: 'اگر به برنامه Authenticator دسترسی ندارید، می‌توانید از یکی از کدهای بازیابی یک‌بارمصرف استفاده کنید یا از استاد/مدیر بخواهید احراز هویت دو مرحله‌ای حساب شما را بازنشانی کند.',
+          termsTitle: 'قوانین و مقررات استفاده',
+          termsDesc: 'تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در سامانه آموزش وال‌هالا محرمانه بوده و احراز هویت دو مرحله‌ای برای صیانت از حساب کاربری شما فعال است.',
+          supTitle: 'پشتیبانی و راهنمای ورود',
+          supDesc: 'در صورت بروز مشکل در تایید کد دو مرحله‌ای یا تغییر دستگاه، از طریق مشاور یا مدیر سامانه اقدام کنید.'
+        },
+        en: {
+          otpLabel: '6-Digit Authenticator Code',
+          recoveryLabel: 'One-Time Recovery Code',
+          useRecovery: 'Use recovery code',
+          useOtp: 'Use 6-digit code',
+          secUnit: 's',
+          verifyingBtn: 'Verifying code...',
+          errOtp: 'Please enter all 6 digits from your authenticator app.',
+          errRecovery: 'Please enter your recovery code.',
+          helpTitle: 'Lost access to your authenticator app?',
+          helpDesc: 'Use one of your one-time recovery codes to sign in, or ask your tutor to reset two-factor authentication on your account.',
+          termsTitle: 'Terms & Privacy Policy',
+          termsDesc: 'All study schedules, exam scores, and advising sessions on Valhalla Education are confidential and protected by two-factor authentication.',
+          supTitle: 'Help & Verification Support',
+          supDesc: 'Need help verifying your code or recovering a lost device? Reach out to your tutor or administrator.'
+        }
+      }[lang];
+
+      function normalizeDigits(str) {
+        return String(str || '')
+          .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
+          .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); });
+      }
+
+      function formatNum(num) {
+        var s = String(num);
+        if (lang !== 'fa') return s;
+        return s.replace(/\d/g, function (d) { return String.fromCharCode(0x06F0 + Number(d)); });
+      }
+
+      var state = { submitting: false, recoveryMode: false };
+      var form = $('#twofa-form');
+      var unifiedInput = $('#unifiedCodeInput');
+      var otpGrid = $('#otpGrid');
+      var otpInputs = Array.from($$('.otp-digit'));
+      var recoveryInput = $('#recoveryCodeInput');
+      var toggleModeBtn = $('#toggleCodeModeBtn');
+      var codeLabel = $('#codeFieldLabel');
+      var codeGroup = $('#codeGroup');
+      var codeError = $('#codeError');
+      var submitBtn = $('#submitBtn');
+      var modal = $('#modalBackdrop');
+
+      function setCodeError(msg) {
+        codeGroup.classList.toggle('has-error', Boolean(msg));
+        codeError.textContent = msg || '';
+        if (msg) {
+          codeGroup.classList.remove('shake');
+          void codeGroup.offsetWidth;
+          codeGroup.classList.add('shake');
+        }
+      }
+
+      function syncCodeValue() {
+        if (state.recoveryMode) {
+          var rec = normalizeDigits(recoveryInput.value).trim();
+          unifiedInput.value = rec;
+          return rec;
+        }
+        var val = otpInputs.map(function (inp) { return inp.value; }).join('');
+        unifiedInput.value = val;
+        otpGrid.classList.toggle('is-complete', val.length === 6);
+        return val;
+      }
+
+      function setDigitState(input, value) {
+        input.value = value;
+        input.classList.remove('is-filled');
+        if (value) {
+          void input.offsetWidth;
+          input.classList.add('is-filled');
+        }
+      }
+
+      toggleModeBtn.addEventListener('click', function () {
+        state.recoveryMode = !state.recoveryMode;
+        setCodeError('');
+        otpGrid.classList.toggle('is-hidden', state.recoveryMode);
+        recoveryInput.classList.toggle('is-hidden', !state.recoveryMode);
+        codeLabel.textContent = state.recoveryMode ? TEXT.recoveryLabel : TEXT.otpLabel;
+        codeLabel.setAttribute('for', state.recoveryMode ? 'recoveryCodeInput' : 'otp-0');
+        toggleModeBtn.textContent = state.recoveryMode ? TEXT.useOtp : TEXT.useRecovery;
+        if (state.recoveryMode) {
+          recoveryInput.focus();
+        } else {
+          otpInputs[0].focus();
+        }
+        syncCodeValue();
+      });
+
+      recoveryInput.addEventListener('input', function () {
+        setCodeError('');
+        syncCodeValue();
+      });
+
+      $$('[data-action="theme"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
+        });
+      });
+
+      function fillOtpFromString(raw, startIndex) {
+        var digits = normalizeDigits(raw).replace(/\D/g, '');
+        if (!digits) return;
+        var idx = startIndex;
+        for (var i = 0; i < digits.length && idx < 6; i++, idx++) {
+          setDigitState(otpInputs[idx], digits[i]);
+        }
+        var code = syncCodeValue();
+        setCodeError('');
+
+        if (code.length === 6) {
+          otpInputs[5].focus();
+          setTimeout(function () {
+            if (!state.submitting && !state.recoveryMode && syncCodeValue().length === 6) {
+              form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));
+            }
+          }, 340);
+        } else if (idx < 6) {
+          otpInputs[idx].focus();
+        }
+      }
+
+      otpInputs.forEach(function (input, index) {
+        input.addEventListener('focus', function () { input.select(); });
+
+        input.addEventListener('input', function (e) {
+          var normalized = normalizeDigits(e.target.value).replace(/\D/g, '');
+          if (normalized.length > 1) {
+            fillOtpFromString(normalized, index);
+            return;
+          }
+          setDigitState(e.target, normalized);
+          setCodeError('');
+          var code = syncCodeValue();
+
+          if (normalized && index < 5) {
+            otpInputs[index + 1].focus();
+          } else if (code.length === 6 && !state.submitting && !state.recoveryMode) {
+            setTimeout(function () {
+              if (!state.submitting && !state.recoveryMode && syncCodeValue().length === 6) {
+                form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));
+              }
+            }, 340);
+          }
+        });
+
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Backspace') {
+            if (input.value) {
+              setDigitState(input, '');
+              syncCodeValue();
+              e.preventDefault();
+            } else if (index > 0) {
+              setDigitState(otpInputs[index - 1], '');
+              otpInputs[index - 1].focus();
+              syncCodeValue();
+              e.preventDefault();
+            }
+          } else if (e.key === 'ArrowLeft' && index > 0) {
+            e.preventDefault();
+            otpInputs[index - 1].focus();
+          } else if (e.key === 'ArrowRight' && index < 5) {
+            e.preventDefault();
+            otpInputs[index + 1].focus();
+          }
+        });
+
+        input.addEventListener('paste', function (e) {
+          e.preventDefault();
+          var pasted = (e.clipboardData || window.clipboardData).getData('text');
+          fillOtpFromString(pasted, index);
+        });
+      });
+
+      form.addEventListener('submit', function (e) {
+        if (state.submitting) {
+          e.preventDefault();
+          return;
+        }
+        var code = syncCodeValue();
+        if (state.recoveryMode) {
+          if (code.replace(/[^a-zA-Z0-9]/g, '').length < 6) {
+            e.preventDefault();
+            setCodeError(TEXT.errRecovery);
+            recoveryInput.focus();
+            return;
+          }
+        } else if (!/^\d{6}$/.test(code)) {
+          e.preventDefault();
+          setCodeError(TEXT.errOtp);
+          var firstEmpty = otpInputs.find(function (inp) { return !inp.value; }) || otpInputs[0];
+          firstEmpty.focus();
+          return;
+        }
+
+        state.submitting = true;
+        submitBtn.disabled = true;
+        submitBtn.classList.add('is-loading');
+        $('#submitText').textContent = TEXT.verifyingBtn;
+      });
+
+      var ringCircle = $('#totpRingCircle');
+      var ringNum = $('#totpRingNum');
+      var remText = $('#totpRemainingText');
+      var barFill = $('#totpBarFill');
+      var CIRC = 2 * Math.PI * 17;
+
+      function updateTotpClock() {
+        var nowSec = Date.now() / 1000;
+        var elapsed = nowSec % 30;
+        var remaining = Math.max(1, Math.ceil(30 - elapsed));
+        var ratio = Math.max(0, Math.min(1, (30 - elapsed) / 30));
+
+        if (ringCircle) {
+          ringCircle.style.strokeDashoffset = (CIRC * (1 - ratio)).toFixed(2);
+          ringCircle.style.stroke = remaining <= 6 ? '#f59e0b' : '#34d399';
+        }
+        if (ringNum) ringNum.textContent = formatNum(remaining);
+        if (remText) remText.textContent = formatNum(remaining) + TEXT.secUnit;
+        if (barFill) barFill.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+      }
+      updateTotpClock();
+      setInterval(updateTotpClock, 250);
+
+      function openModal(type) {
+        var map = {
+          help: [TEXT.helpTitle, TEXT.helpDesc],
+          terms: [TEXT.termsTitle, TEXT.termsDesc],
+          support: [TEXT.supTitle, TEXT.supDesc]
+        };
+        var pair = map[type];
+        $('#modalTitle').textContent = pair[0];
+        $('#modalDesc').textContent = pair[1];
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+        $('#modalOkBtn').focus();
+      }
+      function closeModal() {
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+      $('#open2faHelp').addEventListener('click', function () { openModal('help'); });
+      $$('[data-modal]').forEach(function (b) { b.addEventListener('click', function () { openModal(b.dataset.modal); }); });
+      $('#closeModal').addEventListener('click', closeModal);
+      $('#modalOkBtn').addEventListener('click', closeModal);
+      modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal(); });
+
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var card = $('#showcaseCard');
+      var layers = $$('.float-layer');
+      if (!reduceMotion && card && layers.length) {
+        var tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+        var tick = function () {
+          cx += (tx - cx) * 0.1;
+          cy += (ty - cy) * 0.1;
+          layers.forEach(function (el) {
+            var d = Number(el.dataset.depth) || 14;
+            el.style.transform = 'translate3d(' + (cx * d).toFixed(2) + 'px,' + (cy * d).toFixed(2) + 'px,0)';
+          });
+          if (Math.abs(tx - cx) > 0.002 || Math.abs(ty - cy) > 0.002) {
+            raf = requestAnimationFrame(tick);
+          } else {
+            raf = 0;
+          }
+        };
+        card.addEventListener('mousemove', function (e) {
+          if (window.innerWidth < 1024) return;
+          var r = card.getBoundingClientRect();
+          tx = (e.clientX - r.left) / r.width - 0.5;
+          ty = (e.clientY - r.top) / r.height - 0.5;
+          if (!raf) raf = requestAnimationFrame(tick);
+        }, { passive: true });
+        card.addEventListener('mouseleave', function () {
+          tx = 0; ty = 0;
+          if (!raf) raf = requestAnimationFrame(tick);
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
