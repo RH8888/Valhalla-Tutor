@@ -445,13 +445,31 @@ html[data-theme="dark"] :is(
 html[data-theme="dark"] .text-amber-600,
 html[data-theme="dark"] .text-amber-700,
 html[data-theme="dark"] .text-amber-800,
-html[data-theme="dark"] .text-amber-900 {
+html[data-theme="dark"] .text-amber-900,
+html[data-theme="dark"] .text-amber-950 {
     color: #fcd34d !important;
 }
 html[data-theme="dark"] .border-amber-100,
 html[data-theme="dark"] .border-amber-200,
 html[data-theme="dark"] .border-amber-200\/70 {
     border-color: rgba(245, 158, 11, 0.34) !important;
+}
+
+html[data-theme="dark"] :is(
+    [class~="bg-sky-50"], [class^="bg-sky-50/"], [class*=" bg-sky-50/"],
+    [class~="bg-sky-100"], [class~="bg-sky-200"]
+) {
+    background-color: rgba(56, 189, 248, 0.14) !important;
+}
+html[data-theme="dark"] .text-sky-700,
+html[data-theme="dark"] .text-sky-800,
+html[data-theme="dark"] .text-sky-900,
+html[data-theme="dark"] .text-sky-950 {
+    color: #bae6fd !important;
+}
+html[data-theme="dark"] .border-sky-100,
+html[data-theme="dark"] .border-sky-200 {
+    border-color: rgba(56, 189, 248, 0.32) !important;
 }
 
 html[data-theme="dark"] :is(

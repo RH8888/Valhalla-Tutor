@@ -215,7 +215,7 @@
                 </p>
             </div>
 
-            <label class="flex items-start gap-2.5 text-xs font-semibold text-amber-950 cursor-pointer">
+            <label class="flex items-start gap-2.5 text-xs font-semibold text-amber-900 cursor-pointer">
                 <input type="checkbox" name="confirm_maintenance" value="1"
                        class="mt-0.5 rounded border-amber-400 text-indigo-600 focus:ring-indigo-500">
                 <span>{{ _('I understand the app will enter brief maintenance mode during cutover.') }}</span>
@@ -223,7 +223,7 @@
 
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <label for="confirm_phrase" class="text-xs font-semibold text-amber-950 whitespace-nowrap">{{ _('Type MIGRATE to confirm:') }}</label>
+                    <label for="confirm_phrase" class="text-xs font-semibold text-amber-900 whitespace-nowrap">{{ _('Type MIGRATE to confirm:') }}</label>
                     <input type="text" id="confirm_phrase" name="confirm_phrase" dir="ltr" autocomplete="off"
                            placeholder="MIGRATE"
                            class="w-36 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-mono font-bold text-slate-900">
@@ -276,12 +276,12 @@
         </div>
 
         {% if not local_rollback.reachable %}
-        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 space-y-2">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 space-y-2">
             <p class="font-bold">{{ _('Need to start the local PostgreSQL container first?') }}</p>
             <p>{{ _('Because this web container cannot control the host Docker daemon directly, start the local container on the server first and then submit rollback here:') }}</p>
-            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-950" dir="ltr">./scripts/manage.sh start-local-db</code>
+            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-900" dir="ltr">./scripts/manage.sh start-local-db</code>
             <p>{{ _('Or run the complete container start, data sync, and rollback from the host terminal in one command:') }}</p>
-            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-950" dir="ltr">./scripts/manage.sh rollback-local</code>
+            <code class="bidi-ltr block font-mono text-[11px] font-bold px-2.5 py-1.5 rounded bg-amber-100 text-amber-900" dir="ltr">./scripts/manage.sh rollback-local</code>
         </div>
         {% endif %}
 
@@ -320,7 +320,7 @@
         </p>
         {% endif %}
 
-        <label class="flex items-start gap-2.5 text-xs font-semibold text-amber-950 cursor-pointer">
+        <label class="flex items-start gap-2.5 text-xs font-semibold text-amber-900 cursor-pointer">
             <input type="checkbox" name="confirm_rollback_maintenance" value="1"
                    class="mt-0.5 rounded border-amber-400 text-indigo-600 focus:ring-indigo-500">
             <span>{{ _('I understand all current external records will be synced to local PostgreSQL and the app will briefly pause (HTTP 503).') }}</span>
@@ -328,7 +328,7 @@
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-                <label for="confirm_rollback_phrase" class="text-xs font-semibold text-amber-950 whitespace-nowrap">{{ _('Type ROLLBACK to confirm:') }}</label>
+                <label for="confirm_rollback_phrase" class="text-xs font-semibold text-amber-900 whitespace-nowrap">{{ _('Type ROLLBACK to confirm:') }}</label>
                 <input type="text" id="confirm_rollback_phrase" name="confirm_rollback_phrase" dir="ltr" autocomplete="off"
                        placeholder="ROLLBACK"
                        class="w-36 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-mono font-bold text-slate-900">
