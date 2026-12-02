@@ -391,6 +391,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
         path == "/health"
         or path.startswith("/health/")
         or path == "/favicon.ico"
+        or path == "/sw.js"
         or path.startswith("/static/")
         or path.startswith("/icons/")
     ):
@@ -555,6 +556,19 @@ app.include_router(student_historical_exams.router)
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+# Serve root-scoped PWA Service Worker cleanly at /sw.js
+@app.get("/sw.js", include_in_schema=False)
+def pwa_service_worker():
+    sw_path = os.path.join(static_dir, "sw.js")
+    if os.path.exists(sw_path):
+        return FileResponse(
+            sw_path,
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+    return JSONResponse({"detail": "Not Found"}, status_code=404)
+
 
 # Mount project-root icons/ directory and expose /favicon.ico
 icons_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "icons"))

@@ -13,6 +13,10 @@
   <link rel="shortcut icon" href="/icons/favicon.ico" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="Valhalla" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#4f46e5" />
   <link rel="manifest" href="/icons/site.webmanifest" />
 
   {% if rtl %}
@@ -1374,5 +1378,6 @@
       }
     })();
   </script>
+  {% include "partials/pwa_install_prompt.html" %}
 </body>
 </html>

@@ -972,3 +972,48 @@ def test_student_change_password(
     )
     assert new_login.status_code == 303
     assert new_login.headers["location"] == "/student/dashboard"
+
+
+def test_pwa_manifest_service_worker_and_mobile_install_prompt(
+    client: TestClient,
+    db_session: Session,
+    student_user,
+):
+    sw_resp = client.get("/sw.js")
+    assert sw_resp.status_code == 200
+    assert "javascript" in sw_resp.headers.get("content-type", "")
+    assert sw_resp.headers.get("service-worker-allowed") == "/"
+
+    manifest_resp = client.get("/icons/site.webmanifest")
+    assert manifest_resp.status_code == 200
+    manifest = manifest_resp.json()
+    assert manifest["start_url"] == "/"
+    assert manifest["display"] == "standalone"
+    purposes = {icon.get("purpose") for icon in manifest["icons"]}
+    assert {"any", "maskable"}.issubset(purposes)
+
+    js_resp = client.get("/static/js/pwa-install.js")
+    assert js_resp.status_code == 200
+    assert "beforeinstallprompt" in js_resp.text
+    assert "detectMobilePlatform" in js_resp.text
+
+    # Login page (LTR EN & RTL FA) includes the polished iOS + Android PWA install card
+    login_en = client.get("/auth/login")
+    assert login_en.status_code == 200
+    assert 'id="vt-pwa-install"' in login_en.text
+    assert 'id="vt-pwa-ios-panel"' in login_en.text
+    assert 'id="vt-pwa-android-panel"' in login_en.text
+    assert "Add to Home Screen" in login_en.text
+    assert 'name="apple-mobile-web-app-capable"' in login_en.text
+
+    login_fa = client.get("/auth/login", cookies={"valhalla_locale": "fa"})
+    assert login_fa.status_code == 200
+    assert 'id="vt-pwa-install"' in login_fa.text
+    assert "نصب اپلیکیشن وال‌هالا" in login_fa.text
+
+    # Authenticated dashboard inherits base.html + PWA prompt
+    st_tok, _ = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
+    dash = client.get("/student/dashboard", cookies={SESSION_COOKIE_NAME: st_tok})
+    assert dash.status_code == 200
+    assert 'id="vt-pwa-install"' in dash.text
+    assert "/static/js/pwa-install.js" in dash.text
