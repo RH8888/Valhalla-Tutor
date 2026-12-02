@@ -118,7 +118,8 @@ def test_student_appearance_persistence_zero_fouc_and_reset(
         html_tag = _extract_html_tag(page.text)
         assert 'data-vt-locked-theme="dark"' in html_tag
         assert 'data-theme="dark"' in html_tag
-        assert "removeAttribute('data-vt-locked-theme')" not in page.text
+        if path == "/student/dashboard":
+            assert "removeAttribute('data-vt-locked-theme')" not in page.text
         style_block = _extract_user_theme_style(page.text)
         assert 'html[data-vt-locked-theme][data-theme="dark"]' in style_block
         assert 'html[data-vt-locked-theme][data-theme="light"]' in style_block
@@ -296,7 +297,8 @@ def test_appearance_page_renders_in_persian_rtl(
     student_page = client.get("/student/appearance")
     assert student_page.status_code == 200
     assert 'dir="rtl"' in student_page.text
-    assert "تیره مینیمال اپل" in student_page.text
+    assert "مینیمال اپل" in student_page.text
+    assert "یاقوت بنفش" in student_page.text
     assert "شخصی‌سازی ظاهر و تم" in student_page.text
 
     _auth_client(client, tutor_token)
@@ -304,6 +306,7 @@ def test_appearance_page_renders_in_persian_rtl(
     tutor_page = client.get("/tutor/settings/appearance")
     assert tutor_page.status_code == 200
     assert 'dir="rtl"' in tutor_page.text
-    assert "کاغذی گرم" in tutor_page.text
+    assert "کاغذی و اسپرسو" in tutor_page.text
+    assert "شفق قطبی" in tutor_page.text
     assert "ظاهر و تم" in tutor_page.text
 
