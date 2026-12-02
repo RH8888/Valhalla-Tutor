@@ -35,8 +35,9 @@
     pointer-events: auto;
   }
 
-  #vt-pwa-install[hidden] {
-    display: none;
+  #vt-pwa-install[hidden],
+  #vt-pwa-install [hidden] {
+    display: none !important;
   }
 
   .vt-pwa-accent-bar {
@@ -46,16 +47,24 @@
   }
 
   .vt-pwa-inner {
-    padding: 16px 18px 15px;
+    padding: 18px 18px 16px;
     display: flex;
     flex-direction: column;
-    gap: 13px;
+    gap: 14px;
+  }
+
+  #vt-pwa-ios-panel,
+  #vt-pwa-android-panel,
+  #vt-pwa-android-guide {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
   .vt-pwa-head {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 13px;
   }
 
   .vt-pwa-app-icon {
@@ -233,6 +242,7 @@
 
   .vt-pwa-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
@@ -376,7 +386,7 @@
           <span>{{ 'گزینه «Add to Home Screen» را انتخاب کرده و Add را بزنید.' if _pwa_rtl else 'Scroll down, tap Add to Home Screen, then tap Add.' }}</span>
         </div>
       </div>
-      <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+      <div style="display:flex;justify-content:flex-end;">
         <button type="button" class="vt-pwa-later" data-pwa-dismiss="1" style="height:36px;">
           {{ 'متوجه شدم' if _pwa_rtl else 'Got it' }}
         </button>
@@ -425,7 +435,7 @@
             <span>{{ 'گزینه «Install app» یا «Add to Home screen» را بزنید.' if _pwa_rtl else 'Tap Install app or Add to Home screen.' }}</span>
           </div>
         </div>
-        <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+        <div style="display:flex;justify-content:flex-end;">
           <button type="button" class="vt-pwa-later" data-pwa-dismiss="1" style="height:36px;">
             {{ 'متوجه شدم' if _pwa_rtl else 'Got it' }}
           </button>
