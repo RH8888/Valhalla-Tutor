@@ -427,13 +427,17 @@
         });
     }
 
+    window.vtSetVoiceSpeed = function (rateStr) {
+        if (!ALLOWED_VOICE_SPEEDS.includes(rateStr)) return;
+        try { localStorage.setItem(VOICE_SPEED_KEY, rateStr); } catch (_) {}
+        applyVoiceSpeedUI(rateStr);
+    };
+
     document.addEventListener("click", function (evt) {
         const btn = evt.target && evt.target.closest ? evt.target.closest(".vt-voice-speed-btn") : null;
         if (!btn) return;
         const rateStr = btn.getAttribute("data-vt-speed");
-        if (!ALLOWED_VOICE_SPEEDS.includes(rateStr)) return;
-        try { localStorage.setItem(VOICE_SPEED_KEY, rateStr); } catch (_) {}
-        applyVoiceSpeedUI(rateStr);
+        window.vtSetVoiceSpeed(rateStr);
     });
 
     document.addEventListener("play", function (evt) {
