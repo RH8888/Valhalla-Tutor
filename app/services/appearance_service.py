@@ -8,9 +8,9 @@ from app.models.user import User
 from app.schemas.preferences import (
     HEX_COLOR_RE,
     AppearancePreferences,
+    ColorMode,
     LayoutDensity,
     RadiusScale,
-    SidebarStyle,
     ThemePreset,
 )
 
@@ -19,99 +19,364 @@ _SAFE_CSS_VAL_RE = re.compile(r"^[#a-zA-Z0-9(),.%\s-]+$")
 
 PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
     "apple_dark": {
-        "mode": "dark",
-        "label_en": "Apple Dark",
-        "label_fa": "تیره مینیمال اپل",
-        "desc_en": "Deep carbon black canvas with subtle zinc elevation",
-        "desc_fa": "مشکی کربنی عمیق با کنتراست بالا",
-        "canvas": "#09090b",
-        "surface": "#111114",
-        "elevated": "#18181b",
-        "muted": "#1f1f23",
-        "hover": "#27272a",
-        "sidebar_unified": "#09090b",
-        "sidebar_contrasted": "#040406",
-        "border_subtle": "#27272a",
-        "border_strong": "#3f3f46",
-        "text_primary": "#fafafa",
-        "text_secondary": "#a1a1aa",
-        "text_muted": "#71717a",
+        "default_mode": "dark",
+        "recommended_accent": "#3b82f6",
+        "label_en": "Apple Minimal",
+        "label_fa": "مینیمال اپل",
+        "desc_en": "Porcelain neutral light or deep carbon zinc in dark mode",
+        "desc_fa": "سفید مینیمال در روز و مشکی کربنی عمیق در شب",
+        "light": {
+            "canvas": "#f5f5f7",
+            "surface": "#ffffff",
+            "elevated": "#ebebef",
+            "muted": "#efeff4",
+            "hover": "#e4e4e7",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#ececf0",
+            "border_subtle": "#e4e4e7",
+            "border_strong": "#d4d4d8",
+            "text_primary": "#09090b",
+            "text_secondary": "#3f3f46",
+            "text_muted": "#71717a",
+        },
+        "dark": {
+            "canvas": "#09090b",
+            "surface": "#111114",
+            "elevated": "#18181b",
+            "muted": "#1f1f23",
+            "hover": "#27272a",
+            "sidebar_unified": "#09090b",
+            "sidebar_contrasted": "#040406",
+            "border_subtle": "#27272a",
+            "border_strong": "#3f3f46",
+            "text_primary": "#fafafa",
+            "text_secondary": "#a1a1aa",
+            "text_muted": "#71717a",
+        },
     },
     "midnight_slate": {
-        "mode": "dark",
-        "label_en": "Midnight Slate",
-        "label_fa": "سرمه‌ای نیمه‌شب",
-        "desc_en": "Rich deep navy slate surfaces for calm night focus",
-        "desc_fa": "سرمه‌ای تیره با آرامش بصری بالا",
-        "canvas": "#070b14",
-        "surface": "#0f172a",
-        "elevated": "#1e293b",
-        "muted": "#172033",
-        "hover": "#293548",
-        "sidebar_unified": "#070b14",
-        "sidebar_contrasted": "#04070e",
-        "border_subtle": "#1e293b",
-        "border_strong": "#334155",
-        "text_primary": "#f8fafc",
-        "text_secondary": "#cbd5e1",
-        "text_muted": "#94a3b8",
+        "default_mode": "dark",
+        "recommended_accent": "#38bdf8",
+        "label_en": "Midnight Ocean",
+        "label_fa": "اقیانوس نیمه‌شب",
+        "desc_en": "Crisp coastal sky slate or deep midnight navy focus",
+        "desc_fa": "آسمانی شفاف در روز و سرمه‌ای عمیق برای تمرکز شبانه",
+        "light": {
+            "canvas": "#f1f5f9",
+            "surface": "#ffffff",
+            "elevated": "#e2e8f0",
+            "muted": "#eef2f7",
+            "hover": "#dce4ef",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#e6edf5",
+            "border_subtle": "#dbe4ee",
+            "border_strong": "#cbd5e1",
+            "text_primary": "#0f172a",
+            "text_secondary": "#334155",
+            "text_muted": "#64748b",
+        },
+        "dark": {
+            "canvas": "#070b14",
+            "surface": "#0f172a",
+            "elevated": "#1e293b",
+            "muted": "#172033",
+            "hover": "#293548",
+            "sidebar_unified": "#070b14",
+            "sidebar_contrasted": "#04070e",
+            "border_subtle": "#1e293b",
+            "border_strong": "#334155",
+            "text_primary": "#f8fafc",
+            "text_secondary": "#cbd5e1",
+            "text_muted": "#94a3b8",
+        },
     },
     "emerald_noir": {
-        "mode": "dark",
-        "label_en": "Emerald Noir",
-        "label_fa": "زمردی تیره",
-        "desc_en": "Forest-charcoal surfaces with crisp emerald highlights",
-        "desc_fa": "زغالی مایل به زمردی با خوانایی بالا",
-        "canvas": "#04110e",
-        "surface": "#081c17",
-        "elevated": "#0f2922",
-        "muted": "#0b221c",
-        "hover": "#15362c",
-        "sidebar_unified": "#04110e",
-        "sidebar_contrasted": "#020a08",
-        "border_subtle": "#14382e",
-        "border_strong": "#1f4f42",
-        "text_primary": "#ecfdf5",
-        "text_secondary": "#a7f3d0",
-        "text_muted": "#6ee7b7",
+        "default_mode": "dark",
+        "recommended_accent": "#10b981",
+        "label_en": "Emerald Forest",
+        "label_fa": "جنگل زمردی",
+        "desc_en": "Fresh mint botanical light or deep forest obsidian",
+        "desc_fa": "نعنایی روشن و شاداب یا زغالی زمردی عمیق",
+        "light": {
+            "canvas": "#f0fdf9",
+            "surface": "#ffffff",
+            "elevated": "#dcfce7",
+            "muted": "#e7f9f2",
+            "hover": "#d1fae5",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#e2f7ee",
+            "border_subtle": "#cceee0",
+            "border_strong": "#a7f3d0",
+            "text_primary": "#062c22",
+            "text_secondary": "#16503e",
+            "text_muted": "#3f7a68",
+        },
+        "dark": {
+            "canvas": "#04110e",
+            "surface": "#081c17",
+            "elevated": "#0f2922",
+            "muted": "#0b221c",
+            "hover": "#15362c",
+            "sidebar_unified": "#04110e",
+            "sidebar_contrasted": "#020a08",
+            "border_subtle": "#14382e",
+            "border_strong": "#1f4f42",
+            "text_primary": "#ecfdf5",
+            "text_secondary": "#a7f3d0",
+            "text_muted": "#6ee7b7",
+        },
     },
     "clean_light": {
-        "mode": "light",
-        "label_en": "Clean Light",
-        "label_fa": "روشن کلاسیک",
-        "desc_en": "Crisp snow white surfaces with balanced cool slate borders",
-        "desc_fa": "سفید شفاف و کلاسیک با حاشیه‌های ظریف",
-        "canvas": "#f8fafc",
-        "surface": "#ffffff",
-        "elevated": "#f1f5f9",
-        "muted": "#f1f5f9",
-        "hover": "#e2e8f0",
-        "sidebar_unified": "#ffffff",
-        "sidebar_contrasted": "#f1f5f9",
-        "border_subtle": "#e2e8f0",
-        "border_strong": "#cbd5e1",
-        "text_primary": "#0f172a",
-        "text_secondary": "#334155",
-        "text_muted": "#64748b",
+        "default_mode": "light",
+        "recommended_accent": "#6366f1",
+        "label_en": "Clean Monochrome",
+        "label_fa": "مینیمال کلاسیک",
+        "desc_en": "Crisp snow white editorial clarity with cool graphite night",
+        "desc_fa": "سفید شفاف کلاسیک در روز و گرافیت متعادل در شب",
+        "light": {
+            "canvas": "#f8fafc",
+            "surface": "#ffffff",
+            "elevated": "#f1f5f9",
+            "muted": "#f1f5f9",
+            "hover": "#e2e8f0",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#f1f5f9",
+            "border_subtle": "#e2e8f0",
+            "border_strong": "#cbd5e1",
+            "text_primary": "#0f172a",
+            "text_secondary": "#334155",
+            "text_muted": "#64748b",
+        },
+        "dark": {
+            "canvas": "#111317",
+            "surface": "#181b20",
+            "elevated": "#22262e",
+            "muted": "#1d2027",
+            "hover": "#2b303a",
+            "sidebar_unified": "#181b20",
+            "sidebar_contrasted": "#0d0f13",
+            "border_subtle": "#292e37",
+            "border_strong": "#3a414e",
+            "text_primary": "#f3f4f6",
+            "text_secondary": "#cbd5e1",
+            "text_muted": "#9ca3af",
+        },
     },
     "warm_paper": {
-        "mode": "light",
+        "default_mode": "light",
+        "recommended_accent": "#d97706",
         "label_en": "Warm Paper",
-        "label_fa": "کاغذی گرم",
-        "desc_en": "Eye-friendly ivory stone paper tones for long reading",
-        "desc_fa": "رنگ کاغذی ملایم و ضد خستگی چشم",
-        "canvas": "#faf8f5",
-        "surface": "#fffdf9",
-        "elevated": "#f3efe6",
-        "muted": "#f4f0e8",
-        "hover": "#ebe5d9",
-        "sidebar_unified": "#fffdf9",
-        "sidebar_contrasted": "#f2ede3",
-        "border_subtle": "#e6dfd3",
-        "border_strong": "#d5cbbd",
-        "text_primary": "#1c1917",
-        "text_secondary": "#44403c",
-        "text_muted": "#78716c",
+        "label_fa": "کاغذی و اسپرسو",
+        "desc_en": "Soft ivory reading paper by day, warm sepia espresso by night",
+        "desc_fa": "کاغذی ملایم برای مطالعه طولانی و اسپرسوی گرم در شب",
+        "light": {
+            "canvas": "#faf8f5",
+            "surface": "#fffdf9",
+            "elevated": "#f3efe6",
+            "muted": "#f4f0e8",
+            "hover": "#ebe5d9",
+            "sidebar_unified": "#fffdf9",
+            "sidebar_contrasted": "#f2ede3",
+            "border_subtle": "#e6dfd3",
+            "border_strong": "#d5cbbd",
+            "text_primary": "#1c1917",
+            "text_secondary": "#44403c",
+            "text_muted": "#78716c",
+        },
+        "dark": {
+            "canvas": "#14110f",
+            "surface": "#1c1815",
+            "elevated": "#27211d",
+            "muted": "#211c18",
+            "hover": "#312a24",
+            "sidebar_unified": "#14110f",
+            "sidebar_contrasted": "#0d0b09",
+            "border_subtle": "#2e2722",
+            "border_strong": "#443a32",
+            "text_primary": "#faf5ef",
+            "text_secondary": "#d6cdc2",
+            "text_muted": "#a89f94",
+        },
+    },
+    "royal_amethyst": {
+        "default_mode": "dark",
+        "recommended_accent": "#8b5cf6",
+        "label_en": "Royal Amethyst",
+        "label_fa": "یاقوت بنفش",
+        "desc_en": "Soft lavender mist or deep velvet violet sanctuary",
+        "desc_fa": "اسطوخودوس ملایم در روز و مخمل بنفش تیره در شب",
+        "light": {
+            "canvas": "#f7f5ff",
+            "surface": "#ffffff",
+            "elevated": "#ede9fe",
+            "muted": "#f1eeff",
+            "hover": "#e4ddfd",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#efeafc",
+            "border_subtle": "#e1daf9",
+            "border_strong": "#c8baf5",
+            "text_primary": "#1b1136",
+            "text_secondary": "#42326e",
+            "text_muted": "#72649a",
+        },
+        "dark": {
+            "canvas": "#0c0816",
+            "surface": "#140f24",
+            "elevated": "#201836",
+            "muted": "#19132b",
+            "hover": "#2a2046",
+            "sidebar_unified": "#0c0816",
+            "sidebar_contrasted": "#07040e",
+            "border_subtle": "#271e42",
+            "border_strong": "#3a2d61",
+            "text_primary": "#f5f3ff",
+            "text_secondary": "#ddd6fe",
+            "text_muted": "#a78bfa",
+        },
+    },
+    "rose_blush": {
+        "default_mode": "light",
+        "recommended_accent": "#ec4899",
+        "label_en": "Rose Quartz",
+        "label_fa": "رز کوارتز",
+        "desc_en": "Warm blossom blush by day or velvet bordeaux by night",
+        "desc_fa": "صورتی ملایم شکوفه‌ای در روز و زرشکی مخملی در شب",
+        "light": {
+            "canvas": "#fff6f9",
+            "surface": "#ffffff",
+            "elevated": "#fce7f3",
+            "muted": "#fdf0f6",
+            "hover": "#f8d8ea",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#fcebf3",
+            "border_subtle": "#f5d7e6",
+            "border_strong": "#eab9d2",
+            "text_primary": "#331022",
+            "text_secondary": "#642847",
+            "text_muted": "#965877",
+        },
+        "dark": {
+            "canvas": "#160910",
+            "surface": "#210f19",
+            "elevated": "#301725",
+            "muted": "#27121e",
+            "hover": "#3d1e30",
+            "sidebar_unified": "#160910",
+            "sidebar_contrasted": "#0e050a",
+            "border_subtle": "#3b1b2d",
+            "border_strong": "#552841",
+            "text_primary": "#fdf2f8",
+            "text_secondary": "#fbcfe8",
+            "text_muted": "#d68ab2",
+        },
+    },
+    "arctic_teal": {
+        "default_mode": "dark",
+        "recommended_accent": "#06b6d4",
+        "label_en": "Arctic Aurora",
+        "label_fa": "شفق قطبی",
+        "desc_en": "Glacier cyan ice or abyssal teal horizon",
+        "desc_fa": "یخی شفاف در روز و فیروزه‌ای قطبی در شب",
+        "light": {
+            "canvas": "#f0fdfa",
+            "surface": "#ffffff",
+            "elevated": "#cffafe",
+            "muted": "#e6faf8",
+            "hover": "#bceff5",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#e2f7f7",
+            "border_subtle": "#c8ecef",
+            "border_strong": "#9be0e8",
+            "text_primary": "#082930",
+            "text_secondary": "#154f59",
+            "text_muted": "#427b85",
+        },
+        "dark": {
+            "canvas": "#041014",
+            "surface": "#091c22",
+            "elevated": "#102a33",
+            "muted": "#0c2229",
+            "hover": "#163844",
+            "sidebar_unified": "#041014",
+            "sidebar_contrasted": "#02090c",
+            "border_subtle": "#153640",
+            "border_strong": "#204f5e",
+            "text_primary": "#ecfeff",
+            "text_secondary": "#a5f3fc",
+            "text_muted": "#67c8d6",
+        },
+    },
+    "copper_dusk": {
+        "default_mode": "dark",
+        "recommended_accent": "#f97316",
+        "label_en": "Copper Sunset",
+        "label_fa": "غروب مسی",
+        "desc_en": "Warm terracotta sandstone or volcanic embers at dusk",
+        "desc_fa": "ماسه مسی گرم در روز و کهربای آتشفشانی در شب",
+        "light": {
+            "canvas": "#fff7f2",
+            "surface": "#ffffff",
+            "elevated": "#ffedd5",
+            "muted": "#fef1e6",
+            "hover": "#fedec0",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#fbece0",
+            "border_subtle": "#f5dbc7",
+            "border_strong": "#ebc09f",
+            "text_primary": "#2e160a",
+            "text_secondary": "#5c311c",
+            "text_muted": "#8e5f47",
+        },
+        "dark": {
+            "canvas": "#140b07",
+            "surface": "#1f120c",
+            "elevated": "#2d1b12",
+            "muted": "#25160f",
+            "hover": "#3b2318",
+            "sidebar_unified": "#140b07",
+            "sidebar_contrasted": "#0c0604",
+            "border_subtle": "#3a2216",
+            "border_strong": "#543221",
+            "text_primary": "#fff7ed",
+            "text_secondary": "#fed7aa",
+            "text_muted": "#d4986d",
+        },
+    },
+    "nordic_sage": {
+        "default_mode": "light",
+        "recommended_accent": "#65a30d",
+        "label_en": "Nordic Olive",
+        "label_fa": "زیتونی اسکاندیناوی",
+        "desc_en": "Organic oat linen or calm botanical moss obsidian",
+        "desc_fa": "کتان کرم گیاهی در روز و خزه زیتونی تیره در شب",
+        "light": {
+            "canvas": "#f6f7f2",
+            "surface": "#fcfdf9",
+            "elevated": "#eaede1",
+            "muted": "#eff2e8",
+            "hover": "#dfe4d3",
+            "sidebar_unified": "#fcfdf9",
+            "sidebar_contrasted": "#ecefe3",
+            "border_subtle": "#dce1cf",
+            "border_strong": "#c4ccb3",
+            "text_primary": "#1a2013",
+            "text_secondary": "#3e4830",
+            "text_muted": "#687356",
+        },
+        "dark": {
+            "canvas": "#0c1009",
+            "surface": "#141a10",
+            "elevated": "#1f2719",
+            "muted": "#192014",
+            "hover": "#283220",
+            "sidebar_unified": "#0c1009",
+            "sidebar_contrasted": "#070a05",
+            "border_subtle": "#26301e",
+            "border_strong": "#38472d",
+            "text_primary": "#f7fee7",
+            "text_secondary": "#d9f99d",
+            "text_muted": "#9cb874",
+        },
     },
 }
 
@@ -129,12 +394,16 @@ DENSITY_MAP: dict[LayoutDensity, dict[str, str]] = {
 
 CURATED_ACCENTS: list[dict[str, str]] = [
     {"hex": "#3b82f6", "name_en": "Blue", "name_fa": "آبی"},
+    {"hex": "#38bdf8", "name_en": "Sky", "name_fa": "آبی آسمانی"},
     {"hex": "#6366f1", "name_en": "Indigo", "name_fa": "نیلی"},
+    {"hex": "#8b5cf6", "name_en": "Violet", "name_fa": "بنفش"},
+    {"hex": "#06b6d4", "name_en": "Cyan", "name_fa": "فیروزه‌ای"},
     {"hex": "#10b981", "name_en": "Emerald", "name_fa": "زمردی"},
+    {"hex": "#65a30d", "name_en": "Olive", "name_fa": "زیتونی"},
     {"hex": "#f59e0b", "name_en": "Amber", "name_fa": "کهربایی"},
     {"hex": "#facc15", "name_en": "Gold", "name_fa": "طلایی"},
+    {"hex": "#f97316", "name_en": "Copper", "name_fa": "مسی"},
     {"hex": "#ec4899", "name_en": "Rose", "name_fa": "سرخابی"},
-    {"hex": "#8b5cf6", "name_en": "Violet", "name_fa": "بنفش"},
 ]
 
 
@@ -178,6 +447,13 @@ def mix_hex_colors(base_hex: str, overlay_hex: str, overlay_weight: float) -> st
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def get_effective_mode(prefs: AppearancePreferences) -> ColorMode:
+    """Resolve active color mode ('light' or 'dark') from explicit preference or preset default."""
+    if prefs.mode in ("light", "dark"):
+        return prefs.mode
+    return str(PRESET_DEFINITIONS[prefs.preset]["default_mode"])  # type: ignore[return-value]
+
+
 def parse_user_preferences(user: Optional[User]) -> AppearancePreferences:
     """Safely parse and validate stored `user.ui_preferences`, falling back to defaults."""
     if user is None or not isinstance(getattr(user, "ui_preferences", None), dict):
@@ -205,20 +481,27 @@ def has_saved_appearance_preferences(user: Optional[User]) -> bool:
 
 
 def get_user_theme_mode(user: Optional[User]) -> Optional[str]:
-    """Return 'light' or 'dark' when user saved a preset, or None if using browser default."""
+    """Return 'light' or 'dark' when user saved a custom appearance, or None if using default."""
     if not has_saved_appearance_preferences(user):
         return None
     prefs = parse_user_preferences(user)
-    return str(PRESET_DEFINITIONS[prefs.preset]["mode"])
+    return get_effective_mode(prefs)
 
 
-def resolve_theme_css_from_prefs(prefs: AppearancePreferences) -> Dict[str, str]:
+def resolve_theme_css_from_prefs(
+    prefs: AppearancePreferences,
+    *,
+    mode_override: Optional[ColorMode] = None,
+) -> Dict[str, str]:
     """Resolve validated `AppearancePreferences` into sanitized CSS custom properties."""
-    p = PRESET_DEFINITIONS[prefs.preset]
+    preset_def = PRESET_DEFINITIONS[prefs.preset]
+    mode: ColorMode = mode_override if mode_override in ("light", "dark") else get_effective_mode(prefs)
+    p = preset_def[mode]
+    is_dark = mode == "dark"
+
     accent = prefs.accent_color if HEX_COLOR_RE.fullmatch(prefs.accent_color) else "#3b82f6"
     ar, ag, ab = _hex_to_rgb(accent)
     accent_contrast = compute_accent_contrast(accent)
-    is_dark = p["mode"] == "dark"
     accent_hover = mix_hex_colors(accent, "#ffffff" if is_dark else "#000000", 0.14)
     accent_soft = f"rgba({ar}, {ag}, {ab}, {0.16 if is_dark else 0.12})"
     accent_ring = f"rgba({ar}, {ag}, {ab}, {0.32 if is_dark else 0.24})"
@@ -226,7 +509,7 @@ def resolve_theme_css_from_prefs(prefs: AppearancePreferences) -> Dict[str, str]
     if prefs.sidebar_style == "contrasted":
         sidebar_bg = p["sidebar_contrasted"]
     elif prefs.sidebar_style == "tinted":
-        sidebar_bg = mix_hex_colors(p["surface"], accent, 0.10 if is_dark else 0.08)
+        sidebar_bg = mix_hex_colors(p["surface"], accent, 0.11 if is_dark else 0.08)
     else:
         sidebar_bg = p["sidebar_unified"]
 
@@ -255,7 +538,6 @@ def resolve_theme_css_from_prefs(prefs: AppearancePreferences) -> Dict[str, str]
         "--radius-badge": radii["badge"],
         "--density-scale": density["scale"],
         "--density-pad": density["pad"],
-        # Synchronize legacy --vt-* theme variables seamlessly
         "--vt-bg": p["canvas"],
         "--vt-surface": p["surface"],
         "--vt-surface-muted": p["muted"],
@@ -285,12 +567,13 @@ def resolve_user_theme_css(user: Optional[User]) -> Dict[str, str]:
 def render_user_theme_style_block(user: Optional[User]) -> Markup:
     """
     Build `<style id="user-theme-vars">` for `<head>` of `base.html` (Zero-FOUC).
-    All keys and values are strictly regex-validated so CSS/HTML injection is impossible.
+    Emits coordinated light AND dark scopes for the user's chosen design template so
+    navbar Dark/Light switching keeps the template without falling back to the base theme.
     """
     has_custom = has_saved_appearance_preferences(user)
-    css_vars = resolve_user_theme_css(user)
+    prefs = parse_user_preferences(user)
     if not has_custom:
-        # Emit neutral geometry/accent/contrast vars cleanly without overriding default light/dark surfaces
+        css_vars = resolve_theme_css_from_prefs(prefs)
         default_lines = "\n".join(
             f"  {k}: {v};"
             for k, v in css_vars.items()
@@ -298,15 +581,28 @@ def render_user_theme_style_block(user: Optional[User]) -> Markup:
         )
         return Markup(f'<style id="user-theme-vars">\n:root {{\n{default_lines}\n}}\n</style>')
 
-    decl_lines = "\n".join(f"  {k}: {v};" for k, v in css_vars.items())
-    mode = get_user_theme_mode(user) or "dark"
+    active_mode = get_effective_mode(prefs)
+    active_vars = resolve_theme_css_from_prefs(prefs, mode_override=active_mode)
+    light_vars = resolve_theme_css_from_prefs(prefs, mode_override="light")
+    dark_vars = resolve_theme_css_from_prefs(prefs, mode_override="dark")
+
+    root_lines = "\n".join(f"  {k}: {v};" for k, v in active_vars.items())
+    light_lines = "\n".join(f"  {k}: {v};" for k, v in light_vars.items())
+    dark_lines = "\n".join(f"  {k}: {v};" for k, v in dark_vars.items())
+
     return Markup(
         f'<style id="user-theme-vars">\n'
-        f':root,\n'
-        f'html[data-vt-locked-theme][data-theme="{mode}"],\n'
-        f'html[data-vt-locked-theme] {{\n'
-        f'{decl_lines}\n'
-        f'  color-scheme: {mode};\n'
+        f':root {{\n'
+        f'{root_lines}\n'
+        f'  color-scheme: {active_mode};\n'
+        f'}}\n'
+        f'html[data-vt-locked-theme][data-theme="light"] {{\n'
+        f'{light_lines}\n'
+        f'  color-scheme: light;\n'
+        f'}}\n'
+        f'html[data-vt-locked-theme][data-theme="dark"] {{\n'
+        f'{dark_lines}\n'
+        f'  color-scheme: dark;\n'
         f'}}\n'
         f'</style>'
     )
@@ -318,17 +614,26 @@ def save_user_appearance(
     prefs: AppearancePreferences,
 ) -> Dict[str, Any]:
     """Persist validated `prefs` onto `user.ui_preferences` and return resolved theme state."""
-    user.ui_preferences = prefs.model_dump()
+    effective_mode = get_effective_mode(prefs)
+    stored = AppearancePreferences(
+        preset=prefs.preset,
+        mode=effective_mode,
+        accent_color=prefs.accent_color,
+        sidebar_style=prefs.sidebar_style,
+        radius=prefs.radius,
+        density=prefs.density,
+    )
+    user.ui_preferences = stored.model_dump()
     db.commit()
     db.refresh(user)
-    css_vars = resolve_theme_css_from_prefs(prefs)
-    accent = prefs.accent_color
+    css_vars = resolve_theme_css_from_prefs(stored, mode_override=effective_mode)
+    accent = stored.accent_color
     contrast_color = css_vars["--accent-contrast"]
     return {
         "saved": True,
         "reset": False,
-        "mode": PRESET_DEFINITIONS[prefs.preset]["mode"],
-        "preferences": prefs.model_dump(),
+        "mode": effective_mode,
+        "preferences": stored.model_dump(),
         "css_vars": css_vars,
         "accent_contrast": contrast_color,
         "contrast_ratio": round(contrast_ratio(accent, contrast_color), 2),
@@ -346,7 +651,7 @@ def reset_user_appearance(db: Session, user: User) -> Dict[str, Any]:
         "saved": True,
         "reset": True,
         "mode": None,
-        "preferences": defaults.model_dump(),
+        "preferences": {**defaults.model_dump(), "mode": get_effective_mode(defaults)},
         "css_vars": css_vars,
         "accent_contrast": css_vars["--accent-contrast"],
         "contrast_ratio": round(contrast_ratio(defaults.accent_color, css_vars["--accent-contrast"]), 2),
@@ -357,32 +662,28 @@ def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
     """Build full template & JSON bootstrap context for the interactive Appearance customizer."""
     prefs = parse_user_preferences(user)
     has_custom = has_saved_appearance_preferences(user)
-    css_vars = resolve_theme_css_from_prefs(prefs)
+    effective_mode = get_effective_mode(prefs)
+    css_vars = resolve_theme_css_from_prefs(prefs, mode_override=effective_mode)
+    prefs_dict = prefs.model_dump()
+    prefs_dict["mode"] = effective_mode
+
     preset_payload = {
         key: {
-            "mode": val["mode"],
+            "default_mode": val["default_mode"],
+            "recommended_accent": val["recommended_accent"],
             "label_en": val["label_en"],
             "label_fa": val["label_fa"],
             "desc_en": val["desc_en"],
             "desc_fa": val["desc_fa"],
-            "canvas": val["canvas"],
-            "surface": val["surface"],
-            "elevated": val["elevated"],
-            "muted": val["muted"],
-            "hover": val["hover"],
-            "sidebar_unified": val["sidebar_unified"],
-            "sidebar_contrasted": val["sidebar_contrasted"],
-            "border_subtle": val["border_subtle"],
-            "border_strong": val["border_strong"],
-            "text_primary": val["text_primary"],
-            "text_secondary": val["text_secondary"],
-            "text_muted": val["text_muted"],
+            "light": dict(val["light"]),
+            "dark": dict(val["dark"]),
         }
         for key, val in PRESET_DEFINITIONS.items()
     }
     return {
         "appearance_has_custom": has_custom,
-        "appearance_prefs": prefs.model_dump(),
+        "appearance_mode": effective_mode,
+        "appearance_prefs": prefs_dict,
         "appearance_css_vars": css_vars,
         "appearance_presets": preset_payload,
         "appearance_accents": CURATED_ACCENTS,

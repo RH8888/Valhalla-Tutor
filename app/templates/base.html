@@ -92,16 +92,43 @@
         }
 
         function toggleValhallaTheme() {
-            document.documentElement.removeAttribute('data-vt-locked-theme');
-            var current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-            applyValhallaTheme(current === 'dark' ? 'light' : 'dark');
+            var root = document.documentElement;
+            var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            var next = current === 'dark' ? 'light' : 'dark';
+            var isCustom = root.hasAttribute('data-vt-locked-theme');
+            if (isCustom) {
+                root.setAttribute('data-vt-locked-theme', next);
+            }
+            applyValhallaTheme(next);
+            if (isCustom) {
+                try {
+                    var meta = document.querySelector('meta[name="csrf-token"]');
+                    var csrf = meta ? (meta.getAttribute('content') || '') : '';
+                    if (csrf) {
+                        fetch('/api/settings/appearance', {
+                            method: 'POST',
+                            keepalive: true,
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-Token': csrf
+                            },
+                            body: JSON.stringify({ mode: next })
+                        }).catch(function () {});
+                    }
+                } catch (e) {}
+                window.dispatchEvent(new CustomEvent('vt:theme-mode-changed', { detail: { mode: next } }));
+            }
         }
 
         window.toggleValhallaTheme = toggleValhallaTheme;
 
         window.addEventListener('storage', function (evt) {
             if (evt.key === 'valhalla_theme' && (evt.newValue === 'dark' || evt.newValue === 'light')) {
+                if (document.documentElement.hasAttribute('data-vt-locked-theme')) {
+                    document.documentElement.setAttribute('data-vt-locked-theme', evt.newValue);
+                }
                 applyValhallaTheme(evt.newValue);
+                window.dispatchEvent(new CustomEvent('vt:theme-mode-changed', { detail: { mode: evt.newValue } }));
             }
         });
 

@@ -2782,5 +2782,12 @@
   "Tighter vertical rhythm to fit more information": "چیدمان فشرده‌تر برای نمایش اطلاعات بیشتر",
   "Tinted": "رنگی ملایم",
   "Unified": "یکپارچه",
-  "Your account has been disabled. Please contact your tutor.": "حساب کاربری شما غیرفعال شده است. لطفا با مدرس خود تماس بگیرید."
+  "Your account has been disabled. Please contact your tutor.": "حساب کاربری شما غیرفعال شده است. لطفا با مدرس خود تماس بگیرید.",
+  "Color Mode": "حالت رنگ",
+  "Dark": "تیره",
+  "Design Templates": "قالب‌های طراحی",
+  "Every design adapts seamlessly between Light and Dark modes.": "هر قالب طراحی به صورت هماهنگ بین حالت روشن و تیره تطبیق می‌یابد.",
+  "Light": "روشن",
+  "Match template signature accent color automatically": "هماهنگ‌سازی خودکار رنگ تاکیدی با قالب انتخابی",
+  "Pick a design template and toggle Light or Dark mode anytime without losing your theme.": "یک قالب طراحی انتخاب کنید و در هر زمان حالت روشن یا تیره را بدون از دست رفتن تم تغییر دهید."
 }

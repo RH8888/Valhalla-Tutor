@@ -44,7 +44,8 @@ def test_wcag_auto_contrast_and_sidebar_resolution():
     assert compute_accent_contrast("#1d4ed8") == "#ffffff"
     assert contrast_ratio("#1d4ed8", "#ffffff") >= 4.5
 
-    # All presets and sidebar variants produce valid distinct sidebar surfaces
+    # All 10 presets and sidebar variants produce valid distinct light and dark sidebar/canvas surfaces
+    assert len(PRESET_DEFINITIONS) == 10
     for preset_name in PRESET_DEFINITIONS:
         unified = resolve_theme_css_from_prefs(
             AppearancePreferences(preset=preset_name, sidebar_style="unified")
@@ -55,6 +56,13 @@ def test_wcag_auto_contrast_and_sidebar_resolution():
         tinted = resolve_theme_css_from_prefs(
             AppearancePreferences(preset=preset_name, accent_color="#facc15", sidebar_style="tinted")
         )
+        light_res = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_name), mode_override="light"
+        )
+        dark_res = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_name), mode_override="dark"
+        )
+        assert light_res["--bg-canvas"] != dark_res["--bg-canvas"]
         assert unified["--bg-sidebar"] != contrasted["--bg-sidebar"]
         assert tinted["--bg-sidebar"] != unified["--bg-sidebar"]
         assert "--accent-contrast" in tinted
@@ -97,25 +105,47 @@ def test_student_appearance_persistence_zero_fouc_and_reset(
     assert body["reset"] is False
     assert body["mode"] == "dark"
     assert body["accent_contrast"] == "#09090b"
-    assert body["preferences"] == payload
+    expected_saved = {**payload, "mode": "dark"}
+    assert body["preferences"] == expected_saved
 
     db_session.refresh(student_user)
-    assert student_user.ui_preferences == payload
+    assert student_user.ui_preferences == expected_saved
 
-    # SSR Zero-FOUC verification on student pages
+    # SSR Zero-FOUC verification on student pages (both light & dark theme scopes included)
     for path in ("/student/dashboard", "/student/appearance", "/student/sessions"):
         page = client.get(path)
         assert page.status_code == 200
         html_tag = _extract_html_tag(page.text)
         assert 'data-vt-locked-theme="dark"' in html_tag
         assert 'data-theme="dark"' in html_tag
+        assert "removeAttribute('data-vt-locked-theme')" not in page.text
         style_block = _extract_user_theme_style(page.text)
+        assert 'html[data-vt-locked-theme][data-theme="dark"]' in style_block
+        assert 'html[data-vt-locked-theme][data-theme="light"]' in style_block
         assert "--bg-canvas: #070b14;" in style_block
+        assert "--bg-canvas: #f1f5f9;" in style_block
         assert "--accent: #facc15;" in style_block
         assert "--accent-contrast: #09090b;" in style_block
         assert "--radius-card: 20px;" in style_block
         assert "--radius-btn: 9999px;" in style_block
         assert "--density-scale: 0.85;" in style_block
+
+    # Toggling ONLY mode (light <-> dark) preserves the chosen design template & settings
+    resp_toggle_light = client.post(
+        "/api/settings/appearance",
+        json={"mode": "light"},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_toggle_light.status_code == 200
+    toggled_body = resp_toggle_light.json()
+    assert toggled_body["mode"] == "light"
+    assert toggled_body["preferences"]["preset"] == "midnight_slate"
+    assert toggled_body["preferences"]["accent_color"] == "#facc15"
+    assert toggled_body["preferences"]["radius"] == "pill"
+    assert toggled_body["preferences"]["density"] == "compact"
+    page_light = client.get("/student/dashboard")
+    assert 'data-vt-locked-theme="light"' in _extract_html_tag(page_light.text)
+    assert "--bg-canvas: #f1f5f9;" in _extract_user_theme_style(page_light.text)
 
     # Reset via DELETE restores defaults
     resp_del = client.delete(

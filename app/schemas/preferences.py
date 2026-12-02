@@ -9,7 +9,13 @@ ThemePreset = Literal[
     "emerald_noir",
     "clean_light",
     "warm_paper",
+    "royal_amethyst",
+    "rose_blush",
+    "arctic_teal",
+    "copper_dusk",
+    "nordic_sage",
 ]
+ColorMode = Literal["light", "dark"]
 SidebarStyle = Literal["unified", "contrasted", "tinted"]
 RadiusScale = Literal["sharp", "subtle", "modern", "pill"]
 LayoutDensity = Literal["comfortable", "compact"]
@@ -23,6 +29,7 @@ class AppearancePreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     preset: ThemePreset = "apple_dark"
+    mode: Optional[ColorMode] = None
     accent_color: str = Field(default="#3b82f6", pattern=r"^#[0-9a-fA-F]{6}$")
     sidebar_style: SidebarStyle = "unified"
     radius: RadiusScale = "modern"
@@ -44,6 +51,7 @@ class AppearanceUpdateRequest(BaseModel):
 
     reset: bool = False
     preset: Optional[ThemePreset] = None
+    mode: Optional[ColorMode] = None
     accent_color: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     sidebar_style: Optional[SidebarStyle] = None
     radius: Optional[RadiusScale] = None

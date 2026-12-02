@@ -12,7 +12,7 @@
                     </span>
                 </div>
                 <p class="text-xs sm:text-sm text-slate-500">
-                    {{ _('Customize your theme preset, accent color, sidebar surface, corner radius, and density with live preview.') }}
+                    {{ _('Pick a design template and toggle Light or Dark mode anytime without losing your theme.') }}
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -32,39 +32,62 @@
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <!-- Controls Column -->
         <div class="xl:col-span-7 space-y-6">
-            <!-- 1. Theme Presets -->
+            <!-- 1. Design Templates + Color Mode Switcher -->
             <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
-                <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div>
-                        <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Theme Preset') }}</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">{{ _('Choose a high-contrast surface palette tailored for day or night study.') }}</p>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Design Templates') }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('Every design adapts seamlessly between Light and Dark modes.') }}</p>
+                    </div>
+
+                    <!-- Color Mode Segmented Switch -->
+                    <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1" role="group" aria-label="{{ _('Color Mode') }}">
+                        <button type="button"
+                                data-vt-mode="light"
+                                class="vt-mode-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition {% if appearance_mode == 'light' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                            <span>☀️</span>
+                            <span>{{ _('Light') }}</span>
+                        </button>
+                        <button type="button"
+                                data-vt-mode="dark"
+                                class="vt-mode-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition {% if appearance_mode == 'dark' %}bg-slate-900 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                            <span>🌙</span>
+                            <span>{{ _('Dark') }}</span>
+                        </button>
                     </div>
                 </div>
+
+                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                    <input type="checkbox" id="vt-sync-accent-toggle" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>{{ _('Match template signature accent color automatically') }}</span>
+                </label>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="vt-preset-grid">
                     {% for preset_key, preset in appearance_presets.items() %}
                     {% set selected = (appearance_prefs.preset == preset_key) %}
+                    {% set pal = preset[appearance_mode] %}
+                    {% set opp_pal = preset['light' if appearance_mode == 'dark' else 'dark'] %}
                     <button type="button"
                             data-vt-preset="{{ preset_key }}"
                             class="vt-preset-card text-start rounded-xl border p-3 transition relative flex flex-col gap-2.5 {% if selected %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
-                        <!-- Miniature Palette Swatch -->
-                        <div class="w-full h-16 rounded-lg overflow-hidden border flex"
-                             style="background-color: {{ preset.canvas }}; border-color: {{ preset.border_subtle }};">
-                            <div class="w-1/4 h-full border-e p-1.5 flex flex-col gap-1"
-                                 style="background-color: {{ preset.sidebar_contrasted }}; border-color: {{ preset.border_subtle }};">
-                                <span class="block w-full h-1.5 rounded-xs" style="background-color: {{ appearance_prefs.accent_color }};"></span>
-                                <span class="block w-3/4 h-1 rounded-xs" style="background-color: {{ preset.text_muted }}; opacity: 0.45;"></span>
-                                <span class="block w-2/3 h-1 rounded-xs" style="background-color: {{ preset.text_muted }}; opacity: 0.3;"></span>
+                        <!-- Dual-Mode Miniature Palette Swatch -->
+                        <div class="vt-preset-thumb w-full h-16 rounded-lg overflow-hidden border flex relative"
+                             style="background-color: {{ pal.canvas }}; border-color: {{ pal.border_subtle }};">
+                            <div class="vt-thumb-sidebar w-1/4 h-full border-e p-1.5 flex flex-col gap-1"
+                                 style="background-color: {{ pal.sidebar_contrasted }}; border-color: {{ pal.border_subtle }};">
+                                <span class="block w-full h-1.5 rounded-xs" style="background-color: {{ preset.recommended_accent }};"></span>
+                                <span class="vt-thumb-muted block w-3/4 h-1 rounded-xs opacity-45" style="background-color: {{ pal.text_muted }};"></span>
+                                <span class="vt-thumb-muted block w-2/3 h-1 rounded-xs opacity-30" style="background-color: {{ pal.text_muted }};"></span>
                             </div>
                             <div class="flex-1 p-2 flex flex-col justify-between">
-                                <div class="rounded-sm p-1.5 border flex items-center justify-between"
-                                     style="background-color: {{ preset.surface }}; border-color: {{ preset.border_subtle }};">
-                                    <span class="block w-8 h-1.5 rounded-xs" style="background-color: {{ preset.text_primary }};"></span>
-                                    <span class="block w-3 h-1.5 rounded-full vt-mini-accent" style="background-color: {{ appearance_prefs.accent_color }};"></span>
+                                <div class="vt-thumb-surface rounded-sm p-1.5 border flex items-center justify-between"
+                                     style="background-color: {{ pal.surface }}; border-color: {{ pal.border_subtle }};">
+                                    <span class="vt-thumb-text block w-8 h-1.5 rounded-xs" style="background-color: {{ pal.text_primary }};"></span>
+                                    <span class="block w-3 h-1.5 rounded-full" style="background-color: {{ preset.recommended_accent }};"></span>
                                 </div>
-                                <div class="flex gap-1">
-                                    <span class="block w-1/2 h-2 rounded-xs" style="background-color: {{ preset.elevated }};"></span>
-                                    <span class="block w-1/2 h-2 rounded-xs" style="background-color: {{ preset.surface }}; border: 1px solid {{ preset.border_subtle }};"></span>
+                                <div class="flex gap-1 items-center">
+                                    <span class="vt-thumb-elevated block w-1/2 h-2 rounded-xs" style="background-color: {{ pal.elevated }};"></span>
+                                    <span class="vt-thumb-alt block w-1/2 h-2 rounded-xs border" style="background-color: {{ opp_pal.canvas }}; border-color: {{ opp_pal.border_strong }};" title="Dual Light/Dark"></span>
                                 </div>
                             </div>
                         </div>
@@ -222,7 +245,7 @@
                     <span class="text-[11px] font-semibold text-slate-400">{{ _('Instant Workspace Simulation') }}</span>
                 </div>
 
-                <!-- Mini App Frame consuming real CSS variables -->
+                <!-- Mini App Frame consuming live CSS variables -->
                 <div id="vt-preview-canvas"
                      class="overflow-hidden border transition-all"
                      style="background-color: var(--bg-canvas, #09090b); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); color: var(--text-primary, #fafafa);">
@@ -277,12 +300,12 @@
                 <!-- Token Readout -->
                 <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3 font-mono bidi-ltr" dir="ltr">
                     <div>
-                        <span class="text-slate-400 block">Accent</span>
-                        <span id="vt-token-accent" class="font-bold text-slate-800">{{ appearance_prefs.accent_color }}</span>
+                        <span class="text-slate-400 block">Design & Mode</span>
+                        <span id="vt-token-preset" class="font-bold text-slate-800">{{ appearance_prefs.preset }} ({{ appearance_mode }})</span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block">Auto-Contrast</span>
-                        <span id="vt-token-contrast" class="font-bold text-slate-800">{{ appearance_css_vars['--accent-contrast'] }}</span>
+                        <span class="text-slate-400 block">Accent / Ink</span>
+                        <span id="vt-token-accent" class="font-bold text-slate-800">{{ appearance_prefs.accent_color }} / {{ appearance_css_vars['--accent-contrast'] }}</span>
                     </div>
                     <div>
                         <span class="text-slate-400 block">Radius (Card/Btn)</span>
@@ -326,6 +349,7 @@
 
     const state = {
         preset: DATA.prefs.preset || 'apple_dark',
+        mode: DATA.prefs.mode === 'light' || DATA.prefs.mode === 'dark' ? DATA.prefs.mode : 'dark',
         accent_color: DATA.prefs.accent_color || '#3b82f6',
         sidebar_style: DATA.prefs.sidebar_style || 'unified',
         radius: DATA.prefs.radius || 'modern',
@@ -336,13 +360,14 @@
     const badgeEl = document.getElementById('vt-appearance-badge');
     const saveBtn = document.getElementById('vt-appearance-save-btn');
     const resetBtn = document.getElementById('vt-appearance-reset-btn');
+    const syncAccentCheckbox = document.getElementById('vt-sync-accent-toggle');
     const colorPicker = document.getElementById('vt-accent-color-picker');
     const hexInput = document.getElementById('vt-accent-hex-input');
     const contrastPill = document.getElementById('vt-contrast-pill');
     const contrastRatioBadge = document.getElementById('vt-contrast-ratio-badge');
 
+    const tokenPreset = document.getElementById('vt-token-preset');
     const tokenAccent = document.getElementById('vt-token-accent');
-    const tokenContrast = document.getElementById('vt-token-contrast');
     const tokenRadius = document.getElementById('vt-token-radius');
     const tokenDensity = document.getElementById('vt-token-density');
 
@@ -366,9 +391,7 @@
     function calcContrastRatio(a, b) {
         const la = relativeLuminance(a);
         const lb = relativeLuminance(b);
-        const lighter = Math.max(la, lb);
-        const darker = Math.min(la, lb);
-        return (lighter + 0.05) / (darker + 0.05);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     }
 
     function computeAccentContrast(accent) {
@@ -400,12 +423,14 @@
         }
     }
 
-    function resolveCssVars(s) {
-        const p = DATA.presets[s.preset] || DATA.presets.apple_dark;
+    function resolveVarsForMode(s, modeOverride) {
+        const presetDef = DATA.presets[s.preset] || DATA.presets.apple_dark;
+        const mode = modeOverride === 'light' || modeOverride === 'dark' ? modeOverride : s.mode;
+        const p = presetDef[mode] || presetDef.dark;
         const accent = HEX_RE.test(s.accent_color) ? s.accent_color.toLowerCase() : '#3b82f6';
         const rgb = hexToRgb(accent);
         const contrast = computeAccentContrast(accent);
-        const isDark = p.mode === 'dark';
+        const isDark = mode === 'dark';
         const hover = mixHex(accent, isDark ? '#ffffff' : '#000000', 0.14);
         const soft = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.16' : '0.12') + ')';
         const ring = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.32' : '0.24') + ')';
@@ -414,14 +439,14 @@
         if (s.sidebar_style === 'contrasted') {
             sidebarBg = p.sidebar_contrasted;
         } else if (s.sidebar_style === 'tinted') {
-            sidebarBg = mixHex(p.surface, accent, isDark ? 0.10 : 0.08);
+            sidebarBg = mixHex(p.surface, accent, isDark ? 0.11 : 0.08);
         }
 
         const radii = DATA.radii[s.radius] || DATA.radii.modern;
         const density = DATA.densities[s.density] || DATA.densities.comfortable;
 
         return {
-            mode: p.mode,
+            mode: mode,
             contrastRatio: calcContrastRatio(accent, contrast).toFixed(2),
             vars: {
                 '--bg-canvas': p.canvas,
@@ -460,9 +485,52 @@
         };
     }
 
+    function formatCssDeclBlock(vars, mode) {
+        return Object.keys(vars).map(function (k) {
+            return '  ' + k + ': ' + vars[k] + ';';
+        }).join('\n') + '\n  color-scheme: ' + mode + ';';
+    }
+
+    function updateStyleTag(activeRes, lightRes, darkRes) {
+        let styleEl = document.getElementById('user-theme-vars');
+        if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'user-theme-vars';
+            document.head.appendChild(styleEl);
+        }
+        styleEl.textContent =
+            ':root {\n' + formatCssDeclBlock(activeRes.vars, activeRes.mode) + '\n}\n' +
+            'html[data-vt-locked-theme][data-theme="light"] {\n' + formatCssDeclBlock(lightRes.vars, 'light') + '\n}\n' +
+            'html[data-vt-locked-theme][data-theme="dark"] {\n' + formatCssDeclBlock(darkRes.vars, 'dark') + '\n}';
+    }
+
+    function clearInlineVarOverrides(vars) {
+        const rootEl = document.documentElement;
+        Object.keys(vars).forEach(function (k) {
+            rootEl.style.removeProperty(k);
+        });
+    }
+
     function syncControlHighlight() {
+        document.querySelectorAll('[data-vt-mode]').forEach(function (btn) {
+            const m = btn.getAttribute('data-vt-mode');
+            const active = m === state.mode;
+            btn.classList.remove('bg-white', 'bg-slate-900', 'text-white', 'text-slate-900', 'text-slate-600', 'shadow-xs');
+            if (active) {
+                if (m === 'dark') {
+                    btn.classList.add('bg-slate-900', 'text-white', 'shadow-xs');
+                } else {
+                    btn.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
+                }
+            } else {
+                btn.classList.add('text-slate-600');
+            }
+        });
+
         document.querySelectorAll('[data-vt-preset]').forEach(function (btn) {
-            const active = btn.getAttribute('data-vt-preset') === state.preset;
+            const pKey = btn.getAttribute('data-vt-preset');
+            const presetDef = DATA.presets[pKey];
+            const active = pKey === state.preset;
             btn.classList.toggle('border-indigo-500', active);
             btn.classList.toggle('ring-2', active);
             btn.classList.toggle('ring-indigo-500/30', active);
@@ -475,6 +543,35 @@
                 check.classList.toggle('bg-slate-200', !active);
                 check.classList.toggle('text-transparent', !active);
             }
+            if (presetDef) {
+                const pal = presetDef[state.mode] || presetDef.dark;
+                const oppPal = presetDef[state.mode === 'dark' ? 'light' : 'dark'];
+                const thumb = btn.querySelector('.vt-preset-thumb');
+                if (thumb) {
+                    thumb.style.backgroundColor = pal.canvas;
+                    thumb.style.borderColor = pal.border_subtle;
+                }
+                const sb = btn.querySelector('.vt-thumb-sidebar');
+                if (sb) {
+                    sb.style.backgroundColor = pal.sidebar_contrasted;
+                    sb.style.borderColor = pal.border_subtle;
+                }
+                btn.querySelectorAll('.vt-thumb-muted').forEach(function (el) { el.style.backgroundColor = pal.text_muted; });
+                const surf = btn.querySelector('.vt-thumb-surface');
+                if (surf) {
+                    surf.style.backgroundColor = pal.surface;
+                    surf.style.borderColor = pal.border_subtle;
+                }
+                const txt = btn.querySelector('.vt-thumb-text');
+                if (txt) txt.style.backgroundColor = pal.text_primary;
+                const elev = btn.querySelector('.vt-thumb-elevated');
+                if (elev) elev.style.backgroundColor = pal.elevated;
+                const alt = btn.querySelector('.vt-thumb-alt');
+                if (alt) {
+                    alt.style.backgroundColor = oppPal.canvas;
+                    alt.style.borderColor = oppPal.border_strong;
+                }
+            }
         });
 
         document.querySelectorAll('[data-vt-accent]').forEach(function (btn) {
@@ -486,10 +583,6 @@
             btn.classList.toggle('border-slate-200', !active);
             const span = btn.querySelector('span');
             if (span) span.classList.toggle('opacity-0', !active);
-        });
-
-        document.querySelectorAll('.vt-mini-accent').forEach(function (dot) {
-            dot.style.backgroundColor = state.accent_color;
         });
 
         function toggleOptionGroup(selector, attr, currentVal) {
@@ -522,26 +615,34 @@
     }
 
     function applyLivePreview(markUnsaved) {
-        const resolved = resolveCssVars(state);
+        const activeRes = resolveVarsForMode(state, state.mode);
+        const lightRes = resolveVarsForMode(state, 'light');
+        const darkRes = resolveVarsForMode(state, 'dark');
+
+        clearInlineVarOverrides(activeRes.vars);
+        updateStyleTag(activeRes, lightRes, darkRes);
+
         const rootEl = document.documentElement;
-        rootEl.setAttribute('data-theme', resolved.mode);
-        rootEl.setAttribute('data-vt-locked-theme', resolved.mode);
-        rootEl.style.colorScheme = resolved.mode;
-        Object.keys(resolved.vars).forEach(function (k) {
-            rootEl.style.setProperty(k, resolved.vars[k]);
-        });
+        rootEl.setAttribute('data-vt-locked-theme', activeRes.mode);
+        if (window.applyValhallaTheme) {
+            window.applyValhallaTheme(activeRes.mode);
+        } else {
+            rootEl.setAttribute('data-theme', activeRes.mode);
+            rootEl.classList.toggle('dark', activeRes.mode === 'dark');
+            rootEl.style.colorScheme = activeRes.mode;
+        }
 
         if (contrastPill) {
-            contrastPill.style.backgroundColor = resolved.vars['--accent'];
-            contrastPill.style.color = resolved.vars['--accent-contrast'];
+            contrastPill.style.backgroundColor = activeRes.vars['--accent'];
+            contrastPill.style.color = activeRes.vars['--accent-contrast'];
         }
         if (contrastRatioBadge) {
-            contrastRatioBadge.textContent = resolved.contrastRatio + ':1';
+            contrastRatioBadge.textContent = activeRes.contrastRatio + ':1';
         }
-        if (tokenAccent) tokenAccent.textContent = resolved.vars['--accent'];
-        if (tokenContrast) tokenContrast.textContent = resolved.vars['--accent-contrast'];
-        if (tokenRadius) tokenRadius.textContent = resolved.vars['--radius-card'] + ' / ' + resolved.vars['--radius-btn'];
-        if (tokenDensity) tokenDensity.textContent = resolved.vars['--density-scale'];
+        if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + activeRes.mode + ')';
+        if (tokenAccent) tokenAccent.textContent = activeRes.vars['--accent'] + ' / ' + activeRes.vars['--accent-contrast'];
+        if (tokenRadius) tokenRadius.textContent = activeRes.vars['--radius-card'] + ' / ' + activeRes.vars['--radius-btn'];
+        if (tokenDensity) tokenDensity.textContent = activeRes.vars['--density-scale'];
 
         syncControlHighlight();
         if (markUnsaved) {
@@ -554,9 +655,21 @@
         return meta ? (meta.getAttribute('content') || '') : '';
     }
 
+    document.querySelectorAll('[data-vt-mode]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.mode = btn.getAttribute('data-vt-mode') === 'dark' ? 'dark' : 'light';
+            applyLivePreview(true);
+        });
+    });
+
     document.querySelectorAll('[data-vt-preset]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            state.preset = btn.getAttribute('data-vt-preset');
+            const pKey = btn.getAttribute('data-vt-preset');
+            const presetDef = DATA.presets[pKey];
+            state.preset = pKey;
+            if (syncAccentCheckbox && syncAccentCheckbox.checked && presetDef && presetDef.recommended_accent) {
+                state.accent_color = presetDef.recommended_accent.toLowerCase();
+            }
             applyLivePreview(true);
         });
     });
@@ -607,6 +720,21 @@
             state.density = btn.getAttribute('data-vt-density');
             applyLivePreview(true);
         });
+    });
+
+    window.addEventListener('vt:theme-mode-changed', function (evt) {
+        const nextMode = evt && evt.detail ? evt.detail.mode : null;
+        if (nextMode === 'light' || nextMode === 'dark') {
+            state.mode = nextMode;
+            const activeRes = resolveVarsForMode(state, nextMode);
+            if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + nextMode + ')';
+            if (contrastPill) {
+                contrastPill.style.backgroundColor = activeRes.vars['--accent'];
+                contrastPill.style.color = activeRes.vars['--accent-contrast'];
+            }
+            if (contrastRatioBadge) contrastRatioBadge.textContent = activeRes.contrastRatio + ':1';
+            syncControlHighlight();
+        }
     });
 
     if (saveBtn) {
@@ -661,20 +789,25 @@
 
                 const rootEl = document.documentElement;
                 rootEl.removeAttribute('data-vt-locked-theme');
+                const resolved = resolveVarsForMode(state, state.mode);
+                clearInlineVarOverrides(resolved.vars);
+
                 const userVarsStyle = document.getElementById('user-theme-vars');
-                if (userVarsStyle) {
-                    userVarsStyle.textContent = '';
+                if (userVarsStyle && body.css_vars) {
+                    const defaultLines = Object.keys(body.css_vars)
+                        .filter(function (k) { return k.startsWith('--accent') || k.startsWith('--radius-') || k.startsWith('--density-'); })
+                        .map(function (k) { return '  ' + k + ': ' + body.css_vars[k] + ';'; })
+                        .join('\n');
+                    userVarsStyle.textContent = ':root {\n' + defaultLines + '\n}';
                 }
-                Object.keys(resolveCssVars(state).vars).forEach(function (k) {
-                    if (!k.startsWith('--accent') && !k.startsWith('--radius-') && !k.startsWith('--density-')) {
-                        rootEl.style.removeProperty(k);
-                    } else if (body.css_vars && body.css_vars[k]) {
-                        rootEl.style.setProperty(k, body.css_vars[k]);
-                    }
-                });
-                const fallbackTheme = localStorage.getItem('valhalla-theme') === 'dark' ? 'dark' : 'light';
-                rootEl.setAttribute('data-theme', fallbackTheme);
-                rootEl.style.colorScheme = fallbackTheme;
+
+                let fallbackTheme = 'light';
+                try {
+                    fallbackTheme = localStorage.getItem('valhalla_theme') === 'dark' ? 'dark' : 'light';
+                } catch (e) {}
+                if (window.applyValhallaTheme) {
+                    window.applyValhallaTheme(fallbackTheme);
+                }
 
                 syncControlHighlight();
                 if (contrastPill && body.css_vars) {
@@ -684,8 +817,8 @@
                 if (contrastRatioBadge && body.contrast_ratio) {
                     contrastRatioBadge.textContent = body.contrast_ratio + ':1';
                 }
-                if (tokenAccent && body.css_vars) tokenAccent.textContent = body.css_vars['--accent'];
-                if (tokenContrast && body.css_vars) tokenContrast.textContent = body.css_vars['--accent-contrast'];
+                if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + fallbackTheme + ')';
+                if (tokenAccent && body.css_vars) tokenAccent.textContent = body.css_vars['--accent'] + ' / ' + body.css_vars['--accent-contrast'];
                 if (tokenRadius && body.css_vars) tokenRadius.textContent = body.css_vars['--radius-card'] + ' / ' + body.css_vars['--radius-btn'];
                 if (tokenDensity && body.css_vars) tokenDensity.textContent = body.css_vars['--density-scale'];
 
