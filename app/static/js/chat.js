@@ -387,9 +387,66 @@
         }
     }
 
+    const VOICE_SPEED_KEY = "valhalla_voice_speed";
+    const ALLOWED_VOICE_SPEEDS = ["0.5", "1", "1.5", "2"];
+
+    function getSavedVoiceSpeed() {
+        try {
+            const val = localStorage.getItem(VOICE_SPEED_KEY);
+            if (ALLOWED_VOICE_SPEEDS.includes(val)) return val;
+        } catch (_) {}
+        return "1";
+    }
+
+    function applyVoiceSpeedUI(rateStr) {
+        const rateNum = parseFloat(rateStr) || 1;
+        document.querySelectorAll(".vt-voice-audio").forEach(function (audio) {
+            audio.playbackRate = rateNum;
+        });
+        document.querySelectorAll(".vt-voice-speeds").forEach(function (group) {
+            group.querySelectorAll(".vt-voice-speed-btn").forEach(function (btn) {
+                const active = btn.getAttribute("data-vt-speed") === rateStr;
+                const isOwn = btn.getAttribute("data-own") === "true";
+                btn.classList.remove(
+                    "bg-white", "text-indigo-700", "bg-indigo-600", "text-white",
+                    "bg-indigo-600/60", "text-indigo-100", "hover:bg-indigo-500",
+                    "text-slate-600", "border", "border-slate-200", "hover:bg-slate-50"
+                );
+                if (active) {
+                    if (isOwn) {
+                        btn.classList.add("bg-white", "text-indigo-700");
+                    } else {
+                        btn.classList.add("bg-indigo-600", "text-white");
+                    }
+                } else if (isOwn) {
+                    btn.classList.add("bg-indigo-600/60", "text-indigo-100", "hover:bg-indigo-500");
+                } else {
+                    btn.classList.add("bg-white", "text-slate-600", "border", "border-slate-200", "hover:bg-slate-50");
+                }
+            });
+        });
+    }
+
+    document.addEventListener("click", function (evt) {
+        const btn = evt.target && evt.target.closest ? evt.target.closest(".vt-voice-speed-btn") : null;
+        if (!btn) return;
+        const rateStr = btn.getAttribute("data-vt-speed");
+        if (!ALLOWED_VOICE_SPEEDS.includes(rateStr)) return;
+        try { localStorage.setItem(VOICE_SPEED_KEY, rateStr); } catch (_) {}
+        applyVoiceSpeedUI(rateStr);
+    });
+
+    document.addEventListener("play", function (evt) {
+        const audio = evt.target;
+        if (!audio || !audio.classList || !audio.classList.contains("vt-voice-audio")) return;
+        const rateNum = parseFloat(getSavedVoiceSpeed()) || 1;
+        audio.playbackRate = rateNum;
+    }, true);
+
     document.addEventListener("DOMContentLoaded", function () {
         window.scrollToBottom();
         bindComposerHandlers();
+        applyVoiceSpeedUI(getSavedVoiceSpeed());
         setInterval(syncChatState, 4000);
     });
 
@@ -399,5 +456,6 @@
             window.scrollToBottom();
             bindComposerHandlers();
         }
+        applyVoiceSpeedUI(getSavedVoiceSpeed());
     });
 })();
