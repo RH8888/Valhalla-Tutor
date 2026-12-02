@@ -151,6 +151,29 @@
             var observer = new MutationObserver(scheduleScan);
             observer.observe(document.body, { childList: true, subtree: true });
         }
+
+        // Click-to-expand truncated task titles & descriptions in study plan tables
+        document.addEventListener('click', function (e) {
+            var trigger = e.target && e.target.closest ? e.target.closest('[data-vt-expand-task]') : null;
+            if (!trigger) return;
+            var titleEl = trigger.querySelector('[data-vt-task-title]');
+            if (titleEl) {
+                var isTruncated = titleEl.classList.contains('truncate');
+                titleEl.classList.toggle('truncate', !isTruncated);
+                titleEl.classList.toggle('whitespace-normal', isTruncated);
+                titleEl.classList.toggle('break-words', isTruncated);
+            }
+            var card = trigger.parentElement && trigger.parentElement.parentElement;
+            if (card) {
+                var descEl = card.querySelector('[data-vt-task-desc]');
+                if (descEl) {
+                    var isClamped = descEl.classList.contains('line-clamp-1');
+                    descEl.classList.toggle('line-clamp-1', !isClamped);
+                    descEl.classList.toggle('whitespace-normal', isClamped);
+                    descEl.classList.toggle('break-words', isClamped);
+                }
+            }
+        });
     }
 
     if (document.readyState === 'loading') {
