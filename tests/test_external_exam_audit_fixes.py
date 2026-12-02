@@ -3,10 +3,12 @@ from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
 from starlette.requests import Request
 
+from app.core.dependencies import SESSION_COOKIE_NAME
 from app.core.timezone import get_timezone
 from app.models.exam import ExamAuditLog, ExternalExamAssignment
 from app.routers.student_exams import get_student_analytics_page, get_submit_result_form
@@ -505,3 +507,61 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
     assert edit_resp.status_code == 303
     db_session.refresh(res)
     assert res.report_card_file_name == "karnameh_2.pdf"
+
+
+def test_session_compare_filters_by_grade_only_track_only_and_both(
+    client: TestClient,
+    db_session: Session,
+    tutor_user,
+    tutor_session,
+):
+    token, _ = tutor_session
+    track_math = create_track(db_session, name="Math Filter")
+    track_bio = create_track(db_session, name="Bio Filter")
+    subj = create_subject(db_session, name="Core Subject")
+    set_track_subjects(db_session, track_math.id, [subj.id])
+    set_track_subjects(db_session, track_bio.id, [subj.id])
+
+    st_10_math = create_student(db_session, username="st10_m", full_name="Ali 10M", password="Password123!", grade="10")
+    st_10_bio = create_student(db_session, username="st10_b", full_name="Sara 10B", password="Password123!", grade="10")
+    st_11_math = create_student(db_session, username="st11_m", full_name="Reza 11M", password="Password123!", grade="11")
+    assign_student_track(db_session, st_10_math.id, track_math.id)
+    assign_student_track(db_session, st_10_bio.id, track_bio.id)
+    assign_student_track(db_session, st_11_math.id, track_math.id)
+
+    exam = create_exam(db_session, title="Filter Test Exam")
+    session = create_exam_session(db_session, exam.id, date(2026, 6, 1))
+    assign_exam_series_to_students(db_session, exam.id, [st_10_math.id, st_10_bio.id, st_11_math.id])
+
+    client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.base_url = "https://testserver"
+
+    # 1. Filter ONLY by grade (with empty track_id="" from HTML GET form)
+    resp_grade_only = client.get(f"/tutor/exams/sessions/{session.id}/compare?grade=10&track_id=")
+    assert resp_grade_only.status_code == 200
+    assert "Ali 10M" in resp_grade_only.text
+    assert "Sara 10B" in resp_grade_only.text
+    assert "Reza 11M" not in resp_grade_only.text
+    assert '<option value="10" selected>' in resp_grade_only.text
+
+    # 2. Filter ONLY by track (with empty grade="" from HTML GET form) & ensure track remains selected
+    resp_track_only = client.get(f"/tutor/exams/sessions/{session.id}/compare?grade=&track_id={track_math.id}")
+    assert resp_track_only.status_code == 200
+    assert "Ali 10M" in resp_track_only.text
+    assert "Reza 11M" in resp_track_only.text
+    assert "Sara 10B" not in resp_track_only.text
+    assert f'<option value="{track_math.id}" selected>' in resp_track_only.text
+
+    # 3. Filter by BOTH grade AND track
+    resp_both = client.get(f"/tutor/exams/sessions/{session.id}/compare?grade=10&track_id={track_math.id}")
+    assert resp_both.status_code == 200
+    assert "Ali 10M" in resp_both.text
+    assert "Sara 10B" not in resp_both.text
+    assert "Reza 11M" not in resp_both.text
+    assert '<option value="10" selected>' in resp_both.text
+    assert f'<option value="{track_math.id}" selected>' in resp_both.text
+
+    # 4. Non-empty malformed UUID still fails validation cleanly with 422
+    resp_bad = client.get(f"/tutor/exams/sessions/{session.id}/compare?grade=10&track_id=not-a-uuid")
+    assert resp_bad.status_code == 422
+

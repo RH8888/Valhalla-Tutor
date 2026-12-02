@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+                                                                                                                                                    {% extends "base.html" %}
 {% block title %}{{ _("Student Group Comparison - {date} - Valhalla Tutor", date=(session.date | smart_date if is_rtl() else session.date)) }}{% endblock %}
 
 {% block content %}
@@ -29,10 +29,16 @@
                 <select name="track_id" id="track_id" onchange="this.form.submit()" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-800">
                     <option value="">{{ _("-- All Tracks --") }}</option>
                     {% for t in tracks %}
-                        <option value="{{ t.id }}" {% if comparison.filter_track_id == (t.id|string) %}selected{% endif %}>{{ t.name }}</option>
+                        <option value="{{ t.id }}" {% if comparison.filter_track_id and (comparison.filter_track_id|string) == (t.id|string) %}selected{% endif %}>{{ t.name }}</option>
                     {% endfor %}
                 </select>
             </div>
+            {% if comparison.filter_grade or comparison.filter_track_id %}
+            <a href="/tutor/exams/sessions/{{ session.id }}/compare"
+               class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded-lg hover:bg-indigo-50 transition">
+                {{ _("Clear") }}
+            </a>
+            {% endif %}
         </form>
     </div>
 

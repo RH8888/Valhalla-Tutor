@@ -1,11 +1,21 @@
 import json
 import uuid
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BeforeValidator
 from sqlalchemy.orm import Session
+
+
+def _empty_str_to_none(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+OptionalUUIDQuery = Annotated[Optional[uuid.UUID], BeforeValidator(_empty_str_to_none)]
 
 from app.core.database import get_db
 from app.core.timezone import today_local
@@ -1095,7 +1105,7 @@ def post_bulk_remove_students(
 @router.get("/bulk/overview", response_class=HTMLResponse)
 def get_submission_overview_page(
     request: Request,
-    exam_id: Optional[uuid.UUID] = None,
+    exam_id: OptionalUUIDQuery = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
@@ -1144,7 +1154,7 @@ def get_session_student_comparison_page(
     request: Request,
     session_id: uuid.UUID,
     grade: Optional[str] = None,
-    track_id: Optional[uuid.UUID] = None,
+    track_id: OptionalUUIDQuery = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
