@@ -1,0 +1,67 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.dependencies import get_current_user, verify_csrf_token
+from app.models.user import User
+from app.schemas.preferences import AppearancePreferences, AppearanceUpdateRequest
+from app.services.appearance_service import (
+    contrast_ratio,
+    get_user_theme_mode,
+    has_saved_appearance_preferences,
+    parse_user_preferences,
+    reset_user_appearance,
+    resolve_user_theme_css,
+    save_user_appearance,
+)
+
+router = APIRouter(prefix="/api/settings", tags=["appearance"])
+
+
+@router.get("/appearance")
+def get_user_appearance_settings(
+    current_user: User = Depends(get_current_user),
+):
+    """Return the authenticated user's validated appearance preferences and resolved CSS vars."""
+    prefs = parse_user_preferences(current_user)
+    css_vars = resolve_user_theme_css(current_user)
+    return {
+        "has_custom": has_saved_appearance_preferences(current_user),
+        "mode": get_user_theme_mode(current_user),
+        "preferences": prefs.model_dump(),
+        "css_vars": css_vars,
+        "accent_contrast": css_vars["--accent-contrast"],
+        "contrast_ratio": round(
+            contrast_ratio(prefs.accent_color, css_vars["--accent-contrast"]), 2
+        ),
+    }
+
+
+@router.post("/appearance", dependencies=[Depends(verify_csrf_token)])
+def update_user_appearance_settings(
+    payload: AppearanceUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Validate and save (or reset) per-user appearance preferences."""
+    if payload.reset:
+        return reset_user_appearance(db, current_user)
+
+    current = parse_user_preferences(current_user)
+    merged = AppearancePreferences(
+        preset=payload.preset if payload.preset is not None else current.preset,
+        accent_color=payload.accent_color if payload.accent_color is not None else current.accent_color,
+        sidebar_style=payload.sidebar_style if payload.sidebar_style is not None else current.sidebar_style,
+        radius=payload.radius if payload.radius is not None else current.radius,
+        density=payload.density if payload.density is not None else current.density,
+    )
+    return save_user_appearance(db, current_user, merged)
+
+
+@router.delete("/appearance", dependencies=[Depends(verify_csrf_token)])
+def delete_user_appearance_settings(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Reset the authenticated user's appearance preferences back to system defaults."""
+    return reset_user_appearance(db, current_user)

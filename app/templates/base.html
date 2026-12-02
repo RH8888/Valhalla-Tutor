@@ -1,11 +1,12 @@
-<!DOCTYPE html>
-<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="light">
+{% set _vt_locked_theme = get_user_theme_mode() %}<!DOCTYPE html>
+<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"{% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}"{% endif %}>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}{{ _('app_name') }}{% endblock %}</title>
+    {{ render_user_theme_vars() }}
     <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
     <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
     <link rel="shortcut icon" href="/icons/favicon.ico" />
@@ -20,8 +21,9 @@
     <script>
         (function () {
             try {
+                var locked = document.documentElement.getAttribute('data-vt-locked-theme');
                 var saved = localStorage.getItem('valhalla_theme');
-                var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var dark = locked ? (locked === 'dark') : (saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
                 var theme = dark ? 'dark' : 'light';
                 document.documentElement.setAttribute('data-theme', theme);
                 document.documentElement.classList.toggle('dark', dark);
@@ -48,26 +50,26 @@
         html[data-theme="dark"],
         html[data-theme="dark"] body,
         html[data-theme="dark"] .vt-shell-bg {
-            background-color: #070b14 !important;
-            color: #f8fafc !important;
+            background-color: var(--bg-canvas, #070b14) !important;
+            color: var(--text-primary, #f8fafc) !important;
         }
         html[data-theme="dark"] #messages-container,
         html[data-theme="dark"] .vt-messages-bg {
-            background-color: #070b14 !important;
+            background-color: var(--bg-canvas, #070b14) !important;
         }
         html[data-theme="dark"] .vt-chat-card,
         html[data-theme="dark"] .vt-composer-wrap,
         html[data-theme="dark"] #conversation-pane {
-            background-color: #0f172a !important;
+            background-color: var(--bg-surface, #0f172a) !important;
         }
         html[data-theme="dark"] .vt-composer-bar {
-            background-color: #0b1220 !important;
-            border-color: #334155 !important;
+            background-color: var(--bg-surface-elevated, #0b1220) !important;
+            border-color: var(--border-subtle, #334155) !important;
         }
         html[data-theme="dark"] .vt-msg-in {
-            background-color: #1e293b !important;
-            border-color: #334155 !important;
-            color: #f8fafc !important;
+            background-color: var(--bg-surface-elevated, #1e293b) !important;
+            border-color: var(--border-subtle, #334155) !important;
+            color: var(--text-primary, #f8fafc) !important;
         }
     </style>
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
@@ -90,6 +92,7 @@
         }
 
         function toggleValhallaTheme() {
+            document.documentElement.removeAttribute('data-vt-locked-theme');
             var current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
             applyValhallaTheme(current === 'dark' ? 'light' : 'dark');
         }

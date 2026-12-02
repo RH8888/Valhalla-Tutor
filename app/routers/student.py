@@ -45,6 +45,7 @@ from app.services.two_factor_service import (
     handle_2fa_setup_redirect,
     pop_flash_recovery_codes,
 )
+from app.services.appearance_service import get_appearance_customizer_context
 
 router = APIRouter(
     prefix="/student",
@@ -542,5 +543,23 @@ def post_student_revoke_session(
     return RedirectResponse(
         url=f"/student/sessions?msg={quote('Session revoked.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/appearance", response_class=HTMLResponse)
+@router.get("/settings/appearance", response_class=HTMLResponse)
+def get_student_appearance_settings(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="student/appearance.html",
+        context={
+            "current_user": current_user,
+            "current_session": current_session,
+            **get_appearance_customizer_context(current_user),
+        },
     )
 

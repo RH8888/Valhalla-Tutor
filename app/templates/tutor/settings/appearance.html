@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Appearance') }} - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-6 pb-12">
+    {% with active_tab='appearance' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    {% include "partials/appearance_customizer.html" %}
+</div>
+{% endblock %}

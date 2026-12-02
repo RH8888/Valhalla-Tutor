@@ -16,11 +16,20 @@
                 <div class="text-[10px] text-slate-500 bidi-ltr text-start" dir="ltr">@{{ current_user.username }}</div>
             </div>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap">
             {% if current_user.role == "STUDENT" %}
             <a href="/student/sessions"
                 class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
                 {{ _('Security & 2FA') }}
+            </a>
+            <a href="/student/appearance"
+                class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
+                🎨 {{ _('Appearance') }}
+            </a>
+            {% else %}
+            <a href="/tutor/settings/appearance"
+                class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-indigo-600">
+                🎨 {{ _('Appearance') }}
             </a>
             {% endif %}
             <span

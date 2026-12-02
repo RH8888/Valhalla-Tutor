@@ -128,7 +128,7 @@ html[dir="rtl"] input[type="url"]::placeholder {
 /* ==========================================================================
    Valhalla Theme Sync (Light / Dark + Indigo, Emerald, Amber, Sky, Purple)
    ========================================================================== */
-:root {
+html:not([data-vt-locked-theme]) {
     --vt-bg: #f8fafc;
     --vt-surface: #ffffff;
     --vt-surface-muted: #f1f5f9;
@@ -140,9 +140,19 @@ html[dir="rtl"] input[type="url"]::placeholder {
     --vt-border: #e2e8f0;
     --vt-border-strong: #cbd5e1;
     --vt-accent: #4f46e5;
+    --bg-canvas: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-surface-elevated: #f1f5f9;
+    --bg-surface-muted: #f1f5f9;
+    --bg-sidebar: #ffffff;
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #64748b;
 }
 
-html[data-theme="dark"] {
+html[data-theme="dark"]:not([data-vt-locked-theme]) {
     --vt-bg: #070b14;
     --vt-surface: #0f172a;
     --vt-surface-muted: #1e293b;
@@ -154,6 +164,16 @@ html[data-theme="dark"] {
     --vt-border: #1e293b;
     --vt-border-strong: #334155;
     --vt-accent: #818cf8;
+    --bg-canvas: #070b14;
+    --bg-surface: #0f172a;
+    --bg-surface-elevated: #1e293b;
+    --bg-surface-muted: #172033;
+    --bg-sidebar: #0b1220;
+    --border-subtle: #1e293b;
+    --border-strong: #334155;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
     color-scheme: dark;
 }
 
@@ -519,4 +539,124 @@ html[data-theme="dark"] .bg-indigo-600 .text-indigo-100,
 html[data-theme="dark"] .bg-indigo-600 .text-indigo-200,
 html[data-theme="dark"] .bg-indigo-600 .text-indigo-200\/80 {
     color: #e0e7ff !important;
+}
+
+/* ==========================================================================
+   Per-User Appearance Customizer Token Mapping (Zero-FOUC Minimalist Tokens)
+   ========================================================================== */
+html[data-vt-locked-theme],
+html[data-vt-locked-theme] body,
+html[data-vt-locked-theme] .vt-shell-bg {
+    background-color: var(--bg-canvas) !important;
+    background-image: none !important;
+    color: var(--text-primary) !important;
+}
+
+html[data-vt-locked-theme] body > nav,
+html[data-vt-locked-theme] .vt-sidebar-surface,
+html[data-vt-locked-theme] #mobile-menu {
+    background-color: var(--bg-sidebar) !important;
+    border-color: var(--border-subtle) !important;
+    border-top-color: var(--accent) !important;
+}
+
+html[data-vt-locked-theme] body > footer {
+    background-color: var(--bg-sidebar) !important;
+    border-color: var(--border-subtle) !important;
+    color: var(--text-muted) !important;
+}
+
+html[data-vt-locked-theme] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"]) {
+    background-color: var(--bg-surface) !important;
+}
+
+html[data-vt-locked-theme] :is([class~="bg-slate-50"], [class^="bg-slate-50/"], [class*=" bg-slate-50/"]) {
+    background-color: var(--bg-surface-elevated) !important;
+}
+
+html[data-vt-locked-theme] :is(
+    [class~="bg-slate-100"], [class^="bg-slate-100/"], [class*=" bg-slate-100/"],
+    [class~="bg-slate-200"], [class^="bg-slate-200/"], [class*=" bg-slate-200/"]
+) {
+    background-color: var(--bg-surface-muted) !important;
+}
+
+html[data-vt-locked-theme] .text-slate-900,
+html[data-vt-locked-theme] .text-slate-800 {
+    color: var(--text-primary) !important;
+}
+
+html[data-vt-locked-theme] .text-slate-700,
+html[data-vt-locked-theme] .text-slate-600 {
+    color: var(--text-secondary) !important;
+}
+
+html[data-vt-locked-theme] .text-slate-500,
+html[data-vt-locked-theme] .text-slate-400 {
+    color: var(--text-muted) !important;
+}
+
+html[data-vt-locked-theme] :is([class~="border-slate-100"], [class~="border-slate-200"], [class^="border-slate-200/"]) {
+    border-color: var(--border-subtle) !important;
+}
+
+html[data-vt-locked-theme] .border-slate-300 {
+    border-color: var(--border-strong) !important;
+}
+
+html[data-vt-locked-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]),
+html[data-vt-locked-theme] select,
+html[data-vt-locked-theme] textarea {
+    background-color: var(--bg-surface-elevated) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-strong) !important;
+    border-radius: var(--radius-input) !important;
+}
+
+html[data-vt-locked-theme] .bg-indigo-600 {
+    background-color: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    border-color: var(--accent) !important;
+}
+
+html[data-vt-locked-theme] .hover\:bg-indigo-700:hover {
+    background-color: var(--accent-hover) !important;
+    color: var(--accent-contrast) !important;
+}
+
+html[data-vt-locked-theme] .text-indigo-600,
+html[data-vt-locked-theme] .text-indigo-700,
+html[data-vt-locked-theme] .hover\:text-indigo-600:hover,
+html[data-vt-locked-theme] .hover\:text-indigo-700:hover {
+    color: var(--accent) !important;
+}
+
+html[data-vt-locked-theme] .bg-indigo-50,
+html[data-vt-locked-theme] .bg-indigo-100 {
+    background-color: var(--accent-soft) !important;
+}
+
+html[data-vt-locked-theme] .border-indigo-200,
+html[data-vt-locked-theme] .border-indigo-300,
+html[data-vt-locked-theme] .border-indigo-600 {
+    border-color: var(--accent) !important;
+}
+
+html[data-vt-locked-theme] main .rounded-2xl,
+html[data-vt-locked-theme] main .rounded-xl:not(button):not(a):not(input):not(select) {
+    border-radius: var(--radius-card) !important;
+}
+
+html[data-vt-locked-theme] main button[type="submit"],
+html[data-vt-locked-theme] main a[class*="bg-indigo-600"],
+html[data-vt-locked-theme] main button[class*="rounded-xl"] {
+    border-radius: var(--radius-btn) !important;
+}
+
+html[data-vt-locked-theme] main span[class*="rounded-full"][class*="px-2"] {
+    border-radius: var(--radius-badge) !important;
+}
+
+html[data-vt-locked-theme] main {
+    padding: calc(1.25rem * var(--density-scale, 1)) calc(1rem * var(--density-scale, 1)) !important;
 }

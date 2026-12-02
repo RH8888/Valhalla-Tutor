@@ -1,0 +1,707 @@
+{% set is_fa = (get_locale() == 'fa') %}
+<div id="vt-appearance-root" class="space-y-6">
+    <!-- Top Header & Action Bar -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">{{ _('Appearance & Theme') }}</h2>
+                    <span id="vt-appearance-badge"
+                          class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if appearance_has_custom %}bg-indigo-100 text-indigo-800{% else %}bg-slate-100 text-slate-600{% endif %}">
+                        {% if appearance_has_custom %}{{ _('Custom Active') }}{% else %}{{ _('System Default') }}{% endif %}
+                    </span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-500">
+                    {{ _('Customize your theme preset, accent color, sidebar surface, corner radius, and density with live preview.') }}
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button" id="vt-appearance-reset-btn"
+                        class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition min-h-[40px]">
+                    {{ _('Reset to Default') }}
+                </button>
+                <button type="button" id="vt-appearance-save-btn"
+                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition min-h-[40px]">
+                    {{ _('Save Appearance') }}
+                </button>
+            </div>
+        </div>
+        <div id="vt-appearance-status" class="hidden mt-4 rounded-xl px-4 py-2.5 text-xs font-semibold"></div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <!-- Controls Column -->
+        <div class="xl:col-span-7 space-y-6">
+            <!-- 1. Theme Presets -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Theme Preset') }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('Choose a high-contrast surface palette tailored for day or night study.') }}</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="vt-preset-grid">
+                    {% for preset_key, preset in appearance_presets.items() %}
+                    {% set selected = (appearance_prefs.preset == preset_key) %}
+                    <button type="button"
+                            data-vt-preset="{{ preset_key }}"
+                            class="vt-preset-card text-start rounded-xl border p-3 transition relative flex flex-col gap-2.5 {% if selected %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                        <!-- Miniature Palette Swatch -->
+                        <div class="w-full h-16 rounded-lg overflow-hidden border flex"
+                             style="background-color: {{ preset.canvas }}; border-color: {{ preset.border_subtle }};">
+                            <div class="w-1/4 h-full border-e p-1.5 flex flex-col gap-1"
+                                 style="background-color: {{ preset.sidebar_contrasted }}; border-color: {{ preset.border_subtle }};">
+                                <span class="block w-full h-1.5 rounded-xs" style="background-color: {{ appearance_prefs.accent_color }};"></span>
+                                <span class="block w-3/4 h-1 rounded-xs" style="background-color: {{ preset.text_muted }}; opacity: 0.45;"></span>
+                                <span class="block w-2/3 h-1 rounded-xs" style="background-color: {{ preset.text_muted }}; opacity: 0.3;"></span>
+                            </div>
+                            <div class="flex-1 p-2 flex flex-col justify-between">
+                                <div class="rounded-sm p-1.5 border flex items-center justify-between"
+                                     style="background-color: {{ preset.surface }}; border-color: {{ preset.border_subtle }};">
+                                    <span class="block w-8 h-1.5 rounded-xs" style="background-color: {{ preset.text_primary }};"></span>
+                                    <span class="block w-3 h-1.5 rounded-full vt-mini-accent" style="background-color: {{ appearance_prefs.accent_color }};"></span>
+                                </div>
+                                <div class="flex gap-1">
+                                    <span class="block w-1/2 h-2 rounded-xs" style="background-color: {{ preset.elevated }};"></span>
+                                    <span class="block w-1/2 h-2 rounded-xs" style="background-color: {{ preset.surface }}; border: 1px solid {{ preset.border_subtle }};"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">
+                                    {{ preset.label_fa if is_fa else preset.label_en }}
+                                </div>
+                                <div class="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                    {{ preset.desc_fa if is_fa else preset.desc_en }}
+                                </div>
+                            </div>
+                            <span class="vt-preset-check shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold {% if selected %}bg-indigo-600 text-white{% else %}bg-slate-200 text-transparent{% endif %}">✓</span>
+                        </div>
+                    </button>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <!-- 2. Accent Color & Auto Contrast -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Accent Color') }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('Pick a curated hue or custom hex. Button text contrast adjusts automatically.') }}</p>
+                    </div>
+                    <div id="vt-contrast-pill"
+                         class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs transition"
+                         style="background-color: {{ appearance_prefs.accent_color }}; color: {{ appearance_css_vars['--accent-contrast'] }};">
+                        <span>{{ _('Sample Button') }}</span>
+                        <span class="opacity-80 font-mono bidi-ltr" dir="ltr" id="vt-contrast-ratio-badge">{{ appearance_contrast_ratio }}:1</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-2" id="vt-accent-swatches">
+                        {% for swatch in appearance_accents %}
+                        {% set active_swatch = (appearance_prefs.accent_color|lower == swatch.hex|lower) %}
+                        <button type="button"
+                                data-vt-accent="{{ swatch.hex }}"
+                                title="{{ swatch.name_fa if is_fa else swatch.name_en }} ({{ swatch.hex }})"
+                                aria-label="{{ swatch.name_fa if is_fa else swatch.name_en }}"
+                                class="vt-accent-swatch w-8 h-8 rounded-full border-2 transition flex items-center justify-center {% if active_swatch %}ring-2 ring-offset-2 ring-indigo-500 border-white{% else %}border-slate-200 hover:scale-105{% endif %}"
+                                style="background-color: {{ swatch.hex }};">
+                            <span class="text-[11px] font-bold {% if not active_swatch %}opacity-0{% endif %}" style="color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.45);">✓</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="flex items-center gap-2 ms-auto">
+                        <label for="vt-accent-color-picker" class="text-xs font-semibold text-slate-600">{{ _('Custom') }}</label>
+                        <input type="color"
+                               id="vt-accent-color-picker"
+                               value="{{ appearance_prefs.accent_color }}"
+                               class="w-9 h-9 p-0.5 rounded-lg border border-slate-300 cursor-pointer bg-white">
+                        <input type="text"
+                               id="vt-accent-hex-input"
+                               value="{{ appearance_prefs.accent_color }}"
+                               maxlength="7"
+                               spellcheck="false"
+                               dir="ltr"
+                               placeholder="#3b82f6"
+                               class="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono font-bold text-slate-800 bidi-ltr">
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. Sidebar & Navigation Surface -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+                <div class="border-b border-slate-100 pb-3">
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Sidebar & Nav Surface') }}</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">{{ _('Control how navigation bars stand apart from the main content canvas.') }}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="vt-sidebar-options">
+                    {% for sb_key, sb_title, sb_desc in [
+                        ('unified', _('Unified'), _('Blends seamlessly with canvas and hairline divider')),
+                        ('contrasted', _('Contrasted'), _('Distinct shaded panel depth around navigation')),
+                        ('tinted', _('Tinted'), _('Subtle glow tinted by your active accent color'))
+                    ] %}
+                    {% set selected_sb = (appearance_prefs.sidebar_style == sb_key) %}
+                    <button type="button"
+                            data-vt-sidebar="{{ sb_key }}"
+                            class="vt-sidebar-btn text-start rounded-xl border p-3.5 transition space-y-1 {% if selected_sb %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-900">{{ sb_title }}</span>
+                            <span class="vt-opt-dot w-3.5 h-3.5 rounded-full border {% if selected_sb %}border-indigo-600 bg-indigo-600{% else %}border-slate-300{% endif %}"></span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 leading-snug">{{ sb_desc }}</p>
+                    </button>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <!-- 4. Corner Radius & Layout Density -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3.5">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">{{ _('Corner Radius') }}</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ _('Controls card, input, and button roundness.') }}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5" id="vt-radius-options">
+                        {% for r_key, r_label, r_preview in [
+                            ('sharp', _('Sharp'), '0px'),
+                            ('subtle', _('Subtle'), '6px'),
+                            ('modern', _('Modern'), '12px'),
+                            ('pill', _('Pill'), '20px')
+                        ] %}
+                        {% set selected_r = (appearance_prefs.radius == r_key) %}
+                        <button type="button"
+                                data-vt-radius="{{ r_key }}"
+                                class="vt-radius-btn flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition {% if selected_r %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                            <span class="w-6 h-6 border-2 border-indigo-500/70 bg-indigo-50 shrink-0" style="border-radius: {{ r_preview }};"></span>
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">{{ r_label }}</div>
+                                <div class="text-[10px] font-mono text-slate-400 bidi-ltr" dir="ltr">{{ r_preview }}</div>
+                            </div>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3.5">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">{{ _('Layout Density') }}</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ _('Adjust padding across cards and panels.') }}</p>
+                    </div>
+                    <div class="space-y-2.5" id="vt-density-options">
+                        {% for d_key, d_label, d_desc in [
+                            ('comfortable', _('Comfortable'), _('Balanced breathing room and card spacing')),
+                            ('compact', _('Compact'), _('Tighter vertical rhythm to fit more information'))
+                        ] %}
+                        {% set selected_d = (appearance_prefs.density == d_key) %}
+                        <button type="button"
+                                data-vt-density="{{ d_key }}"
+                                class="vt-density-btn w-full text-start rounded-xl border px-3.5 py-2.5 transition flex items-center justify-between gap-2 {% if selected_d %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">{{ d_label }}</div>
+                                <div class="text-[11px] text-slate-500">{{ d_desc }}</div>
+                            </div>
+                            <span class="vt-opt-dot w-3.5 h-3.5 rounded-full border shrink-0 {% if selected_d %}border-indigo-600 bg-indigo-600{% else %}border-slate-300{% endif %}"></span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Live Interactive Preview Column -->
+        <div class="xl:col-span-5 xl:sticky xl:top-24 space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="text-sm font-bold text-slate-900">{{ _('Live Preview') }}</h3>
+                    <span class="text-[11px] font-semibold text-slate-400">{{ _('Instant Workspace Simulation') }}</span>
+                </div>
+
+                <!-- Mini App Frame consuming real CSS variables -->
+                <div id="vt-preview-canvas"
+                     class="overflow-hidden border transition-all"
+                     style="background-color: var(--bg-canvas, #09090b); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); color: var(--text-primary, #fafafa);">
+                    <!-- Mini Top Nav -->
+                    <div class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
+                         style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
+                        <div class="flex items-center gap-2">
+                            <span class="w-5 h-5 flex items-center justify-center text-[10px] font-black"
+                                  style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">V</span>
+                            <span class="text-xs font-bold" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold"
+                                  style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent, #3b82f6); border-radius: var(--radius-badge, 9999px);">
+                                {{ _('Active') }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Mini Body -->
+                    <div class="space-y-3" style="padding: var(--density-pad, 1rem);">
+                        <div class="border space-y-2.5"
+                             style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 1rem);">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-bold" style="color: var(--text-primary, #fafafa);">{{ _('Study Progress') }}</div>
+                                    <div class="text-[11px]" style="color: var(--text-secondary, #a1a1aa);">{{ _('Daily goals & active tasks') }}</div>
+                                </div>
+                                <span class="text-xs font-mono font-bold tnum px-2 py-0.5"
+                                      style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent, #3b82f6); border-radius: var(--radius-badge, 9999px);">
+                                    85%
+                                </span>
+                            </div>
+
+                            <input type="text"
+                                   readonly
+                                   value="{{ _('Search lessons or notes...') }}"
+                                   class="w-full px-3 py-1.5 text-[11px] border outline-none"
+                                   style="background-color: var(--bg-surface-elevated, #18181b); border-color: var(--border-strong, #3f3f46); color: var(--text-secondary, #a1a1aa); border-radius: var(--radius-input, 10px);">
+
+                            <div class="flex items-center justify-between gap-2 pt-1">
+                                <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Contrast Safe Button') }}</span>
+                                <span class="px-3 py-1.5 text-[11px] font-bold shadow-xs"
+                                      style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
+                                    {{ _('Continue') }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Token Readout -->
+                <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3 font-mono bidi-ltr" dir="ltr">
+                    <div>
+                        <span class="text-slate-400 block">Accent</span>
+                        <span id="vt-token-accent" class="font-bold text-slate-800">{{ appearance_prefs.accent_color }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block">Auto-Contrast</span>
+                        <span id="vt-token-contrast" class="font-bold text-slate-800">{{ appearance_css_vars['--accent-contrast'] }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block">Radius (Card/Btn)</span>
+                        <span id="vt-token-radius" class="font-bold text-slate-800">{{ appearance_css_vars['--radius-card'] }} / {{ appearance_css_vars['--radius-btn'] }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block">Density Scale</span>
+                        <span id="vt-token-density" class="font-bold text-slate-800">{{ appearance_css_vars['--density-scale'] }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="application/json" id="vt-appearance-bootstrap">
+{{ {
+    "has_custom": appearance_has_custom,
+    "prefs": appearance_prefs,
+    "presets": appearance_presets,
+    "radii": appearance_radii,
+    "densities": appearance_densities,
+    "messages": {
+        "saved": _("Appearance preferences saved."),
+        "reset": _("Appearance restored to system defaults."),
+        "unsaved": _("Preview active — click Save Appearance to apply permanently."),
+        "error": _("Could not update appearance preferences. Check inputs and try again."),
+        "custom_active": _("Custom Active"),
+        "system_default": _("System Default"),
+        "saving": _("Saving...")
+    }
+} | tojson }}
+</script>
+
+<script>
+(function () {
+    const bootstrapEl = document.getElementById('vt-appearance-bootstrap');
+    if (!bootstrapEl) return;
+    const DATA = JSON.parse(bootstrapEl.textContent || '{}');
+    const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+    const state = {
+        preset: DATA.prefs.preset || 'apple_dark',
+        accent_color: DATA.prefs.accent_color || '#3b82f6',
+        sidebar_style: DATA.prefs.sidebar_style || 'unified',
+        radius: DATA.prefs.radius || 'modern',
+        density: DATA.prefs.density || 'comfortable'
+    };
+
+    const statusEl = document.getElementById('vt-appearance-status');
+    const badgeEl = document.getElementById('vt-appearance-badge');
+    const saveBtn = document.getElementById('vt-appearance-save-btn');
+    const resetBtn = document.getElementById('vt-appearance-reset-btn');
+    const colorPicker = document.getElementById('vt-accent-color-picker');
+    const hexInput = document.getElementById('vt-accent-hex-input');
+    const contrastPill = document.getElementById('vt-contrast-pill');
+    const contrastRatioBadge = document.getElementById('vt-contrast-ratio-badge');
+
+    const tokenAccent = document.getElementById('vt-token-accent');
+    const tokenContrast = document.getElementById('vt-token-contrast');
+    const tokenRadius = document.getElementById('vt-token-radius');
+    const tokenDensity = document.getElementById('vt-token-density');
+
+    function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        return [
+            parseInt(clean.slice(0, 2), 16),
+            parseInt(clean.slice(2, 4), 16),
+            parseInt(clean.slice(4, 6), 16)
+        ];
+    }
+
+    function relativeLuminance(hex) {
+        const rgb = hexToRgb(hex).map(function (c) {
+            const ch = c / 255.0;
+            return ch <= 0.03928 ? ch / 12.92 : Math.pow((ch + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    function calcContrastRatio(a, b) {
+        const la = relativeLuminance(a);
+        const lb = relativeLuminance(b);
+        const lighter = Math.max(la, lb);
+        const darker = Math.min(la, lb);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    function computeAccentContrast(accent) {
+        const rw = calcContrastRatio(accent, '#ffffff');
+        const rd = calcContrastRatio(accent, '#09090b');
+        return rd > rw ? '#09090b' : '#ffffff';
+    }
+
+    function mixHex(baseHex, overlayHex, weight) {
+        const w = Math.max(0, Math.min(1, weight));
+        const b = hexToRgb(baseHex);
+        const o = hexToRgb(overlayHex);
+        const r = Math.round(b[0] * (1 - w) + o[0] * w);
+        const g = Math.round(b[1] * (1 - w) + o[1] * w);
+        const bl = Math.round(b[2] * (1 - w) + o[2] * w);
+        return '#' + [r, g, bl].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    function showStatus(kind, msg) {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.className = 'mt-4 rounded-xl px-4 py-2.5 text-xs font-semibold border';
+        if (kind === 'success') {
+            statusEl.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+        } else if (kind === 'error') {
+            statusEl.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+        } else {
+            statusEl.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+        }
+    }
+
+    function resolveCssVars(s) {
+        const p = DATA.presets[s.preset] || DATA.presets.apple_dark;
+        const accent = HEX_RE.test(s.accent_color) ? s.accent_color.toLowerCase() : '#3b82f6';
+        const rgb = hexToRgb(accent);
+        const contrast = computeAccentContrast(accent);
+        const isDark = p.mode === 'dark';
+        const hover = mixHex(accent, isDark ? '#ffffff' : '#000000', 0.14);
+        const soft = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.16' : '0.12') + ')';
+        const ring = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.32' : '0.24') + ')';
+
+        let sidebarBg = p.sidebar_unified;
+        if (s.sidebar_style === 'contrasted') {
+            sidebarBg = p.sidebar_contrasted;
+        } else if (s.sidebar_style === 'tinted') {
+            sidebarBg = mixHex(p.surface, accent, isDark ? 0.10 : 0.08);
+        }
+
+        const radii = DATA.radii[s.radius] || DATA.radii.modern;
+        const density = DATA.densities[s.density] || DATA.densities.comfortable;
+
+        return {
+            mode: p.mode,
+            contrastRatio: calcContrastRatio(accent, contrast).toFixed(2),
+            vars: {
+                '--bg-canvas': p.canvas,
+                '--bg-surface': p.surface,
+                '--bg-surface-elevated': p.elevated,
+                '--bg-surface-muted': p.muted,
+                '--bg-sidebar': sidebarBg,
+                '--border-subtle': p.border_subtle,
+                '--border-strong': p.border_strong,
+                '--text-primary': p.text_primary,
+                '--text-secondary': p.text_secondary,
+                '--text-muted': p.text_muted,
+                '--accent': accent,
+                '--accent-hover': hover,
+                '--accent-soft': soft,
+                '--accent-contrast': contrast,
+                '--accent-ring': ring,
+                '--radius-card': radii.card,
+                '--radius-input': radii.input,
+                '--radius-btn': radii.btn,
+                '--radius-badge': radii.badge,
+                '--density-scale': density.scale,
+                '--density-pad': density.pad,
+                '--vt-bg': p.canvas,
+                '--vt-surface': p.surface,
+                '--vt-surface-muted': p.muted,
+                '--vt-surface-subtle': p.elevated,
+                '--vt-surface-hover': p.hover,
+                '--vt-text': p.text_primary,
+                '--vt-text-secondary': p.text_secondary,
+                '--vt-text-muted': p.text_muted,
+                '--vt-border': p.border_subtle,
+                '--vt-border-strong': p.border_strong,
+                '--vt-accent': accent
+            }
+        };
+    }
+
+    function syncControlHighlight() {
+        document.querySelectorAll('[data-vt-preset]').forEach(function (btn) {
+            const active = btn.getAttribute('data-vt-preset') === state.preset;
+            btn.classList.toggle('border-indigo-500', active);
+            btn.classList.toggle('ring-2', active);
+            btn.classList.toggle('ring-indigo-500/30', active);
+            btn.classList.toggle('bg-indigo-50/30', active);
+            btn.classList.toggle('border-slate-200', !active);
+            const check = btn.querySelector('.vt-preset-check');
+            if (check) {
+                check.classList.toggle('bg-indigo-600', active);
+                check.classList.toggle('text-white', active);
+                check.classList.toggle('bg-slate-200', !active);
+                check.classList.toggle('text-transparent', !active);
+            }
+        });
+
+        document.querySelectorAll('[data-vt-accent]').forEach(function (btn) {
+            const active = btn.getAttribute('data-vt-accent').toLowerCase() === state.accent_color.toLowerCase();
+            btn.classList.toggle('ring-2', active);
+            btn.classList.toggle('ring-offset-2', active);
+            btn.classList.toggle('ring-indigo-500', active);
+            btn.classList.toggle('border-white', active);
+            btn.classList.toggle('border-slate-200', !active);
+            const span = btn.querySelector('span');
+            if (span) span.classList.toggle('opacity-0', !active);
+        });
+
+        document.querySelectorAll('.vt-mini-accent').forEach(function (dot) {
+            dot.style.backgroundColor = state.accent_color;
+        });
+
+        function toggleOptionGroup(selector, attr, currentVal) {
+            document.querySelectorAll(selector).forEach(function (btn) {
+                const active = btn.getAttribute(attr) === currentVal;
+                btn.classList.toggle('border-indigo-500', active);
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-indigo-500/30', active);
+                btn.classList.toggle('bg-indigo-50/30', active);
+                btn.classList.toggle('border-slate-200', !active);
+                const dot = btn.querySelector('.vt-opt-dot');
+                if (dot) {
+                    dot.classList.toggle('border-indigo-600', active);
+                    dot.classList.toggle('bg-indigo-600', active);
+                    dot.classList.toggle('border-slate-300', !active);
+                }
+            });
+        }
+
+        toggleOptionGroup('[data-vt-sidebar]', 'data-vt-sidebar', state.sidebar_style);
+        toggleOptionGroup('[data-vt-radius]', 'data-vt-radius', state.radius);
+        toggleOptionGroup('[data-vt-density]', 'data-vt-density', state.density);
+
+        if (colorPicker && HEX_RE.test(state.accent_color)) {
+            colorPicker.value = state.accent_color.toLowerCase();
+        }
+        if (hexInput && document.activeElement !== hexInput) {
+            hexInput.value = state.accent_color.toLowerCase();
+        }
+    }
+
+    function applyLivePreview(markUnsaved) {
+        const resolved = resolveCssVars(state);
+        const rootEl = document.documentElement;
+        rootEl.setAttribute('data-theme', resolved.mode);
+        rootEl.setAttribute('data-vt-locked-theme', resolved.mode);
+        rootEl.style.colorScheme = resolved.mode;
+        Object.keys(resolved.vars).forEach(function (k) {
+            rootEl.style.setProperty(k, resolved.vars[k]);
+        });
+
+        if (contrastPill) {
+            contrastPill.style.backgroundColor = resolved.vars['--accent'];
+            contrastPill.style.color = resolved.vars['--accent-contrast'];
+        }
+        if (contrastRatioBadge) {
+            contrastRatioBadge.textContent = resolved.contrastRatio + ':1';
+        }
+        if (tokenAccent) tokenAccent.textContent = resolved.vars['--accent'];
+        if (tokenContrast) tokenContrast.textContent = resolved.vars['--accent-contrast'];
+        if (tokenRadius) tokenRadius.textContent = resolved.vars['--radius-card'] + ' / ' + resolved.vars['--radius-btn'];
+        if (tokenDensity) tokenDensity.textContent = resolved.vars['--density-scale'];
+
+        syncControlHighlight();
+        if (markUnsaved) {
+            showStatus('info', DATA.messages.unsaved);
+        }
+    }
+
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? (meta.getAttribute('content') || '') : '';
+    }
+
+    document.querySelectorAll('[data-vt-preset]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.preset = btn.getAttribute('data-vt-preset');
+            applyLivePreview(true);
+        });
+    });
+
+    document.querySelectorAll('[data-vt-accent]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.accent_color = btn.getAttribute('data-vt-accent').toLowerCase();
+            applyLivePreview(true);
+        });
+    });
+
+    if (colorPicker) {
+        colorPicker.addEventListener('input', function () {
+            if (HEX_RE.test(colorPicker.value)) {
+                state.accent_color = colorPicker.value.toLowerCase();
+                if (hexInput) hexInput.value = state.accent_color;
+                applyLivePreview(true);
+            }
+        });
+    }
+
+    if (hexInput) {
+        hexInput.addEventListener('input', function () {
+            const val = hexInput.value.trim();
+            if (HEX_RE.test(val)) {
+                state.accent_color = val.toLowerCase();
+                applyLivePreview(true);
+            }
+        });
+    }
+
+    document.querySelectorAll('[data-vt-sidebar]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.sidebar_style = btn.getAttribute('data-vt-sidebar');
+            applyLivePreview(true);
+        });
+    });
+
+    document.querySelectorAll('[data-vt-radius]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.radius = btn.getAttribute('data-vt-radius');
+            applyLivePreview(true);
+        });
+    });
+
+    document.querySelectorAll('[data-vt-density]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            state.density = btn.getAttribute('data-vt-density');
+            applyLivePreview(true);
+        });
+    });
+
+    if (saveBtn) {
+        saveBtn.addEventListener('click', async function () {
+            if (!HEX_RE.test(state.accent_color)) {
+                showStatus('error', DATA.messages.error);
+                return;
+            }
+            const originalText = saveBtn.textContent;
+            saveBtn.disabled = true;
+            saveBtn.textContent = DATA.messages.saving;
+            try {
+                const resp = await fetch('/api/settings/appearance', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify(state)
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const body = await resp.json();
+                Object.assign(state, body.preferences || {});
+                applyLivePreview(false);
+                if (badgeEl) {
+                    badgeEl.textContent = DATA.messages.custom_active;
+                    badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800';
+                }
+                showStatus('success', DATA.messages.saved);
+            } catch (err) {
+                showStatus('error', DATA.messages.error);
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = originalText;
+            }
+        });
+    }
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', async function () {
+            resetBtn.disabled = true;
+            try {
+                const resp = await fetch('/api/settings/appearance', {
+                    method: 'DELETE',
+                    headers: {
+                        'X-CSRF-Token': getCsrfToken()
+                    }
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const body = await resp.json();
+                Object.assign(state, body.preferences || {});
+
+                const rootEl = document.documentElement;
+                rootEl.removeAttribute('data-vt-locked-theme');
+                const userVarsStyle = document.getElementById('user-theme-vars');
+                if (userVarsStyle) {
+                    userVarsStyle.textContent = '';
+                }
+                Object.keys(resolveCssVars(state).vars).forEach(function (k) {
+                    if (!k.startsWith('--accent') && !k.startsWith('--radius-') && !k.startsWith('--density-')) {
+                        rootEl.style.removeProperty(k);
+                    } else if (body.css_vars && body.css_vars[k]) {
+                        rootEl.style.setProperty(k, body.css_vars[k]);
+                    }
+                });
+                const fallbackTheme = localStorage.getItem('valhalla-theme') === 'dark' ? 'dark' : 'light';
+                rootEl.setAttribute('data-theme', fallbackTheme);
+                rootEl.style.colorScheme = fallbackTheme;
+
+                syncControlHighlight();
+                if (contrastPill && body.css_vars) {
+                    contrastPill.style.backgroundColor = body.css_vars['--accent'];
+                    contrastPill.style.color = body.css_vars['--accent-contrast'];
+                }
+                if (contrastRatioBadge && body.contrast_ratio) {
+                    contrastRatioBadge.textContent = body.contrast_ratio + ':1';
+                }
+                if (tokenAccent && body.css_vars) tokenAccent.textContent = body.css_vars['--accent'];
+                if (tokenContrast && body.css_vars) tokenContrast.textContent = body.css_vars['--accent-contrast'];
+                if (tokenRadius && body.css_vars) tokenRadius.textContent = body.css_vars['--radius-card'] + ' / ' + body.css_vars['--radius-btn'];
+                if (tokenDensity && body.css_vars) tokenDensity.textContent = body.css_vars['--density-scale'];
+
+                if (badgeEl) {
+                    badgeEl.textContent = DATA.messages.system_default;
+                    badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600';
+                }
+                showStatus('success', DATA.messages.reset);
+            } catch (err) {
+                showStatus('error', DATA.messages.error);
+            } finally {
+                resetBtn.disabled = false;
+            }
+        });
+    }
+
+    syncControlHighlight();
+})();
+</script>

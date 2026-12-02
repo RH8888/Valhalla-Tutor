@@ -1,0 +1,279 @@
+import re
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.models.user import User
+from app.services.appearance_service import (
+    PRESET_DEFINITIONS,
+    compute_accent_contrast,
+    contrast_ratio,
+    render_user_theme_style_block,
+    resolve_theme_css_from_prefs,
+)
+from app.schemas.preferences import AppearancePreferences
+
+
+def _extract_user_theme_style(html: str) -> str:
+    match = re.search(
+        r'<style id="user-theme-vars">(.*?)</style>',
+        html,
+        flags=re.DOTALL,
+    )
+    assert match is not None, "Expected <style id=\"user-theme-vars\"> block in HTML <head>"
+    return match.group(1)
+
+
+def _extract_html_tag(html: str) -> str:
+    match = re.search(r"<html\b[^>]*>", html, flags=re.IGNORECASE)
+    assert match is not None, "Expected <html> opening tag"
+    return match.group(0)
+
+
+def _auth_client(client: TestClient, token: str) -> TestClient:
+    client.cookies.set("valhalla_session", token)
+    client.base_url = "https://testserver"
+    return client
+
+
+def test_wcag_auto_contrast_and_sidebar_resolution():
+    # High luminance accent -> dark foreground
+    assert compute_accent_contrast("#facc15") == "#09090b"
+    assert contrast_ratio("#facc15", "#09090b") >= 4.5
+
+    # Low luminance accent -> white foreground
+    assert compute_accent_contrast("#1d4ed8") == "#ffffff"
+    assert contrast_ratio("#1d4ed8", "#ffffff") >= 4.5
+
+    # All presets and sidebar variants produce valid distinct sidebar surfaces
+    for preset_name in PRESET_DEFINITIONS:
+        unified = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_name, sidebar_style="unified")
+        )
+        contrasted = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_name, sidebar_style="contrasted")
+        )
+        tinted = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_name, accent_color="#facc15", sidebar_style="tinted")
+        )
+        assert unified["--bg-sidebar"] != contrasted["--bg-sidebar"]
+        assert tinted["--bg-sidebar"] != unified["--bg-sidebar"]
+        assert "--accent-contrast" in tinted
+        assert "--radius-card" in tinted
+        assert "--density-scale" in tinted
+
+
+def test_student_appearance_persistence_zero_fouc_and_reset(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_session,
+):
+    raw_token, session_rec = student_session
+    _auth_client(client, raw_token)
+
+    # Default state: no locked theme attribute, clean default CSS variables
+    resp_default = client.get("/student/dashboard")
+    assert resp_default.status_code == 200
+    assert "data-vt-locked-theme" not in _extract_html_tag(resp_default.text)
+    default_style = _extract_user_theme_style(resp_default.text)
+    assert "--radius-card: 12px;" in default_style
+
+    # Save custom dark theme + gold accent + pill + compact
+    payload = {
+        "preset": "midnight_slate",
+        "accent_color": "#facc15",
+        "sidebar_style": "tinted",
+        "radius": "pill",
+        "density": "compact",
+    }
+    resp_save = client.post(
+        "/api/settings/appearance",
+        json=payload,
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_save.status_code == 200
+    body = resp_save.json()
+    assert body["saved"] is True
+    assert body["reset"] is False
+    assert body["mode"] == "dark"
+    assert body["accent_contrast"] == "#09090b"
+    assert body["preferences"] == payload
+
+    db_session.refresh(student_user)
+    assert student_user.ui_preferences == payload
+
+    # SSR Zero-FOUC verification on student pages
+    for path in ("/student/dashboard", "/student/appearance", "/student/sessions"):
+        page = client.get(path)
+        assert page.status_code == 200
+        html_tag = _extract_html_tag(page.text)
+        assert 'data-vt-locked-theme="dark"' in html_tag
+        assert 'data-theme="dark"' in html_tag
+        style_block = _extract_user_theme_style(page.text)
+        assert "--bg-canvas: #070b14;" in style_block
+        assert "--accent: #facc15;" in style_block
+        assert "--accent-contrast: #09090b;" in style_block
+        assert "--radius-card: 20px;" in style_block
+        assert "--radius-btn: 9999px;" in style_block
+        assert "--density-scale: 0.85;" in style_block
+
+    # Reset via DELETE restores defaults
+    resp_del = client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_del.status_code == 200
+    assert resp_del.json()["reset"] is True
+
+    db_session.refresh(student_user)
+    assert student_user.ui_preferences is None
+
+    resp_after_reset = client.get("/student/dashboard")
+    assert resp_after_reset.status_code == 200
+    assert "data-vt-locked-theme" not in _extract_html_tag(resp_after_reset.text)
+
+    # Re-save and reset via POST reset=true flag
+    resp_save2 = client.post(
+        "/api/settings/appearance",
+        json={"preset": "emerald_noir", "accent_color": "#10b981"},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_save2.status_code == 200
+    resp_reset_flag = client.post(
+        "/api/settings/appearance",
+        json={"reset": True},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_reset_flag.status_code == 200
+    assert resp_reset_flag.json()["reset"] is True
+    db_session.refresh(student_user)
+    assert student_user.ui_preferences is None
+
+
+def test_tutor_appearance_customization_and_isolation(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+    tutor_session,
+    student_session,
+):
+    tutor_token, tutor_sess = tutor_session
+    student_token, student_sess = student_session
+
+    # Tutor cannot be blocked from appearance endpoints; student cannot access tutor page
+    _auth_client(client, student_token)
+    assert client.get("/tutor/settings/appearance").status_code == 403
+
+    _auth_client(client, tutor_token)
+    tutor_page = client.get("/tutor/settings/appearance")
+    assert tutor_page.status_code == 200
+    assert "Appearance &amp; Theme" in tutor_page.text
+
+    resp_save = client.post(
+        "/api/settings/appearance",
+        json={
+            "preset": "warm_paper",
+            "accent_color": "#1d4ed8",
+            "sidebar_style": "contrasted",
+            "radius": "sharp",
+            "density": "comfortable",
+        },
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    )
+    assert resp_save.status_code == 200
+    assert resp_save.json()["mode"] == "light"
+    assert resp_save.json()["accent_contrast"] == "#ffffff"
+
+    tutor_students = client.get("/tutor/students")
+    assert tutor_students.status_code == 200
+    assert 'data-theme="light"' in tutor_students.text
+    tutor_style = _extract_user_theme_style(tutor_students.text)
+    assert "--bg-canvas: #faf8f5;" in tutor_style
+    assert "--bg-sidebar: #f2ede3;" in tutor_style
+    assert "--accent: #1d4ed8;" in tutor_style
+    assert "--accent-contrast: #ffffff;" in tutor_style
+    assert "--radius-card: 0px;" in tutor_style
+
+    # Verify student user's own preferences remained unaffected
+    db_session.refresh(student_user)
+    assert student_user.ui_preferences is None
+    _auth_client(client, student_token)
+    assert "data-vt-locked-theme" not in _extract_html_tag(client.get("/student/dashboard").text)
+
+
+def test_appearance_validation_csrf_and_xss_prevention(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_session,
+):
+    raw_token, session_rec = student_session
+
+    # Unauthenticated access rejected
+    unauth = client.get("/api/settings/appearance")
+    assert unauth.status_code in (401, 403)
+
+    _auth_client(client, raw_token)
+
+    # Missing CSRF token fails with 403
+    no_csrf = client.post(
+        "/api/settings/appearance",
+        json={"preset": "apple_dark", "accent_color": "#3b82f6"},
+    )
+    assert no_csrf.status_code == 403
+
+    malicious_payloads = [
+        {"accent_color": "red; }</style><script>alert(1)</script>"},
+        {"accent_color": "expression(alert(1))"},
+        {"accent_color": "#123"},
+        {"accent_color": "#gggggg"},
+        {"preset": "not_a_real_preset"},
+        {"sidebar_style": "floating_hack"},
+        {"radius": "999px"},
+        {"density": "ultra_packed"},
+        {"preset": "apple_dark", "unexpected_field": "evil"},
+    ]
+    for bad in malicious_payloads:
+        resp = client.post(
+            "/api/settings/appearance",
+            json=bad,
+            headers={"X-CSRF-Token": session_rec.csrf_token},
+        )
+        assert resp.status_code == 422, f"Expected 422 for payload {bad!r}, got {resp.status_code}"
+
+    db_session.refresh(student_user)
+    assert student_user.ui_preferences is None
+
+    # Even if corrupted JSON exists directly in DB, SSR style renderer sanitizes to safe defaults
+    student_user.ui_preferences = {"accent_color": "red; }</style><script>alert(1)</script>"}
+    rendered = str(render_user_theme_style_block(student_user))
+    assert "<script>" not in rendered
+    assert "expression" not in rendered
+    assert "data-vt-locked-theme" not in rendered
+
+
+def test_appearance_page_renders_in_persian_rtl(
+    client: TestClient,
+    tutor_session,
+    student_session,
+):
+    tutor_token, _ = tutor_session
+    student_token, _ = student_session
+
+    _auth_client(client, student_token)
+    client.cookies.set("valhalla_locale", "fa")
+    student_page = client.get("/student/appearance")
+    assert student_page.status_code == 200
+    assert 'dir="rtl"' in student_page.text
+    assert "تیره مینیمال اپل" in student_page.text
+    assert "شخصی‌سازی ظاهر و تم" in student_page.text
+
+    _auth_client(client, tutor_token)
+    client.cookies.set("valhalla_locale", "fa")
+    tutor_page = client.get("/tutor/settings/appearance")
+    assert tutor_page.status_code == 200
+    assert 'dir="rtl"' in tutor_page.text
+    assert "کاغذی گرم" in tutor_page.text
+    assert "ظاهر و تم" in tutor_page.text
+

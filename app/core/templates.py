@@ -113,6 +113,31 @@ def jinja_country_label(context: Any, country_code: Optional[str]) -> str:
 
 
 @pass_context
+def _resolve_context_user(context: Any) -> Any:
+    user = context.get("current_user")
+    if user is not None:
+        return user
+    request = context.get("request")
+    if request is not None and hasattr(request, "state"):
+        return getattr(request.state, "user", None)
+    return None
+
+
+@pass_context
+def jinja_render_user_theme_vars(context: Any) -> Any:
+    from app.services.appearance_service import render_user_theme_style_block
+
+    return render_user_theme_style_block(_resolve_context_user(context))
+
+
+@pass_context
+def jinja_get_user_theme_mode(context: Any) -> Optional[str]:
+    from app.services.appearance_service import get_user_theme_mode
+
+    return get_user_theme_mode(_resolve_context_user(context))
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -143,6 +168,8 @@ templates.env.filters["country_label"] = jinja_country_label
 
 templates.env.globals["_"] = jinja_translate
 templates.env.globals["get_locale"] = jinja_get_locale
+templates.env.globals["render_user_theme_vars"] = jinja_render_user_theme_vars
+templates.env.globals["get_user_theme_mode"] = jinja_get_user_theme_mode
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json

@@ -1,8 +1,8 @@
 import enum
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, List, Optional
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Uuid
+from typing import TYPE_CHECKING, Any, List, Optional
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.timezone import now_utc
@@ -94,6 +94,10 @@ class User(Base):
     )
     totp_recovery_codes_hash: Mapped[Optional[str]] = mapped_column(
         String(2048),
+        nullable=True,
+    )
+    ui_preferences: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON,
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(

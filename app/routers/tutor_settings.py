@@ -88,6 +88,7 @@ from app.services.telegram_backup_service import (
     test_saved_telegram_connection,
     update_telegram_settings,
 )
+from app.services.appearance_service import get_appearance_customizer_context
 
 logger = logging.getLogger(__name__)
 
@@ -1063,3 +1064,20 @@ def post_tutor_2fa_disable(
     current_user: User = Depends(get_current_user),
 ):
     return handle_2fa_disable_redirect(db, current_user, code, "/tutor/settings/system")
+
+
+@router.get("/appearance", response_class=HTMLResponse)
+def get_tutor_appearance_settings(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/appearance.html",
+        context={
+            "current_user": current_user,
+            "current_session": current_session,
+            **get_appearance_customizer_context(current_user),
+        },
+    )
