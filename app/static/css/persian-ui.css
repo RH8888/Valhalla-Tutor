@@ -660,3 +660,26 @@ html[data-vt-locked-theme] main span[class*="rounded-full"][class*="px-2"] {
 html[data-vt-locked-theme] main {
     padding: calc(1.25rem * var(--density-scale, 1)) calc(1rem * var(--density-scale, 1)) !important;
 }
+
+/* ==========================================================================
+   Site-Wide Horizontal Drag-to-Scroll
+   ========================================================================== */
+.is-x-scrollable {
+    cursor: grab;
+    scrollbar-width: thin;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+}
+
+.is-x-scrollable a,
+.is-x-scrollable button,
+.is-x-scrollable [role="button"] {
+    cursor: pointer;
+}
+
+.is-x-scrollable.is-dragging,
+.is-x-scrollable.is-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
