@@ -237,3 +237,40 @@ def test_maximum_login_time_logs_out_after_14_days(
     assert "Sign In" in login_again.text
     assert "max-age=0" in login_again.headers.get("set-cookie", "").lower()
 
+
+def test_login_disabled_student_shows_disabled_message(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+):
+    student_user.is_active = False
+    db_session.commit()
+
+    # Correct password on disabled account -> explicit disabled message (403), not wrong password
+    resp = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+    )
+    assert resp.status_code == 403
+    assert "Your account has been disabled. Please contact your tutor." in resp.text
+    assert "Invalid username/email or password" not in resp.text
+    assert SESSION_COOKIE_NAME not in resp.cookies
+
+    # Persian locale displays translated disabled message
+    resp_fa = client.post(
+        "/auth/login",
+        data={"identifier": student_user.email, "password": "StudentSecretPassword123!"},
+        cookies={"valhalla_locale": "fa"},
+    )
+    assert resp_fa.status_code == 403
+    assert "حساب کاربری شما غیرفعال شده است" in resp_fa.text
+
+    # Wrong password on disabled account still reports invalid credentials (no account enumeration)
+    resp_wrong = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "WrongPassword!"},
+    )
+    assert resp_wrong.status_code == 401
+    assert "Invalid username/email or password" in resp_wrong.text
+
+

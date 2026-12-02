@@ -16,7 +16,7 @@ from app.core.security import MAX_LOGIN_LIFETIME
 from app.core.templates import templates
 from app.models.user import User, UserRole
 from app.services.auth_service import (
-    authenticate_user,
+    authenticate_user_with_status,
     create_session,
     get_user_and_session_by_token,
     revoke_session,
@@ -176,9 +176,20 @@ async def post_login(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    user = authenticate_user(db, identifier=identifier, password=password)
+    user, auth_reason = authenticate_user_with_status(db, identifier=identifier, password=password)
     if not user:
         login_limiter.record_attempt(client_ip)
+        if auth_reason == "disabled":
+            return _login_template_response(
+                request,
+                error="Your account has been disabled. Please contact your tutor.",
+                identifier=identifier,
+                remember_me=remember_me,
+                captcha_provider=cfg.provider,
+                captcha_site_key=cfg.site_key,
+                captcha_variant=captcha_variant,
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
         return _login_template_response(
             request,
             error="Invalid username/email or password.",

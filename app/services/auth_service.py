@@ -26,11 +26,19 @@ from app.services.geoip_service import (
 )
 
 
-def authenticate_user(db: Session, identifier: str, password: str) -> Optional[User]:
-    """Authenticate user by username or email (case-insensitive). Returns User if valid & active."""
+def authenticate_user_with_status(
+    db: Session,
+    identifier: str,
+    password: str,
+) -> Tuple[Optional[User], Optional[str]]:
+    """
+    Authenticate user by username or email (case-insensitive).
+    Returns `(user, None)` on success, `(None, 'disabled')` when credentials match an inactive user,
+    or `(None, 'invalid_credentials')` otherwise.
+    """
     cleaned = identifier.strip().lower()
     if not cleaned:
-        return None
+        return None, "invalid_credentials"
     user = (
         db.query(User)
         .filter(
@@ -41,12 +49,16 @@ def authenticate_user(db: Session, identifier: str, password: str) -> Optional[U
         )
         .first()
     )
-    if not user:
-        return None
+    if not user or not verify_password(password, user.hashed_password):
+        return None, "invalid_credentials"
     if not user.is_active:
-        return None
-    if not verify_password(password, user.hashed_password):
-        return None
+        return None, "disabled"
+    return user, None
+
+
+def authenticate_user(db: Session, identifier: str, password: str) -> Optional[User]:
+    """Authenticate user by username or email (case-insensitive). Returns User if valid & active."""
+    user, _ = authenticate_user_with_status(db, identifier, password)
     return user
 
 
