@@ -1,0 +1,286 @@
+import uuid
+from datetime import date
+from typing import Optional
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.dependencies import (
+    get_current_session,
+    get_current_user,
+    require_tutor,
+    verify_csrf_token,
+)
+from app.core.i18n import to_ascii_digits
+from app.core.templates import templates
+from app.models.session import UserSession
+from app.models.user import User
+from app.services.billing_service import (
+    BillingError,
+    cancel_invoice,
+    get_tutor_billing_workspace,
+    issue_bulk_invoices,
+    issue_invoice_for_student,
+    link_sms_to_invoice,
+    mark_invoice_paid_manual,
+    rotate_webhook_secret,
+    update_billing_settings,
+    update_student_billing_profile,
+)
+
+router = APIRouter(
+    prefix="/tutor/billing",
+    tags=["tutor_billing"],
+    dependencies=[Depends(require_tutor), Depends(verify_csrf_token)],
+)
+
+
+def _resolve_webhook_url(request: Request) -> str:
+    """Compute public webhook URL honoring reverse-proxy headers (Nginx / ArvanCloud)."""
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
+    forwarded_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+    scheme = forwarded_proto or request.url.scheme or "https"
+    host = forwarded_host or request.headers.get("host") or request.url.netloc
+    if host:
+        return f"{scheme}://{host}/api/webhooks/forapp-sms"
+    return str(request.url_for("receive_forapp_sms_webhook"))
+
+
+def _parse_int_field(raw: Optional[str]) -> Optional[int]:
+    if raw is None:
+        return None
+    cleaned = to_ascii_digits(raw).replace(",", "").replace("٬", "").strip()
+    if not cleaned:
+        return None
+    try:
+        return int(cleaned)
+    except ValueError as exc:
+        raise ValueError("مقدار عددی نامعتبر است.") from exc
+
+
+def _parse_date_field(raw: Optional[str]) -> Optional[date]:
+    if not raw or not raw.strip():
+        return None
+    cleaned = to_ascii_digits(raw).strip()
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise ValueError("فرمت تاریخ نامعتبر است (YYYY-MM-DD).") from exc
+
+
+def _billing_redirect(tab: str = "students", *, msg: Optional[str] = None, err: Optional[str] = None) -> RedirectResponse:
+    params = [f"tab={quote(tab)}"]
+    if msg:
+        params.append(f"msg={quote(msg)}")
+    if err:
+        params.append(f"err={quote(err)}")
+    return RedirectResponse(
+        url=f"/tutor/billing?{'&'.join(params)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/", response_class=HTMLResponse)
+def get_tutor_billing_page(
+    request: Request,
+    tab: str = "students",
+    status_filter: str = "all",
+    sms_filter: str = "all",
+    search: str = "",
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    valid_tabs = ("students", "invoices", "sms", "settings")
+    active_tab = tab if tab in valid_tabs else "students"
+    workspace = get_tutor_billing_workspace(
+        db,
+        status_filter=status_filter,
+        sms_filter=sms_filter,
+        search=search,
+    )
+    webhook_url = _resolve_webhook_url(request)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/billing.html",
+        context={
+            **workspace,
+            "active_tab": active_tab,
+            "webhook_url": webhook_url,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/settings")
+def post_save_billing_settings(
+    default_tuition_amount: str = Form(...),
+    default_due_days: str = Form("14"),
+    card_number: Optional[str] = Form(None),
+    card_holder_name: Optional[str] = Form(None),
+    sms_amount_in_rials: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        parsed_amount = _parse_int_field(default_tuition_amount)
+        parsed_due_days = _parse_int_field(default_due_days)
+        if parsed_amount is None or parsed_due_days is None:
+            return _billing_redirect("settings", err="مبلغ پیش‌فرض و مهلت پرداخت الزامی هستند.")
+        is_rials = sms_amount_in_rials in ("1", "true", "on", "yes")
+        update_billing_settings(
+            db,
+            default_tuition_amount=parsed_amount,
+            default_due_days=parsed_due_days,
+            card_number=card_number,
+            card_holder_name=card_holder_name,
+            sms_amount_in_rials=is_rials,
+        )
+    except (BillingError, ValueError) as exc:
+        return _billing_redirect("settings", err=str(exc))
+
+    return _billing_redirect("settings", msg="تنظیمات مالی و کارت بانکی با موفقیت ذخیره شد.")
+
+
+@router.post("/settings/rotate-secret")
+def post_rotate_webhook_secret(db: Session = Depends(get_db)):
+    rotate_webhook_secret(db)
+    return _billing_redirect(
+        "settings",
+        msg="توکن امنیتی جدید وبهوک تولید شد. لطفاً کلید جدید را در اپلیکیشن فوراپ وارد کنید.",
+    )
+
+
+@router.post("/students/{student_id}/override")
+def post_update_student_billing_override(
+    student_id: uuid.UUID,
+    billing_mode: str = Form(...),
+    custom_tuition_amount: Optional[str] = Form(None),
+    custom_due_days: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        parsed_amount = _parse_int_field(custom_tuition_amount)
+        parsed_due = _parse_int_field(custom_due_days)
+        student = update_student_billing_profile(
+            db,
+            student_id=student_id,
+            billing_mode=billing_mode,
+            custom_tuition_amount=parsed_amount,
+            custom_due_days=parsed_due,
+        )
+    except (BillingError, ValueError) as exc:
+        return _billing_redirect("students", err=str(exc))
+
+    return _billing_redirect(
+        "students",
+        msg=f"تعرفه شهریه برای «{student.full_name}» بروزرسانی شد.",
+    )
+
+
+@router.post("/invoices/issue-single")
+def post_issue_single_invoice(
+    student_id: uuid.UUID = Form(...),
+    title: Optional[str] = Form(None),
+    base_amount: Optional[str] = Form(None),
+    due_days: Optional[str] = Form(None),
+    start_date: Optional[str] = Form(None),
+    notes: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        parsed_amount = _parse_int_field(base_amount)
+        parsed_due = _parse_int_field(due_days)
+        parsed_start = _parse_date_field(start_date)
+        inv = issue_invoice_for_student(
+            db,
+            student_id=student_id,
+            title=title,
+            base_amount=parsed_amount,
+            start_date=parsed_start,
+            due_days=parsed_due,
+            notes=notes,
+            respect_disabled=True,
+        )
+    except (BillingError, ValueError) as exc:
+        return _billing_redirect("students", err=str(exc))
+
+    return _billing_redirect(
+        "invoices",
+        msg=f"صورتحساب «{inv.title}» با مبلغ قابل پرداخت {inv.payable_amount:,} تومان صادر شد.",
+    )
+
+
+@router.post("/invoices/issue-bulk")
+def post_issue_bulk_invoices(
+    title: Optional[str] = Form(None),
+    due_days: Optional[str] = Form(None),
+    start_date: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        parsed_due = _parse_int_field(due_days)
+        parsed_start = _parse_date_field(start_date)
+        res = issue_bulk_invoices(
+            db,
+            title=title,
+            start_date=parsed_start,
+            due_days=parsed_due,
+            skip_existing_same_title=True,
+        )
+    except (BillingError, ValueError) as exc:
+        return _billing_redirect("students", err=str(exc))
+
+    msg = (
+        f"{res['issued_count']} صورتحساب جدید برای «{res['title']}» صادر شد"
+        f" ({res['skipped_disabled']} معاف، {res['skipped_existing']} دارای صورتحساب باز)."
+    )
+    return _billing_redirect("invoices", msg=msg)
+
+
+@router.post("/invoices/{invoice_id}/mark-paid")
+def post_mark_invoice_paid_manual(
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        inv = mark_invoice_paid_manual(db, invoice_id)
+    except BillingError as exc:
+        return _billing_redirect("invoices", err=str(exc))
+    return _billing_redirect("invoices", msg=f"پرداخت صورتحساب «{inv.title}» به صورت دستی تایید شد.")
+
+
+@router.post("/invoices/{invoice_id}/cancel")
+def post_cancel_invoice(
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        inv = cancel_invoice(db, invoice_id)
+    except BillingError as exc:
+        return _billing_redirect("invoices", err=str(exc))
+    return _billing_redirect("invoices", msg=f"صورتحساب «{inv.title}» لغو شد.")
+
+
+@router.post("/sms/{sms_id}/link")
+def post_link_sms_to_invoice(
+    sms_id: uuid.UUID,
+    invoice_id: uuid.UUID = Form(...),
+    db: Session = Depends(get_db),
+):
+    try:
+        _, inv = link_sms_to_invoice(db, sms_id=sms_id, invoice_id=invoice_id)
+    except BillingError as exc:
+        return _billing_redirect("sms", err=str(exc))
+    return _billing_redirect(
+        "sms",
+        msg=f"پیامک بانکی با موفقیت به صورتحساب «{inv.title}» متصل و پرداخت تایید شد.",
+    )

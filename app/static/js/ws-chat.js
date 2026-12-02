@@ -206,6 +206,7 @@
                 return;
             }
             if (!data || !data.type || data.type === 'pong') return;
+            window.dispatchEvent(new CustomEvent('vt:ws-message', { detail: data }));
 
             var cfg = getActiveConfig();
             if (data.type === 'unread_sync') {

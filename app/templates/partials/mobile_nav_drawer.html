@@ -71,8 +71,12 @@
                 <span class="flex items-center gap-2"><span>💬</span> {{ _('messages') }}</span>
                 <span id="tutor-unread-badge-drawer" data-unread-badge="1" data-sync-badge="tutor-unread-badge"></span>
             </a>
+            <a href="/tutor/billing"
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+                <span>💳</span> {{ 'شهریه و صورتحساب' if is_rtl() else 'Tuition & Billing' }}
+            </a>
             <a href="/tutor/settings"
-                class="col-span-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
                 <span>⚙️</span> {{ _('Settings') }}
             </a>
         </div>
@@ -257,6 +261,14 @@
         <a href="/student/curriculum"
             class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
             <span class="flex items-center gap-2"><span>📚</span> {{ _('my_curriculum') }}</span>
+            <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+        </a>
+        <a href="/student/billing"
+            class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
+            <span class="flex items-center gap-2"><span>💳</span> {{ 'شهریه و پرداخت' if is_rtl() else 'Tuition & Billing' }}</span>
             <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />

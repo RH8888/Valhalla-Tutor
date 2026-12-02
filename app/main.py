@@ -20,12 +20,15 @@ from app.routers import (
     analytics,
     appearance,
     auth,
+    billing_webhook,
     health,
     student,
+    student_billing,
     student_exams,
     student_historical_exams,
     student_practice_exams,
     tutor,
+    tutor_billing,
     tutor_calendar,
     tutor_scheduler,
     tutor_books,
@@ -438,6 +441,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
             or path == "/auth/2fa"
             or path == "/auth/logout"
             or path == "/set-language"
+            or path == "/api/webhooks/forapp-sms"
         )
         maintenance_enabled = False
         maintenance_msg = None
@@ -550,10 +554,13 @@ app.include_router(tutor_tracks.router)
 app.include_router(tutor_videos.router)
 app.include_router(tutor_books.router)
 app.include_router(tutor_messages.router)
+app.include_router(tutor_billing.router)
 app.include_router(tutor_settings.router)
 app.include_router(student.router)
+app.include_router(student_billing.router)
 app.include_router(student_chat.router)
 app.include_router(ws.router)
+app.include_router(billing_webhook.router)
 app.include_router(student_exams.router)
 app.include_router(student_practice_exams.router)
 app.include_router(student_historical_exams.router)

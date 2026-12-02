@@ -1,0 +1,693 @@
+{% extends "base.html" %}
+{% block title %}مدیریت شهریه و کارت‌به‌کارت &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6 pb-16">
+    <!-- Top Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider block" style="color: var(--accent, #4f46e5);">
+                اتوماسیون مالی و شهریه
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight" style="color: var(--text-primary, #0f172a);">
+                مدیریت شهریه و تایید پیامکی کارت‌به‌کارت
+            </h1>
+            <p class="text-xs sm:text-sm mt-1" style="color: var(--text-secondary, #475569);">
+                تعریف شهریه پیش‌فرض و اختصاصی، صدور صورتحساب با کد سه‌رقمی یکتا، و تایید خودکار پرداخت با اپلیکیشن فوراپ (ForApp).
+            </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <a href="/tutor/students"
+               class="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 border text-xs font-bold transition"
+               style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
+                <span class="inline-block rtl:rotate-180">&larr;</span>
+                <span>فهرست دانش‌آموزان</span>
+            </a>
+        </div>
+    </div>
+
+    {% if msg %}
+    <div class="border border-emerald-300 bg-emerald-50/90 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-900 flex items-center gap-2"
+         style="border-radius: var(--radius-card, 14px);">
+        <span>✓</span>
+        <span>{{ msg }}</span>
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="border border-rose-300 bg-rose-50/90 px-4 py-3 text-xs sm:text-sm font-bold text-rose-900 flex items-center gap-2"
+         style="border-radius: var(--radius-card, 14px);">
+        <span>⚠</span>
+        <span>{{ err }}</span>
+    </div>
+    {% endif %}
+
+    <!-- KPI Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="border p-4 sm:p-5 space-y-1"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <span class="text-[11px] font-bold block" style="color: var(--text-muted, #64748b);">صورتحساب‌های باز</span>
+            <div class="text-2xl sm:text-3xl font-black tnum" style="color: var(--text-primary, #0f172a);">
+                {{ kpis.open_count | fa_digits }}
+            </div>
+            <div class="text-xs tnum" style="color: var(--text-secondary, #475569);">
+                مجموع: {{ kpis.open_sum | fa_currency }}
+            </div>
+        </div>
+
+        <div class="border p-4 sm:p-5 space-y-1"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <span class="text-[11px] font-bold block" style="color: var(--text-muted, #64748b);">وصول‌شده (تاییدشده)</span>
+            <div class="text-2xl sm:text-3xl font-black text-emerald-600 tnum">
+                {{ kpis.paid_count | fa_digits }}
+            </div>
+            <div class="text-xs tnum" style="color: var(--text-secondary, #475569);">
+                مجموع: {{ kpis.paid_sum | fa_currency }}
+            </div>
+        </div>
+
+        <div class="border p-4 sm:p-5 space-y-1"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <span class="text-[11px] font-bold block" style="color: var(--text-muted, #64748b);">سررسید گذشته</span>
+            <div class="text-2xl sm:text-3xl font-black {% if kpis.overdue_count > 0 %}text-rose-600{% else %}text-slate-500{% endif %} tnum">
+                {{ kpis.overdue_count | fa_digits }}
+            </div>
+            <div class="text-xs" style="color: var(--text-secondary, #475569);">
+                نیازمند پیگیری پرداخت
+            </div>
+        </div>
+
+        <div class="border p-4 sm:p-5 space-y-1"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <span class="text-[11px] font-bold block" style="color: var(--text-muted, #64748b);">واریزهای پیامکی تطبیق‌نشده</span>
+            <div class="text-2xl sm:text-3xl font-black {% if kpis.unmatched_deposits_count > 0 %}text-amber-600{% else %}text-slate-500{% endif %} tnum">
+                {{ kpis.unmatched_deposits_count | fa_digits }}
+            </div>
+            <div class="text-xs" style="color: var(--text-secondary, #475569);">
+                قابل اتصال دستی با یک کلیک
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div id="billing-tabs-nav"
+         data-active-tab="{{ active_tab }}"
+         data-drag-scroll="1"
+         class="flex items-center gap-2 overflow-x-auto drag-scroll pb-1">
+        <button type="button" data-billing-tab="students"
+                class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
+                style="border-radius: var(--radius-button, 12px);">
+            👥 دانش‌آموزان و صدور صورتحساب
+        </button>
+        <button type="button" data-billing-tab="invoices"
+                class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
+                style="border-radius: var(--radius-button, 12px);">
+            🧾 صورتحساب‌ها ({{ invoice_items | length | fa_digits }})
+        </button>
+        <button type="button" data-billing-tab="sms"
+                class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5"
+                style="border-radius: var(--radius-button, 12px);">
+            <span>📲 پیامک‌های بانکی فوراپ</span>
+            {% if kpis.unmatched_deposits_count > 0 %}
+            <span class="px-1.5 py-0.5 text-[10px] font-black bg-amber-500 text-white rounded-full tnum">
+                {{ kpis.unmatched_deposits_count | fa_digits }}
+            </span>
+            {% endif %}
+        </button>
+        <button type="button" data-billing-tab="settings"
+                class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
+                style="border-radius: var(--radius-button, 12px);">
+            ⚙️ تنظیمات و اتصال فوراپ
+        </button>
+    </div>
+
+    <!-- PANEL 1: Students Overrides & Bulk / Single Issue -->
+    <section data-billing-panel="students" class="space-y-6">
+        <!-- Bulk Issue Card -->
+        <div class="border p-5 space-y-4 shadow-xs"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3"
+                 style="border-color: var(--border-subtle, #e2e8f0);">
+                <div>
+                    <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                        صدور گروهی صورتحساب شهریه
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                        دانش‌آموزانی که روی حالت «غیرفعال / معاف» هستند خودکار نادیده گرفته می‌شوند. برای هر نفر کد سه‌رقمی غیررُند یکتا (۱۰۱ تا ۹۹۹) تولید می‌شود.
+                    </p>
+                </div>
+                <span class="px-3 py-1 text-xs font-bold tnum shrink-0"
+                      style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.1)); color: var(--accent, #4f46e5); border-radius: var(--radius-badge, 9999px);">
+                    شهریه پیش‌فرض: {{ settings.default_tuition_amount | fa_currency }}
+                </span>
+            </div>
+
+            <form action="/tutor/billing/invoices/issue-bulk" method="POST"
+                  class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div class="sm:col-span-5 space-y-1">
+                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">عنوان دوره / صورتحساب</label>
+                    <input type="text" name="title" value="{{ default_title }}" required
+                           placeholder="مثلاً شهریه آذر ۱۴۰۵"
+                           class="w-full px-3 py-2 border text-sm rounded-xl"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                </div>
+                <div class="sm:col-span-3 space-y-1">
+                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">تاریخ شروع (میلادی)</label>
+                    <input type="date" name="start_date" value="{{ today.isoformat() }}"
+                           class="w-full px-3 py-2 border text-sm rounded-xl bidi-ltr"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                </div>
+                <div class="sm:col-span-2 space-y-1">
+                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">مهلت (روز)</label>
+                    <input type="number" name="due_days" min="1" max="365" placeholder="{{ settings.default_due_days }}"
+                           class="w-full px-3 py-2 border text-sm rounded-xl tnum bidi-ltr"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                </div>
+                <div class="sm:col-span-2">
+                    <button type="submit"
+                            data-confirm="آیا از صدور صورتحساب گروهی برای تمام دانش‌آموزان فعال (غیرمعاف) مطمئن هستید؟"
+                            class="w-full min-h-[40px] px-4 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                        صدور گروهی
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Student Tuition Overrides Table -->
+        <div class="border shadow-xs overflow-hidden"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-2"
+                 style="border-color: var(--border-subtle, #e2e8f0);">
+                <h2 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
+                    تعرفه و صدور تکی دانش‌آموزان
+                </h2>
+                <span class="text-xs" style="color: var(--text-muted, #64748b);">
+                    برای هر دانش‌آموز می‌توانید مبلغ پیش‌فرض، مبلغ اختصاصی یا معافیت کامل تعیین کنید.
+                </span>
+            </div>
+
+            <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
+                <table class="w-full text-xs sm:text-sm border-collapse min-w-[780px]">
+                    <thead>
+                        <tr class="border-b text-[11px] font-bold uppercase"
+                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-muted, #64748b);">
+                            <th class="px-4 py-3 text-start">دانش‌آموز</th>
+                            <th class="px-3 py-3 text-start">تعرفه فعلی</th>
+                            <th class="px-3 py-3 text-start">حالت و مبلغ اختصاصی (تومان)</th>
+                            <th class="px-3 py-3 text-start">مهلت اختصاصی</th>
+                            <th class="px-3 py-3 text-center">ذخیره تعرفه</th>
+                            <th class="px-4 py-3 text-center">صدور سریع</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
+                        {% for row in student_rows %}
+                        {% set st = row.student %}
+                        {% set form_id = 'override-form-' ~ st.id %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="px-4 py-3">
+                                <div class="font-bold" style="color: var(--text-primary, #0f172a);">{{ st.full_name }}</div>
+                                <div class="text-[11px] flex items-center gap-2" style="color: var(--text-muted, #64748b);">
+                                    <span class="bidi-ltr" dir="ltr">@{{ st.username }}</span>
+                                    {% if row.open_invoices_count > 0 %}
+                                    <span class="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded-full tnum">
+                                        {{ row.open_invoices_count | fa_digits }} باز
+                                    </span>
+                                    {% endif %}
+                                    {% if not st.is_active %}
+                                    <span class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-600 rounded-full">غیرفعال</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                {% if st.billing_mode == 'disabled' %}
+                                <span class="px-2 py-0.5 text-[11px] font-bold bg-slate-200 text-slate-700 rounded-full">معاف / غیرفعال</span>
+                                {% elif st.billing_mode == 'custom' %}
+                                <span class="font-bold tnum text-indigo-600">{{ row.effective_amount | fa_currency }}</span>
+                                <span class="block text-[10px]" style="color: var(--text-muted, #64748b);">اختصاصی &bull; {{ row.effective_due_days | fa_digits }} روز</span>
+                                {% else %}
+                                <span class="font-bold tnum" style="color: var(--text-primary, #0f172a);">{{ row.effective_amount | fa_currency }}</span>
+                                <span class="block text-[10px]" style="color: var(--text-muted, #64748b);">پیش‌فرض &bull; {{ row.effective_due_days | fa_digits }} روز</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-3 py-3">
+                                <form id="{{ form_id }}" action="/tutor/billing/students/{{ st.id }}/override" method="POST" class="flex items-center gap-2">
+                                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                    <select name="billing_mode" data-billing-mode-select="1"
+                                            class="px-2.5 py-1.5 border text-xs rounded-lg font-semibold"
+                                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                                        <option value="default" {% if st.billing_mode == 'default' %}selected{% endif %}>پیش‌فرض</option>
+                                        <option value="custom" {% if st.billing_mode == 'custom' %}selected{% endif %}>مبلغ اختصاصی</option>
+                                        <option value="disabled" {% if st.billing_mode == 'disabled' %}selected{% endif %}>غیرفعال / معاف</option>
+                                    </select>
+                                    <input type="number" name="custom_tuition_amount" min="0"
+                                           value="{{ st.custom_tuition_amount if st.custom_tuition_amount is not none else '' }}"
+                                           placeholder="{{ settings.default_tuition_amount }}"
+                                           class="w-28 px-2.5 py-1.5 border text-xs rounded-lg tnum bidi-ltr"
+                                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                                </form>
+                            </td>
+                            <td class="px-3 py-3">
+                                <input type="number" form="{{ form_id }}" name="custom_due_days" min="1" max="365"
+                                       value="{{ st.custom_due_days if st.custom_due_days is not none else '' }}"
+                                       placeholder="{{ settings.default_due_days }} روز"
+                                       class="w-20 px-2.5 py-1.5 border text-xs rounded-lg tnum bidi-ltr"
+                                       style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                            </td>
+                            <td class="px-3 py-3 text-center">
+                                <button type="submit" form="{{ form_id }}"
+                                        class="px-3 py-1.5 border text-xs font-bold hover:opacity-90 transition cursor-pointer"
+                                        style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 10px);">
+                                    ذخیره
+                                </button>
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                {% if row.is_billable %}
+                                <form action="/tutor/billing/invoices/issue-single" method="POST" class="inline-flex items-center gap-1.5">
+                                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                    <input type="hidden" name="student_id" value="{{ st.id }}">
+                                    <input type="hidden" name="title" value="{{ default_title }}">
+                                    <button type="submit"
+                                            class="px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                                            style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: var(--radius-button, 10px);">
+                                        + صدور صورتحساب
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="text-[11px]" style="color: var(--text-muted, #94a3b8);">معاف</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-xs" style="color: var(--text-muted, #64748b);">
+                                هنوز دانش‌آموزی ثبت نشده است.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- PANEL 2: Invoices List -->
+    <section data-billing-panel="invoices" class="space-y-4">
+        <div class="border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="flex flex-wrap items-center gap-1.5">
+                {% for key, label in [('all', 'همه'), ('open', 'باز (در انتظار و معوق)'), ('pending', 'در انتظار پرداخت'), ('overdue', 'سررسید گذشته'), ('paid', 'پرداخت‌شده'), ('cancelled', 'لغو‌شده')] %}
+                <a href="/tutor/billing?tab=invoices&status_filter={{ key }}&search={{ search | urlencode }}"
+                   class="px-3 py-1.5 text-xs font-bold border transition"
+                   style="border-radius: var(--radius-badge, 9999px); {% if status_filter == key %}background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-color: var(--accent, #4f46e5);{% else %}background-color: var(--bg-surface-elevated, #f8fafc); color: var(--text-secondary, #475569); border-color: var(--border-subtle, #e2e8f0);{% endif %}">
+                    {{ label }}
+                </a>
+                {% endfor %}
+            </div>
+            <form action="/tutor/billing" method="GET" class="flex items-center gap-2">
+                <input type="hidden" name="tab" value="invoices">
+                <input type="hidden" name="status_filter" value="{{ status_filter }}">
+                <input type="text" name="search" value="{{ search }}" placeholder="جستجو نام دانش‌آموز یا عنوان..."
+                       class="px-3 py-1.5 border text-xs rounded-xl w-52"
+                       style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                <button type="submit" class="px-3 py-1.5 border text-xs font-bold rounded-xl cursor-pointer"
+                        style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    جستجو
+                </button>
+            </form>
+        </div>
+
+        <div class="border shadow-xs overflow-hidden"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
+                <table class="w-full text-xs sm:text-sm border-collapse min-w-[820px]">
+                    <thead>
+                        <tr class="border-b text-[11px] font-bold uppercase"
+                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-muted, #64748b);">
+                            <th class="px-4 py-3 text-start">دانش‌آموز</th>
+                            <th class="px-3 py-3 text-start">عنوان دوره</th>
+                            <th class="px-3 py-3 text-start">مبلغ یکتای قابل پرداخت</th>
+                            <th class="px-3 py-3 text-start">تاریخ شروع / سررسید</th>
+                            <th class="px-3 py-3 text-start">وضعیت</th>
+                            <th class="px-4 py-3 text-end">عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
+                        {% for item in invoice_items %}
+                        {% set inv = item.invoice %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="px-4 py-3">
+                                <div class="font-bold" style="color: var(--text-primary, #0f172a);">
+                                    {{ inv.student.full_name if inv.student else '—' }}
+                                </div>
+                                <div class="text-[11px] tnum" style="color: var(--text-muted, #64748b);">
+                                    پایه: {{ inv.base_amount | fa_currency }}
+                                </div>
+                            </td>
+                            <td class="px-3 py-3 font-semibold" style="color: var(--text-primary, #0f172a);">
+                                {{ inv.title }}
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                <span class="text-sm font-black tnum" style="color: var(--text-primary, #0f172a);">
+                                    {{ item.amount_prefix | fa_digits }}<span class="px-1 py-0.5 mx-0.5 font-black rounded-md"
+                                          style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.14)); color: var(--accent, #4f46e5);">{{ item.amount_suffix | fa_digits }}</span>
+                                    تومان
+                                </span>
+                                <span class="block text-[10px] tnum" style="color: var(--text-muted, #64748b);">
+                                    کد تطبیق: {{ item.suffix_digits | fa_digits }} ({{ (inv.payable_amount * 10) | fa_num }} ریال)
+                                </span>
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap text-xs">
+                                <div style="color: var(--text-secondary, #334155);">شروع: {{ item.start_date_jalali }}</div>
+                                <div class="font-bold {% if inv.status == 'overdue' %}text-rose-600{% else %}text-slate-600{% endif %}">
+                                    سررسید: {{ item.due_date_jalali }}
+                                </div>
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                {% if inv.status == 'paid' %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">پرداخت‌شده</span>
+                                <div class="text-[10px] mt-1" style="color: var(--text-muted, #64748b);">
+                                    {% if inv.payment_method == 'sms_auto' %}تایید خودکار پیامکی{% else %}تایید دستی مدرس{% endif %}
+                                </div>
+                                {% elif inv.status == 'overdue' %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">سررسید گذشته</span>
+                                <div class="text-[10px] text-rose-600 mt-1 tnum">{{ item.abs_days_overdue | fa_digits }} روز تاخیر</div>
+                                {% elif inv.status == 'cancelled' %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-slate-200 text-slate-600 rounded-full">لغو شده</span>
+                                {% else %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 rounded-full">در انتظار پرداخت</span>
+                                <div class="text-[10px] mt-1 tnum" style="color: var(--text-muted, #64748b);">{{ item.days_remaining | fa_digits }} روز مانده</div>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-end whitespace-nowrap">
+                                {% if inv.status in ('pending', 'overdue') %}
+                                <div class="inline-flex items-center gap-1.5">
+                                    <form action="/tutor/billing/invoices/{{ inv.id }}/mark-paid" method="POST">
+                                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                        <button type="submit"
+                                                class="px-2.5 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition cursor-pointer">
+                                            تایید دستی پرداخت
+                                        </button>
+                                    </form>
+                                    <form action="/tutor/billing/invoices/{{ inv.id }}/cancel" method="POST">
+                                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                        <button type="submit"
+                                                data-confirm="آیا این صورتحساب لغو شود؟"
+                                                class="px-2.5 py-1.5 text-xs font-bold border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer">
+                                            لغو
+                                        </button>
+                                    </form>
+                                </div>
+                                {% elif inv.paid_at %}
+                                <span class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                                    {{ inv.paid_at | local_dt(current_user.timezone) }}
+                                </span>
+                                {% else %}
+                                <span class="text-[11px]" style="color: var(--text-muted, #94a3b8);">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-xs" style="color: var(--text-muted, #64748b);">
+                                صورتحسابی با این فیلتر یافت نشد.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- PANEL 3: Incoming Bank SMS Audit Log -->
+    <section data-billing-panel="sms" class="space-y-4">
+        <div class="border p-4 flex flex-wrap items-center justify-between gap-3"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="flex flex-wrap items-center gap-1.5">
+                {% for key, label in [('all', 'همه پیامک‌ها'), ('unmatched_deposits', 'واریزهای تطبیق‌نشده'), ('matched', 'تطبیق‌یافته'), ('withdrawals', 'برداشت‌های نادیده گرفته‌شده')] %}
+                <a href="/tutor/billing?tab=sms&sms_filter={{ key }}"
+                   class="px-3 py-1.5 text-xs font-bold border transition"
+                   style="border-radius: var(--radius-badge, 9999px); {% if sms_filter == key %}background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-color: var(--accent, #4f46e5);{% else %}background-color: var(--bg-surface-elevated, #f8fafc); color: var(--text-secondary, #475569); border-color: var(--border-subtle, #e2e8f0);{% endif %}">
+                    {{ label }}
+                </a>
+                {% endfor %}
+            </div>
+            <span class="text-xs" style="color: var(--text-muted, #64748b);">
+                اگر دانش‌آموزی مبلغ را بدون ۳ رقم آخر (رُند) واریز کرده باشد، اینجا با یک کلیک به صورتحساب وصل کنید.
+            </span>
+        </div>
+
+        <div class="border shadow-xs overflow-hidden"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
+                <table class="w-full text-xs sm:text-sm border-collapse min-w-[820px]">
+                    <thead>
+                        <tr class="border-b text-[11px] font-bold uppercase"
+                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-muted, #64748b);">
+                            <th class="px-4 py-3 text-start">زمان / فرستنده</th>
+                            <th class="px-3 py-3 text-start">نوع تراکنش</th>
+                            <th class="px-3 py-3 text-start">مبلغ استخراج‌شده</th>
+                            <th class="px-3 py-3 text-start">متن پیامک بانکی</th>
+                            <th class="px-4 py-3 text-end">تطبیق با صورتحساب</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
+                        {% for sms in sms_logs %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                <div class="font-bold" style="color: var(--text-primary, #0f172a);">
+                                    {{ sms.bank_name or 'بانک نامشخص' }}
+                                    {% if sms.is_test %}
+                                    <span class="px-1.5 py-0.5 text-[10px] font-bold bg-sky-100 text-sky-800 rounded-full">آزمایشی</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-[11px] bidi-ltr text-start" dir="ltr" style="color: var(--text-muted, #64748b);">
+                                    {{ sms.sender or '—' }}
+                                </div>
+                                <div class="text-[10px]" style="color: var(--text-muted, #64748b);">
+                                    {{ sms.received_at | local_dt(current_user.timezone) }}
+                                </div>
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                {% if sms.transaction_type == 'deposit' %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">واریز</span>
+                                {% elif sms.transaction_type == 'withdrawal' %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">برداشت (ردشده)</span>
+                                {% else %}
+                                <span class="px-2.5 py-0.5 text-[11px] font-bold bg-slate-200 text-slate-700 rounded-full">نامشخص</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-3 py-3 whitespace-nowrap tnum">
+                                {% if sms.parsed_amount_toman %}
+                                <div class="font-black" style="color: var(--text-primary, #0f172a);">
+                                    {{ sms.parsed_amount_toman | fa_currency }}
+                                </div>
+                                {% endif %}
+                                {% if sms.reported_amount_rials %}
+                                <div class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                                    {{ sms.reported_amount_rials | fa_num }} ریال
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td class="px-3 py-3 max-w-xs">
+                                <div class="text-xs whitespace-pre-wrap break-words leading-relaxed" style="color: var(--text-secondary, #334155);">
+                                    {{ sms.raw_text }}
+                                </div>
+                            </td>
+                            <td class="px-4 py-3 text-end">
+                                {% if sms.matched_invoice %}
+                                <span class="px-2.5 py-1 text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg inline-block">
+                                    ✓ {{ sms.matched_invoice.student.full_name if sms.matched_invoice.student else '' }} &mdash; {{ sms.matched_invoice.title }}
+                                </span>
+                                {% elif sms.is_test %}
+                                <span class="text-xs text-sky-700 font-semibold">تست اتصال موفق بود</span>
+                                {% elif sms.transaction_type == 'deposit' and open_invoices_for_linking %}
+                                <form action="/tutor/billing/sms/{{ sms.id }}/link" method="POST" class="inline-flex items-center gap-1.5">
+                                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                    <select name="invoice_id" class="px-2 py-1.5 border text-xs rounded-lg max-w-[200px]"
+                                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                                        {% for open_inv in open_invoices_for_linking %}
+                                        <option value="{{ open_inv.id }}">
+                                            {{ open_inv.student.full_name if open_inv.student else '' }} ({{ open_inv.payable_amount | fa_num }} ت)
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                    <button type="submit"
+                                            class="px-2.5 py-1.5 text-xs font-bold transition cursor-pointer shrink-0"
+                                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 8px);">
+                                        اتصال به صورتحساب
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="text-[11px]" style="color: var(--text-muted, #94a3b8);">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="px-4 py-8 text-center text-xs" style="color: var(--text-muted, #64748b);">
+                                هنوز پیامک بانکی از فوراپ دریافت نشده است.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- PANEL 4: Global Settings & ForApp Webhook Setup -->
+    <section data-billing-panel="settings" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Global Card & Tuition Defaults -->
+        <div class="lg:col-span-6 border p-5 sm:p-6 space-y-5 shadow-xs"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
+                <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                    تنظیمات کارت بانکی و شهریه پیش‌فرض
+                </h2>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                    این شماره کارت و نام صاحب حساب در پنل شهریه دانش‌آموزان نمایش داده می‌شود.
+                </p>
+            </div>
+
+            <form action="/tutor/billing/settings" method="POST" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1">
+                        <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                            مبلغ شهریه پیش‌فرض (تومان)
+                        </label>
+                        <input type="number" name="default_tuition_amount" min="0" required
+                               value="{{ settings.default_tuition_amount }}"
+                               class="w-full px-3 py-2 border text-sm rounded-xl tnum bidi-ltr"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                            مهلت پیش‌فرض پرداخت (روز)
+                        </label>
+                        <input type="number" name="default_due_days" min="1" max="365" required
+                               value="{{ settings.default_due_days }}"
+                               class="w-full px-3 py-2 border text-sm rounded-xl tnum bidi-ltr"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                        شماره کارت ۱۶ رقمی مقصد
+                    </label>
+                    <input type="text" name="card_number" maxlength="25" dir="ltr"
+                           value="{{ formatted_card_number }}"
+                           placeholder="6037-9912-3456-7890"
+                           class="w-full px-3 py-2 border text-sm font-mono rounded-xl bidi-ltr"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                </div>
+
+                <div class="space-y-1">
+                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                        نام صاحب کارت (برای اطمینان دانش‌آموز هنگام کارت‌به‌کارت)
+                    </label>
+                    <input type="text" name="card_holder_name" maxlength="120"
+                           value="{{ settings.card_holder_name or '' }}"
+                           placeholder="مثلاً کیان ..."
+                           class="w-full px-3 py-2 border text-sm rounded-xl"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                </div>
+
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer"
+                       style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                    <input type="checkbox" name="sms_amount_in_rials" value="1" class="mt-0.5 rounded"
+                           {% if settings.sms_amount_in_rials %}checked{% endif %}>
+                    <span class="text-xs leading-relaxed" style="color: var(--text-secondary, #334155);">
+                        <strong>پیامک‌های بانک به ریال است (تبدیل خودکار ۱ تومان = ۱۰ ریال)</strong><br>
+                        <span style="color: var(--text-muted, #64748b);">تقریباً همه بانک‌های ایران مبلغ را به ریال پیامک می‌کنند؛ در صورت فعال بودن، تقسیم بر ۱۰ خودکار انجام می‌شود.</span>
+                    </span>
+                </label>
+
+                <button type="submit"
+                        class="w-full min-h-[42px] px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
+                        style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                    ذخیره تنظیمات شهریه
+                </button>
+            </form>
+        </div>
+
+        <!-- Webhook Configuration for forapp-master -->
+        <div class="lg:col-span-6 border p-5 sm:p-6 space-y-5 shadow-xs"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+            <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
+                <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                    مشخصات اتصال اپلیکیشن فوراپ (Webhook)
+                </h2>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                    اطلاعات زیر را عیناً در بخش «افزودن مقصد ← وبهوک» در برنامه اندرویدی ForApp وارد کنید.
+                </p>
+            </div>
+
+            <div class="space-y-4">
+                <div class="space-y-1.5">
+                    <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">آدرس وبهوک (Webhook URL)</span>
+                    <div class="flex items-center gap-2 p-2.5 border rounded-xl"
+                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                        <code class="flex-1 text-xs font-mono break-all bidi-ltr text-start" dir="ltr" style="color: var(--text-primary, #0f172a);">{{ webhook_url }}</code>
+                        <button type="button" data-copy-value="{{ webhook_url }}" data-copied-label="کپی شد ✓"
+                                class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
+                                style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
+                            کپی آدرس
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">کلید API / توکن امنیتی (API Key)</span>
+                    <div class="flex flex-wrap items-center gap-2 p-2.5 border rounded-xl"
+                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                        <code id="billing-webhook-secret-display"
+                              data-masked="1"
+                              data-raw-secret="{{ settings.webhook_secret }}"
+                              class="flex-1 text-xs font-mono break-all bidi-ltr text-start"
+                              dir="ltr"
+                              style="color: var(--text-primary, #0f172a);">••••••••••••••••••••••••••••••••</code>
+                        <button type="button"
+                                data-toggle-secret="billing-webhook-secret-display"
+                                data-show-label="نمایش"
+                                data-hide-label="پنهان"
+                                class="px-2.5 py-1.5 border text-xs font-bold rounded-lg cursor-pointer"
+                                style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                            نمایش
+                        </button>
+                        <button type="button" data-copy-value="{{ settings.webhook_secret }}" data-copied-label="کپی شد ✓"
+                                class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
+                                style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
+                            کپی کلید
+                        </button>
+                    </div>
+                    <form action="/tutor/billing/settings/rotate-secret" method="POST" class="pt-1">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit"
+                                data-confirm="با ساخت کلید جدید، کلید قبلی بلافاصله از کار می‌افتد و باید کلید جدید را در گوشی خود وارد کنید. ادامه می‌دهید؟"
+                                class="text-xs font-bold text-rose-600 hover:underline cursor-pointer">
+                            تولید کلید امنیتی جدید (Rotate Secret)
+                        </button>
+                    </form>
+                </div>
+
+                <div class="p-3.5 rounded-xl border text-xs space-y-1.5"
+                     style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #334155);">
+                    <div class="font-bold" style="color: var(--text-primary, #0f172a);">پروتکل پیش‌فرض ForApp (بدون نیاز به تغییر قالب):</div>
+                    <ul class="list-disc ps-5 space-y-1">
+                        <li>نوع مقصد: <strong>وبهوک (Webhook)</strong> &bull; متد: <code dir="ltr">POST</code> &bull; بدنه: <code dir="ltr">JSON</code></li>
+                        <li>هدر احراز هویت: <code dir="ltr">X-API-Key: {{ '{{api_key}}' }}</code></li>
+                        <li>دکمه‌ی <strong>«ارسال آزمایشی»</strong> در ForApp با <code dir="ltr">test: true</code> آزمایش می‌شود و هیچ صورتحسابی را تغییر نمی‌دهد.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script src="/static/js/billing.js?v=20261202" defer></script>
+{% endblock %}

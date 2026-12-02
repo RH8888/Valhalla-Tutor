@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, List, Optional
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Uuid
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, JSON, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.timezone import now_utc
@@ -98,6 +98,20 @@ class User(Base):
     )
     ui_preferences: Mapped[Optional[dict[str, Any]]] = mapped_column(
         JSON,
+        nullable=True,
+    )
+    billing_mode: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="default",
+        server_default="default",
+    )
+    custom_tuition_amount: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        nullable=True,
+    )
+    custom_due_days: Mapped[Optional[int]] = mapped_column(
+        Integer,
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(

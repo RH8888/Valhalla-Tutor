@@ -1,0 +1,876 @@
+import hashlib
+import logging
+import secrets
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.i18n import format_jalali, format_jalali_month_year, to_ascii_digits
+from app.core.timezone import now_utc, today_local
+from app.models.billing import (
+    BillingMode,
+    BillingSettings,
+    IncomingPaymentSms,
+    Invoice,
+    InvoiceStatus,
+    PaymentMethod,
+    SmsTransactionType,
+    generate_webhook_secret,
+)
+from app.models.user import User, UserRole
+from app.services.sms_parser import normalize_sms_text, parse_iranian_bank_sms
+
+logger = logging.getLogger(__name__)
+
+# All 3-digit non-round integers in [101, 999] excluding multiples of 10 (810 distinct suffixes)
+VALID_UNIQUE_OFFSETS: Tuple[int, ...] = tuple(
+    n for n in range(101, 1000) if n % 10 != 0
+)
+
+OPEN_INVOICE_STATUSES: Tuple[str, ...] = (
+    InvoiceStatus.PENDING.value,
+    InvoiceStatus.OVERDUE.value,
+)
+
+
+class BillingError(Exception):
+    """Base error for tuition billing operations."""
+
+
+class BillingValidationError(BillingError):
+    """Raised when billing input or business state is invalid."""
+
+
+class BillingNotFoundError(BillingError):
+    """Raised when a billing entity cannot be found."""
+
+
+def normalize_card_number(raw: Optional[str]) -> Optional[str]:
+    """Validate and compact a 16-digit Iranian bank card number (or return None if blank)."""
+    if raw is None:
+        return None
+    cleaned = to_ascii_digits(raw).strip().replace("-", "").replace(" ", "")
+    if not cleaned:
+        return None
+    if not cleaned.isdigit() or len(cleaned) != 16:
+        raise BillingValidationError("شماره کارت بانکی باید دقیقاً ۱۶ رقم باشد.")
+    return cleaned
+
+
+def format_card_number(card: Optional[str]) -> str:
+    """Format a 16-digit card string as XXXX-XXXX-XXXX-XXXX for readable display."""
+    if not card:
+        return ""
+    digits = to_ascii_digits(card).replace("-", "").replace(" ", "")
+    if len(digits) == 16:
+        return "-".join(digits[i : i + 4] for i in range(0, 16, 4))
+    return card
+
+
+def get_or_create_billing_settings(db: Session) -> BillingSettings:
+    """Return singleton BillingSettings row (id=1), creating it with a fresh secret if absent."""
+    rec = db.query(BillingSettings).filter(BillingSettings.id == 1).first()
+    if rec is None:
+        rec = BillingSettings(
+            id=1,
+            default_tuition_amount=500000,
+            default_due_days=14,
+            card_number=None,
+            card_holder_name=None,
+            webhook_secret=generate_webhook_secret(),
+            sms_amount_in_rials=True,
+            updated_at=now_utc(),
+        )
+        db.add(rec)
+        try:
+            db.commit()
+            db.refresh(rec)
+        except IntegrityError:
+            db.rollback()
+            rec = db.query(BillingSettings).filter(BillingSettings.id == 1).first()
+            if rec is None:
+                raise
+    return rec
+
+
+def update_billing_settings(
+    db: Session,
+    *,
+    default_tuition_amount: int,
+    default_due_days: int,
+    card_number: Optional[str] = None,
+    card_holder_name: Optional[str] = None,
+    sms_amount_in_rials: bool = True,
+) -> BillingSettings:
+    """Validate and update global tuition billing configuration."""
+    if default_tuition_amount < 0 or default_tuition_amount > 1_000_000_000:
+        raise BillingValidationError("مبلغ شهریه پیش‌فرض باید بین ۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان باشد.")
+    if default_due_days < 1 or default_due_days > 365:
+        raise BillingValidationError("مهلت پیش‌فرض پرداخت باید بین ۱ تا ۳۶۵ روز باشد.")
+
+    normalized_card = normalize_card_number(card_number)
+    cleaned_holder = (card_holder_name or "").strip()[:120] or None
+
+    rec = get_or_create_billing_settings(db)
+    rec.default_tuition_amount = int(default_tuition_amount)
+    rec.default_due_days = int(default_due_days)
+    rec.card_number = normalized_card
+    rec.card_holder_name = cleaned_holder
+    rec.sms_amount_in_rials = bool(sms_amount_in_rials)
+    rec.updated_at = now_utc()
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+def rotate_webhook_secret(db: Session) -> BillingSettings:
+    """Generate a new high-entropy webhook secret token for ForApp."""
+    rec = get_or_create_billing_settings(db)
+    rec.webhook_secret = generate_webhook_secret()
+    rec.updated_at = now_utc()
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+def update_student_billing_profile(
+    db: Session,
+    *,
+    student_id: uuid.UUID,
+    billing_mode: str,
+    custom_tuition_amount: Optional[int] = None,
+    custom_due_days: Optional[int] = None,
+) -> User:
+    """Set per-student tuition override mode (`default`, `custom`, or `disabled`)."""
+    student = db.get(User, student_id)
+    if not student or student.role != UserRole.STUDENT:
+        raise BillingNotFoundError("دانش‌آموز مورد نظر یافت نشد.")
+
+    valid_modes = {m.value for m in BillingMode}
+    mode = (billing_mode or "").strip().lower()
+    if mode not in valid_modes:
+        raise BillingValidationError("وضعیت شهریه دانش‌آموز نامعتبر است.")
+
+    parsed_amount: Optional[int] = None
+    if custom_tuition_amount is not None:
+        if custom_tuition_amount < 0 or custom_tuition_amount > 1_000_000_000:
+            raise BillingValidationError("مبلغ شهریه اختصاصی نامعتبر است.")
+        parsed_amount = int(custom_tuition_amount)
+
+    if mode == BillingMode.CUSTOM.value and parsed_amount is None:
+        raise BillingValidationError("در حالت مبلغ اختصاصی، وارد کردن مبلغ الزامی است.")
+
+    parsed_due: Optional[int] = None
+    if custom_due_days is not None:
+        if custom_due_days < 1 or custom_due_days > 365:
+            raise BillingValidationError("مهلت اختصاصی پرداخت باید بین ۱ تا ۳۶۵ روز باشد.")
+        parsed_due = int(custom_due_days)
+
+    student.billing_mode = mode
+    student.custom_tuition_amount = parsed_amount if mode == BillingMode.CUSTOM.value else parsed_amount
+    student.custom_due_days = parsed_due
+    db.commit()
+    db.refresh(student)
+    return student
+
+
+def resolve_student_tuition_plan(
+    student: User,
+    settings: BillingSettings,
+) -> Tuple[bool, int, int]:
+    """Return `(is_billable, base_amount_toman, due_days)` for a student."""
+    mode = (getattr(student, "billing_mode", None) or BillingMode.DEFAULT.value).lower()
+    due_days = (
+        int(student.custom_due_days)
+        if getattr(student, "custom_due_days", None) is not None
+        else int(settings.default_due_days)
+    )
+    if mode == BillingMode.DISABLED.value:
+        return False, 0, due_days
+    if mode == BillingMode.CUSTOM.value and getattr(student, "custom_tuition_amount", None) is not None:
+        return True, int(student.custom_tuition_amount), due_days
+    return True, int(settings.default_tuition_amount), due_days
+
+
+def default_invoice_title(ref_date: Optional[date] = None) -> str:
+    """Return localized Persian period title such as «شهریه آذر ۱۴۰۵»."""
+    target = ref_date or today_local()
+    return f"شهریه {format_jalali_month_year(target)}"
+
+
+def sync_overdue_invoices(db: Session, *, today: Optional[date] = None) -> int:
+    """Mark any pending invoice whose due_date has passed as overdue."""
+    current_day = today or today_local()
+    result = db.execute(
+        update(Invoice)
+        .where(
+            Invoice.status == InvoiceStatus.PENDING.value,
+            Invoice.due_date < current_day,
+        )
+        .values(status=InvoiceStatus.OVERDUE.value, updated_at=now_utc())
+    )
+    if result.rowcount and result.rowcount > 0:
+        db.commit()
+        return int(result.rowcount)
+    return 0
+
+
+def allocate_unique_offset(
+    db: Session,
+    base_amount: int,
+    *,
+    excluded_offsets: Optional[set[int]] = None,
+) -> int:
+    """
+    Pick a 3-digit non-round suffix (`101..999`, excluding multiples of 10)
+    such that `base_amount + offset` does not collide with any open invoice.
+    """
+    open_payables = set(
+        db.execute(
+            select(Invoice.payable_amount).where(
+                Invoice.status.in_(OPEN_INVOICE_STATUSES)
+            )
+        ).scalars().all()
+    )
+    extra_excluded = excluded_offsets or set()
+    candidates = [
+        off
+        for off in VALID_UNIQUE_OFFSETS
+        if off not in extra_excluded and (int(base_amount) + off) not in open_payables
+    ]
+    if not candidates:
+        raise BillingValidationError(
+            "تمام کدهای سه‌رقمی غیررُند برای این مبلغ پایه در صورتحساب‌های باز استفاده شده‌اند."
+        )
+    return secrets.choice(candidates)
+
+
+def issue_invoice_for_student(
+    db: Session,
+    *,
+    student_id: uuid.UUID,
+    title: Optional[str] = None,
+    base_amount: Optional[int] = None,
+    start_date: Optional[date] = None,
+    due_days: Optional[int] = None,
+    notes: Optional[str] = None,
+    respect_disabled: bool = True,
+) -> Invoice:
+    """Issue a new invoice for a student with collision-free 3-digit payable amount."""
+    student = db.get(User, student_id)
+    if not student or student.role != UserRole.STUDENT:
+        raise BillingNotFoundError("دانش‌آموز مورد نظر یافت نشد.")
+
+    settings = get_or_create_billing_settings(db)
+    is_billable, plan_amount, plan_due_days = resolve_student_tuition_plan(student, settings)
+    if respect_disabled and not is_billable:
+        raise BillingValidationError(
+            f"وضعیت شهریه «{student.full_name}» غیرفعال (معاف) است."
+        )
+
+    eff_amount = int(base_amount) if base_amount is not None else plan_amount
+    if eff_amount < 0 or eff_amount > 1_000_000_000:
+        raise BillingValidationError("مبلغ پایه صورتحساب نامعتبر است.")
+
+    eff_start = start_date or today_local()
+    eff_due_days = int(due_days) if due_days is not None else plan_due_days
+    if eff_due_days < 1 or eff_due_days > 365:
+        raise BillingValidationError("مهلت پرداخت باید بین ۱ تا ۳۶۵ روز باشد.")
+
+    eff_due_date = eff_start + timedelta(days=eff_due_days)
+    eff_title = (title or "").strip() or default_invoice_title(eff_start)
+    if len(eff_title) > 150:
+        eff_title = eff_title[:150]
+    cleaned_notes = (notes or "").strip()[:500] or None
+
+    initial_status = (
+        InvoiceStatus.OVERDUE.value
+        if eff_due_date < today_local()
+        else InvoiceStatus.PENDING.value
+    )
+
+    tried_offsets: set[int] = set()
+    last_err: Optional[Exception] = None
+    for _attempt in range(5):
+        offset = allocate_unique_offset(db, eff_amount, excluded_offsets=tried_offsets)
+        tried_offsets.add(offset)
+        invoice = Invoice(
+            student_id=student.id,
+            title=eff_title,
+            base_amount=eff_amount,
+            unique_offset=offset,
+            payable_amount=eff_amount + offset,
+            start_date=eff_start,
+            due_date=eff_due_date,
+            status=initial_status,
+            notes=cleaned_notes,
+        )
+        db.add(invoice)
+        try:
+            db.commit()
+            db.refresh(invoice)
+            return invoice
+        except IntegrityError as exc:
+            db.rollback()
+            last_err = exc
+            continue
+
+    raise BillingValidationError(
+        "خطا در تخصیص مبلغ یکتا به دلیل تداخل هم‌زمان صورتحساب‌ها."
+    ) from last_err
+
+
+def issue_bulk_invoices(
+    db: Session,
+    *,
+    title: Optional[str] = None,
+    start_date: Optional[date] = None,
+    due_days: Optional[int] = None,
+    skip_existing_same_title: bool = True,
+) -> Dict[str, Any]:
+    """Issue invoices for all active non-exempt students according to their billing settings."""
+    eff_start = start_date or today_local()
+    eff_title = (title or "").strip() or default_invoice_title(eff_start)
+    if len(eff_title) > 150:
+        eff_title = eff_title[:150]
+
+    students = list(
+        db.execute(
+            select(User)
+            .where(User.role == UserRole.STUDENT, User.is_active.is_(True))
+            .order_by(User.full_name.asc())
+        ).scalars().all()
+    )
+
+    existing_student_ids: set[uuid.UUID] = set()
+    if skip_existing_same_title:
+        existing_student_ids = set(
+            db.execute(
+                select(Invoice.student_id).where(
+                    Invoice.title == eff_title,
+                    Invoice.status.in_(OPEN_INVOICE_STATUSES),
+                )
+            ).scalars().all()
+        )
+
+    issued: List[Invoice] = []
+    skipped_disabled = 0
+    skipped_existing = 0
+
+    for student in students:
+        if (student.billing_mode or BillingMode.DEFAULT.value) == BillingMode.DISABLED.value:
+            skipped_disabled += 1
+            continue
+        if student.id in existing_student_ids:
+            skipped_existing += 1
+            continue
+        inv = issue_invoice_for_student(
+            db,
+            student_id=student.id,
+            title=eff_title,
+            start_date=eff_start,
+            due_days=due_days,
+            respect_disabled=True,
+        )
+        issued.append(inv)
+
+    return {
+        "title": eff_title,
+        "issued": issued,
+        "issued_count": len(issued),
+        "skipped_disabled": skipped_disabled,
+        "skipped_existing": skipped_existing,
+    }
+
+
+def mark_invoice_paid_manual(
+    db: Session,
+    invoice_id: uuid.UUID,
+    *,
+    notes: Optional[str] = None,
+) -> Invoice:
+    """Manually mark an open invoice as paid by the tutor."""
+    inv = db.get(Invoice, invoice_id)
+    if not inv:
+        raise BillingNotFoundError("صورتحساب یافت نشد.")
+    if inv.status == InvoiceStatus.PAID.value:
+        raise BillingValidationError("این صورتحساب قبلاً پرداخت شده است.")
+    if inv.status == InvoiceStatus.CANCELLED.value:
+        raise BillingValidationError("صورتحساب لغوشده قابل تایید پرداخت نیست.")
+
+    inv.status = InvoiceStatus.PAID.value
+    inv.paid_at = now_utc()
+    inv.payment_method = PaymentMethod.MANUAL_TUTOR.value
+    if notes:
+        inv.notes = notes.strip()[:500]
+    inv.updated_at = now_utc()
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def cancel_invoice(db: Session, invoice_id: uuid.UUID) -> Invoice:
+    """Cancel an unpaid invoice, freeing its unique payable_amount suffix."""
+    inv = db.get(Invoice, invoice_id)
+    if not inv:
+        raise BillingNotFoundError("صورتحساب یافت نشد.")
+    if inv.status == InvoiceStatus.PAID.value:
+        raise BillingValidationError("صورتحساب پرداخت‌شده را نمی‌توان لغو کرد.")
+    if inv.status == InvoiceStatus.CANCELLED.value:
+        return inv
+
+    inv.status = InvoiceStatus.CANCELLED.value
+    inv.updated_at = now_utc()
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def link_sms_to_invoice(
+    db: Session,
+    *,
+    sms_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+) -> Tuple[IncomingPaymentSms, Invoice]:
+    """Manually match an incoming bank SMS (e.g. rounded amount transfer) to an open invoice."""
+    sms = db.get(IncomingPaymentSms, sms_id)
+    if not sms:
+        raise BillingNotFoundError("پیامک بانکی یافت نشد.")
+    if sms.matched_invoice_id is not None:
+        raise BillingValidationError("این پیامک قبلاً به یک صورتحساب متصل شده است.")
+
+    inv = db.get(Invoice, invoice_id)
+    if not inv:
+        raise BillingNotFoundError("صورتحساب انتخاب‌شده یافت نشد.")
+    if inv.status not in OPEN_INVOICE_STATUSES:
+        raise BillingValidationError("فقط صورتحساب‌های در انتظار یا سررسیدگذشته قابل اتصال هستند.")
+
+    inv.status = InvoiceStatus.PAID.value
+    inv.paid_at = now_utc()
+    inv.payment_method = PaymentMethod.SMS_AUTO.value
+    inv.matched_sms_id = sms.id
+    inv.updated_at = now_utc()
+    sms.matched_invoice_id = inv.id
+    db.commit()
+    db.refresh(inv)
+    db.refresh(sms)
+    _emit_tuition_paid_ws_event(inv)
+    return sms, inv
+
+
+def compute_sms_idempotency_hash(
+    *,
+    external_id: Optional[str],
+    sender: Optional[str],
+    raw_text: str,
+    sms_timestamp: Optional[datetime],
+) -> str:
+    """Build deterministic idempotency hash preventing duplicate webhook retries."""
+    ext = (external_id or "").strip()
+    norm_sender = normalize_sms_text(sender or "").strip().lower()
+    norm_body = normalize_sms_text(raw_text or "").strip()
+    bucket_dt = sms_timestamp or now_utc()
+    minute_bucket = bucket_dt.astimezone(timezone.utc).strftime("%Y%m%d%H%M")
+    if ext:
+        material = f"id:{ext}|{norm_sender}|{norm_body}"
+    else:
+        material = f"sms:{norm_sender}|{norm_body}|{minute_bucket}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _parse_sms_timestamp(
+    received_at_raw: Optional[str],
+    received_at_ms: Optional[Any],
+) -> Optional[datetime]:
+    if received_at_ms is not None and str(received_at_ms).strip() != "":
+        try:
+            ms_val = int(received_at_ms)
+            return datetime.fromtimestamp(ms_val / 1000.0, tz=timezone.utc)
+        except Exception:
+            pass
+    if received_at_raw and isinstance(received_at_raw, str):
+        cleaned = received_at_raw.strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(cleaned)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+        except Exception:
+            pass
+    return None
+
+
+def _emit_tuition_paid_ws_event(inv: Invoice) -> None:
+    """Push real-time WebSocket payment confirmation to the student (non-fatal)."""
+    try:
+        from app.services.ws_manager import ws_manager
+
+        payload = {
+            "type": "tuition_paid",
+            "invoice_id": str(inv.id),
+            "student_id": str(inv.student_id),
+            "title": inv.title,
+            "payable_amount": int(inv.payable_amount),
+            "payment_method": inv.payment_method,
+        }
+        ws_manager.emit_to_user_sync(inv.student_id, payload)
+    except Exception:
+        logger.debug("Non-fatal WebSocket emit failure for tuition invoice %s", inv.id)
+
+
+def process_forapp_webhook(
+    db: Session,
+    *,
+    external_id: Optional[str],
+    sender: Optional[str],
+    bank_name: Optional[str],
+    raw_text: str,
+    reported_amount: Optional[int] = None,
+    is_deposit_hint: Optional[bool] = None,
+    received_at_raw: Optional[str] = None,
+    received_at_ms: Optional[Any] = None,
+    is_test: bool = False,
+    raw_payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Validate, deduplicate, parse, store, and auto-match an incoming SMS payload from `forapp-master`.
+    """
+    settings = get_or_create_billing_settings(db)
+    sms_ts = _parse_sms_timestamp(received_at_raw, received_at_ms)
+    cleaned_raw = (raw_text or "").strip()
+    if not cleaned_raw and reported_amount is not None:
+        cleaned_raw = f"amount={reported_amount}"
+
+    idem_hash = compute_sms_idempotency_hash(
+        external_id=external_id,
+        sender=sender,
+        raw_text=cleaned_raw,
+        sms_timestamp=sms_ts,
+    )
+
+    existing = db.execute(
+        select(IncomingPaymentSms).where(IncomingPaymentSms.idempotency_hash == idem_hash)
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {
+            "status": "duplicate",
+            "idempotent": True,
+            "test": bool(existing.is_test),
+            "matched": existing.matched_invoice_id is not None,
+            "matched_invoice_id": str(existing.matched_invoice_id)
+            if existing.matched_invoice_id
+            else None,
+            "sms_id": str(existing.id),
+            "transaction_type": existing.transaction_type,
+            "parsed_amount_toman": existing.parsed_amount_toman,
+        }
+
+    parsed = parse_iranian_bank_sms(
+        cleaned_raw,
+        sms_amount_in_rials=bool(settings.sms_amount_in_rials),
+        fallback_amount=reported_amount,
+        fallback_is_deposit=is_deposit_hint,
+        sender=sender,
+    )
+
+    resolved_bank = (bank_name or "").strip() or parsed.detected_bank
+    sms_row = IncomingPaymentSms(
+        external_id=(external_id or "").strip()[:128] or None,
+        sender=(sender or "").strip()[:100] or None,
+        bank_name=resolved_bank[:100] if resolved_bank else None,
+        raw_text=cleaned_raw,
+        reported_amount_rials=parsed.reported_amount_rials,
+        parsed_amount_toman=parsed.parsed_amount_toman,
+        transaction_type=parsed.transaction_type,
+        matched_invoice_id=None,
+        idempotency_hash=idem_hash,
+        sms_timestamp=sms_ts,
+        is_test=bool(is_test),
+        raw_payload=raw_payload,
+        received_at=now_utc(),
+    )
+
+    db.add(sms_row)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.execute(
+            select(IncomingPaymentSms).where(IncomingPaymentSms.idempotency_hash == idem_hash)
+        ).scalar_one()
+        return {
+            "status": "duplicate",
+            "idempotent": True,
+            "test": bool(existing.is_test),
+            "matched": existing.matched_invoice_id is not None,
+            "matched_invoice_id": str(existing.matched_invoice_id)
+            if existing.matched_invoice_id
+            else None,
+            "sms_id": str(existing.id),
+            "transaction_type": existing.transaction_type,
+            "parsed_amount_toman": existing.parsed_amount_toman,
+        }
+
+    matched_invoice: Optional[Invoice] = None
+    if (
+        not is_test
+        and parsed.transaction_type == SmsTransactionType.DEPOSIT.value
+        and parsed.parsed_amount_toman is not None
+    ):
+        sync_overdue_invoices(db)
+        matched_invoice = db.execute(
+            select(Invoice).where(
+                Invoice.status.in_(OPEN_INVOICE_STATUSES),
+                Invoice.payable_amount == parsed.parsed_amount_toman,
+            )
+        ).scalar_one_or_none()
+
+        if matched_invoice is not None:
+            matched_invoice.status = InvoiceStatus.PAID.value
+            matched_invoice.paid_at = now_utc()
+            matched_invoice.payment_method = PaymentMethod.SMS_AUTO.value
+            matched_invoice.matched_sms_id = sms_row.id
+            matched_invoice.updated_at = now_utc()
+            sms_row.matched_invoice_id = matched_invoice.id
+
+    db.commit()
+    db.refresh(sms_row)
+    if matched_invoice is not None:
+        db.refresh(matched_invoice)
+        _emit_tuition_paid_ws_event(matched_invoice)
+
+    return {
+        "status": "ok",
+        "idempotent": False,
+        "test": bool(is_test),
+        "matched": matched_invoice is not None,
+        "matched_invoice_id": str(matched_invoice.id) if matched_invoice else None,
+        "sms_id": str(sms_row.id),
+        "transaction_type": sms_row.transaction_type,
+        "parsed_amount_toman": sms_row.parsed_amount_toman,
+    }
+
+
+def _enrich_invoice_display(inv: Invoice, today: date) -> Dict[str, Any]:
+    """Return display helpers (split base vs 3-digit suffix, days remaining, formatted dates)."""
+    payable_int = int(inv.payable_amount)
+    suffix_int = int(inv.unique_offset)
+    formatted_full = f"{payable_int:,}"
+    prefix_str = formatted_full[:-3]
+    suffix_str = formatted_full[-3:]
+    days_remaining = (inv.due_date - today).days
+    return {
+        "invoice": inv,
+        "formatted_full": formatted_full,
+        "amount_prefix": prefix_str,
+        "amount_suffix": suffix_str,
+        "suffix_digits": f"{suffix_int:03d}",
+        "days_remaining": days_remaining,
+        "abs_days_overdue": abs(days_remaining) if days_remaining < 0 else 0,
+        "start_date_jalali": format_jalali(inv.start_date),
+        "due_date_jalali": format_jalali(inv.due_date),
+    }
+
+
+def get_student_billing_overview(db: Session, student_id: uuid.UUID) -> Dict[str, Any]:
+    """Return active invoice, open/past invoices, and tutor card details for a student."""
+    sync_overdue_invoices(db)
+    settings = get_or_create_billing_settings(db)
+    today = today_local()
+
+    invoices = list(
+        db.execute(
+            select(Invoice)
+            .where(Invoice.student_id == student_id)
+            .order_by(Invoice.due_date.asc(), Invoice.created_at.desc())
+        ).scalars().all()
+    )
+
+    open_raw = [inv for inv in invoices if inv.status in OPEN_INVOICE_STATUSES]
+    history_raw = [inv for inv in invoices if inv.status not in OPEN_INVOICE_STATUSES]
+
+    open_items = [_enrich_invoice_display(inv, today) for inv in open_raw]
+    history_items = [
+        _enrich_invoice_display(inv, today)
+        for inv in sorted(history_raw, key=lambda i: i.created_at, reverse=True)
+    ]
+
+    return {
+        "settings": settings,
+        "formatted_card_number": format_card_number(settings.card_number),
+        "active_invoice": open_items[0] if open_items else None,
+        "open_invoices": open_items,
+        "history_invoices": history_items,
+        "today": today,
+    }
+
+
+def get_student_due_banner(db: Session, student_id: uuid.UUID) -> Optional[Dict[str, Any]]:
+    """Lightweight check returning urgent open invoice summary for the Student Dashboard banner."""
+    sync_overdue_invoices(db)
+    today = today_local()
+    inv = db.execute(
+        select(Invoice)
+        .where(
+            Invoice.student_id == student_id,
+            Invoice.status.in_(OPEN_INVOICE_STATUSES),
+        )
+        .order_by(Invoice.due_date.asc(), Invoice.created_at.asc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if inv is None:
+        return None
+    return _enrich_invoice_display(inv, today)
+
+
+def get_tutor_billing_workspace(
+    db: Session,
+    *,
+    status_filter: str = "all",
+    sms_filter: str = "all",
+    search: str = "",
+) -> Dict[str, Any]:
+    """Load complete Tutor Billing hub context: settings, student overrides, invoices, and SMS log."""
+    sync_overdue_invoices(db)
+    settings = get_or_create_billing_settings(db)
+    today = today_local()
+
+    students = list(
+        db.execute(
+            select(User)
+            .options(joinedload(User.academic_track))
+            .where(User.role == UserRole.STUDENT)
+            .order_by(User.is_active.desc(), User.full_name.asc())
+        ).scalars().unique().all()
+    )
+
+    open_by_student: Dict[uuid.UUID, int] = {}
+    for st_id, cnt in db.execute(
+        select(Invoice.student_id, func.count(Invoice.id))
+        .where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
+        .group_by(Invoice.student_id)
+    ).all():
+        open_by_student[st_id] = int(cnt or 0)
+
+    student_rows = []
+    for st in students:
+        is_billable, eff_amount, eff_due = resolve_student_tuition_plan(st, settings)
+        student_rows.append(
+            {
+                "student": st,
+                "is_billable": is_billable,
+                "effective_amount": eff_amount,
+                "effective_due_days": eff_due,
+                "open_invoices_count": open_by_student.get(st.id, 0),
+            }
+        )
+
+    inv_stmt = (
+        select(Invoice)
+        .options(joinedload(Invoice.student), joinedload(Invoice.matched_sms))
+        .order_by(Invoice.created_at.desc())
+    )
+    valid_statuses = {s.value for s in InvoiceStatus}
+    cleaned_status = (status_filter or "all").strip().lower()
+    if cleaned_status in valid_statuses:
+        inv_stmt = inv_stmt.where(Invoice.status == cleaned_status)
+    elif cleaned_status == "open":
+        inv_stmt = inv_stmt.where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
+
+    cleaned_search = (search or "").strip()
+    if cleaned_search:
+        like_pat = f"%{cleaned_search}%"
+        inv_stmt = inv_stmt.join(User, User.id == Invoice.student_id).where(
+            or_(
+                User.full_name.ilike(like_pat),
+                User.username.ilike(like_pat),
+                Invoice.title.ilike(like_pat),
+            )
+        )
+
+    invoices = list(db.execute(inv_stmt.limit(200)).scalars().unique().all())
+    invoice_items = [_enrich_invoice_display(inv, today) for inv in invoices]
+
+    # Always provide open invoices for 1-click linking inside the SMS Inspector
+    open_invoices_for_linking = list(
+        db.execute(
+            select(Invoice)
+            .options(joinedload(Invoice.student))
+            .where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
+            .order_by(Invoice.due_date.asc())
+        ).scalars().unique().all()
+    )
+
+    sms_stmt = (
+        select(IncomingPaymentSms)
+        .options(
+            joinedload(IncomingPaymentSms.matched_invoice).joinedload(Invoice.student)
+        )
+        .order_by(IncomingPaymentSms.received_at.desc())
+    )
+    cleaned_sms_filter = (sms_filter or "all").strip().lower()
+    if cleaned_sms_filter == "unmatched_deposits":
+        sms_stmt = sms_stmt.where(
+            IncomingPaymentSms.transaction_type == SmsTransactionType.DEPOSIT.value,
+            IncomingPaymentSms.matched_invoice_id.is_(None),
+            IncomingPaymentSms.is_test.is_(False),
+        )
+    elif cleaned_sms_filter == "matched":
+        sms_stmt = sms_stmt.where(IncomingPaymentSms.matched_invoice_id.is_not(None))
+    elif cleaned_sms_filter == "withdrawals":
+        sms_stmt = sms_stmt.where(
+            IncomingPaymentSms.transaction_type == SmsTransactionType.WITHDRAWAL.value
+        )
+
+    sms_logs = list(db.execute(sms_stmt.limit(100)).scalars().unique().all())
+
+    # Aggregate KPI counters
+    kpis_rows = db.execute(
+        select(Invoice.status, func.count(Invoice.id), func.coalesce(func.sum(Invoice.payable_amount), 0))
+        .group_by(Invoice.status)
+    ).all()
+    status_counts = {s.value: 0 for s in InvoiceStatus}
+    status_sums = {s.value: 0 for s in InvoiceStatus}
+    for st_val, cnt, total_sum in kpis_rows:
+        status_counts[str(st_val)] = int(cnt or 0)
+        status_sums[str(st_val)] = int(total_sum or 0)
+
+    unmatched_deposits_count = int(
+        db.execute(
+            select(func.count(IncomingPaymentSms.id)).where(
+                IncomingPaymentSms.transaction_type == SmsTransactionType.DEPOSIT.value,
+                IncomingPaymentSms.matched_invoice_id.is_(None),
+                IncomingPaymentSms.is_test.is_(False),
+            )
+        ).scalar()
+        or 0
+    )
+
+    return {
+        "settings": settings,
+        "formatted_card_number": format_card_number(settings.card_number),
+        "default_title": default_invoice_title(today),
+        "today": today,
+        "today_jalali": format_jalali(today),
+        "student_rows": student_rows,
+        "invoice_items": invoice_items,
+        "open_invoices_for_linking": open_invoices_for_linking,
+        "sms_logs": sms_logs,
+        "kpis": {
+            "open_count": status_counts["pending"] + status_counts["overdue"],
+            "open_sum": status_sums["pending"] + status_sums["overdue"],
+            "overdue_count": status_counts["overdue"],
+            "paid_count": status_counts["paid"],
+            "paid_sum": status_sums["paid"],
+            "unmatched_deposits_count": unmatched_deposits_count,
+        },
+        "status_filter": cleaned_status,
+        "sms_filter": cleaned_sms_filter,
+        "search": cleaned_search,
+    }

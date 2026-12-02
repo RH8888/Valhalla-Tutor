@@ -46,6 +46,7 @@ from app.services.two_factor_service import (
     pop_flash_recovery_codes,
 )
 from app.services.appearance_service import get_appearance_customizer_context
+from app.services.billing_service import get_student_due_banner
 
 router = APIRouter(
     prefix="/student",
@@ -74,11 +75,13 @@ def get_student_dashboard(
     current_session: UserSession = Depends(get_current_session),
 ):
     dashboard_data = get_student_dashboard_data(db, current_user)
+    due_invoice_banner = get_student_due_banner(db, current_user.id)
     return templates.TemplateResponse(
         request=request,
         name="student/dashboard.html",
         context={
             "data": dashboard_data,
+            "due_invoice_banner": due_invoice_banner,
             "student": current_user,
             "current_user": current_user,
             "current_session": current_session,

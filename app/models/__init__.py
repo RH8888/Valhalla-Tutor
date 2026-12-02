@@ -50,6 +50,15 @@ from app.models.meeting import (
     WeeklyScheduleItem,
 )
 from app.models.settings import CaptchaSettings, TelegramBackupSettings
+from app.models.billing import (
+    BillingMode,
+    BillingSettings,
+    IncomingPaymentSms,
+    Invoice,
+    InvoiceStatus,
+    PaymentMethod,
+    SmsTransactionType,
+)
 from app.models.calendar_integration import (
     CalendarProvider,
     CalendarSyncDirection,
@@ -114,6 +123,13 @@ __all__ = [
     "WeeklyScheduleItem",
     "TelegramBackupSettings",
     "CaptchaSettings",
+    "BillingMode",
+    "BillingSettings",
+    "Invoice",
+    "InvoiceStatus",
+    "PaymentMethod",
+    "SmsTransactionType",
+    "IncomingPaymentSms",
     "CalendarProvider",
     "CalendarSyncDirection",
     "CalendarIntegrationSettings",

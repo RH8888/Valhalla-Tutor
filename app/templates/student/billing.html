@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% block title %}شهریه و پرداخت کارت‌به‌کارت &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div id="student-billing-page" class="max-w-4xl mx-auto space-y-6 pb-16">
+    <!-- Live Payment Notification Banner (hidden until WS event fires) -->
+    <div id="student-payment-live-toast"
+         class="hidden border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 flex items-center gap-2 shadow-sm"
+         style="border-radius: var(--radius-card, 14px);">
+        <span>🎉</span>
+        <span>پرداخت شما همین الان به صورت خودکار تایید شد! در حال بروزرسانی...</span>
+    </div>
+
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider block" style="color: var(--accent, #4f46e5);">
+                کیف‌پول و شهریه
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight" style="color: var(--text-primary, #0f172a);">
+                صورتحساب شهریه و پرداخت کارت‌به‌کارت
+            </h1>
+        </div>
+        <a href="/student/dashboard"
+           class="px-3.5 py-2 border text-xs font-bold transition"
+           style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--accent, #4f46e5); border-radius: var(--radius-button, 12px);">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('dashboard') }}
+        </a>
+    </div>
+
+    {% if msg %}
+    <div class="border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-900"
+         style="border-radius: var(--radius-card, 14px);">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="border border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-bold text-rose-900"
+         style="border-radius: var(--radius-card, 14px);">
+        {{ err }}
+    </div>
+    {% endif %}
+
+    {% if active_invoice %}
+    {% set inv = active_invoice.invoice %}
+    <!-- Apple-Inspired Primary Payment Card -->
+    <section class="border shadow-sm overflow-hidden"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 20px);">
+        <!-- Top Status Strip -->
+        <div class="p-5 sm:p-6 border-b flex flex-wrap items-center justify-between gap-3"
+             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+            <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-lg sm:text-xl font-black" style="color: var(--text-primary, #0f172a);">
+                        {{ inv.title }}
+                    </h2>
+                    {% if inv.status == 'overdue' %}
+                    <span class="px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800"
+                          style="border-radius: var(--radius-badge, 9999px);">
+                        سررسید گذشته
+                    </span>
+                    {% else %}
+                    <span class="px-2.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800"
+                          style="border-radius: var(--radius-badge, 9999px);">
+                        در انتظار پرداخت
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="text-xs flex flex-wrap items-center gap-3" style="color: var(--text-muted, #64748b);">
+                    <span>شروع: <strong style="color: var(--text-secondary, #334155);">{{ active_invoice.start_date_jalali }}</strong></span>
+                    <span>&bull;</span>
+                    <span>سررسید: <strong class="{% if inv.status == 'overdue' %}text-rose-600{% endif %}" style="{% if inv.status != 'overdue' %}color: var(--text-secondary, #334155);{% endif %}">{{ active_invoice.due_date_jalali }}</strong></span>
+                </div>
+            </div>
+
+            <div class="px-3.5 py-2 text-xs font-extrabold tnum"
+                 style="background-color: {% if inv.status == 'overdue' %}rgba(244,63,94,0.12){% else %}var(--accent-soft, rgba(79,70,229,0.12)){% endif %}; color: {% if inv.status == 'overdue' %}#e11d48{% else %}var(--accent, #4f46e5){% endif %}; border-radius: var(--radius-badge, 9999px);">
+                {% if inv.status == 'overdue' %}
+                    {{ active_invoice.abs_days_overdue | fa_digits }} روز از سررسید گذشته
+                {% elif active_invoice.days_remaining == 0 %}
+                    امروز آخرین مهلت پرداخت است
+                {% else %}
+                    مهلت پرداخت: {{ active_invoice.days_remaining | fa_digits }} روز باقی‌مانده
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="p-5 sm:p-8 space-y-6">
+            <!-- Exact Payable Amount Hero Box -->
+            <div class="p-5 sm:p-6 border text-center space-y-4"
+                 style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.06)); border-color: var(--accent, #4f46e5); border-radius: var(--radius-card, 16px);">
+                <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-secondary, #475569);">
+                    مبلغ دقیق قابل واریز (به تومان)
+                </span>
+
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <div class="text-3xl sm:text-5xl font-black tracking-tight tnum bidi-ltr inline-flex items-baseline"
+                         dir="ltr"
+                         style="color: var(--text-primary, #0f172a);">
+                        <span>{{ active_invoice.amount_prefix | fa_digits }}</span><span
+                              class="px-2 py-0.5 mx-0.5 rounded-xl font-black shadow-xs"
+                              style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff);">{{ active_invoice.amount_suffix | fa_digits }}</span>
+                    </div>
+                    <span class="text-base sm:text-lg font-bold" style="color: var(--text-secondary, #475569);">تومان</span>
+                </div>
+
+                <div class="text-xs tnum" style="color: var(--text-muted, #64748b);">
+                    معادل <strong class="bidi-ltr" dir="ltr">{{ (inv.payable_amount * 10) | fa_num }}</strong> ریال در درگاه‌های بانکی
+                </div>
+
+                <!-- Critical Exact-Amount Warning -->
+                <div class="p-3 rounded-xl border text-xs sm:text-sm font-bold leading-relaxed max-w-xl mx-auto"
+                     style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    ⚠ برای تایید خودکار، لطفاً دقیقاً همین مبلغ (به همراه ۳ رقم آخر
+                    <span class="px-1.5 py-0.5 rounded-md font-black tnum"
+                          style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff);">{{ active_invoice.suffix_digits | fa_digits }}</span>)
+                    را کارت‌به‌کارت کنید.
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <button type="button"
+                            data-copy-value="{{ inv.payable_amount }}"
+                            data-copied-label="مبلغ کپی شد ✓"
+                            class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                        📋 کپی مبلغ دقیق (تومان)
+                    </button>
+                    <button type="button"
+                            data-copy-value="{{ inv.payable_amount * 10 }}"
+                            data-copied-label="مبلغ به ریال کپی شد ✓"
+                            class="min-h-[42px] px-4 py-2 border text-xs font-bold transition cursor-pointer"
+                            style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
+                        کپی مبلغ به ریال
+                    </button>
+                </div>
+            </div>
+
+            <!-- Destination Card Details -->
+            <div class="p-5 sm:p-6 border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                 style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+                <div class="space-y-1.5">
+                    <span class="text-xs font-bold block" style="color: var(--text-muted, #64748b);">
+                        شماره کارت مقصد جهت واریز
+                    </span>
+                    {% if formatted_card_number %}
+                    <div class="text-xl sm:text-2xl font-mono font-black tracking-wider bidi-ltr text-start tnum"
+                         dir="ltr"
+                         style="color: var(--text-primary, #0f172a);">
+                        {{ formatted_card_number | fa_digits }}
+                    </div>
+                    {% else %}
+                    <div class="text-sm font-bold text-amber-700">
+                        شماره کارت هنوز در پنل مدرس ثبت نشده است.
+                    </div>
+                    {% endif %}
+                    {% if settings.card_holder_name %}
+                    <div class="text-xs sm:text-sm font-semibold" style="color: var(--text-secondary, #475569);">
+                        به نام: <strong style="color: var(--text-primary, #0f172a);">{{ settings.card_holder_name }}</strong>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if settings.card_number %}
+                <button type="button"
+                        data-copy-value="{{ settings.card_number }}"
+                        data-copied-label="شماره کارت کپی شد ✓"
+                        class="min-h-[44px] px-5 py-2.5 border text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
+                        style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
+                    💳 کپی شماره کارت
+                </button>
+                {% endif %}
+            </div>
+
+            {% if open_invoices | length > 1 %}
+            <div class="text-xs p-3 rounded-xl border"
+                 style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #475569);">
+                شما {{ open_invoices | length | fa_digits }} صورتحساب باز دارید. سایر صورتحساب‌های باز در جدول زیر هم قابل مشاهده هستند.
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% else %}
+    <!-- All Caught Up Card -->
+    <section class="border p-8 sm:p-10 text-center space-y-3 shadow-xs"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 20px);">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-2xl">
+            ✅
+        </div>
+        <h2 class="text-lg sm:text-xl font-black" style="color: var(--text-primary, #0f172a);">
+            در حال حاضر صورتحساب پرداخت‌نشده‌ای ندارید
+        </h2>
+        <p class="text-xs sm:text-sm max-w-md mx-auto" style="color: var(--text-muted, #64748b);">
+            تمام شهریه‌های صادرشده برای شما تسویه شده‌اند یا هنوز دوره جدیدی ثبت نشده است.
+        </p>
+    </section>
+    {% endif %}
+
+    <!-- Past & Additional Invoices Table -->
+    <section class="border shadow-xs overflow-hidden"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+        <div class="p-4 sm:p-5 border-b flex items-center justify-between gap-2"
+             style="border-color: var(--border-subtle, #e2e8f0);">
+            <h3 class="text-base font-black" style="color: var(--text-primary, #0f172a);">تاریخچه صورتحساب‌ها</h3>
+            <span class="text-xs tnum" style="color: var(--text-muted, #64748b);">
+                {{ (open_invoices | length + history_invoices | length) | fa_digits }} مورد
+            </span>
+        </div>
+
+        <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
+            <table class="w-full text-xs sm:text-sm border-collapse min-w-[600px]">
+                <thead>
+                    <tr class="border-b text-[11px] font-bold uppercase"
+                        style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-muted, #64748b);">
+                        <th class="px-4 py-3 text-start">عنوان دوره</th>
+                        <th class="px-3 py-3 text-start">مبلغ قابل پرداخت</th>
+                        <th class="px-3 py-3 text-start">شروع / سررسید</th>
+                        <th class="px-3 py-3 text-start">وضعیت</th>
+                        <th class="px-4 py-3 text-end">تاریخ / روش تایید</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
+                    {% for item in open_invoices + history_invoices %}
+                    {% set inv = item.invoice %}
+                    <tr>
+                        <td class="px-4 py-3 font-bold" style="color: var(--text-primary, #0f172a);">{{ inv.title }}</td>
+                        <td class="px-3 py-3 tnum whitespace-nowrap font-bold" style="color: var(--text-primary, #0f172a);">
+                            {{ item.formatted_full | fa_digits }} تومان
+                        </td>
+                        <td class="px-3 py-3 whitespace-nowrap text-xs" style="color: var(--text-secondary, #475569);">
+                            {{ item.start_date_jalali }} تا {{ item.due_date_jalali }}
+                        </td>
+                        <td class="px-3 py-3 whitespace-nowrap">
+                            {% if inv.status == 'paid' %}
+                            <span class="px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">پرداخت‌شده</span>
+                            {% elif inv.status == 'overdue' %}
+                            <span class="px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">سررسید گذشته</span>
+                            {% elif inv.status == 'cancelled' %}
+                            <span class="px-2.5 py-0.5 text-[11px] font-bold bg-slate-200 text-slate-600 rounded-full">لغو شده</span>
+                            {% else %}
+                            <span class="px-2.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 rounded-full">در انتظار پرداخت</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-end whitespace-nowrap text-xs" style="color: var(--text-muted, #64748b);">
+                            {% if inv.paid_at %}
+                                <div>{{ inv.paid_at | local_dt(current_user.timezone) }}</div>
+                                <div class="text-[10px]">
+                                    {% if inv.payment_method == 'sms_auto' %}تایید خودکار پیامکی{% else %}تایید دستی مدرس{% endif %}
+                                </div>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="px-4 py-8 text-center text-xs" style="color: var(--text-muted, #64748b);">
+                            هنوز صورتحسابی برای شما ثبت نشده است.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script src="/static/js/billing.js?v=20261202" defer></script>
+{% endblock %}

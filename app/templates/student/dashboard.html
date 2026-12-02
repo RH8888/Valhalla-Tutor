@@ -28,6 +28,44 @@
         {% endif %}
     </div>
 
+    {% if due_invoice_banner %}
+    {% set due_inv = due_invoice_banner.invoice %}
+    <div class="border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
+         style="background-color: {% if due_inv.status == 'overdue' %}rgba(244, 63, 94, 0.08){% else %}var(--accent-soft, rgba(79, 70, 229, 0.08)){% endif %}; border-color: {% if due_inv.status == 'overdue' %}rgba(244, 63, 94, 0.35){% else %}var(--accent, #4f46e5){% endif %}; border-radius: var(--radius-card, 16px);">
+        <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-base">💳</span>
+                <span class="text-sm sm:text-base font-black" style="color: var(--text-primary, #0f172a);">
+                    {{ due_inv.title }}
+                </span>
+                {% if due_inv.status == 'overdue' %}
+                <span class="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800" style="border-radius: var(--radius-badge, 9999px);">
+                    سررسید گذشته ({{ due_invoice_banner.abs_days_overdue | fa_digits }} روز تاخیر)
+                </span>
+                {% else %}
+                <span class="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800" style="border-radius: var(--radius-badge, 9999px);">
+                    مهلت پرداخت: {{ due_invoice_banner.days_remaining | fa_digits }} روز باقی‌مانده
+                </span>
+                {% endif %}
+            </div>
+            <p class="text-xs sm:text-sm" style="color: var(--text-secondary, #334155);">
+                مبلغ دقیق قابل پرداخت:
+                <strong class="tnum font-black" style="color: var(--text-primary, #0f172a);">
+                    {{ due_invoice_banner.amount_prefix | fa_digits }}<span class="px-1.5 py-0.5 mx-0.5 font-black" style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: 6px;">{{ due_invoice_banner.amount_suffix | fa_digits }}</span>
+                    تومان
+                </strong>
+                &bull; سررسید: {{ due_invoice_banner.due_date_jalali }}
+            </p>
+        </div>
+        <a href="/student/billing"
+           class="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-bold shadow-xs transition shrink-0"
+           style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+            <span>مشاهده کارت و پرداخت</span>
+            <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+        </a>
+    </div>
+    {% endif %}
+
     {% if data.has_plan %}
     <!-- Active Plan Banner & KPI Tiles -->
     <div class="space-y-4">

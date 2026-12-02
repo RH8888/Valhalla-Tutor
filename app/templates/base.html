@@ -419,6 +419,10 @@
                 <span>{{ _('messages') }}</span>
                 <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
             </a>
+            <a href="/tutor/billing"
+                class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                {{ 'شهریه' if is_rtl() else 'Tuition' }}
+            </a>
             <a href="/tutor/settings"
                 class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('Settings') }}</a>
             {% elif current_user and current_user.role == "STUDENT" %}
@@ -498,6 +502,7 @@
                 </div>
             </div>
             <a href="/student/curriculum" class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('curriculum') }}</a>
+            <a href="/student/billing" class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ 'شهریه' if is_rtl() else 'Tuition' }}</a>
             <a href="/student/chat"
                 class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
                 <span>{{ _('messages') }}</span>
