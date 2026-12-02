@@ -28,7 +28,16 @@ from app.services.analytics_service import (
     get_student_progress_timeline,
     get_student_topic_breakdown,
     get_tutor_cohort_analytics,
+    invalidate_analytics_cache,
 )
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _clear_analytics_cache():
+    invalidate_analytics_cache()
+    yield
+    invalidate_analytics_cache()
 from app.services.auth_service import create_session
 from app.services.user_service import create_student
 
@@ -438,3 +447,65 @@ def test_analytics_edge_cases_zero_and_single_attempt(
     cohort_filtered = get_tutor_cohort_analytics(db_session, subject="NonExistentSubject")
     assert cohort_filtered["summary"]["students_evaluated"] == 0
     assert cohort_filtered["summary"]["cohort_avg_percent"] is None
+
+
+def test_analytics_configurable_thresholds_cache_and_student_search_ui(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+    tutor_session,
+):
+    tut_token, tut_sess = tutor_session
+    peer = create_student(
+        db_session,
+        username="search_target_st",
+        full_name="Zara Searchable",
+        password="Password123!",
+    )
+    _seed_rich_student_assessments(db_session, student_user, peer)
+
+    _auth(client, tut_token)
+
+    # Update thresholds via Tutor System Settings (weak=70, mastered=90, drop=20, ttl=120)
+    save_resp = client.post(
+        "/tutor/settings/system/analytics",
+        data={
+            "csrf_token": tut_sess.csrf_token,
+            "weak_threshold": "70",
+            "mastered_threshold": "90",
+            "drop_threshold": "20",
+            "cache_ttl_seconds": "120",
+        },
+        follow_redirects=False,
+    )
+    assert save_resp.status_code == 303
+
+    # First overview call populates cache (cached=False); second call uses cache (cached=True)
+    ov1 = client.get("/api/tutor/analytics/overview")
+    assert ov1.status_code == 200
+    d1 = ov1.json()
+    assert d1["cached"] is False
+    assert d1["thresholds"]["weak_threshold"] == 70.0
+    assert d1["thresholds"]["mastered_threshold"] == 90.0
+    assert d1["thresholds"]["drop_threshold"] == 20.0
+
+    # Physics was 65% -> under weak_threshold=70, it is now flagged 'needs_focus'
+    topics_map = {t["topic_name"]: t for t in d1["weakest_topics"]}
+    assert topics_map["Physics"]["status"] == "needs_focus"
+
+    ov2 = client.get("/api/tutor/analytics/overview")
+    assert ov2.status_code == 200
+    assert ov2.json()["cached"] is True
+
+    # refresh=1 bypasses cache
+    ov_refresh = client.get("/api/tutor/analytics/overview?refresh=1")
+    assert ov_refresh.status_code == 200
+    assert ov_refresh.json()["cached"] is False
+
+    # Page includes searchable student input instead of giant button wall
+    page = client.get("/tutor/analytics")
+    assert page.status_code == 200
+    assert 'id="vt-student-search"' in page.text
+    assert 'id="vt-student-selector-pills"' not in page.text
+

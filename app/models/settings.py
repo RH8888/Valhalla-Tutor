@@ -93,6 +93,10 @@ class SystemSettings(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=1)
     maintenance_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     maintenance_message: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    analytics_weak_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=60.0, server_default="60.0")
+    analytics_mastered_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=80.0, server_default="80.0")
+    analytics_drop_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=10.0, server_default="10.0")
+    analytics_cache_ttl_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120, server_default="120")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

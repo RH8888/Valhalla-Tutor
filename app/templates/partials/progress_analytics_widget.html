@@ -162,10 +162,12 @@
                     {{ _('Weakest topics below 60% are prioritized first so you know exactly what to review.') }}
                 </p>
             </div>
+            {% set _weak_t = (analytics.thresholds.weak_threshold | int) if analytics.thresholds else 60 %}
+            {% set _mast_t = (analytics.thresholds.mastered_threshold | int) if analytics.thresholds else 80 %}
             <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">{{ _('Needs Focus (<60%)') }}</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">{{ _('Developing (60-79%)') }}</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">{{ _('Mastered (80%+)') }}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">{{ _('Needs Review') }} (&lt;{{ _weak_t }}%)</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">{{ _('Developing') }} ({{ _weak_t }}-{{ _mast_t - 1 }}%)</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">{{ _('Mastered') }} ({{ _mast_t }}%+)</span>
             </div>
         </div>
 

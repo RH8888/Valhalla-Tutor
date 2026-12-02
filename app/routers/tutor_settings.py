@@ -42,6 +42,10 @@ from app.services.system_service import (
     collect_disk_and_uploads_stats,
     set_maintenance_state,
 )
+from app.services.analytics_service import (
+    get_analytics_thresholds,
+    update_analytics_thresholds,
+)
 from app.services.two_factor_service import (
     clear_flash_recovery_codes,
     get_two_factor_context,
@@ -945,6 +949,7 @@ async def get_system_settings_page(
 ):
     disk_stats = await asyncio.to_thread(collect_disk_and_uploads_stats)
     app_stats = collect_db_and_app_stats(db)
+    analytics_thresholds = get_analytics_thresholds(db)
     sessions = list_active_sessions_for_user(
         db,
         current_user.id,
@@ -957,6 +962,7 @@ async def get_system_settings_page(
         context={
             "disk_stats": disk_stats,
             "app_stats": app_stats,
+            "analytics_thresholds": analytics_thresholds,
             "sessions": sessions,
             "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
             "msg": msg,
@@ -981,6 +987,33 @@ def post_toggle_maintenance_mode(
     status_msg = "Maintenance Mode enabled." if is_enabled else "Maintenance Mode disabled."
     return RedirectResponse(
         url=f"/tutor/settings/system?msg={quote(status_msg)}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/system/analytics")
+def post_save_analytics_thresholds(
+    weak_threshold: float = Form(60.0),
+    mastered_threshold: float = Form(80.0),
+    drop_threshold: float = Form(10.0),
+    cache_ttl_seconds: int = Form(120),
+    db: Session = Depends(get_db),
+):
+    try:
+        update_analytics_thresholds(
+            db,
+            weak_threshold=weak_threshold,
+            mastered_threshold=mastered_threshold,
+            drop_threshold=drop_threshold,
+            cache_ttl_seconds=cache_ttl_seconds,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/system?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/tutor/settings/system?msg={quote('Analytics thresholds updated.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 

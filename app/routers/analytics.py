@@ -72,12 +72,13 @@ def get_student_progress_page(
 def api_get_tutor_cohort_overview(
     request: Request,
     subject: Optional[str] = None,
+    refresh: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_tutor),
 ):
     """Return cohort analytics, at-risk students, and weakest topics across students."""
     locale = get_locale_from_request(request)
-    return get_tutor_cohort_analytics(db, subject=subject, locale=locale)
+    return get_tutor_cohort_analytics(db, subject=subject, locale=locale, force_refresh=refresh)
 
 
 @router.get("/api/tutor/analytics/students/{student_id}")
@@ -116,13 +117,14 @@ def get_tutor_analytics_page(
     request: Request,
     student_id: Optional[str] = None,
     subject: Optional[str] = None,
+    refresh: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_tutor),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Render Tutor cohort & individual student progress analytics workspace."""
     locale = get_locale_from_request(request)
-    cohort = get_tutor_cohort_analytics(db, subject=subject, locale=locale)
+    cohort = get_tutor_cohort_analytics(db, subject=subject, locale=locale, force_refresh=refresh)
 
     selected_student = None
     if student_id and student_id.strip():

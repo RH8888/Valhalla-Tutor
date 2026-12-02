@@ -102,6 +102,61 @@
         </div>
     </div>
 
+    <!-- Analytics & At-Risk Thresholds -->
+    <form id="analytics-thresholds" method="POST" action="/tutor/settings/system/analytics" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">{{ _('Analytics & At-Risk Thresholds') }}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    {{ _('Configure what percentages count as Weak, Mastered, At-Risk drop alerts, and how long cohort queries stay cached.') }}
+                </p>
+            </div>
+            <a href="/tutor/analytics" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">
+                📈 {{ _('Open Analytics') }}
+            </a>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1">
+                <label for="weak_threshold" class="block text-xs font-semibold text-slate-700">{{ _('Weak / Needs Review (< %)') }}</label>
+                <input type="number" id="weak_threshold" name="weak_threshold" min="1" max="95" step="1" dir="ltr"
+                       value="{{ analytics_thresholds.weak_threshold | int }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+                <span class="text-[11px] text-slate-400 block">{{ _('Topics and scores below this are flagged weak.') }}</span>
+            </div>
+            <div class="space-y-1">
+                <label for="mastered_threshold" class="block text-xs font-semibold text-slate-700">{{ _('Mastered (>= %)') }}</label>
+                <input type="number" id="mastered_threshold" name="mastered_threshold" min="2" max="100" step="1" dir="ltr"
+                       value="{{ analytics_thresholds.mastered_threshold | int }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+                <span class="text-[11px] text-slate-400 block">{{ _('Topics at or above this show Mastered.') }}</span>
+            </div>
+            <div class="space-y-1">
+                <label for="drop_threshold" class="block text-xs font-semibold text-slate-700">{{ _('Score Drop Alert (>= %)') }}</label>
+                <input type="number" id="drop_threshold" name="drop_threshold" min="1" max="100" step="1" dir="ltr"
+                       value="{{ analytics_thresholds.drop_threshold | int }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+                <span class="text-[11px] text-slate-400 block">{{ _('Flags students whose latest score drops by this much.') }}</span>
+            </div>
+            <div class="space-y-1">
+                <label for="cache_ttl_seconds" class="block text-xs font-semibold text-slate-700">{{ _('Cohort Cache (Seconds)') }}</label>
+                <input type="number" id="cache_ttl_seconds" name="cache_ttl_seconds" min="0" max="3600" step="10" dir="ltr"
+                       value="{{ analytics_thresholds.cache_ttl_seconds | int }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+                <span class="text-[11px] text-slate-400 block">{{ _('Reduces database load on repeated visits (0 = off).') }}</span>
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">
+                {{ _('Save Analytics Settings') }}
+            </button>
+        </div>
+    </form>
+
     <!-- Maintenance Mode Control -->
     <form method="POST" action="/tutor/settings/system/maintenance" class="bg-white rounded-2xl border {% if app_stats.maintenance_enabled %}border-amber-300{% else %}border-slate-200{% endif %} shadow-xs p-5 sm:p-6 space-y-4">
         <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">

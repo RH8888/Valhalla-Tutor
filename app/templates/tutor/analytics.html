@@ -2,13 +2,23 @@
 {% block title %}{{ _('Cohort & Student Analytics') }} - {{ _('app_name') }}{% endblock %}
 
 {% block content %}
+{% set _weak_t = (cohort.thresholds.weak_threshold | int) if cohort.thresholds else 60 %}
+{% set _drop_t = (cohort.thresholds.drop_threshold | int) if cohort.thresholds else 10 %}
 <div class="max-w-6xl mx-auto space-y-6 pb-12">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-black tracking-tight text-slate-900">{{ _('Cohort Analytics & Student Progress') }}</h1>
             <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('Spot declining scores early, discover weak topics across the cohort, and drill into any student trajectory.') }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="/tutor/analytics?refresh=1{% if selected_student %}&student_id={{ selected_student.id }}{% endif %}"
+               class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                🔄 {{ _('Refresh') }}
+            </a>
+            <a href="/tutor/settings/system#analytics-thresholds"
+               class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                ⚙️ {{ _('Thresholds') }}
+            </a>
             <a href="/tutor/exams"
                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
                 {{ _('external_exams') }}
@@ -51,7 +61,9 @@
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
                     <h2 class="text-base font-bold text-slate-900">{{ _('At-Risk & Declining Students') }}</h2>
-                    <p class="text-xs text-slate-500">{{ _('Students with a >= 10% recent score drop or scoring below 60%.') }}</p>
+                    <p class="text-xs text-slate-500">
+                        {{ _('Flagged when score drops') }} &ge;{{ _drop_t | fa_digits }}% {{ _('or falls below') }} {{ _weak_t | fa_digits }}%
+                    </p>
                 </div>
             </div>
 
@@ -61,15 +73,15 @@
                 <button type="button"
                         data-select-student-id="{{ st.student_id }}"
                         data-select-student-name="{{ st.full_name }}"
-                        class="vt-tutor-student-btn w-full text-start p-3 rounded-xl border border-rose-200 bg-rose-50/40 hover:bg-rose-50 flex items-center justify-between gap-3 transition">
+                        class="vt-tutor-student-btn w-full text-start p-3 rounded-xl border border-rose-200 bg-rose-50/40 hover:bg-rose-50 flex items-center justify-between gap-3 transition cursor-pointer">
                     <div class="min-w-0">
                         <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">{{ st.full_name }}</div>
                         <div class="text-[11px] text-rose-700 flex flex-wrap gap-1.5 mt-0.5">
                             {% if 'score_drop_10pct' in st.risk_reasons %}
-                            <span>{{ _('Dropped >= 10%') }}</span>
+                            <span>{{ _('Drop') }} &ge;{{ _drop_t | fa_digits }}%</span>
                             {% endif %}
                             {% if 'below_60_threshold' in st.risk_reasons %}
-                            <span>{{ _('Below 60%') }}</span>
+                            <span>&lt;{{ _weak_t | fa_digits }}%</span>
                             {% endif %}
                         </div>
                     </div>
@@ -121,28 +133,29 @@
         </section>
     </div>
 
-    <!-- All Students Switcher + Individual Student Drill-Down -->
+    <!-- Searchable Student Picker + Individual Student Drill-Down -->
     {% if cohort.students_overview %}
     <div class="space-y-4 pt-2">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs font-bold text-slate-500">{{ _('Inspect Student:') }}</span>
-                <div class="flex flex-wrap gap-1.5" id="vt-student-selector-pills">
-                    {% for st in cohort.students_overview %}
-                    {% set is_sel = (selected_student and (selected_student.id | string) == st.student_id) %}
-                    <button type="button"
-                            data-select-student-id="{{ st.student_id }}"
-                            data-select-student-name="{{ st.full_name }}"
-                            class="vt-tutor-student-btn px-3 py-1.5 rounded-xl border text-xs font-bold transition {% if is_sel %}bg-indigo-600 text-white border-indigo-600{% else %}bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300{% endif %}">
-                        {{ st.full_name }}
-                        {% if st.is_at_risk %}<span class="ms-1 text-[10px]">⚠️</span>{% endif %}
-                    </button>
-                    {% endfor %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative">
+            <div class="flex items-center gap-3 flex-1 min-w-0 relative">
+                <label for="vt-student-search" class="text-xs font-bold text-slate-600 shrink-0">{{ _('Inspect Student:') }}</label>
+                <div class="relative flex-1 max-w-md">
+                    <input type="search"
+                           id="vt-student-search"
+                           autocomplete="off"
+                           placeholder="{{ _('Search student by name or username...') }}"
+                           class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500">
+                    <div id="vt-student-search-results"
+                         class="hidden absolute start-0 end-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto divide-y divide-slate-100">
+                    </div>
                 </div>
             </div>
-            <span class="text-xs font-bold text-indigo-600" id="vt-selected-student-banner">
-                {% if selected_student %}{{ selected_student.full_name }}{% endif %}
-            </span>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="text-[11px] font-semibold text-slate-400">{{ _('Showing:') }}</span>
+                <span class="px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-700" id="vt-selected-student-banner">
+                    {% if selected_student %}{{ selected_student.full_name }}{% endif %}
+                </span>
+            </div>
         </div>
 
         {% if student_analytics and selected_student %}
@@ -154,26 +167,94 @@
     {% endif %}
 </div>
 
+<script type="application/json" id="vt-cohort-students-data">
+{{ cohort.students_overview | tojson }}
+</script>
+
 <script>
 (function () {
+    const dataEl = document.getElementById('vt-cohort-students-data');
+    const searchInput = document.getElementById('vt-student-search');
+    const resultsBox = document.getElementById('vt-student-search-results');
     const banner = document.getElementById('vt-selected-student-banner');
+    const students = dataEl ? JSON.parse(dataEl.textContent || '[]') : [];
+
+    function selectStudent(stId, stName) {
+        if (!stId || typeof window.vtLoadStudentProgress !== 'function') return;
+        if (banner) banner.textContent = stName || '';
+        if (resultsBox) resultsBox.classList.add('hidden');
+        if (searchInput) searchInput.value = '';
+        window.vtLoadStudentProgress('/api/tutor/analytics/students/' + encodeURIComponent(stId), 'all');
+    }
+
+    function renderSearchResults(query) {
+        if (!resultsBox) return;
+        const q = (query || '').trim().toLowerCase();
+        const matches = students.filter(function (s) {
+            if (!q) return true;
+            return (s.full_name && s.full_name.toLowerCase().includes(q)) ||
+                   (s.username && s.username.toLowerCase().includes(q));
+        }).slice(0, 10);
+
+        resultsBox.textContent = '';
+        if (!matches.length) {
+            const empty = document.createElement('div');
+            empty.className = 'px-3.5 py-2.5 text-xs text-slate-400';
+            empty.textContent = '—';
+            resultsBox.appendChild(empty);
+            resultsBox.classList.remove('hidden');
+            return;
+        }
+
+        matches.forEach(function (st) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-start px-3.5 py-2.5 hover:bg-indigo-50 flex items-center justify-between gap-2 text-xs transition cursor-pointer';
+
+            const left = document.createElement('div');
+            left.className = 'min-w-0';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'font-bold text-slate-900 truncate';
+            nameEl.textContent = st.full_name + (st.is_at_risk ? ' ⚠️' : '');
+            const userEl = document.createElement('div');
+            userEl.className = 'text-[10px] text-slate-400 font-mono bidi-ltr';
+            userEl.textContent = '@' + st.username;
+            left.appendChild(nameEl);
+            left.appendChild(userEl);
+
+            const right = document.createElement('span');
+            right.className = 'font-mono font-bold text-indigo-600 shrink-0';
+            right.textContent = st.latest_percent !== null && st.latest_percent !== undefined ? (st.latest_percent + '%') : '—';
+
+            btn.appendChild(left);
+            btn.appendChild(right);
+            btn.addEventListener('click', function () {
+                selectStudent(st.student_id, st.full_name);
+            });
+            resultsBox.appendChild(btn);
+        });
+        resultsBox.classList.remove('hidden');
+    }
+
+    if (searchInput && resultsBox) {
+        searchInput.addEventListener('focus', function () {
+            renderSearchResults(searchInput.value);
+        });
+        searchInput.addEventListener('input', function () {
+            renderSearchResults(searchInput.value);
+        });
+        document.addEventListener('click', function (e) {
+            if (!searchInput.contains(e.target) && !resultsBox.contains(e.target)) {
+                resultsBox.classList.add('hidden');
+            }
+        });
+    }
+
     document.querySelectorAll('.vt-tutor-student-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
             const stId = btn.getAttribute('data-select-student-id');
             const stName = btn.getAttribute('data-select-student-name') || '';
-            if (!stId || typeof window.vtLoadStudentProgress !== 'function') return;
-
-            document.querySelectorAll('#vt-student-selector-pills .vt-tutor-student-btn').forEach(function (pill) {
-                const active = pill.getAttribute('data-select-student-id') === stId;
-                pill.classList.toggle('bg-indigo-600', active);
-                pill.classList.toggle('text-white', active);
-                pill.classList.toggle('border-indigo-600', active);
-                pill.classList.toggle('bg-slate-50', !active);
-                pill.classList.toggle('text-slate-700', !active);
-                pill.classList.toggle('border-slate-200', !active);
-            });
-            if (banner) banner.textContent = stName;
-            window.vtLoadStudentProgress('/api/tutor/analytics/students/' + encodeURIComponent(stId), 'all');
+            selectStudent(stId, stName);
         });
     });
 })();
