@@ -1,0 +1,665 @@
+{% set _is_fa = (get_locale() == 'fa') %}
+<div id="vt-progress-widget"
+     class="space-y-6"
+     data-api-endpoint="{{ analytics_api_endpoint }}">
+    <!-- Header + Subject Filter Pills -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border pb-4 p-5"
+         style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+        <div class="space-y-1">
+            <h2 class="text-lg sm:text-xl font-black tracking-tight" style="color: var(--text-primary, #0f172a);">
+                {{ _('Progress Trajectory & Topic Analysis') }}
+            </h2>
+            <p class="text-xs sm:text-sm" style="color: var(--text-secondary, #475569);">
+                {{ _('Track score momentum across assessments and pinpoint topics needing targeted review.') }}
+            </p>
+        </div>
+
+        <!-- Subject Filter Pills -->
+        <div id="vt-subject-pills" class="flex flex-wrap items-center gap-2">
+            <button type="button"
+                    data-subject="all"
+                    class="vt-subj-pill px-3.5 py-1.5 text-xs font-bold border transition"
+                    style="border-radius: var(--radius-badge, 9999px);">
+                {{ _('All Subjects') }}
+            </button>
+            {% for subj in analytics.available_subjects %}
+            <button type="button"
+                    data-subject="{{ subj }}"
+                    class="vt-subj-pill px-3.5 py-1.5 text-xs font-bold border transition"
+                    style="border-radius: var(--radius-badge, 9999px);">
+                {{ subj }}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- KPI Summary Strip (3 Apple Health-Style Metric Cards) -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <!-- Card 1: Overall / Current Average -->
+        <div class="border p-5 space-y-2 transition"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted, #64748b);">
+                    {{ _('Overall Average') }}
+                </span>
+                <span class="px-2 py-0.5 text-[11px] font-bold tnum"
+                      id="vt-kpi-attempts"
+                      style="background-color: var(--accent-soft, rgba(59,130,246,0.12)); color: var(--accent, #3b82f6); border-radius: var(--radius-badge, 9999px);">
+                    —
+                </span>
+            </div>
+            <div class="text-3xl font-black tracking-tight tnum bidi-ltr text-start"
+                 id="vt-kpi-avg"
+                 style="color: var(--text-primary, #0f172a);">—</div>
+            <div class="text-xs" style="color: var(--text-muted, #64748b);" id="vt-kpi-best">—</div>
+        </div>
+
+        <!-- Card 2: Change vs Previous Attempt -->
+        <div class="border p-5 space-y-2 transition"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted, #64748b);">
+                    {{ _('Change vs. Previous') }}
+                </span>
+                <span id="vt-kpi-trend-pill"
+                      class="px-2.5 py-0.5 text-[11px] font-bold"
+                      style="border-radius: var(--radius-badge, 9999px);">
+                    —
+                </span>
+            </div>
+            <div class="text-3xl font-black tracking-tight tnum bidi-ltr text-start"
+                 id="vt-kpi-delta"
+                 style="color: var(--text-primary, #0f172a);">—</div>
+            <div class="text-xs" style="color: var(--text-muted, #64748b);" id="vt-kpi-latest">—</div>
+        </div>
+
+        <!-- Card 3: Strongest / Weakest Topic -->
+        <div class="border p-5 space-y-2.5 transition"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+            <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-muted, #64748b);">
+                {{ _('Strongest & Weakest Topic') }}
+            </span>
+            <div class="space-y-1.5 text-xs">
+                <div class="flex items-center justify-between gap-2 p-2 rounded-lg"
+                     style="background-color: var(--bg-surface-elevated, #f8fafc);">
+                    <span class="font-semibold text-emerald-600 truncate" id="vt-kpi-strongest-name">—</span>
+                    <span class="font-mono font-bold text-emerald-600 tnum shrink-0" id="vt-kpi-strongest-pct"></span>
+                </div>
+                <div class="flex items-center justify-between gap-2 p-2 rounded-lg"
+                     style="background-color: var(--bg-surface-elevated, #f8fafc);">
+                    <span class="font-semibold text-rose-600 truncate" id="vt-kpi-weakest-name">—</span>
+                    <span class="font-mono font-bold text-rose-600 tnum shrink-0" id="vt-kpi-weakest-pct"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Progress Trend SVG Chart -->
+    <section class="border p-5 sm:p-6 space-y-4"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold" style="color: var(--text-primary, #0f172a);">
+                    {{ _('Score Trend Curve') }}
+                </h3>
+                <p class="text-xs" style="color: var(--text-muted, #64748b);">
+                    {{ _('Hover or tap any point to inspect the exact assessment score, date, and moving average.') }}
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-[11px] font-semibold" style="color: var(--text-secondary, #475569);">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-3 h-1 rounded-full inline-block" style="background-color: var(--accent, #3b82f6);"></span>
+                    {{ _('Your Score') }}
+                </span>
+                <span class="inline-flex items-center gap-1.5" id="vt-legend-rolling">
+                    <span class="w-3 h-0.5 inline-block border-b-2 border-dotted" style="border-color: #10b981;"></span>
+                    {{ _('Moving Avg (3)') }}
+                </span>
+                <span class="inline-flex items-center gap-1.5" id="vt-legend-class">
+                    <span class="w-3 h-0.5 inline-block border-b-2 border-dashed" style="border-color: var(--text-muted, #94a3b8);"></span>
+                    {{ _('Group Average') }}
+                </span>
+            </div>
+        </div>
+
+        <!-- SVG Container + Floating Tooltip -->
+        <div id="vt-chart-stage" class="relative w-full">
+            <div id="vt-chart-tooltip"
+                 class="hidden pointer-events-none absolute z-20 px-3 py-2 border shadow-lg text-xs max-w-[230px]"
+                 style="background-color: var(--bg-surface-elevated, #ffffff); border-color: var(--border-strong, #cbd5e1); color: var(--text-primary, #0f172a); border-radius: var(--radius-input, 10px);">
+                <div class="font-bold truncate" id="vt-tt-title"></div>
+                <div class="text-[11px]" id="vt-tt-meta" style="color: var(--text-muted, #64748b);"></div>
+                <div class="mt-1 font-mono font-black tnum" id="vt-tt-score" style="color: var(--accent, #3b82f6);"></div>
+                <div class="text-[11px] tnum" id="vt-tt-extra" style="color: var(--text-secondary, #475569);"></div>
+            </div>
+
+            <div id="vt-svg-holder" class="w-full overflow-hidden"></div>
+
+            <!-- Friendly Empty State (< 2 graded exams) -->
+            <div id="vt-chart-empty"
+                 class="hidden rounded-xl border border-dashed p-8 sm:p-10 text-center space-y-2"
+                 style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #cbd5e1);">
+                <div class="text-3xl">📈</div>
+                <h4 class="text-sm sm:text-base font-bold" style="color: var(--text-primary, #0f172a);" id="vt-empty-title">
+                    {{ _('Not enough graded exams for a trend curve yet') }}
+                </h4>
+                <p class="text-xs max-w-md mx-auto leading-relaxed" style="color: var(--text-muted, #64748b);" id="vt-empty-desc">
+                    {{ _('Complete at least 2 graded exams or report cards to unlock your chronological trajectory chart.') }}
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Topic / Chapter Mastery Breakdown -->
+    <section class="border p-5 sm:p-6 space-y-4"
+             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
+            <div>
+                <h3 class="text-base font-bold" style="color: var(--text-primary, #0f172a);">
+                    {{ _('Topic & Subject Mastery Breakdown') }}
+                </h3>
+                <p class="text-xs" style="color: var(--text-muted, #64748b);">
+                    {{ _('Weakest topics below 60% are prioritized first so you know exactly what to review.') }}
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">{{ _('Needs Focus (<60%)') }}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">{{ _('Developing (60-79%)') }}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">{{ _('Mastered (80%+)') }}</span>
+            </div>
+        </div>
+
+        <div id="vt-topics-list" class="space-y-3"></div>
+
+        <div id="vt-topics-empty"
+             class="hidden rounded-xl border border-dashed p-6 text-center text-xs"
+             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #cbd5e1); color: var(--text-muted, #64748b);">
+            {{ _('No topic or section mastery records found for this filter yet.') }}
+        </div>
+    </section>
+</div>
+
+<script type="application/json" id="vt-analytics-bootstrap">
+{{ {
+    "is_fa": _is_fa,
+    "initial": analytics,
+    "labels": {
+        "all_subjects": _("All Subjects"),
+        "attempts_suffix": _("assessments"),
+        "best_prefix": _("Peak Score:"),
+        "latest_prefix": _("Latest Score:"),
+        "no_data": _("No data yet"),
+        "improving": _("Improving"),
+        "steady": _("Steady"),
+        "declining": _("Declining"),
+        "insufficient_data": _("Starter"),
+        "mastered": _("Mastered"),
+        "developing": _("Developing"),
+        "needs_focus": _("Needs Review"),
+        "group_avg": _("Group Avg"),
+        "moving_avg": _("Moving Avg"),
+        "questions_answered": _("correct / total"),
+        "single_exam_note": _("1 graded assessment recorded so far. One more unlocks your trajectory curve."),
+        "zero_exam_note": _("Complete at least 2 graded exams or report cards to unlock your chronological trajectory chart.")
+    }
+} | tojson }}
+</script>
+
+<script>
+(function () {
+    const root = document.getElementById('vt-progress-widget');
+    const bootstrapEl = document.getElementById('vt-analytics-bootstrap');
+    if (!root || !bootstrapEl) return;
+
+    const BOOT = JSON.parse(bootstrapEl.textContent || '{}');
+    const L = BOOT.labels || {};
+    const IS_FA = Boolean(BOOT.is_fa);
+    let currentData = BOOT.initial || {};
+
+    function toDigits(val) {
+        const s = String(val);
+        if (!IS_FA) return s;
+        return s.replace(/[0-9]/g, function (d) {
+            return '۰۱۲۳۴۵۶۷۸۹'[Number(d)];
+        });
+    }
+
+    function fmtPct(val) {
+        if (val === null || val === undefined) return '—';
+        const rounded = Math.round(Number(val) * 10) / 10;
+        return toDigits(rounded) + (IS_FA ? '٪' : '%');
+    }
+
+    function pillStyle(isActive) {
+        return {
+            backgroundColor: isActive ? 'var(--accent, #3b82f6)' : 'var(--bg-surface-elevated, #f8fafc)',
+            color: isActive ? 'var(--accent-contrast, #ffffff)' : 'var(--text-secondary, #475569)',
+            borderColor: isActive ? 'var(--accent, #3b82f6)' : 'var(--border-subtle, #cbd5e1)'
+        };
+    }
+
+    function renderSubjectPills(data) {
+        const holder = document.getElementById('vt-subject-pills');
+        if (!holder) return;
+        const selected = data.selected_subject || 'all';
+        const subjects = data.available_subjects || [];
+
+        holder.textContent = '';
+
+        function makeBtn(subVal, label) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.subject = subVal;
+            btn.textContent = label;
+            btn.className = 'vt-subj-pill px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer';
+            btn.style.borderRadius = 'var(--radius-badge, 9999px)';
+            const st = pillStyle(selected === subVal);
+            btn.style.backgroundColor = st.backgroundColor;
+            btn.style.color = st.color;
+            btn.style.borderColor = st.borderColor;
+            btn.addEventListener('click', function () {
+                loadProgress(subVal);
+            });
+            return btn;
+        }
+
+        holder.appendChild(makeBtn('all', L.all_subjects || 'All Subjects'));
+        subjects.forEach(function (subj) {
+            holder.appendChild(makeBtn(subj, subj));
+        });
+    }
+
+    function renderKpis(data) {
+        const kpis = data.kpis || {};
+        const avgEl = document.getElementById('vt-kpi-avg');
+        const attEl = document.getElementById('vt-kpi-attempts');
+        const bestEl = document.getElementById('vt-kpi-best');
+        const deltaEl = document.getElementById('vt-kpi-delta');
+        const latestEl = document.getElementById('vt-kpi-latest');
+        const trendEl = document.getElementById('vt-kpi-trend-pill');
+        const strName = document.getElementById('vt-kpi-strongest-name');
+        const strPct = document.getElementById('vt-kpi-strongest-pct');
+        const weakName = document.getElementById('vt-kpi-weakest-name');
+        const weakPct = document.getElementById('vt-kpi-weakest-pct');
+
+        if (attEl) attEl.textContent = toDigits(kpis.attempts_count || 0) + ' ' + (L.attempts_suffix || 'assessments');
+        if (avgEl) avgEl.textContent = kpis.current_avg_percent !== null && kpis.current_avg_percent !== undefined ? fmtPct(kpis.current_avg_percent) : '—';
+        if (bestEl) {
+            bestEl.textContent = kpis.best_percent !== null && kpis.best_percent !== undefined
+                ? (L.best_prefix || 'Peak:') + ' ' + fmtPct(kpis.best_percent)
+                : (L.no_data || 'No data yet');
+        }
+
+        if (deltaEl) {
+            if (kpis.delta_percent === null || kpis.delta_percent === undefined) {
+                deltaEl.textContent = '—';
+            } else {
+                const sign = kpis.delta_percent > 0 ? '+' : '';
+                deltaEl.textContent = sign + fmtPct(kpis.delta_percent);
+            }
+        }
+        if (latestEl) {
+            latestEl.textContent = kpis.latest_percent !== null && kpis.latest_percent !== undefined
+                ? (L.latest_prefix || 'Latest:') + ' ' + fmtPct(kpis.latest_percent)
+                : (L.no_data || 'No data yet');
+        }
+
+        if (trendEl) {
+            const st = kpis.trend_status || 'insufficient_data';
+            trendEl.textContent = L[st] || st;
+            if (st === 'improving') {
+                trendEl.className = 'px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800';
+            } else if (st === 'declining') {
+                trendEl.className = 'px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800';
+            } else {
+                trendEl.className = 'px-2.5 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-700';
+            }
+        }
+
+        const strong = data.strongest_topic;
+        const weak = data.weakest_topic;
+        if (strName) strName.textContent = strong ? strong.topic_name : '—';
+        if (strPct) strPct.textContent = strong ? fmtPct(strong.accuracy_percent) : '';
+        if (weakName) weakName.textContent = weak ? weak.topic_name : '—';
+        if (weakPct) weakPct.textContent = weak ? fmtPct(weak.accuracy_percent) : '';
+    }
+
+    function renderSvgChart(data) {
+        const svgHolder = document.getElementById('vt-svg-holder');
+        const emptyBox = document.getElementById('vt-chart-empty');
+        const emptyDesc = document.getElementById('vt-empty-desc');
+        const tooltip = document.getElementById('vt-chart-tooltip');
+        if (!svgHolder || !emptyBox) return;
+
+        svgHolder.textContent = '';
+        if (tooltip) tooltip.classList.add('hidden');
+
+        const pts = data.timeline || [];
+        if (pts.length < 2) {
+            emptyBox.classList.remove('hidden');
+            if (emptyDesc) {
+                emptyDesc.textContent = pts.length === 1
+                    ? (L.single_exam_note || '')
+                    : (L.zero_exam_note || '');
+            }
+            return;
+        }
+        emptyBox.classList.add('hidden');
+
+        const NS = 'http://www.w3.org/2000/svg';
+        const W = 760;
+        const H = 260;
+        const padL = 44;
+        const padR = 24;
+        const padT = 22;
+        const padB = 38;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        svg.setAttribute('class', 'w-full h-56 sm:h-64 overflow-visible select-none');
+        svg.setAttribute('role', 'img');
+
+        // Gradient definition bound to CSS accent variables
+        const defs = document.createElementNS(NS, 'defs');
+        const grad = document.createElementNS(NS, 'linearGradient');
+        grad.setAttribute('id', 'vtScoreAreaGrad');
+        grad.setAttribute('x1', '0');
+        grad.setAttribute('y1', '0');
+        grad.setAttribute('x2', '0');
+        grad.setAttribute('y2', '1');
+        const stop1 = document.createElementNS(NS, 'stop');
+        stop1.setAttribute('offset', '0%');
+        stop1.setAttribute('stop-color', 'var(--accent, #3b82f6)');
+        stop1.setAttribute('stop-opacity', '0.28');
+        const stop2 = document.createElementNS(NS, 'stop');
+        stop2.setAttribute('offset', '100%');
+        stop2.setAttribute('stop-color', 'var(--accent, #3b82f6)');
+        stop2.setAttribute('stop-opacity', '0.0');
+        grad.appendChild(stop1);
+        grad.appendChild(stop2);
+        defs.appendChild(grad);
+        svg.appendChild(defs);
+
+        function yPos(pct) {
+            const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+            return padT + plotH - (clamped / 100.0) * plotH;
+        }
+        function xPos(idx) {
+            if (pts.length === 1) return padL + plotW / 2;
+            return padL + (idx / (pts.length - 1)) * plotW;
+        }
+
+        // Horizontal Y grid lines at 0, 25, 50, 75, 100
+        [0, 25, 50, 75, 100].forEach(function (tick) {
+            const y = yPos(tick);
+            const line = document.createElementNS(NS, 'line');
+            line.setAttribute('x1', String(padL));
+            line.setAttribute('x2', String(W - padR));
+            line.setAttribute('y1', String(y));
+            line.setAttribute('y2', String(y));
+            line.setAttribute('stroke', 'var(--border-subtle, #e2e8f0)');
+            line.setAttribute('stroke-width', tick === 60 ? '1.5' : '1');
+            svg.appendChild(line);
+
+            const txt = document.createElementNS(NS, 'text');
+            txt.setAttribute('x', String(padL - 8));
+            txt.setAttribute('y', String(y + 3.5));
+            txt.setAttribute('text-anchor', 'end');
+            txt.setAttribute('font-size', '10');
+            txt.setAttribute('fill', 'var(--text-muted, #64748b)');
+            txt.textContent = fmtPct(tick);
+            svg.appendChild(txt);
+        });
+
+        function buildSmoothPath(coords) {
+            if (!coords.length) return '';
+            if (coords.length === 1) return 'M ' + coords[0][0] + ' ' + coords[0][1];
+            let d = 'M ' + coords[0][0].toFixed(1) + ' ' + coords[0][1].toFixed(1);
+            for (let i = 0; i < coords.length - 1; i++) {
+                const p0 = coords[i];
+                const p1 = coords[i + 1];
+                const mx = ((p0[0] + p1[0]) / 2).toFixed(1);
+                d += ' C ' + mx + ' ' + p0[1].toFixed(1) + ', ' + mx + ' ' + p1[1].toFixed(1) + ', ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1);
+            }
+            return d;
+        }
+
+        const scoreCoords = pts.map(function (pt, idx) {
+            return [xPos(idx), yPos(pt.score_percent)];
+        });
+        const rollingCoords = pts.map(function (pt, idx) {
+            return [xPos(idx), yPos(pt.rolling_avg_percent)];
+        });
+
+        // Optional dashed group average baseline across available peer scores
+        const classCoords = [];
+        pts.forEach(function (pt, idx) {
+            if (pt.class_avg_percent !== null && pt.class_avg_percent !== undefined) {
+                classCoords.push([xPos(idx), yPos(pt.class_avg_percent)]);
+            }
+        });
+        if (classCoords.length >= 2) {
+            const clsPath = document.createElementNS(NS, 'path');
+            clsPath.setAttribute('d', buildSmoothPath(classCoords));
+            clsPath.setAttribute('fill', 'none');
+            clsPath.setAttribute('stroke', 'var(--text-muted, #94a3b8)');
+            clsPath.setAttribute('stroke-width', '2');
+            clsPath.setAttribute('stroke-dasharray', '5 5');
+            svg.appendChild(clsPath);
+        }
+
+        // Smooth Area Under Student Curve
+        const lineD = buildSmoothPath(scoreCoords);
+        const areaD = lineD + ' L ' + scoreCoords[scoreCoords.length - 1][0].toFixed(1) + ' ' + (padT + plotH) +
+            ' L ' + scoreCoords[0][0].toFixed(1) + ' ' + (padT + plotH) + ' Z';
+        const areaPath = document.createElementNS(NS, 'path');
+        areaPath.setAttribute('d', areaD);
+        areaPath.setAttribute('fill', 'url(#vtScoreAreaGrad)');
+        svg.appendChild(areaPath);
+
+        // Rolling 3-point average dotted line
+        if (rollingCoords.length >= 2) {
+            const rollPath = document.createElementNS(NS, 'path');
+            rollPath.setAttribute('d', buildSmoothPath(rollingCoords));
+            rollPath.setAttribute('fill', 'none');
+            rollPath.setAttribute('stroke', '#10b981');
+            rollPath.setAttribute('stroke-width', '1.8');
+            rollPath.setAttribute('stroke-dasharray', '2 4');
+            svg.appendChild(rollPath);
+        }
+
+        // Main student score curve
+        const linePath = document.createElementNS(NS, 'path');
+        linePath.setAttribute('d', lineD);
+        linePath.setAttribute('fill', 'none');
+        linePath.setAttribute('stroke', 'var(--accent, #3b82f6)');
+        linePath.setAttribute('stroke-width', '3');
+        linePath.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(linePath);
+
+        // X-axis labels (thin gracefully when > 7 points) & interactive hover nodes
+        const labelStep = pts.length > 8 ? Math.ceil(pts.length / 6) : 1;
+        pts.forEach(function (pt, idx) {
+            const cx = xPos(idx);
+            const cy = yPos(pt.score_percent);
+
+            if (idx % labelStep === 0 || idx === pts.length - 1) {
+                const lbl = document.createElementNS(NS, 'text');
+                lbl.setAttribute('x', String(cx));
+                lbl.setAttribute('y', String(H - 12));
+                lbl.setAttribute('text-anchor', 'middle');
+                lbl.setAttribute('font-size', '10');
+                lbl.setAttribute('fill', 'var(--text-muted, #64748b)');
+                lbl.textContent = pt.date_label || pt.date;
+                svg.appendChild(lbl);
+            }
+
+            const dot = document.createElementNS(NS, 'circle');
+            dot.setAttribute('cx', String(cx));
+            dot.setAttribute('cy', String(cy));
+            dot.setAttribute('r', '5.5');
+            dot.setAttribute('fill', 'var(--bg-surface, #ffffff)');
+            dot.setAttribute('stroke', 'var(--accent, #3b82f6)');
+            dot.setAttribute('stroke-width', '2.5');
+            dot.style.cursor = 'pointer';
+
+            function showTip() {
+                if (!tooltip) return;
+                document.getElementById('vt-tt-title').textContent = pt.title || '';
+                document.getElementById('vt-tt-meta').textContent = (pt.date_label || pt.date) + ' · ' + (pt.subject || '');
+                document.getElementById('vt-tt-score').textContent = fmtPct(pt.score_percent);
+                const extras = [(L.moving_avg || 'Moving Avg') + ': ' + fmtPct(pt.rolling_avg_percent)];
+                if (pt.class_avg_percent !== null && pt.class_avg_percent !== undefined) {
+                    extras.push((L.group_avg || 'Group Avg') + ': ' + fmtPct(pt.class_avg_percent));
+                }
+                document.getElementById('vt-tt-extra').textContent = extras.join(' | ');
+                tooltip.classList.remove('hidden');
+
+                const stageW = svgHolder.clientWidth || W;
+                const leftPx = Math.min(Math.max(8, (cx / W) * stageW - 90), Math.max(8, stageW - 235));
+                const topPx = Math.max(4, (cy / H) * (svgHolder.clientHeight || H) - 82);
+                tooltip.style.left = leftPx + 'px';
+                tooltip.style.top = topPx + 'px';
+            }
+
+            dot.addEventListener('mouseenter', showTip);
+            dot.addEventListener('click', showTip);
+            dot.addEventListener('mouseleave', function () {
+                if (tooltip) tooltip.classList.add('hidden');
+            });
+            svg.appendChild(dot);
+        });
+
+        svgHolder.appendChild(svg);
+    }
+
+    function renderTopics(data) {
+        const listEl = document.getElementById('vt-topics-list');
+        const emptyEl = document.getElementById('vt-topics-empty');
+        if (!listEl || !emptyEl) return;
+
+        listEl.textContent = '';
+        const topics = data.topics || [];
+        if (!topics.length) {
+            emptyEl.classList.remove('hidden');
+            return;
+        }
+        emptyEl.classList.add('hidden');
+
+        topics.forEach(function (t) {
+            const row = document.createElement('div');
+            const isWeak = t.status === 'needs_focus';
+            const isMastered = t.status === 'mastered';
+
+            row.className = 'border p-4 space-y-2 transition';
+            row.style.backgroundColor = isWeak ? 'rgba(244, 63, 94, 0.06)' : 'var(--bg-surface-elevated, #f8fafc)';
+            row.style.borderColor = isWeak ? 'rgba(244, 63, 94, 0.35)' : 'var(--border-subtle, #e2e8f0)';
+            row.style.borderRadius = 'var(--radius-input, 10px)';
+
+            const header = document.createElement('div');
+            header.className = 'flex flex-wrap items-center justify-between gap-2';
+
+            const leftInfo = document.createElement('div');
+            leftInfo.className = 'flex flex-wrap items-center gap-2 min-w-0';
+
+            const title = document.createElement('span');
+            title.className = 'text-xs sm:text-sm font-bold truncate';
+            title.style.color = 'var(--text-primary, #0f172a)';
+            title.textContent = t.topic_name;
+
+            const subjTag = document.createElement('span');
+            subjTag.className = 'text-[10px] font-semibold px-2 py-0.5 border';
+            subjTag.style.borderColor = 'var(--border-subtle, #cbd5e1)';
+            subjTag.style.color = 'var(--text-muted, #64748b)';
+            subjTag.style.borderRadius = 'var(--radius-badge, 9999px)';
+            subjTag.textContent = t.subject;
+
+            const statusBadge = document.createElement('span');
+            statusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full';
+            if (isWeak) {
+                statusBadge.className += ' bg-rose-100 text-rose-800';
+                statusBadge.textContent = L.needs_focus || 'Needs Review';
+            } else if (isMastered) {
+                statusBadge.className += ' bg-emerald-100 text-emerald-800';
+                statusBadge.textContent = L.mastered || 'Mastered';
+            } else {
+                statusBadge.className += ' bg-amber-100 text-amber-800';
+                statusBadge.textContent = L.developing || 'Developing';
+            }
+
+            leftInfo.appendChild(title);
+            if (t.topic_name !== t.subject) {
+                leftInfo.appendChild(subjTag);
+            }
+            leftInfo.appendChild(statusBadge);
+
+            const rightStats = document.createElement('div');
+            rightStats.className = 'flex items-center gap-3 text-xs shrink-0';
+            if (t.total_count > 0) {
+                const counts = document.createElement('span');
+                counts.className = 'text-[11px] font-mono tnum';
+                counts.style.color = 'var(--text-muted, #64748b)';
+                counts.textContent = toDigits(t.correct_count) + ' / ' + toDigits(t.total_count);
+                rightStats.appendChild(counts);
+            }
+
+            const pctSpan = document.createElement('span');
+            pctSpan.className = 'font-mono font-black tnum';
+            pctSpan.style.color = isWeak ? '#e11d48' : (isMastered ? '#059669' : 'var(--accent, #3b82f6)');
+            pctSpan.textContent = fmtPct(t.accuracy_percent);
+            rightStats.appendChild(pctSpan);
+
+            header.appendChild(leftInfo);
+            header.appendChild(rightStats);
+
+            // Progress bar track + fill
+            const barTrack = document.createElement('div');
+            barTrack.className = 'w-full h-2.5 overflow-hidden';
+            barTrack.style.backgroundColor = 'var(--bg-surface-muted, #e2e8f0)';
+            barTrack.style.borderRadius = 'var(--radius-badge, 9999px)';
+
+            const barFill = document.createElement('div');
+            barFill.className = 'h-full transition-all duration-300';
+            barFill.style.width = Math.max(0, Math.min(100, Number(t.accuracy_percent) || 0)) + '%';
+            barFill.style.borderRadius = 'var(--radius-badge, 9999px)';
+            barFill.style.backgroundColor = isWeak ? '#f43f5e' : (isMastered ? '#10b981' : 'var(--accent, #3b82f6)');
+
+            barTrack.appendChild(barFill);
+            row.appendChild(header);
+            row.appendChild(barTrack);
+            listEl.appendChild(row);
+        });
+    }
+
+    function renderAll(data) {
+        currentData = data;
+        renderSubjectPills(data);
+        renderKpis(data);
+        renderSvgChart(data);
+        renderTopics(data);
+    }
+
+    async function loadProgress(subject, overrideEndpoint) {
+        if (overrideEndpoint) {
+            root.dataset.apiEndpoint = overrideEndpoint;
+        }
+        const endpoint = root.dataset.apiEndpoint;
+        if (!endpoint) return;
+        const url = endpoint + (subject && subject !== 'all' ? ('?subject=' + encodeURIComponent(subject)) : '');
+        try {
+            const resp = await fetch(url);
+            if (!resp.ok) return;
+            const payload = await resp.json();
+            renderAll(payload);
+        } catch (err) {}
+    }
+
+    window.vtLoadStudentProgress = function (studentEndpoint, subject) {
+        loadProgress(subject || 'all', studentEndpoint);
+    };
+
+    renderAll(currentData);
+})();
+</script>

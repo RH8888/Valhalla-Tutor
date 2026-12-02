@@ -530,7 +530,20 @@ def test_session_compare_filters_by_grade_only_track_only_and_both(
     assign_student_track(db_session, st_11_math.id, track_math.id)
 
     exam = create_exam(db_session, title="Filter Test Exam")
-    session = create_exam_session(db_session, exam.id, date(2026, 6, 1))
+    for gr, tr in (("10", track_math.id), ("10", track_bio.id), ("11", track_math.id)):
+        configure_exam_grade_track(
+            db_session,
+            exam_id=exam.id,
+            grade=gr,
+            track_id=tr,
+            reporting_groups_data=[{"title": "Core", "subject_ids": [subj.id]}],
+        )
+    session = create_exam_session(
+        db_session,
+        exam.id,
+        date(2026, 6, 1),
+        track_subjects_map={track_math.id: [subj.id], track_bio.id: [subj.id]},
+    )
     assign_exam_series_to_students(db_session, exam.id, [st_10_math.id, st_10_bio.id, st_11_math.id])
 
     client.cookies.set(SESSION_COOKIE_NAME, token)

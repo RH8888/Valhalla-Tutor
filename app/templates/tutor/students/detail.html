@@ -27,6 +27,10 @@
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
                 🗓️ {{ _('Meetings') }}
             </a>
+            <a href="/tutor/analytics?student_id={{ student.id }}"
+                class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
+                📈 {{ _('Progress Trajectory') }}
+            </a>
             <a href="/tutor/exams/students/{{ student.id }}"
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-purple-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 transition">
                 📊 {{ _('Analytics') }}

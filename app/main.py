@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.config import settings
 from app.core.db_runtime import is_migration_in_progress
 from app.routers import (
+    analytics,
     appearance,
     auth,
     health,
@@ -534,6 +535,7 @@ async def add_security_headers(request: Request, call_next):
 # Include core routers
 app.include_router(health.router)
 app.include_router(appearance.router)
+app.include_router(analytics.router)
 app.include_router(auth.router)
 app.include_router(tutor.router)
 app.include_router(tutor_calendar.router)
