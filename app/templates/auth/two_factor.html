@@ -634,11 +634,26 @@
       transform: translateY(-2px);
     }
     .otp-digit.is-filled {
-      border-color: var(--emerald-500);
-      background: var(--success-soft);
-      color: var(--success);
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16), 0 8px 18px -8px rgba(16, 185, 129, 0.45);
-      animation: otpDigitPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+      animation: otpDigitPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .otp-digit:disabled,
+    .recovery-input:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+    .otp-grid.is-verified .otp-digit,
+    .recovery-input.is-verified {
+      border-color: var(--emerald-500) !important;
+      background: var(--success-soft) !important;
+      color: var(--success) !important;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2), 0 8px 18px -8px rgba(16, 185, 129, 0.45) !important;
+    }
+    .otp-grid.is-verified .otp-digit {
+      animation: otpCompleteWave 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--i, 0) * 42ms) both;
     }
 
     .recovery-input {
@@ -682,7 +697,12 @@
     }
 
     .code-group.has-error .otp-digit,
-    .code-group.has-error .recovery-input { border-color: var(--danger); box-shadow: 0 0 0 4px var(--danger-ring); }
+    .code-group.has-error .recovery-input {
+      border-color: var(--danger) !important;
+      background: var(--danger-soft) !important;
+      color: var(--danger) !important;
+      box-shadow: 0 0 0 4px var(--danger-ring) !important;
+    }
     .code-group.shake { animation: fieldShake 0.36s var(--ease); }
 
     @keyframes fieldShake {
@@ -1004,7 +1024,7 @@
         <form id="twofa-form" class="twofa-form" method="POST" action="/auth/2fa" novalidate>
           <input type="hidden" id="unifiedCodeInput" name="code" value="">
 
-          <div class="code-group" id="codeGroup">
+          <div class="code-group {% if error %}has-error{% endif %}" id="codeGroup">
             <div class="code-mode-bar">
               <label class="field-label" id="codeFieldLabel" for="otp-0">
                 {{ 'کد ۶ رقمی احراز هویت' if rtl else '6-Digit Authenticator Code' }}
@@ -1138,7 +1158,18 @@
       var submitBtn = $('#submitBtn');
       var modal = $('#modalBackdrop');
 
+      function setInputsDisabled(disabled) {
+        otpInputs.forEach(function (inp) { inp.disabled = disabled; });
+        recoveryInput.disabled = disabled;
+      }
+
+      function setVerifiedState(verified) {
+        otpGrid.classList.toggle('is-verified', verified);
+        recoveryInput.classList.toggle('is-verified', verified);
+      }
+
       function setCodeError(msg) {
+        if (msg) setVerifiedState(false);
         codeGroup.classList.toggle('has-error', Boolean(msg));
         codeError.textContent = msg || '';
         if (msg) {
@@ -1272,21 +1303,19 @@
         });
       });
 
-      form.addEventListener('submit', function (e) {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
         if (state.submitting) {
-          e.preventDefault();
           return;
         }
         var code = syncCodeValue();
         if (state.recoveryMode) {
           if (code.replace(/[^a-zA-Z0-9]/g, '').length < 6) {
-            e.preventDefault();
             setCodeError(TEXT.errRecovery);
             recoveryInput.focus();
             return;
           }
         } else if (!/^\d{6}$/.test(code)) {
-          e.preventDefault();
           setCodeError(TEXT.errOtp);
           var firstEmpty = otpInputs.find(function (inp) { return !inp.value; }) || otpInputs[0];
           firstEmpty.focus();
@@ -1294,9 +1323,60 @@
         }
 
         state.submitting = true;
+        setCodeError('');
+        setVerifiedState(false);
+        setInputsDisabled(true);
         submitBtn.disabled = true;
         submitBtn.classList.add('is-loading');
-        $('#submitText').textContent = TEXT.verifyingBtn;
+        var submitTextEl = $('#submitText');
+        var originalBtnText = submitTextEl.textContent;
+        submitTextEl.textContent = TEXT.verifyingBtn;
+
+        try {
+          var resp = await fetch('/auth/2fa', {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: new URLSearchParams({ code: code }).toString()
+          });
+          var data = await resp.json();
+          if (resp.ok && data && data.ok) {
+            setVerifiedState(true);
+            setTimeout(function () {
+              window.location.assign(data.redirect_url || '/');
+            }, 380);
+            return;
+          }
+          if (data && data.redirect_url && resp.status === 401 && data.redirect_url === '/auth/login') {
+            window.location.assign(data.redirect_url);
+            return;
+          }
+          setInputsDisabled(false);
+          setCodeError((data && data.error) ? data.error : TEXT.errOtp);
+          var statusBanner = $('#statusBanner');
+          if (statusBanner && data && data.error) {
+            statusBanner.textContent = data.error;
+            statusBanner.className = 'status-banner status-banner--error is-visible';
+          }
+          if (state.recoveryMode) {
+            recoveryInput.focus();
+          } else {
+            otpInputs[5].focus();
+            otpInputs[5].select();
+          }
+        } catch (err) {
+          setInputsDisabled(false);
+          setCodeError(TEXT.errOtp);
+        } finally {
+          if (!otpGrid.classList.contains('is-verified') && !recoveryInput.classList.contains('is-verified')) {
+            state.submitting = false;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('is-loading');
+            submitTextEl.textContent = originalBtnText;
+          }
+        }
       });
 
       var ringCircle = $('#totpRingCircle');

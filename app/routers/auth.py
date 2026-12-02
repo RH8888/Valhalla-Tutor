@@ -1,7 +1,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -11,6 +11,7 @@ from app.core.dependencies import (
     get_current_user_and_session,
     verify_csrf_token,
 )
+from app.core.i18n import get_locale_from_request, translate
 from app.core.rate_limit import enforce_login_rate_limit, get_client_ip, login_limiter
 from app.core.security import MAX_LOGIN_LIFETIME
 from app.core.templates import templates
@@ -249,27 +250,55 @@ def post_two_factor_challenge(
     db: Session = Depends(get_db),
 ):
     """Verify TOTP or recovery code for a pending 2FA login and issue the session."""
+    wants_json = "application/json" in (request.headers.get("accept") or "").lower()
+    locale = get_locale_from_request(request)
     client_ip = get_client_ip(request)
     pending = verify_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE_NAME))
     if not pending:
-        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        if wants_json:
+            resp: Response = JSONResponse(
+                {
+                    "ok": False,
+                    "redirect_url": "/auth/login",
+                    "error": translate("Session expired. Please sign in again.", locale=locale),
+                },
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+        else:
+            resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
         resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
         return resp
 
     user_id, remember_me = pending
     user = db.query(User).filter(User.id == user_id, User.is_active.is_(True), User.totp_enabled.is_(True)).first()
     if not user:
-        resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
+        if wants_json:
+            resp = JSONResponse(
+                {
+                    "ok": False,
+                    "redirect_url": "/auth/login",
+                    "error": translate("Session expired. Please sign in again.", locale=locale),
+                },
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+        else:
+            resp = RedirectResponse(url="/auth/login", status_code=status.HTTP_303_SEE_OTHER)
         resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
         return resp
 
     allowed, retry_after = login_limiter.check_allowed(client_ip)
     if not allowed:
+        msg = f"Too many failed login attempts. Please try again in {retry_after} seconds."
+        if wants_json:
+            return JSONResponse(
+                {"ok": False, "error": translate(msg, locale=locale)},
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         return templates.TemplateResponse(
             request=request,
             name="auth/two_factor.html",
             context={
-                "error": f"Too many failed login attempts. Please try again in {retry_after} seconds.",
+                "error": msg,
                 "username": user.username,
             },
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -277,19 +306,34 @@ def post_two_factor_challenge(
 
     if not verify_user_two_factor_code(db, user, code):
         login_limiter.record_attempt(client_ip)
+        err_msg = "Invalid verification code. Please try again."
+        if wants_json:
+            return JSONResponse(
+                {"ok": False, "error": translate(err_msg, locale=locale)},
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
         return templates.TemplateResponse(
             request=request,
             name="auth/two_factor.html",
             context={
-                "error": "Invalid verification code. Please try again.",
+                "error": err_msg,
                 "username": user.username,
             },
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
-    resp = _issue_login_session_response(request, db, user, remember_me)
-    resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
-    return resp
+    redirect_resp = _issue_login_session_response(request, db, user, remember_me)
+    redirect_resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+    if wants_json:
+        json_resp = JSONResponse(
+            {"ok": True, "redirect_url": redirect_resp.headers["location"]},
+            status_code=status.HTTP_200_OK,
+        )
+        for k, v in redirect_resp.raw_headers:
+            if k.lower() == b"set-cookie":
+                json_resp.raw_headers.append((k, v))
+        return json_resp
+    return redirect_resp
 
 
 @router.post("/logout", dependencies=[Depends(verify_csrf_token)])

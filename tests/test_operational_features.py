@@ -649,7 +649,7 @@ def test_two_factor_auth_login_and_tutor_reset(
     assert 'dir="rtl"' in page_2fa_fa.text
     assert "تایید هویت دو مرحله‌ای" in page_2fa_fa.text
 
-    # Wrong 2FA code rejected with 401 and renders status banner error
+    # Wrong 2FA code rejected with 401 and renders status banner error + has-error red state
     bad_2fa = client.post(
         "/auth/2fa",
         data={"code": "000000"},
@@ -658,9 +658,31 @@ def test_two_factor_auth_login_and_tutor_reset(
     )
     assert bad_2fa.status_code == 401
     assert "status-banner--error is-visible" in bad_2fa.text
+    assert "has-error" in bad_2fa.text
+
+    # JSON mode (used by two_factor.html fetch): wrong code returns ok=False (401) without login
+    bad_2fa_json = client.post(
+        "/auth/2fa",
+        data={"code": "000000"},
+        headers={"Accept": "application/json"},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_cookie},
+    )
+    assert bad_2fa_json.status_code == 401
+    assert bad_2fa_json.json()["ok"] is False
+    assert SESSION_COOKIE_NAME not in bad_2fa_json.cookies
 
     # Valid 2FA code (even if submitted with Persian digits) completes sign-in and sets valhalla_session
     persian_code = compute_totp_code(active_secret).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+    valid_2fa_json = client.post(
+        "/auth/2fa",
+        data={"code": persian_code},
+        headers={"Accept": "application/json"},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_cookie},
+    )
+    assert valid_2fa_json.status_code == 200
+    assert valid_2fa_json.json() == {"ok": True, "redirect_url": "/student/dashboard"}
+    assert valid_2fa_json.cookies.get(SESSION_COOKIE_NAME)
+
     valid_2fa = client.post(
         "/auth/2fa",
         data={"code": persian_code},
