@@ -30,6 +30,7 @@ from app.services.message_service import (
     list_messages,
     mark_messages_as_read,
 )
+from app.services.ws_manager import notify_messages_read_sync
 
 router = APIRouter(
     prefix="/student/chat",
@@ -48,7 +49,8 @@ def get_student_chat(
     """Open the student's 1-to-1 conversation with the tutor and mark incoming messages as read."""
     conversation = get_or_create_conversation(db, student_id=current_user.id)
     # Mark messages from tutor as read
-    mark_messages_as_read(db, conversation.id, reader=current_user)
+    if mark_messages_as_read(db, conversation.id, reader=current_user) > 0:
+        notify_messages_read_sync(db, conversation.id, current_user)
 
     messages, has_older = list_messages(db, conversation.id, limit=50, user=current_user)
 
@@ -269,10 +271,10 @@ def get_unread_count(
     count = get_student_unread_count(db, student_id=current_user.id)
     if count > 0:
         return HTMLResponse(
-            f'<span id="student-unread-badge" hx-get="/student/chat/unread-count" hx-trigger="every 15s" hx-swap="outerHTML">'
-            f'<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-red-500 text-white">{count}</span>'
+            f'<span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count" hx-trigger="every 15s" hx-swap="outerHTML">'
+            f'<span data-unread-pill="1" class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-red-500 text-white">{count}</span>'
             f'</span>'
         )
     return HTMLResponse(
-        '<span id="student-unread-badge" hx-get="/student/chat/unread-count" hx-trigger="every 15s" hx-swap="outerHTML"></span>'
+        '<span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count" hx-trigger="every 15s" hx-swap="outerHTML"></span>'
     )

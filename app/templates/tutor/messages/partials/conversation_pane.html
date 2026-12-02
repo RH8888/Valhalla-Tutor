@@ -57,7 +57,13 @@
     </div>
 
     <!-- Poller & Read-Tick Sync Config -->
-    <div id="chat-sync-config" data-sync-url="/tutor/messages/{{ conversation.id }}/sync" class="hidden"></div>
+    <div id="chat-sync-config"
+         data-sync-url="/tutor/messages/{{ conversation.id }}/sync"
+         data-thread-id="{{ conversation.id }}"
+         data-student-id="{{ student.id }}"
+         data-user-id="{{ current_user.id }}"
+         data-user-role="{{ current_user.role }}"
+         class="hidden"></div>
     <div hx-get="/tutor/messages/{{ conversation.id }}/poll"
          hx-trigger="every 4s"
          hx-vals="js:{after: getLastMessageTime()}"

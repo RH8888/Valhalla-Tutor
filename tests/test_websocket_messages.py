@@ -1,0 +1,308 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketDisconnect
+
+from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.rate_limit import message_limiter
+from app.models.user import User
+from app.services.auth_service import create_session
+from app.services.message_service import (
+    get_or_create_conversation,
+    get_student_unread_count,
+    get_tutor_unread_count,
+    list_messages,
+    send_message,
+)
+from app.services.user_service import create_student
+
+
+@pytest.fixture(autouse=True)
+def reset_limiters():
+    message_limiter.reset()
+    yield
+    message_limiter.reset()
+
+
+@pytest.fixture
+def student2_session(db_session: Session):
+    student2 = create_student(
+        db=db_session,
+        username="ws_student2",
+        full_name="WS Student Two",
+        password="StudentTwoPassword123!",
+        email="ws_student2@valhalla.local",
+    )
+    token, s_rec = create_session(db_session, student2)
+    return student2, token, s_rec
+
+
+def _ws_headers(raw_token: str) -> dict[str, str]:
+    return {"Cookie": f"{SESSION_COOKIE_NAME}={raw_token}"}
+
+
+def test_ws_rejects_unauthenticated_connection(client: TestClient):
+    """Unauthenticated WebSocket connection must be closed with code 1008."""
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect("/ws/messages"):
+            pass
+    assert exc_info.value.code == 1008
+
+
+def test_ws_rejects_invalid_session_cookie(client: TestClient):
+    """Invalid session cookie must be rejected with code 1008."""
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect("/ws/messages", headers=_ws_headers("invalid-token-123")):
+            pass
+    assert exc_info.value.code == 1008
+
+
+def test_ws_ping_pong_and_initial_unread_sync(client: TestClient, student_session):
+    """Authenticated WebSocket receives initial unread_sync and replies pong to ping."""
+    raw_token, _ = student_session
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(raw_token)) as ws:
+        initial = ws.receive_json()
+        assert initial["type"] == "unread_sync"
+        assert initial["unread_count"] == 0
+        assert initial["thread_id"] is None
+
+        ws.send_json({"type": "ping"})
+        pong = ws.receive_json()
+        assert pong == {"type": "pong"}
+
+
+def test_ws_send_message_and_live_unread_increment(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    tutor_session,
+    student_user: User,
+    tutor_user: User,
+):
+    """Sending a message via WS persists it and pushes new_message + exact unread_count to recipient."""
+    student_token, _ = student_session
+    tutor_token, _ = tutor_session
+    conv = get_or_create_conversation(db_session, student_id=student_user.id)
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(student_token)) as ws_student:
+        assert ws_student.receive_json()["type"] == "unread_sync"
+
+        with client.websocket_connect("/ws/messages", headers=_ws_headers(tutor_token)) as ws_tutor:
+            assert ws_tutor.receive_json()["type"] == "unread_sync"
+
+            ws_student.send_json(
+                {
+                    "type": "send_message",
+                    "thread_id": str(conv.id),
+                    "content": "Live hello from student!",
+                }
+            )
+
+            tutor_event = ws_tutor.receive_json()
+            assert tutor_event["type"] == "new_message"
+            assert tutor_event["thread_id"] == str(conv.id)
+            assert tutor_event["unread_count"] == 1
+            assert tutor_event["thread_unread_count"] == 1
+            assert tutor_event["message"]["content"] == "Live hello from student!"
+            assert tutor_event["message"]["sender_id"] == str(student_user.id)
+
+            student_echo = ws_student.receive_json()
+            assert student_echo["type"] == "new_message"
+            assert student_echo["message"]["content"] == "Live hello from student!"
+            assert student_echo["unread_count"] == 0
+
+    db_session.expire_all()
+    messages, _ = list_messages(db_session, conv.id)
+    assert len(messages) == 1
+    assert messages[0].content == "Live hello from student!"
+    assert messages[0].is_read is False
+    assert get_tutor_unread_count(db_session) == 1
+
+
+def test_http_send_pushes_to_connected_websocket(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    tutor_session,
+    student_user: User,
+):
+    """HTTP POST send routes also emit live new_message events over WebSocket."""
+    student_token, student_rec = student_session
+    tutor_token, tutor_rec = tutor_session
+    conv = get_or_create_conversation(db_session, student_id=student_user.id)
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(tutor_token)) as ws_tutor:
+        assert ws_tutor.receive_json()["type"] == "unread_sync"
+
+        client.cookies.set(SESSION_COOKIE_NAME, student_token)
+        resp = client.post(
+            "/student/chat/send",
+            data={"content": "HTTP message to tutor"},
+            headers={"X-CSRF-Token": student_rec.csrf_token},
+        )
+        assert resp.status_code == 200
+
+        tutor_event = ws_tutor.receive_json()
+        assert tutor_event["type"] == "new_message"
+        assert tutor_event["thread_id"] == str(conv.id)
+        assert tutor_event["unread_count"] == 1
+        assert tutor_event["thread_unread_count"] == 1
+        assert tutor_event["message"]["content"] == "HTTP message to tutor"
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(student_token)) as ws_student:
+        assert ws_student.receive_json()["type"] == "unread_sync"
+
+        client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+        resp = client.post(
+            f"/tutor/messages/{conv.id}/send",
+            data={"content": "HTTP reply from tutor"},
+            headers={"X-CSRF-Token": tutor_rec.csrf_token},
+        )
+        assert resp.status_code == 200
+
+        student_event = ws_student.receive_json()
+        assert student_event["type"] == "new_message"
+        assert student_event["thread_id"] == str(conv.id)
+        assert student_event["unread_count"] == 1
+        assert student_event["thread_unread_count"] == 1
+        assert student_event["message"]["content"] == "HTTP reply from tutor"
+
+
+def test_ws_mark_read_syncs_across_multiple_tabs_and_notifies_sender(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    tutor_session,
+    student_user: User,
+    tutor_user: User,
+):
+    """mark_read marks DB messages read, syncs unread_count=0 across all recipient tabs, and notifies sender."""
+    student_token, _ = student_session
+    tutor_token, _ = tutor_session
+    conv = get_or_create_conversation(db_session, student_id=student_user.id)
+    send_message(db_session, conv.id, sender=tutor_user, content="Unread message 1")
+    send_message(db_session, conv.id, sender=tutor_user, content="Unread message 2")
+    assert get_student_unread_count(db_session, student_user.id) == 2
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(student_token)) as ws_tab1:
+        init1 = ws_tab1.receive_json()
+        assert init1["type"] == "unread_sync"
+        assert init1["unread_count"] == 2
+
+        with client.websocket_connect("/ws/messages", headers=_ws_headers(student_token)) as ws_tab2:
+            init2 = ws_tab2.receive_json()
+            assert init2["type"] == "unread_sync"
+            assert init2["unread_count"] == 2
+
+            with client.websocket_connect("/ws/messages", headers=_ws_headers(tutor_token)) as ws_tutor:
+                assert ws_tutor.receive_json()["type"] == "unread_sync"
+
+                ws_tab1.send_json({"type": "mark_read", "thread_id": str(conv.id)})
+
+                sync1 = ws_tab1.receive_json()
+                sync2 = ws_tab2.receive_json()
+                tutor_read_notice = ws_tutor.receive_json()
+
+                assert sync1["type"] == "unread_sync"
+                assert sync1["unread_count"] == 0
+                assert sync1["thread_unread_count"] == 0
+                assert sync1["thread_id"] == str(conv.id)
+
+                assert sync2["type"] == "unread_sync"
+                assert sync2["unread_count"] == 0
+                assert sync2["thread_unread_count"] == 0
+                assert sync2["thread_id"] == str(conv.id)
+
+                assert tutor_read_notice["type"] == "messages_read"
+                assert tutor_read_notice["thread_id"] == str(conv.id)
+                assert tutor_read_notice["reader_id"] == str(student_user.id)
+
+    db_session.expire_all()
+    assert get_student_unread_count(db_session, student_user.id) == 0
+
+
+def test_http_get_thread_pushes_unread_sync_to_ws(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    tutor_session,
+    student_user: User,
+    tutor_user: User,
+):
+    """Opening a thread via HTTP GET emits unread_sync=0 to connected WebSocket tabs."""
+    student_token, _ = student_session
+    conv = get_or_create_conversation(db_session, student_id=student_user.id)
+    send_message(db_session, conv.id, sender=tutor_user, content="Tutor ping")
+    assert get_student_unread_count(db_session, student_user.id) == 1
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(student_token)) as ws_student:
+        init = ws_student.receive_json()
+        assert init["unread_count"] == 1
+
+        client.cookies.set(SESSION_COOKIE_NAME, student_token)
+        resp = client.get("/student/chat")
+        assert resp.status_code == 200
+
+        sync = ws_student.receive_json()
+        assert sync["type"] == "unread_sync"
+        assert sync["unread_count"] == 0
+        assert sync["thread_id"] == str(conv.id)
+
+
+def test_ws_authorization_isolation_for_other_student(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    student2_session,
+    student_user: User,
+    tutor_user: User,
+):
+    """Another student cannot send_message or mark_read on someone else's thread."""
+    conv1 = get_or_create_conversation(db_session, student_id=student_user.id)
+    send_message(db_session, conv1.id, sender=tutor_user, content="Private tutor note")
+    _, token2, _ = student2_session
+
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(token2)) as ws_other:
+        assert ws_other.receive_json()["type"] == "unread_sync"
+
+        ws_other.send_json(
+            {
+                "type": "send_message",
+                "thread_id": str(conv1.id),
+                "content": "Intruder message",
+            }
+        )
+        err1 = ws_other.receive_json()
+        assert err1["type"] == "error"
+
+        ws_other.send_json({"type": "mark_read", "thread_id": str(conv1.id)})
+        err2 = ws_other.receive_json()
+        assert err2["type"] == "error"
+
+    db_session.expire_all()
+    assert get_student_unread_count(db_session, student_user.id) == 1
+    msgs, _ = list_messages(db_session, conv1.id)
+    assert len(msgs) == 1
+
+
+def test_templates_include_ws_chat_script_and_unread_badges(
+    client: TestClient,
+    student_session,
+    tutor_session,
+):
+    """Authenticated pages render ws-chat.js and data-unread-badge attributes without inline scripts."""
+    student_token, _ = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    for path in ("/student/dashboard", "/student/chat"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert "/static/js/ws-chat.js" in resp.text
+        assert 'data-unread-badge="1"' in resp.text
+
+    tutor_token, _ = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    for path in ("/tutor/students", "/tutor/messages"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert "/static/js/ws-chat.js" in resp.text
+        assert 'data-unread-badge="1"' in resp.text

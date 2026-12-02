@@ -39,6 +39,7 @@ from app.routers import (
     tutor_tracks,
     tutor_videos,
     student_chat,
+    ws,
 )
 
 _logger = logging.getLogger(__name__)
@@ -552,6 +553,7 @@ app.include_router(tutor_messages.router)
 app.include_router(tutor_settings.router)
 app.include_router(student.router)
 app.include_router(student_chat.router)
+app.include_router(ws.router)
 app.include_router(student_exams.router)
 app.include_router(student_practice_exams.router)
 app.include_router(student_historical_exams.router)

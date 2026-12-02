@@ -31,6 +31,7 @@ from app.services.message_service import (
     list_tutor_conversations,
     mark_messages_as_read,
 )
+from app.services.ws_manager import notify_messages_read_sync
 from app.services.user_service import list_students
 
 router = APIRouter(
@@ -67,7 +68,8 @@ def get_tutor_inbox(
         if active_student and active_student.role == UserRole.STUDENT:
             try:
                 active_conv = get_or_create_conversation(db, student_id=target_student_id, tutor_id=current_user.id)
-                mark_messages_as_read(db, conversation_id=active_conv.id, reader=current_user)
+                if mark_messages_as_read(db, conversation_id=active_conv.id, reader=current_user) > 0:
+                    notify_messages_read_sync(db, active_conv.id, current_user)
                 messages, has_older = list_messages(db, conversation_id=active_conv.id, limit=50, user=current_user)
             except MessagePermissionError:
                 active_conv = None
@@ -131,7 +133,8 @@ def get_student_conversation_pane(
     except MessagePermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
-    mark_messages_as_read(db, conversation_id=conv.id, reader=current_user)
+    if mark_messages_as_read(db, conversation_id=conv.id, reader=current_user) > 0:
+        notify_messages_read_sync(db, conv.id, current_user)
     messages, has_older = list_messages(db, conversation_id=conv.id, limit=50, user=current_user)
 
     return templates.TemplateResponse(
@@ -356,10 +359,10 @@ def get_tutor_unread_badge(
     count = get_tutor_unread_count(db, tutor_id=current_user.id)
     if count > 0:
         return HTMLResponse(
-            f'<span id="tutor-unread-badge" hx-get="/tutor/messages/unread-count" hx-trigger="every 15s" hx-swap="outerHTML">'
-            f'<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-red-500 text-white">{count}</span>'
+            f'<span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="every 15s" hx-swap="outerHTML">'
+            f'<span data-unread-pill="1" class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-red-500 text-white">{count}</span>'
             f'</span>'
         )
     return HTMLResponse(
-        '<span id="tutor-unread-badge" hx-get="/tutor/messages/unread-count" hx-trigger="every 15s" hx-swap="outerHTML"></span>'
+        '<span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="every 15s" hx-swap="outerHTML"></span>'
     )

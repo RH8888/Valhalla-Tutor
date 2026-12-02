@@ -24,6 +24,7 @@ from app.services.message_service import (
     get_message_for_user,
     send_message,
 )
+from app.services.ws_manager import notify_new_message_sync
 
 
 def handle_chat_send(
@@ -57,7 +58,7 @@ def handle_chat_send(
                 clean_duration = None
 
     try:
-        return send_message(
+        msg = send_message(
             db,
             conversation_id=conversation_id,
             sender=sender,
@@ -69,6 +70,8 @@ def handle_chat_send(
             attachment_kind=att_kind,
             voice_duration_seconds=clean_duration,
         )
+        notify_new_message_sync(db, msg, sender)
+        return msg
     except MessageValidationError as exc:
         delete_stored_file(att_path)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))

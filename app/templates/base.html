@@ -417,7 +417,7 @@
             <a href="/tutor/messages"
                 class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
                 <span>{{ _('messages') }}</span>
-                <span id="tutor-unread-badge" hx-get="/tutor/messages/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
             </a>
             <a href="/tutor/settings"
                 class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('Settings') }}</a>
@@ -501,7 +501,7 @@
             <a href="/student/chat"
                 class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
                 <span>{{ _('messages') }}</span>
-                <span id="student-unread-badge" hx-get="/student/chat/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                <span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
             </a>
             {% endif %}
                 </div>
@@ -655,6 +655,9 @@
     </footer>
     {% include "partials/pwa_install_prompt.html" %}
     <script src="/static/js/drag-scroll.js?v=20261202" defer></script>
+    {% if current_user %}
+    <script src="/static/js/ws-chat.js?v=20261202" defer></script>
+    {% endif %}
 </body>
 
 </html>

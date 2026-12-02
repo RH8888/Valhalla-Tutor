@@ -57,7 +57,12 @@
     </div>
 
     <!-- Poller & Read-Tick Sync Config -->
-    <div id="chat-sync-config" data-sync-url="/student/chat/sync" class="hidden"></div>
+    <div id="chat-sync-config"
+         data-sync-url="/student/chat/sync"
+         data-thread-id="{{ conversation.id }}"
+         data-user-id="{{ current_user.id }}"
+         data-user-role="{{ current_user.role }}"
+         class="hidden"></div>
     <div hx-get="/student/chat/poll" hx-trigger="every 4s" hx-vals="js:{after: getLastMessageTime()}"
         hx-target="#messages-list" hx-swap="beforeend"
         hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseText.trim()) { removeEmptyState(); scrollToBottom(); }"
