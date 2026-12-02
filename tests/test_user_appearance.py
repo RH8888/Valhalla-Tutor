@@ -44,8 +44,8 @@ def test_wcag_auto_contrast_and_sidebar_resolution():
     assert compute_accent_contrast("#1d4ed8") == "#ffffff"
     assert contrast_ratio("#1d4ed8", "#ffffff") >= 4.5
 
-    # All 10 presets and sidebar variants produce valid distinct light and dark sidebar/canvas surfaces
-    assert len(PRESET_DEFINITIONS) == 10
+    # All 12 presets and sidebar variants produce valid distinct light and dark sidebar/canvas surfaces
+    assert len(PRESET_DEFINITIONS) == 12
     for preset_name in PRESET_DEFINITIONS:
         unified = resolve_theme_css_from_prefs(
             AppearancePreferences(preset=preset_name, sidebar_style="unified")
@@ -308,5 +308,7 @@ def test_appearance_page_renders_in_persian_rtl(
     assert 'dir="rtl"' in tutor_page.text
     assert "کاغذی و اسپرسو" in tutor_page.text
     assert "شفق قطبی" in tutor_page.text
+    assert "مخمل یاقوتی" in tutor_page.text
+    assert "شن‌های طلایی" in tutor_page.text
     assert "ظاهر و تم" in tutor_page.text
 

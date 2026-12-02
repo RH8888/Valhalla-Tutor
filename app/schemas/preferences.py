@@ -14,6 +14,8 @@ ThemePreset = Literal[
     "arctic_teal",
     "copper_dusk",
     "nordic_sage",
+    "crimson_velvet",
+    "golden_dune",
 ]
 ColorMode = Literal["light", "dark"]
 SidebarStyle = Literal["unified", "contrasted", "tinted"]
