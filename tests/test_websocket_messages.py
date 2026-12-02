@@ -41,6 +41,24 @@ def _ws_headers(raw_token: str) -> dict[str, str]:
     return {"Cookie": f"{SESSION_COOKIE_NAME}={raw_token}"}
 
 
+def test_ws_runtime_dependency_and_route_registered():
+    """Ensure websockets runtime dependency is importable and /ws/messages is mounted on app."""
+    import websockets
+    from app.main import app
+
+    assert hasattr(websockets, "__version__")
+    route_paths: list[str | None] = []
+    for route in app.routes:
+        if hasattr(route, "path"):
+            route_paths.append(getattr(route, "path", None))
+        elif hasattr(route, "original_router"):
+            route_paths.extend(
+                getattr(sub_route, "path", None)
+                for sub_route in route.original_router.routes
+            )
+    assert "/ws/messages" in route_paths
+
+
 def test_ws_rejects_unauthenticated_connection(client: TestClient):
     """Unauthenticated WebSocket connection must be closed with code 1008."""
     with pytest.raises(WebSocketDisconnect) as exc_info:
