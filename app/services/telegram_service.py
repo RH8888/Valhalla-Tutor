@@ -43,6 +43,8 @@ _BOT_USERNAME_CACHE_TTL_SECONDS = 3600.0
 
 _username_cache_lock = threading.Lock()
 _bot_username_cache: Dict[str, Tuple[str, float]] = {}
+_webhook_sync_lock = threading.Lock()
+_synced_webhook_urls: Dict[str, str] = {}
 
 _T = TypeVar("_T")
 
@@ -198,6 +200,94 @@ async def set_telegram_webhook_async(
         return False
 
 
+def resolve_public_origin_from_request(request: Any) -> Optional[str]:
+    """Derive public origin (`https://domain`) from PUBLIC_BASE_URL or reverse-proxy headers."""
+    env_base = (
+        (os.getenv("PUBLIC_BASE_URL") or settings.PUBLIC_BASE_URL or os.getenv("APP_BASE_URL") or "")
+        .strip()
+        .rstrip("/")
+    )
+    if env_base.startswith(("http://", "https://")):
+        return env_base
+
+    if request is None:
+        return None
+
+    headers = getattr(request, "headers", None) or {}
+    req_url = getattr(request, "url", None)
+    proto = (headers.get("x-forwarded-proto") or "").split(",")[0].strip() or (
+        getattr(req_url, "scheme", None) or "https"
+    )
+    host = (headers.get("x-forwarded-host") or "").split(",")[0].strip() or headers.get("host") or (
+        getattr(req_url, "netloc", None) or ""
+    )
+    host = host.strip()
+    if not host:
+        return None
+
+    hostname = host.split(":")[0].strip("[]").lower()
+    if hostname in ("", "localhost", "127.0.0.1", "::1", "testserver"):
+        return None
+    if os.getenv("PYTEST_CURRENT_TEST") and proto != "https":
+        return None
+
+    return f"{proto}://{host}"
+
+
+def ensure_telegram_webhook_for_request(
+    db: Optional[Session],
+    request: Any = None,
+    *,
+    bot_token: Optional[str] = None,
+    force: bool = False,
+) -> bool:
+    """Ensure Telegram Bot API `setWebhook` is registered for the active public origin."""
+    token = (bot_token or resolve_telegram_bot_token(db) or "").strip()
+    if not token:
+        return False
+
+    origin = resolve_public_origin_from_request(request)
+    if not origin:
+        return False
+
+    path_secret = compute_webhook_path_secret(token)
+    header_secret = compute_webhook_header_secret(token)
+    webhook_url = f"{origin}/api/webhooks/telegram/{path_secret}"
+    token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+    if not force:
+        with _webhook_sync_lock:
+            if _synced_webhook_urls.get(token_digest) == webhook_url:
+                return True
+
+    ok = run_telegram_coro(
+        set_telegram_webhook_async(
+            bot_token=token,
+            webhook_url=webhook_url,
+            secret_token=header_secret,
+        )
+    )
+    if ok:
+        with _webhook_sync_lock:
+            _synced_webhook_urls[token_digest] = webhook_url
+    return ok
+
+
+def get_pending_telegram_deep_link(db: Session, user: User) -> Optional[str]:
+    """Return active `https://t.me/<bot>?start=link_<token>` if user has an unexpired pending token."""
+    raw_tok = (getattr(user, "telegram_link_token", None) or "").strip()
+    exp_at = getattr(user, "telegram_link_token_expires_at", None)
+    if not raw_tok or exp_at is None:
+        return None
+    exp_utc = to_utc(exp_at)
+    if exp_utc is None or now_utc() >= exp_utc:
+        return None
+    bot_username = resolve_telegram_bot_username(db)
+    if not bot_username:
+        return None
+    return f"https://t.me/{bot_username}?start=link_{raw_tok}"
+
+
 def _clear_chat_id_from_other_users(db: Session, *, chat_id: int, keep_user_id: uuid.UUID) -> None:
     others = list(
         db.execute(
@@ -217,12 +307,12 @@ def generate_student_telegram_link(db: Session, user: User) -> str:
     token = resolve_telegram_bot_token(db)
     if not token:
         raise TelegramBotConfigError(
-            "توکن ربات تلگرام هنوز توسط مدرس تنظیم نشده است."
+            "Telegram Bot Token has not been configured by the tutor yet."
         )
     bot_username = resolve_telegram_bot_username(db, bot_token=token)
     if not bot_username:
         raise TelegramBotConfigError(
-            "نام کاربری ربات تلگرام قابل دریافت نیست؛ لطفاً تنظیمات ربات را بررسی کنید."
+            "Could not resolve Telegram bot username. Check bot token in Backup Settings."
         )
 
     link_token = secrets.token_urlsafe(24)
@@ -499,7 +589,7 @@ def notify_invoice_paid(db: Session, inv: Invoice) -> str:
         f"• تاریخ تایید: {paid_date}\n\n"
         f"با تشکر، صورتحساب شما با موفقیت تسویه شد."
     )
-    return send_idempotent_telegram_notification(
+    student_res = send_idempotent_telegram_notification(
         db,
         user=student,
         event_type="invoice_paid",
@@ -507,6 +597,42 @@ def notify_invoice_paid(db: Session, inv: Invoice) -> str:
         text=msg,
         preference_attr="tg_notify_billing",
     )
+
+    # Also notify linked tutors who opted into billing alerts
+    try:
+        linked_tutors = list(
+            db.execute(
+                select(User).where(
+                    User.role == UserRole.TUTOR,
+                    User.is_active.is_(True),
+                    User.telegram_chat_id.is_not(None),
+                )
+            ).scalars().all()
+        )
+        if linked_tutors:
+            tutor_billing_url = build_public_url("/tutor/billing?tab=invoices")
+            tutor_msg = (
+                f"💰 <b>پرداخت شهریه ثبت شد</b>\n\n"
+                f"• دانش‌آموز: <b>{html.escape(student.full_name)}</b>\n"
+                f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
+                f"• مبلغ: <b>{amount_text}</b>\n"
+                f"• روش پرداخت: {method_label}\n"
+                f"• تاریخ تایید: {paid_date}\n\n"
+                f"🔗 مشاهده صورتحساب‌ها: {html.escape(tutor_billing_url)}"
+            )
+            for tutor_obj in linked_tutors:
+                send_idempotent_telegram_notification(
+                    db,
+                    user=tutor_obj,
+                    event_type="tutor_invoice_paid",
+                    idempotency_key=f"tutor_invoice_paid:{inv.id}:{tutor_obj.id}",
+                    text=tutor_msg,
+                    preference_attr="tg_notify_billing",
+                )
+    except Exception:
+        pass
+
+    return student_res
 
 
 def send_manual_invoice_reminder(db: Session, inv: Invoice) -> Tuple[bool, str]:
@@ -547,12 +673,12 @@ def send_manual_invoice_reminder(db: Session, inv: Invoice) -> Tuple[bool, str]:
 
 
 def send_test_student_telegram(db: Session, user: User) -> Tuple[bool, str]:
-    """Send a test Telegram notification requested from the student's settings card."""
+    """Send a test Telegram notification requested from the user's Telegram settings card."""
     if not user.telegram_chat_id:
-        return False, "حساب تلگرام شما متصل نیست."
+        return False, "Your Telegram account is not connected."
     token = resolve_telegram_bot_token(db)
     if not token:
-        return False, "توکن ربات تلگرام در سیستم تنظیم نشده است."
+        return False, "Telegram Bot Token is not configured."
 
     msg = (
         f"🔔 <b>پیام آزمایشی Valhalla Tutor</b>\n\n"
@@ -562,8 +688,8 @@ def send_test_student_telegram(db: Session, user: User) -> Tuple[bool, str]:
         send_telegram_message_async(token, int(user.telegram_chat_id), msg)
     )
     if ok:
-        return True, "پیام آزمایشی با موفقیت به تلگرام شما ارسال شد."
-    return False, f"ارسال پیام آزمایشی ناموفق بود: {err or 'خطای نامشخص'}"
+        return True, "Test message sent to your Telegram successfully."
+    return False, "Could not send test message to Telegram."
 
 
 def notify_study_plan_published(db: Session, plan: StudyPlan) -> str:
@@ -695,6 +821,71 @@ def notify_offline_tutor_message(
     )
 
 
+def notify_offline_student_message(
+    db: Session,
+    *,
+    message: Message,
+    tutor_id: Optional[uuid.UUID],
+    sender: User,
+) -> str:
+    """
+    Send a Telegram alert when a student sends a direct message to tutor(s) with NO active WebSocket tab,
+    rate-limited to at most once every 10 minutes per tutor.
+    """
+    if sender.role != UserRole.STUDENT:
+        return "skipped"
+
+    if tutor_id is not None:
+        tutor_obj = db.get(User, tutor_id)
+        tutors = [tutor_obj] if tutor_obj and tutor_obj.role == UserRole.TUTOR and tutor_obj.is_active else []
+    else:
+        tutors = list(
+            db.execute(
+                select(User).where(User.role == UserRole.TUTOR, User.is_active.is_(True))
+            ).scalars().all()
+        )
+    if not tutors:
+        return "skipped"
+
+    preview_raw = (message.content or "").strip()
+    if not preview_raw and message.attachment_kind:
+        preview_raw = "پیام صوتی جدید" if message.attachment_kind == "voice" else "فایل پیوست جدید"
+    if len(preview_raw) > 160:
+        preview_raw = preview_raw[:157] + "..."
+
+    chat_url = build_public_url(f"/tutor/messages/student/{sender.id}")
+    msg = (
+        f"💬 <b>پیام جدید از طرف دانش‌آموز ({html.escape(sender.full_name)})</b>\n\n"
+        f"«{html.escape(preview_raw)}»\n\n"
+        f"🔗 پاسخ در گفت‌وگو: {html.escape(chat_url)}"
+    )
+
+    last_status = "skipped"
+    try:
+        from app.services.ws_manager import ws_manager
+    except Exception:
+        ws_manager = None
+
+    for tutor in tutors:
+        if ws_manager is not None:
+            try:
+                if ws_manager.get_user_sockets(tutor.id):
+                    last_status = "skipped_online"
+                    continue
+            except Exception:
+                pass
+        last_status = send_idempotent_telegram_notification(
+            db,
+            user=tutor,
+            event_type="tutor_chat_message",
+            idempotency_key=f"tutor_chat_msg:{message.id}:{tutor.id}",
+            text=msg,
+            preference_attr="tg_notify_messages",
+            cooldown_minutes=CHAT_NOTIFY_COOLDOWN_MINUTES,
+        )
+    return last_status
+
+
 def run_billing_due_reminders_tick(
     db: Session,
     *,
@@ -816,9 +1007,11 @@ def handle_telegram_webhook_update(
     def _reply(reply_text: str) -> None:
         run_telegram_coro(send_telegram_message_async(bot_token, chat_id, reply_text))
 
-    if raw_text.startswith("/start"):
-        parts = raw_text.split(maxsplit=1)
-        arg = parts[1].strip() if len(parts) > 1 else ""
+    parts = raw_text.split(maxsplit=1)
+    cmd = parts[0].split("@", 1)[0].lower() if parts else ""
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if cmd == "/start":
         if arg.startswith("link_"):
             link_token = arg[5:].strip()
             target_user = (
@@ -836,7 +1029,7 @@ def handle_telegram_webhook_update(
             if target_user is None or exp_utc is None or now >= exp_utc:
                 _reply(
                     "❌ لینک اتصال نامعتبر یا منقضی شده است.\n"
-                    "لطفاً وارد پنل دانش‌آموزی خود در Valhalla Tutor شوید و لینک اتصال جدید بسازید."
+                    "لطفاً وارد پنل خود در Valhalla Tutor شوید و لینک اتصال جدید بسازید."
                 )
                 return {"ok": True, "handled": True, "linked": False, "reason": "invalid_or_expired"}
 
@@ -847,39 +1040,46 @@ def handle_telegram_webhook_update(
             target_user.telegram_link_token = None
             target_user.telegram_link_token_expires_at = None
             db.commit()
-            _reply(
-                "✅ حساب تلگرام شما با موفقیت به پنل دانش‌آموزی Valhalla Tutor متصل شد. "
-                "از این پس اطلاع‌رسانی‌های شهریه، برنامه مطالعاتی و آزمون‌ها برای شما ارسال خواهد شد."
-            )
+            if target_user.role == UserRole.TUTOR:
+                _reply(
+                    "✅ حساب تلگرام شما با موفقیت به پنل مدرس Valhalla Tutor متصل شد. "
+                    "از این پس اعلان پرداخت‌های شهریه و پیام‌های دانش‌آموزان برای شما ارسال خواهد شد."
+                )
+            else:
+                _reply(
+                    "✅ حساب تلگرام شما با موفقیت به پنل دانش‌آموزی Valhalla Tutor متصل شد. "
+                    "از این پس اطلاع‌رسانی‌های شهریه، برنامه مطالعاتی و آزمون‌ها برای شما ارسال خواهد شد."
+                )
             return {"ok": True, "handled": True, "linked": True, "user_id": str(target_user.id)}
 
         _reply(
             "👋 سلام! برای اتصال خودکار ربات به حساب Valhalla Tutor، "
-            "وارد بخش تنظیمات پنل دانش‌آموزی شوید و دکمه «اتصال سریع به تلگرام» را بزنید."
+            "وارد بخش تنظیمات پنل کاربری خود شوید و دکمه «اتصال سریع به تلگرام» را بزنید."
         )
         return {"ok": True, "handled": True}
 
-    if raw_text.startswith("/status"):
+    if cmd == "/status":
         linked_user = db.execute(
             select(User).where(User.telegram_chat_id == chat_id)
         ).scalar_one_or_none()
         if not linked_user:
-            _reply("ℹ️ این حساب تلگرام هنوز به هیچ دانش‌آموزی در Valhalla Tutor متصل نیست.")
+            _reply("ℹ️ این حساب تلگرام هنوز به هیچ حسابی در Valhalla Tutor متصل نیست.")
             return {"ok": True, "handled": True, "linked": False}
 
         billing_state = "فعال ✅" if linked_user.tg_notify_billing else "خاموش ⏸"
         acad_state = "فعال ✅" if linked_user.tg_notify_academic else "خاموش ⏸"
         msg_state = "فعال ✅" if linked_user.tg_notify_messages else "خاموش ⏸"
+        role_label = "مدرس" if linked_user.role == UserRole.TUTOR else "دانش‌آموز"
         _reply(
             f"📌 <b>وضعیت اتصال تلگرام</b>\n\n"
-            f"• دانش‌آموز: <b>{html.escape(linked_user.full_name)}</b>\n"
+            f"• {role_label}: <b>{html.escape(linked_user.full_name)}</b>\n"
             f"• اطلاع‌رسانی شهریه: {billing_state}\n"
             f"• برنامه مطالعاتی و آزمون‌ها: {acad_state}\n"
-            f"• پیام‌های مدرس: {msg_state}"
+            f"• پیام‌های مستقیم: {msg_state}"
         )
         return {"ok": True, "handled": True, "linked": True}
 
-    if raw_text.startswith("/unlink"):
+    if cmd == "/unlink":
         linked_user = db.execute(
             select(User).where(User.telegram_chat_id == chat_id)
         ).scalar_one_or_none()

@@ -1,4 +1,6 @@
 {% set tg_return_url = tg_return_url | default('/student/sessions') %}
+{% set tg_action_prefix = tg_action_prefix | default('/student/telegram') %}
+{% set tg_is_tutor = tg_is_tutor | default(false) %}
 <section id="telegram"
          class="border p-5 sm:p-6 space-y-5 shadow-xs"
          style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
@@ -9,22 +11,26 @@
                   style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5);">✈️</span>
             <div>
                 <h3 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
-                    اتصال به ربات تلگرام
+                    {{ _('Telegram Bot Connection') }}
                 </h3>
                 <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
-                    دریافت فوری قبض‌های شهریه، یادآوری سررسید، برنامه مطالعاتی، نتایج آزمون‌ها و پیام‌های مدرس در تلگرام.
+                    {% if tg_is_tutor %}
+                        {{ _('Receive instant Telegram alerts when students pay invoices or send direct messages while you are offline.') }}
+                    {% else %}
+                        {{ _('Receive instant Telegram alerts for tuition invoices, due reminders, study plans, exam results, and tutor messages.') }}
+                    {% endif %}
                 </p>
             </div>
         </div>
         {% if current_user.telegram_chat_id %}
         <span class="px-3 py-1 text-xs font-bold bg-emerald-100 text-emerald-800"
               style="border-radius: var(--radius-badge, 9999px);">
-            متصل شده ✓
+            {{ _('Connected ✓') }}
         </span>
         {% else %}
         <span class="px-3 py-1 text-xs font-bold bg-slate-100 text-slate-600"
               style="border-radius: var(--radius-badge, 9999px);">
-            متصل نشده
+            {{ _('Not connected') }}
         </span>
         {% endif %}
     </div>
@@ -34,7 +40,7 @@
          style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
         <div class="space-y-1 text-xs sm:text-sm">
             <div style="color: var(--text-secondary, #334155);">
-                حساب متصل:
+                {{ _('Connected Account:') }}
                 {% if current_user.telegram_username %}
                 <strong class="bidi-ltr font-mono" dir="ltr" style="color: var(--text-primary, #0f172a);">@{{ current_user.telegram_username }}</strong>
                 {% endif %}
@@ -44,66 +50,82 @@
             </div>
             {% if current_user.telegram_linked_at %}
             <div class="text-[11px]" style="color: var(--text-muted, #64748b);">
-                زمان اتصال: {{ current_user.telegram_linked_at | local_dt(current_user.timezone) }}
+                {{ _('Linked At:') }} {{ current_user.telegram_linked_at | local_dt(current_user.timezone) }}
             </div>
             {% endif %}
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <form method="POST" action="/student/telegram/test">
+            <form method="POST" action="{{ tg_action_prefix }}/test">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="next_url" value="{{ tg_return_url }}">
                 <button type="submit"
                         class="min-h-[38px] px-3.5 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
                         style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 10px);">
-                    ارسال پیام آزمایشی
+                    {{ _('Send Test Message') }}
                 </button>
             </form>
-            <form method="POST" action="/student/telegram/disconnect">
+            <form method="POST" action="{{ tg_action_prefix }}/disconnect">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="next_url" value="{{ tg_return_url }}">
                 <button type="submit"
                         class="min-h-[38px] px-3.5 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition cursor-pointer"
                         style="border-radius: var(--radius-button, 10px);">
-                    قطع اتصال
+                    {{ _('Disconnect') }}
                 </button>
             </form>
         </div>
     </div>
 
     <!-- Notification Toggles -->
-    <form method="POST" action="/student/telegram/preferences" class="space-y-3">
+    <form method="POST" action="{{ tg_action_prefix }}/preferences" class="space-y-3">
         <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
         <input type="hidden" name="next_url" value="{{ tg_return_url }}">
         <div class="text-xs font-bold" style="color: var(--text-secondary, #475569);">
-            انتخاب موضوعات اطلاع‌رسانی در تلگرام:
+            {{ _('Choose which Telegram alerts you want to receive:') }}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 {% if tg_is_tutor %}sm:grid-cols-2{% else %}sm:grid-cols-3{% endif %} gap-3">
             <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
                 <input type="checkbox" name="tg_notify_billing" value="1" class="mt-0.5 rounded"
                        {% if current_user.tg_notify_billing %}checked{% endif %}>
                 <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
-                    <strong>اطلاع‌رسانی شهریه و صورتحساب</strong><br>
-                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">صدور قبض، یادآوری سررسید و رسید پرداخت</span>
+                    <strong>{{ _('Tuition & Invoice Alerts') }}</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                        {% if tg_is_tutor %}
+                            {{ _('Payment receipts when students pay via Zibal or ForApp') }}
+                        {% else %}
+                            {{ _('Invoices issued, due reminders, and payment receipts') }}
+                        {% endif %}
+                    </span>
                 </span>
             </label>
+            {% if not tg_is_tutor %}
             <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
                 <input type="checkbox" name="tg_notify_academic" value="1" class="mt-0.5 rounded"
                        {% if current_user.tg_notify_academic %}checked{% endif %}>
                 <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
-                    <strong>برنامه مطالعاتی و آزمون‌ها</strong><br>
-                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">انتشار برنامه هفتگی، آزمون جدید و کارنامه</span>
+                    <strong>{{ _('Study Plans & Exams') }}</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                        {{ _('Published schedules, new exams, and graded results') }}
+                    </span>
                 </span>
             </label>
+            {% endif %}
             <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
                 <input type="checkbox" name="tg_notify_messages" value="1" class="mt-0.5 rounded"
                        {% if current_user.tg_notify_messages %}checked{% endif %}>
                 <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
-                    <strong>پیام‌های مدرس</strong><br>
-                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">دریافت پیام مستقیم هنگام آفلاین بودن در سایت</span>
+                    <strong>{{ _('Direct Messages') }}</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                        {% if tg_is_tutor %}
+                            {{ _('Receive student messages when you are offline') }}
+                        {% else %}
+                            {{ _('Receive direct tutor messages when offline') }}
+                        {% endif %}
+                    </span>
                 </span>
             </label>
         </div>
@@ -111,7 +133,7 @@
             <button type="submit"
                     class="min-h-[38px] px-4 py-1.5 border text-xs font-bold transition cursor-pointer"
                     style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 10px);">
-                ذخیره تنظیمات اطلاع‌رسانی
+                {{ _('Save Notification Preferences') }}
             </button>
         </div>
     </form>
@@ -121,21 +143,37 @@
          style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
         <div class="space-y-1 text-xs leading-relaxed" style="color: var(--text-secondary, #475569);">
             <p class="font-bold" style="color: var(--text-primary, #0f172a);">
-                فقط با یک کلیک ربات تلگرام را به حساب خود متصل کنید.
+                {{ _('Connect your Telegram account in just one click.') }}
             </p>
             <p>
-                پس از کلیک روی دکمه زیر، تلگرام باز می‌شود؛ کافیست دکمه <strong>Start</strong> را در ربات بزنید تا اتصال خودکار انجام شود.
+                {{ _('After clicking below, Telegram opens — tap Start in the bot to finish linking automatically.') }}
             </p>
         </div>
-        <form method="POST" action="/student/telegram/connect" class="shrink-0">
+        <form method="POST" action="{{ tg_action_prefix }}/connect" class="shrink-0">
             <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
             <input type="hidden" name="next_url" value="{{ tg_return_url }}">
             <button type="submit"
                     class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-black shadow-xs transition cursor-pointer"
                     style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
-                ✈️ اتصال سریع به تلگرام
+                ✈️ {{ _('Quick Connect to Telegram') }}
             </button>
         </form>
     </div>
+
+    {% if pending_tg_link %}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 border border-sky-200 bg-sky-50"
+         style="border-radius: var(--radius-card, 12px);">
+        <span class="text-xs font-medium text-sky-900">
+            {{ _('A pending link is ready — if Telegram did not open automatically, click here to open it:') }}
+        </span>
+        <a href="{{ pending_tg_link }}"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="inline-flex items-center justify-center px-3.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shrink-0"
+           style="border-radius: var(--radius-button, 10px);">
+            ✈️ {{ _('Open Bot in Telegram') }}
+        </a>
+    </div>
+    {% endif %}
     {% endif %}
 </section>

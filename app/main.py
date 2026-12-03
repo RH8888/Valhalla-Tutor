@@ -427,7 +427,7 @@ def build_csp_header(
                 "object-src 'none'",
                 "frame-ancestors 'self'",
                 "base-uri 'self'",
-                "form-action 'self' https://gateway.zibal.ir https://t.me",
+                "form-action 'self' https://gateway.zibal.ir https://t.me https://telegram.me tg:",
             ]
         )
         return "; ".join(directives) + ";"
@@ -443,7 +443,7 @@ def build_csp_header(
         "object-src 'none'; "
         "frame-ancestors 'self'; "
         "base-uri 'self'; "
-        "form-action 'self' https://gateway.zibal.ir https://t.me;"
+        "form-action 'self' https://gateway.zibal.ir https://t.me https://telegram.me tg:;"
     )
 
 

@@ -421,7 +421,10 @@ def get_student_sessions_page(
         current_user.id,
         current_session_id=current_session.id,
     )
-    from app.services.telegram_service import resolve_telegram_bot_token
+    from app.services.telegram_service import (
+        get_pending_telegram_deep_link,
+        resolve_telegram_bot_token,
+    )
 
     new_recovery_codes, clear_codes_cookie = pop_flash_recovery_codes(request)
     resp = templates.TemplateResponse(
@@ -431,6 +434,7 @@ def get_student_sessions_page(
             "sessions": sessions,
             "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
             "tg_bot_configured": bool(resolve_telegram_bot_token(db)),
+            "pending_tg_link": get_pending_telegram_deep_link(db, current_user),
             "msg": msg,
             "err": err,
             "current_user": current_user,
@@ -579,13 +583,17 @@ def get_student_telegram_settings(
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
-    from app.services.telegram_service import resolve_telegram_bot_token
+    from app.services.telegram_service import (
+        get_pending_telegram_deep_link,
+        resolve_telegram_bot_token,
+    )
 
     return templates.TemplateResponse(
         request=request,
         name="student/telegram.html",
         context={
             "tg_bot_configured": bool(resolve_telegram_bot_token(db)),
+            "pending_tg_link": get_pending_telegram_deep_link(db, current_user),
             "msg": msg,
             "err": err,
             "current_user": current_user,
@@ -603,11 +611,13 @@ def post_student_telegram_connect(
 ):
     from app.services.telegram_service import (
         TelegramBotConfigError,
+        ensure_telegram_webhook_for_request,
         generate_student_telegram_link,
     )
 
     fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
     try:
+        ensure_telegram_webhook_for_request(db, request)
         deep_link = generate_student_telegram_link(db, current_user)
     except TelegramBotConfigError as exc:
         return RedirectResponse(
@@ -637,7 +647,7 @@ def post_student_telegram_preferences(
     )
     fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
     return RedirectResponse(
-        url=f"{fallback}?msg={quote('تنظیمات اطلاع‌رسانی تلگرام ذخیره شد.', safe='')}",
+        url=f"{fallback}?msg={quote('Telegram notification preferences saved.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -670,7 +680,7 @@ def post_student_telegram_disconnect(
     disconnect_student_telegram(db, current_user)
     fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
     return RedirectResponse(
-        url=f"{fallback}?msg={quote('اتصال ربات تلگرام قطع شد.', safe='')}",
+        url=f"{fallback}?msg={quote('Telegram bot disconnected.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 

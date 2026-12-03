@@ -124,6 +124,19 @@ async def websocket_messages(
                             )
                         except Exception:
                             pass
+                    elif user.role == UserRole.STUDENT:
+                        try:
+                            from app.services.telegram_service import notify_offline_student_message
+
+                            await asyncio.to_thread(
+                                notify_offline_student_message,
+                                db,
+                                message=msg,
+                                tutor_id=conv.tutor_id,
+                                sender=user,
+                            )
+                        except Exception:
+                            pass
                 except (ValueError, TypeError):
                     await websocket.send_json({"type": "error", "detail": "Invalid identifier"})
                 except (ConversationNotFoundError, MessagePermissionError, MessageValidationError) as exc:

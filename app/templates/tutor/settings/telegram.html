@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Telegram Notifications') }} - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 pb-12">
+    {% with active_tab='telegram' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('Telegram Notifications') }}</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                {{ _('Receive instant Telegram alerts when students pay invoices or send direct messages while you are offline.') }}
+            </p>
+        </div>
+        {% if tg_bot_configured %}
+        <form method="POST" action="/tutor/settings/telegram/sync-webhook" class="shrink-0">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <input type="hidden" name="next_url" value="/tutor/settings/telegram">
+            <button type="submit"
+                    class="min-h-[38px] px-3.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 rounded-xl transition cursor-pointer">
+                🔄 {{ _('Sync Bot Webhook') }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ _(msg) }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ _(err) }}
+    </div>
+    {% endif %}
+
+    {% set tg_return_url = '/tutor/settings/telegram' %}
+    {% set tg_action_prefix = '/tutor/settings/telegram' %}
+    {% set tg_is_tutor = true %}
+    {% include "partials/student_telegram_card.html" %}
+</div>
+{% endblock %}

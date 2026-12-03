@@ -138,6 +138,7 @@ def get_telegram_backup_settings(
 
 @router.post("/backup")
 def post_save_telegram_backup_settings(
+    request: Request,
     enabled: Optional[str] = Form(None),
     chat_id: Optional[str] = Form(None),
     bot_token: Optional[str] = Form(None),
@@ -184,6 +185,18 @@ def post_save_telegram_backup_settings(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    try:
+        from app.services.telegram_service import (
+            ensure_telegram_webhook_for_request,
+            resolve_telegram_bot_username,
+        )
+
+        if not should_clear:
+            resolve_telegram_bot_username(db)
+            ensure_telegram_webhook_for_request(db, request, force=True)
+    except Exception:
+        pass
+
     return RedirectResponse(
         url=f"/tutor/settings/backup?msg={quote('Telegram backup settings saved.')}",
         status_code=status.HTTP_303_SEE_OTHER,
@@ -191,8 +204,19 @@ def post_save_telegram_backup_settings(
 
 
 @router.post("/backup/test")
-def post_test_telegram_connection(db: Session = Depends(get_db)):
+def post_test_telegram_connection(request: Request, db: Session = Depends(get_db)):
     ok, message = test_saved_telegram_connection(db)
+    if ok:
+        try:
+            from app.services.telegram_service import (
+                ensure_telegram_webhook_for_request,
+                resolve_telegram_bot_username,
+            )
+
+            resolve_telegram_bot_username(db)
+            ensure_telegram_webhook_for_request(db, request, force=True)
+        except Exception:
+            pass
     param = "msg" if ok else "err"
     return RedirectResponse(
         url=f"/tutor/settings/backup?{param}={quote(message)}",
@@ -1113,4 +1137,160 @@ def get_tutor_appearance_settings(
             "current_session": current_session,
             **get_appearance_customizer_context(current_user),
         },
+    )
+
+
+@router.get("/telegram", response_class=HTMLResponse)
+def get_tutor_telegram_settings(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    from app.services.telegram_service import (
+        get_pending_telegram_deep_link,
+        resolve_telegram_bot_token,
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/telegram.html",
+        context={
+            "tg_bot_configured": bool(resolve_telegram_bot_token(db)),
+            "pending_tg_link": get_pending_telegram_deep_link(db, current_user),
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/telegram/connect")
+def post_tutor_telegram_connect(
+    request: Request,
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import (
+        TelegramBotConfigError,
+        ensure_telegram_webhook_for_request,
+        generate_student_telegram_link,
+    )
+
+    fallback = (
+        next_url
+        if (next_url and next_url.startswith("/tutor/"))
+        else "/tutor/settings/telegram"
+    )
+    try:
+        ensure_telegram_webhook_for_request(db, request)
+        deep_link = generate_student_telegram_link(db, current_user)
+    except TelegramBotConfigError as exc:
+        return RedirectResponse(
+            url=f"{fallback}?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(url=deep_link, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/telegram/preferences")
+def post_tutor_telegram_preferences(
+    tg_notify_billing: Optional[str] = Form(None),
+    tg_notify_academic: Optional[str] = Form(None),
+    tg_notify_messages: Optional[str] = Form(None),
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import update_student_telegram_preferences
+
+    update_student_telegram_preferences(
+        db,
+        current_user,
+        notify_billing=tg_notify_billing in ("1", "true", "on", "yes"),
+        notify_academic=(
+            bool(current_user.tg_notify_academic)
+            if tg_notify_academic is None
+            else (tg_notify_academic in ("1", "true", "on", "yes"))
+        ),
+        notify_messages=tg_notify_messages in ("1", "true", "on", "yes"),
+    )
+    fallback = (
+        next_url
+        if (next_url and next_url.startswith("/tutor/"))
+        else "/tutor/settings/telegram"
+    )
+    return RedirectResponse(
+        url=f"{fallback}?msg={quote('Telegram notification preferences saved.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/telegram/test")
+def post_tutor_telegram_test(
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import send_test_student_telegram
+
+    ok, feedback = send_test_student_telegram(db, current_user)
+    fallback = (
+        next_url
+        if (next_url and next_url.startswith("/tutor/"))
+        else "/tutor/settings/telegram"
+    )
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"{fallback}?{param}={quote(feedback, safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/telegram/disconnect")
+def post_tutor_telegram_disconnect(
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import disconnect_student_telegram
+
+    disconnect_student_telegram(db, current_user)
+    fallback = (
+        next_url
+        if (next_url and next_url.startswith("/tutor/"))
+        else "/tutor/settings/telegram"
+    )
+    return RedirectResponse(
+        url=f"{fallback}?msg={quote('Telegram bot disconnected.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/telegram/sync-webhook")
+def post_tutor_telegram_sync_webhook(
+    request: Request,
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.telegram_service import ensure_telegram_webhook_for_request
+
+    fallback = (
+        next_url
+        if (next_url and next_url.startswith("/tutor/"))
+        else "/tutor/settings/telegram"
+    )
+    ok = ensure_telegram_webhook_for_request(db, request, force=True)
+    if ok:
+        return RedirectResponse(
+            url=f"{fallback}?msg={quote('Telegram webhook registered successfully.', safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"{fallback}?err={quote('Could not register Telegram webhook. Ensure your site uses HTTPS and a valid bot token.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
     )

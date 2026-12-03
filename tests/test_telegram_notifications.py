@@ -38,6 +38,7 @@ from app.services.telegram_service import (
     compute_webhook_path_secret,
     notify_invoice_issued,
     notify_invoice_paid,
+    notify_offline_student_message,
     notify_offline_tutor_message,
     run_billing_due_reminders_tick,
 )
@@ -570,16 +571,31 @@ def test_student_and_tutor_telegram_ui_and_manual_reminder(
     tutor_token, tutor_rec = tutor_session
     student_token, student_rec = student_session
 
-    # Unlinked student sees prompt banner on dashboard and connect button in settings
+    # Unlinked student sees prompt banner on dashboard and connect button in settings (English + Persian i18n)
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
-    dash_unlinked = client.get("/student/dashboard")
-    assert dash_unlinked.status_code == 200
-    assert 'id="vt-tg-connect-banner"' in dash_unlinked.text
+    client.cookies.set("valhalla_locale", "en")
+    dash_unlinked_en = client.get("/student/dashboard")
+    assert dash_unlinked_en.status_code == 200
+    assert 'id="vt-tg-connect-banner"' in dash_unlinked_en.text
+    assert "Quick Connect to Telegram" in dash_unlinked_en.text
 
-    sess_unlinked = client.get("/student/sessions")
-    assert sess_unlinked.status_code == 200
-    assert "اتصال به ربات تلگرام" in sess_unlinked.text
-    assert "اتصال سریع به تلگرام" in sess_unlinked.text
+    sess_unlinked_en = client.get("/student/sessions")
+    assert sess_unlinked_en.status_code == 200
+    assert "Telegram Bot Connection" in sess_unlinked_en.text
+    assert "Quick Connect to Telegram" in sess_unlinked_en.text
+    assert ">تلگرام<" not in sess_unlinked_en.text
+
+    tg_unlinked_en = client.get("/student/telegram")
+    assert tg_unlinked_en.status_code == 200
+    assert "Telegram Notifications" in tg_unlinked_en.text
+    assert ">تلگرام<" not in tg_unlinked_en.text
+
+    # Switch to Persian locale -> renders Persian strings
+    client.cookies.set("valhalla_locale", "fa")
+    sess_unlinked_fa = client.get("/student/sessions")
+    assert sess_unlinked_fa.status_code == 200
+    assert "اتصال به ربات تلگرام" in sess_unlinked_fa.text
+    assert "اتصال سریع به تلگرام" in sess_unlinked_fa.text
 
     # Link student and verify connected UI + test message endpoint
     student_user.telegram_chat_id = 444555666
@@ -589,6 +605,11 @@ def test_student_and_tutor_telegram_ui_and_manual_reminder(
     dash_linked = client.get("/student/dashboard")
     assert dash_linked.status_code == 200
     assert 'id="vt-tg-connect-banner"' not in dash_linked.text
+
+    tg_page_en = client.get("/student/telegram", cookies={"valhalla_locale": "en"})
+    assert tg_page_en.status_code == 200
+    assert "@ui_student" in tg_page_en.text
+    assert "Send Test Message" in tg_page_en.text
 
     tg_page = client.get("/student/telegram")
     assert tg_page.status_code == 200
@@ -603,7 +624,7 @@ def test_student_and_tutor_telegram_ui_and_manual_reminder(
     assert test_msg_resp.status_code == 303
     assert len(calls) == 1
 
-    # Tutor sees badge in /tutor/billing and triggers one-click Telegram reminder on open invoice
+    # Tutor sees badge in /tutor/billing (both English and Persian) and triggers one-click Telegram reminder
     update_billing_settings(
         db_session,
         default_tuition_amount=350000,
@@ -620,7 +641,11 @@ def test_student_and_tutor_telegram_ui_and_manual_reminder(
     assert len(calls) == 2
 
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
-    tutor_billing = client.get("/tutor/billing?tab=students")
+    tutor_billing_en = client.get("/tutor/billing?tab=students", cookies={"valhalla_locale": "en"})
+    assert tutor_billing_en.status_code == 200
+    assert "Telegram Connected" in tutor_billing_en.text
+
+    tutor_billing = client.get("/tutor/billing?tab=students", cookies={"valhalla_locale": "fa"})
     assert tutor_billing.status_code == 200
     assert "تلگرام متصل" in tutor_billing.text
 
@@ -632,3 +657,199 @@ def test_student_and_tutor_telegram_ui_and_manual_reminder(
     assert remind_resp.status_code == 303
     assert len(calls) == 3
     assert "یادآوری پرداخت شهریه" in calls[-1]["json"]["text"]
+
+
+def test_auto_webhook_registration_from_request_and_bot_mention_command(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_session,
+    monkeypatch,
+):
+    clear_bot_username_cache()
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "333444:AUTO_WH_BOT")
+    monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.delenv("APP_BASE_URL", raising=False)
+    calls = _install_mock_telegram_httpx(monkeypatch)
+
+    student_token, student_rec = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+
+    # Connect via reverse-proxied HTTPS origin even when PUBLIC_BASE_URL is unset
+    resp = client.post(
+        "/student/telegram/connect",
+        data={"csrf_token": student_rec.csrf_token},
+        headers={
+            "x-forwarded-proto": "https",
+            "x-forwarded-host": "valhalla.example.ir",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    location = resp.headers["location"]
+    assert location.startswith("https://t.me/ValhallaTutorTestBot?start=link_")
+    token_part = location.split("?start=link_", 1)[1]
+
+    set_wh_calls = [c for c in calls if c["url"].endswith("/setWebhook")]
+    assert len(set_wh_calls) == 1
+    expected_path_secret = compute_webhook_path_secret("333444:AUTO_WH_BOT")
+    assert set_wh_calls[0]["json"]["url"] == (
+        f"https://valhalla.example.ir/api/webhooks/telegram/{expected_path_secret}"
+    )
+
+    # Pending deep link appears on the Telegram page as a clickable fallback
+    tg_page = client.get("/student/telegram", cookies={"valhalla_locale": "en"})
+    assert tg_page.status_code == 200
+    assert location in tg_page.text
+    assert "Open Bot in Telegram" in tg_page.text
+
+    # Bot @mention command syntax (/start@ValhallaTutorTestBot link_<token>) also links cleanly
+    header_secret = compute_webhook_header_secret("333444:AUTO_WH_BOT")
+    wh_resp = client.post(
+        f"/api/webhooks/telegram/{expected_path_secret}",
+        json={
+            "message": {
+                "chat": {"id": 666777888},
+                "from": {"username": "mention_student"},
+                "text": f"/start@ValhallaTutorTestBot link_{token_part}",
+            }
+        },
+        headers={"X-Telegram-Bot-Api-Secret-Token": header_secret},
+    )
+    assert wh_resp.status_code == 200
+    assert wh_resp.json()["linked"] is True
+    db_session.expire_all()
+    assert db_session.get(User, student_user.id).telegram_chat_id == 666777888
+
+
+def test_tutor_telegram_connect_webhook_and_notifications(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+    tutor_session,
+    monkeypatch,
+):
+    clear_bot_username_cache()
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "888777:TUTOR_BOT")
+    monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://valhalla.example.ir")
+    calls = _install_mock_telegram_httpx(monkeypatch)
+
+    tutor_token, tutor_rec = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+
+    # 1. Tutor Telegram settings tab renders properly in English and Persian
+    tab_en = client.get("/tutor/settings/telegram", cookies={"valhalla_locale": "en"})
+    assert tab_en.status_code == 200
+    assert "Telegram Notifications" in tab_en.text
+    assert "Quick Connect to Telegram" in tab_en.text
+    assert "Sync Bot Webhook" in tab_en.text
+
+    tab_fa = client.get("/tutor/settings/telegram", cookies={"valhalla_locale": "fa"})
+    assert tab_fa.status_code == 200
+    assert "اتصال سریع به تلگرام" in tab_fa.text
+
+    # 2. Tutor clicks Quick Connect -> redirects to t.me and links via webhook
+    connect_resp = client.post(
+        "/tutor/settings/telegram/connect",
+        data={"csrf_token": tutor_rec.csrf_token},
+        follow_redirects=False,
+    )
+    assert connect_resp.status_code == 303
+    location = connect_resp.headers["location"]
+    assert location.startswith("https://t.me/ValhallaTutorTestBot?start=link_")
+    tutor_token_part = location.split("?start=link_", 1)[1]
+
+    path_secret = compute_webhook_path_secret("888777:TUTOR_BOT")
+    header_secret = compute_webhook_header_secret("888777:TUTOR_BOT")
+    wh_resp = client.post(
+        f"/api/webhooks/telegram/{path_secret}",
+        json={
+            "message": {
+                "chat": {"id": 111222333},
+                "from": {"username": "tutor_kian"},
+                "text": f"/start link_{tutor_token_part}",
+            }
+        },
+        headers={"X-Telegram-Bot-Api-Secret-Token": header_secret},
+    )
+    assert wh_resp.status_code == 200
+    assert wh_resp.json()["linked"] is True
+    assert "به پنل مدرس Valhalla Tutor متصل شد" in calls[-1]["json"]["text"]
+
+    db_session.expire_all()
+    refreshed_tutor = db_session.get(User, tutor_user.id)
+    assert refreshed_tutor.telegram_chat_id == 111222333
+    assert refreshed_tutor.telegram_username == "tutor_kian"
+
+    # 3. Tutor receives payment receipt when a student invoice is paid
+    student_user.telegram_chat_id = 444555666
+    db_session.commit()
+    update_billing_settings(
+        db_session,
+        default_tuition_amount=300000,
+        default_due_days=14,
+        payment_provider=PaymentProvider.FORAPP.value,
+    )
+    inv = issue_invoice_for_student(
+        db_session,
+        student_id=student_user.id,
+        title="شهریه اطلاع به مدرس",
+        base_amount=300000,
+    )
+    calls.clear()
+    inv.payment_method = PaymentMethod.ZIBAL.value
+    inv.status = InvoiceStatus.PAID.value
+    db_session.commit()
+
+    notify_invoice_paid(db_session, inv)
+    tutor_paid_msgs = [c for c in calls if int(c["json"].get("chat_id", 0)) == 111222333]
+    assert len(tutor_paid_msgs) == 1
+    assert "پرداخت شهریه ثبت شد" in tutor_paid_msgs[0]["json"]["text"]
+
+    # 4. Tutor receives offline student direct-message alerts (and skips when online via WS)
+    calls.clear()
+    conv = get_or_create_conversation(db_session, student_id=student_user.id, tutor_id=tutor_user.id)
+    s_msg1 = send_message(db_session, conv.id, student_user, content="سلام استاد سوال داشتم")
+    res1 = notify_offline_student_message(
+        db_session, message=s_msg1, tutor_id=tutor_user.id, sender=student_user
+    )
+    assert res1 == "sent"
+    assert len(calls) == 1
+    assert "پیام جدید از طرف دانش‌آموز" in calls[0]["json"]["text"]
+
+    class FakeWs:
+        pass
+
+    fake_ws = FakeWs()
+    with ws_manager._lock:
+        ws_manager._connections[str(tutor_user.id)] = {fake_ws}
+    try:
+        s_msg2 = send_message(db_session, conv.id, student_user, content="آنلاین هستید؟")
+        res2 = notify_offline_student_message(
+            db_session, message=s_msg2, tutor_id=tutor_user.id, sender=student_user
+        )
+        assert res2 == "skipped_online"
+        assert len(calls) == 1
+    finally:
+        ws_manager.disconnect(tutor_user.id, fake_ws)
+
+    # 5. Tutor test message & disconnect routes work
+    test_resp = client.post(
+        "/tutor/settings/telegram/test",
+        data={"csrf_token": tutor_rec.csrf_token},
+        follow_redirects=False,
+    )
+    assert test_resp.status_code == 303
+    assert len(calls) == 2
+
+    disc_resp = client.post(
+        "/tutor/settings/telegram/disconnect",
+        data={"csrf_token": tutor_rec.csrf_token},
+        follow_redirects=False,
+    )
+    assert disc_resp.status_code == 303
+    db_session.expire_all()
+    assert db_session.get(User, tutor_user.id).telegram_chat_id is None

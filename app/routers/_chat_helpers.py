@@ -74,15 +74,25 @@ def handle_chat_send(
         try:
             from app.models.user import UserRole
             from app.services.message_service import get_conversation_by_id
-            from app.services.telegram_service import notify_offline_tutor_message
+            from app.services.telegram_service import (
+                notify_offline_student_message,
+                notify_offline_tutor_message,
+            )
 
-            if sender.role == UserRole.TUTOR:
-                conv = get_conversation_by_id(db, conversation_id)
-                if conv is not None:
+            conv = get_conversation_by_id(db, conversation_id)
+            if conv is not None:
+                if sender.role == UserRole.TUTOR:
                     notify_offline_tutor_message(
                         db,
                         message=msg,
                         student_id=conv.student_id,
+                        sender=sender,
+                    )
+                elif sender.role == UserRole.STUDENT:
+                    notify_offline_student_message(
+                        db,
+                        message=msg,
+                        tutor_id=conv.tutor_id,
                         sender=sender,
                     )
         except Exception:
