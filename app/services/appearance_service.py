@@ -561,6 +561,13 @@ def get_user_theme_mode(user: Optional[User]) -> Optional[str]:
     return get_effective_mode(prefs)
 
 
+def get_user_liquid_glass(user: Optional[User]) -> bool:
+    """Return True when user enabled the Glisse-inspired Liquid Glass material."""
+    if not has_saved_appearance_preferences(user):
+        return False
+    return bool(parse_user_preferences(user).liquid_glass)
+
+
 def resolve_theme_css_from_prefs(
     prefs: AppearancePreferences,
     *,
@@ -622,6 +629,11 @@ def resolve_theme_css_from_prefs(
         "--vt-border": p["border_subtle"],
         "--vt-border-strong": p["border_strong"],
         "--vt-accent": accent,
+        "--lg-fill": accent,
+        "--lg-foreground": p["text_primary"],
+        "--lg-glass": "rgba(24, 24, 28, 0.56)" if is_dark else "rgba(255, 255, 255, 0.58)",
+        "--lg-blur": "22px",
+        "--lg-rim-shine": "0.45" if is_dark else "0.65",
     }
 
     safe_vars: Dict[str, str] = {}
@@ -695,6 +707,7 @@ def save_user_appearance(
         sidebar_style=prefs.sidebar_style,
         radius=prefs.radius,
         density=prefs.density,
+        liquid_glass=bool(prefs.liquid_glass),
     )
     user.ui_preferences = stored.model_dump()
     db.commit()

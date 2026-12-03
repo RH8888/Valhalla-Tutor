@@ -36,6 +36,7 @@ class AppearancePreferences(BaseModel):
     sidebar_style: SidebarStyle = "unified"
     radius: RadiusScale = "modern"
     density: LayoutDensity = "comfortable"
+    liquid_glass: bool = False
 
     @field_validator("accent_color")
     @classmethod
@@ -58,6 +59,7 @@ class AppearanceUpdateRequest(BaseModel):
     sidebar_style: Optional[SidebarStyle] = None
     radius: Optional[RadiusScale] = None
     density: Optional[LayoutDensity] = None
+    liquid_glass: Optional[bool] = None
 
     @field_validator("accent_color")
     @classmethod

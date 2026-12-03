@@ -138,6 +138,13 @@ def jinja_get_user_theme_mode(context: Any) -> Optional[str]:
 
 
 @pass_context
+def jinja_get_user_liquid_glass(context: Any) -> bool:
+    from app.services.appearance_service import get_user_liquid_glass
+
+    return get_user_liquid_glass(_resolve_context_user(context))
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -170,6 +177,7 @@ templates.env.globals["_"] = jinja_translate
 templates.env.globals["get_locale"] = jinja_get_locale
 templates.env.globals["render_user_theme_vars"] = jinja_render_user_theme_vars
 templates.env.globals["get_user_theme_mode"] = jinja_get_user_theme_mode
+templates.env.globals["get_user_liquid_glass"] = jinja_get_user_liquid_glass
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json

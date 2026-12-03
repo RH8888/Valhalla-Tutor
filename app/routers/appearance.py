@@ -9,6 +9,7 @@ from app.services.appearance_service import (
     PRESET_DEFINITIONS,
     contrast_ratio,
     get_effective_mode,
+    get_user_liquid_glass,
     get_user_theme_mode,
     has_saved_appearance_preferences,
     parse_user_preferences,
@@ -32,6 +33,7 @@ def get_user_appearance_settings(
     return {
         "has_custom": has_saved_appearance_preferences(current_user),
         "mode": get_user_theme_mode(current_user),
+        "liquid_glass": get_user_liquid_glass(current_user),
         "preferences": prefs_dict,
         "css_vars": css_vars,
         "accent_contrast": css_vars["--accent-contrast"],
@@ -67,6 +69,11 @@ def update_user_appearance_settings(
         sidebar_style=payload.sidebar_style if payload.sidebar_style is not None else current.sidebar_style,
         radius=payload.radius if payload.radius is not None else current.radius,
         density=payload.density if payload.density is not None else current.density,
+        liquid_glass=(
+            payload.liquid_glass
+            if payload.liquid_glass is not None
+            else current.liquid_glass
+        ),
     )
     return save_user_appearance(db, current_user, merged)
 

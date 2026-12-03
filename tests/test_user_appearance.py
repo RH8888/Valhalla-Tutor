@@ -105,7 +105,7 @@ def test_student_appearance_persistence_zero_fouc_and_reset(
     assert body["reset"] is False
     assert body["mode"] == "dark"
     assert body["accent_contrast"] == "#09090b"
-    expected_saved = {**payload, "mode": "dark"}
+    expected_saved = {**payload, "mode": "dark", "liquid_glass": False}
     assert body["preferences"] == expected_saved
 
     db_session.refresh(student_user)
@@ -311,4 +311,69 @@ def test_appearance_page_renders_in_persian_rtl(
     assert "مخمل یاقوتی" in tutor_page.text
     assert "شن‌های طلایی" in tutor_page.text
     assert "ظاهر و تم" in tutor_page.text
+
+
+def test_liquid_glass_opt_in_toggle_and_reset(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_session,
+):
+    raw_token, session_rec = student_session
+    _auth_client(client, raw_token)
+
+    # Off by default
+    dash_off = client.get("/student/dashboard")
+    assert dash_off.status_code == 200
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(dash_off.text)
+    assert "/static/glisse/glisse-ui.css" in dash_off.text
+    assert "/static/glisse/glisse-ui.js" in dash_off.text
+    assert "data-glisse-backdrop" in dash_off.text
+    assert 'id="vt-glisse-toolbar-mount"' in dash_off.text
+
+    # Appearance page renders the React Glisse Switch & Preview mounts
+    app_page = client.get("/student/appearance")
+    assert app_page.status_code == 200
+    assert 'id="vt-glisse-switch-mount"' in app_page.text
+    assert 'id="vt-glisse-preview-mount"' in app_page.text
+
+    # Turn Liquid Glass ON
+    resp_on = client.post(
+        "/api/settings/appearance",
+        json={"liquid_glass": True},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_on.status_code == 200
+    assert resp_on.json()["preferences"]["liquid_glass"] is True
+    assert "--lg-glass" in resp_on.json()["css_vars"]
+    assert "--lg-blur" in resp_on.json()["css_vars"]
+
+    dash_on = client.get("/student/dashboard")
+    assert dash_on.status_code == 200
+    assert 'data-vt-liquid-glass="on"' in _extract_html_tag(dash_on.text)
+
+    # Turn Liquid Glass OFF explicitly
+    resp_off = client.post(
+        "/api/settings/appearance",
+        json={"liquid_glass": False},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_off.status_code == 200
+    assert resp_off.json()["preferences"]["liquid_glass"] is False
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/student/dashboard").text)
+
+    # Reset also clears liquid_glass back to False
+    client.post(
+        "/api/settings/appearance",
+        json={"liquid_glass": True},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    resp_reset = client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert resp_reset.status_code == 200
+    assert resp_reset.json()["preferences"]["liquid_glass"] is False
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/student/dashboard").text)
+
 

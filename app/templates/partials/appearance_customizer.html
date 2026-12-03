@@ -235,6 +235,28 @@
                     </div>
                 </section>
             </div>
+
+            <!-- 5. Liquid Glass (Glisse Style) Opt-In Toggle -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-sm sm:text-base font-bold text-slate-900">
+                                {{ 'حالت شیشه‌ای اپل (Liquid Glass · Glisse)' if is_fa else 'Liquid Glass (Glisse Style)' }}
+                            </h3>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
+                                {{ 'اختیاری' if is_fa else 'Opt-in' }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            {{ 'افکت شیشه‌ای نیمه‌شفاف با پس‌زمینه رنگی و حاشیه نورانی (الهام‌گرفته از طراحی Glisse / Apple Liquid Glass). هر زمان بخواهید می‌توانید آن را خاموش کنید.' if is_fa else 'Frosted translucent surfaces with a layered atmospheric backdrop and lit rim (Glisse / Apple Liquid Glass style). Turn off anytime.' }}
+                        </p>
+                    </div>
+                    <div id="vt-glisse-switch-mount"
+                         data-checked="{{ 'true' if appearance_prefs.liquid_glass else 'false' }}"
+                         data-label="{{ 'حالت شیشه‌ای اپل (Liquid Glass)' if is_fa else 'Toggle Liquid Glass' }}"></div>
+                </div>
+            </section>
         </div>
 
         <!-- Live Interactive Preview Column -->
@@ -297,6 +319,9 @@
                     </div>
                 </div>
 
+                <!-- Real Glisse React Live Preview -->
+                <div id="vt-glisse-preview-mount"></div>
+
                 <!-- Token Readout -->
                 <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3 font-mono bidi-ltr" dir="ltr">
                     <div>
@@ -353,7 +378,8 @@
         accent_color: DATA.prefs.accent_color || '#3b82f6',
         sidebar_style: DATA.prefs.sidebar_style || 'unified',
         radius: DATA.prefs.radius || 'modern',
-        density: DATA.prefs.density || 'comfortable'
+        density: DATA.prefs.density || 'comfortable',
+        liquid_glass: Boolean(DATA.prefs.liquid_glass)
     };
 
     const statusEl = document.getElementById('vt-appearance-status');
@@ -480,7 +506,12 @@
                 '--vt-text-muted': p.text_muted,
                 '--vt-border': p.border_subtle,
                 '--vt-border-strong': p.border_strong,
-                '--vt-accent': accent
+                '--vt-accent': accent,
+                '--lg-fill': accent,
+                '--lg-foreground': p.text_primary,
+                '--lg-glass': isDark ? 'rgba(24, 24, 28, 0.56)' : 'rgba(255, 255, 255, 0.58)',
+                '--lg-blur': '22px',
+                '--lg-rim-shine': isDark ? '0.45' : '0.65'
             }
         };
     }
@@ -606,6 +637,10 @@
         toggleOptionGroup('[data-vt-radius]', 'data-vt-radius', state.radius);
         toggleOptionGroup('[data-vt-density]', 'data-vt-density', state.density);
 
+        window.dispatchEvent(new CustomEvent('vt:appearance-state-sync', {
+            detail: { liquid_glass: Boolean(state.liquid_glass) }
+        }));
+
         if (colorPicker && HEX_RE.test(state.accent_color)) {
             colorPicker.value = state.accent_color.toLowerCase();
         }
@@ -623,6 +658,11 @@
         updateStyleTag(activeRes, lightRes, darkRes);
 
         const rootEl = document.documentElement;
+        if (state.liquid_glass) {
+            rootEl.setAttribute('data-vt-liquid-glass', 'on');
+        } else {
+            rootEl.removeAttribute('data-vt-liquid-glass');
+        }
         rootEl.setAttribute('data-vt-locked-theme', activeRes.mode);
         if (window.applyValhallaTheme) {
             window.applyValhallaTheme(activeRes.mode);
@@ -722,6 +762,14 @@
         });
     });
 
+    window.addEventListener('vt:glisse-toggle-change', function (evt) {
+        const detail = evt && evt.detail;
+        if (detail && typeof detail.liquid_glass === 'boolean') {
+            state.liquid_glass = detail.liquid_glass;
+            applyLivePreview(true);
+        }
+    });
+
     window.addEventListener('vt:theme-mode-changed', function (evt) {
         const nextMode = evt && evt.detail ? evt.detail.mode : null;
         if (nextMode === 'light' || nextMode === 'dark') {
@@ -789,6 +837,7 @@
 
                 const rootEl = document.documentElement;
                 rootEl.removeAttribute('data-vt-locked-theme');
+                rootEl.removeAttribute('data-vt-liquid-glass');
                 const resolved = resolveVarsForMode(state, state.mode);
                 clearInlineVarOverrides(resolved.vars);
 

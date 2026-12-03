@@ -19,4 +19,6 @@ uploads/
 !uploads/report_cards/
 !uploads/report_cards/.gitkeep
 postgres_data/
+node_modules/
+
 

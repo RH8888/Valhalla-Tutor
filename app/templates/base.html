@@ -1,5 +1,5 @@
-{% set _vt_locked_theme = get_user_theme_mode() %}<!DOCTYPE html>
-<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"{% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}"{% endif %}>
+{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}<!DOCTYPE html>
+<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"{% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}"{% endif %}{% if _vt_liquid_glass %} data-vt-liquid-glass="on"{% endif %}>
 
 <head>
     <meta charset="UTF-8">
@@ -41,6 +41,7 @@
     {% if is_rtl() %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
     {% endif %}
+    <link rel="stylesheet" href="/static/glisse/glisse-ui.css?v=20261203">
     <link rel="stylesheet" href="/static/css/persian-ui.css?v=20261130b">
     <style>
         .vt-icon-sun { display: none; }
@@ -297,6 +298,7 @@
 
 {% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
 <body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg">
+    <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true" class="hidden"></div>
     <nav class="bg-white/95 backdrop-blur-md border-t-[3px] border-t-indigo-600 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-xs sticky top-0 z-40">
         <div class="flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-3 lg:gap-6 min-w-0">
@@ -661,6 +663,8 @@
     {% include "partials/pwa_install_prompt.html" %}
     <script src="/static/js/drag-scroll.js?v=20261202" defer></script>
     {% if current_user %}
+    <div id="vt-glisse-toolbar-mount" data-appearance-href="{{ '/tutor/settings/appearance' if current_user.role == 'TUTOR' else '/student/appearance' }}"></div>
+    <script src="/static/glisse/glisse-ui.js?v=20261203" defer></script>
     <script src="/static/js/ws-chat.js?v=20261202" defer></script>
     {% endif %}
 </body>
