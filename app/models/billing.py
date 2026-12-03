@@ -115,7 +115,8 @@ class Invoice(Base):
             name="ck_invoices_unique_offset",
         ),
         CheckConstraint(
-            "payable_amount = base_amount + unique_offset",
+            "(payable_amount = (base_amount * 10) + unique_offset) OR "
+            "(status IN ('paid', 'cancelled') AND payable_amount = base_amount + unique_offset)",
             name="ck_invoices_payable_amount_match",
         ),
         CheckConstraint(

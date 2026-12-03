@@ -90,7 +90,7 @@
             <div class="p-5 sm:p-6 border text-center space-y-4"
                  style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.06)); border-color: var(--accent, #4f46e5); border-radius: var(--radius-card, 16px);">
                 <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-secondary, #475569);">
-                    مبلغ دقیق قابل واریز (به تومان)
+                    مبلغ دقیق قابل واریز (به ریال)
                 </span>
 
                 <div class="flex flex-wrap items-center justify-center gap-2">
@@ -101,12 +101,7 @@
                               class="px-2 py-0.5 mx-0.5 rounded-xl font-black shadow-xs"
                               style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff);">{{ active_invoice.amount_suffix | fa_digits }}</span>
                     </div>
-                    <span class="text-base sm:text-lg font-bold" style="color: var(--text-secondary, #475569);">تومان</span>
-                </div>
-
-                <div class="text-xs tnum" style="color: var(--text-muted, #64748b);">
-                    معادل <strong class="bidi-ltr" dir="ltr">{{ active_invoice.payable_rials | fa_num }}</strong> ریال در درگاه‌های بانکی
-                    <span class="opacity-80">(کد تطبیق ریال: <strong class="tnum">{{ active_invoice.rial_suffix_digits | fa_digits }}</strong>)</span>
+                    <span class="text-base sm:text-lg font-bold" style="color: var(--text-secondary, #475569);">ریال</span>
                 </div>
 
                 <!-- Critical Exact-Amount Warning -->
@@ -115,23 +110,16 @@
                     ⚠ برای تایید خودکار، لطفاً دقیقاً همین مبلغ (به همراه ۳ رقم آخر
                     <span class="px-1.5 py-0.5 rounded-md font-black tnum"
                           style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff);">{{ active_invoice.suffix_digits | fa_digits }}</span>)
-                    را کارت‌به‌کارت کنید.
+                    را به ریال کارت‌به‌کارت کنید.
                 </div>
 
                 <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                     <button type="button"
-                            data-copy-value="{{ inv.payable_amount }}"
-                            data-copied-label="مبلغ کپی شد ✓"
+                            data-copy-value="{{ active_invoice.payable_rials }}"
+                            data-copied-label="مبلغ به ریال کپی شد ✓"
                             class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
                             style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
-                        📋 کپی مبلغ دقیق (تومان)
-                    </button>
-                    <button type="button"
-                            data-copy-value="{{ inv.payable_amount * 10 }}"
-                            data-copied-label="مبلغ به ریال کپی شد ✓"
-                            class="min-h-[42px] px-4 py-2 border text-xs font-bold transition cursor-pointer"
-                            style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
-                        کپی مبلغ به ریال
+                        📋 کپی مبلغ دقیق (ریال)
                     </button>
                 </div>
             </div>
@@ -225,7 +213,7 @@
                     <tr>
                         <td class="px-4 py-3 font-bold" style="color: var(--text-primary, #0f172a);">{{ inv.title }}</td>
                         <td class="px-3 py-3 tnum whitespace-nowrap font-bold" style="color: var(--text-primary, #0f172a);">
-                            {{ item.formatted_full | fa_digits }} تومان
+                            {{ item.formatted_full | fa_digits }} ریال
                         </td>
                         <td class="px-3 py-3 whitespace-nowrap text-xs" style="color: var(--text-secondary, #475569);">
                             {{ item.start_date_jalali }} تا {{ item.due_date_jalali }}

@@ -121,7 +121,7 @@ def test_unique_offset_generation_and_collision_avoidance(
         )
         assert 101 <= inv.unique_offset <= 999
         assert inv.unique_offset % 10 != 0
-        assert inv.payable_amount == 500000 + inv.unique_offset
+        assert inv.payable_amount == (500000 * 10) + inv.unique_offset
         issued_invoices.append(inv)
 
     payables = [inv.payable_amount for inv in issued_invoices]
@@ -308,7 +308,7 @@ def test_webhook_forapp_protocol_auth_match_idempotency_and_withdrawals(
         base_amount=500000,
         start_date=date(2026, 12, 1),
     )
-    exact_rials = inv.payable_amount * 10
+    exact_rials = inv.payable_amount
 
     sample_payload = {
         "id": str(uuid.uuid4()),
@@ -546,7 +546,7 @@ def test_rial_matching_code_display_matches_forapp_example(
         title="شهریه نمونه ریالی",
         base_amount=5_000_000,
         unique_offset=575,
-        payable_amount=5_000_575,
+        payable_amount=50_000_575,
         start_date=date(2026, 12, 1),
         due_date=date(2026, 12, 15),
         status=InvoiceStatus.PENDING.value,
@@ -557,18 +557,73 @@ def test_rial_matching_code_display_matches_forapp_example(
 
     display = _enrich_invoice_display(inv, date(2026, 12, 3))
     assert display["suffix_digits"] == "575"
-    assert display["payable_rials"] == 50_005_750
-    assert display["rial_suffix_digits"] == "750"
+    assert display["payable_rials"] == 50_000_575
+    assert display["rial_suffix_digits"] == "575"
 
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
     tutor_resp = client.get("/tutor/billing?tab=invoices")
     assert tutor_resp.status_code == 200
-    assert "کد تطبیق (ریال): 750 (" in tutor_resp.text
-    assert "ریال)" in tutor_resp.text
+    assert "کد تطبیق: 575" in tutor_resp.text
+    assert "ریال" in tutor_resp.text
 
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
     student_resp = client.get("/student/billing")
     assert student_resp.status_code == 200
-    assert "کد تطبیق ریال:" in student_resp.text
-    assert "750" in student_resp.text
+    assert "مبلغ دقیق قابل واریز (به ریال)" in student_resp.text
+    assert 'data-copy-value="50000575"' in student_resp.text
+    assert "کپی مبلغ دقیق (تومان)" not in student_resp.text
+    assert "575" in student_resp.text
+
+
+def test_alembic_migrates_uncompleted_invoices_to_rial_offsets():
+    """Verify l3a4b5c6d7e8 migrates pending/overdue invoices to Rials while preserving paid ones."""
+    from sqlalchemy import create_engine, text
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "alembic_rial_migrate.db"
+        engine = create_engine(f"sqlite:///{db_path}")
+        try:
+            cfg = Config("alembic.ini")
+            cfg.attributes["connection"] = engine
+            command.upgrade(cfg, "k2f3a4b5c6d7")
+
+            uid = uuid.uuid4().hex
+            pending_id = uuid.uuid4().hex
+            paid_id = uuid.uuid4().hex
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO users (id, email, full_name, password_hash, role, is_active, timezone, billing_mode, created_at, updated_at) "
+                        "VALUES (:id, 's@example.com', 'Test Student', 'hash', 'student', 1, 'Asia/Tehran', 'default', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"id": uid},
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO invoices (id, student_id, title, base_amount, unique_offset, payable_amount, start_date, due_date, status, created_at, updated_at) "
+                        "VALUES (:id, :sid, 'Pending Inv', 5000000, 575, 5000575, '2026-12-01', '2026-12-15', 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"id": pending_id, "sid": uid},
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO invoices (id, student_id, title, base_amount, unique_offset, payable_amount, start_date, due_date, status, payment_method, created_at, updated_at) "
+                        "VALUES (:id, :sid, 'Paid Inv', 4000000, 234, 4000234, '2026-11-01', '2026-11-15', 'paid', 'manual_tutor', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"id": paid_id, "sid": uid},
+                )
+
+            command.upgrade(cfg, "head")
+            with engine.connect() as conn:
+                p_amt = conn.execute(text("SELECT payable_amount FROM invoices WHERE id = :id"), {"id": pending_id}).scalar_one()
+                d_amt = conn.execute(text("SELECT payable_amount FROM invoices WHERE id = :id"), {"id": paid_id}).scalar_one()
+                assert p_amt == 50_000_575
+                assert d_amt == 4_000_234
+
+            command.downgrade(cfg, "k2f3a4b5c6d7")
+            with engine.connect() as conn:
+                p_amt_rev = conn.execute(text("SELECT payable_amount FROM invoices WHERE id = :id"), {"id": pending_id}).scalar_one()
+                assert p_amt_rev == 5_000_575
+        finally:
+            engine.dispose()
 

@@ -215,7 +215,7 @@ def post_issue_single_invoice(
 
     return _billing_redirect(
         "invoices",
-        msg=f"صورتحساب «{inv.title}» با مبلغ قابل پرداخت {inv.payable_amount:,} تومان صادر شد.",
+        msg=f"صورتحساب «{inv.title}» با مبلغ قابل پرداخت {inv.payable_amount:,} ریال صادر شد.",
     )
 
 

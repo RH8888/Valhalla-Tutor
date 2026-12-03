@@ -50,7 +50,7 @@
                 {{ kpis.open_count | fa_digits }}
             </div>
             <div class="text-xs tnum" style="color: var(--text-secondary, #475569);">
-                مجموع: {{ kpis.open_sum | fa_currency }}
+                مجموع: {{ kpis.open_sum | fa_num }} ریال
             </div>
         </div>
 
@@ -61,7 +61,7 @@
                 {{ kpis.paid_count | fa_digits }}
             </div>
             <div class="text-xs tnum" style="color: var(--text-secondary, #475569);">
-                مجموع: {{ kpis.paid_sum | fa_currency }}
+                مجموع: {{ kpis.paid_sum | fa_num }} ریال
             </div>
         </div>
 
@@ -351,10 +351,10 @@
                                 <span class="text-sm font-black tnum" style="color: var(--text-primary, #0f172a);">
                                     {{ item.amount_prefix | fa_digits }}<span class="px-1 py-0.5 mx-0.5 font-black rounded-md"
                                           style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.14)); color: var(--accent, #4f46e5);">{{ item.amount_suffix | fa_digits }}</span>
-                                    تومان
+                                    ریال
                                 </span>
                                 <span class="block text-[10px] tnum" style="color: var(--text-muted, #64748b);">
-                                    کد تطبیق (ریال): {{ item.rial_suffix_digits | fa_digits }} ({{ item.payable_rials | fa_num }} ریال)
+                                    کد تطبیق: {{ item.suffix_digits | fa_digits }}
                                 </span>
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap text-xs">
@@ -510,7 +510,7 @@
                                             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
                                         {% for open_inv in open_invoices_for_linking %}
                                         <option value="{{ open_inv.id }}">
-                                            {{ open_inv.student.full_name if open_inv.student else '' }} ({{ open_inv.payable_amount | fa_num }} ت)
+                                            {{ open_inv.student.full_name if open_inv.student else '' }} ({{ open_inv.payable_amount | fa_num }} ریال)
                                         </option>
                                         {% endfor %}
                                     </select>

@@ -226,8 +226,8 @@ def allocate_unique_offset(
     excluded_offsets: Optional[set[int]] = None,
 ) -> int:
     """
-    Pick a 3-digit non-round suffix (`101..999`, excluding multiples of 10)
-    such that `base_amount + offset` does not collide with any open invoice.
+    Pick a 3-digit non-round Rial suffix (`101..999`, excluding multiples of 10)
+    such that `(base_amount * 10) + offset` does not collide with any open invoice.
     """
     open_payables = set(
         db.execute(
@@ -236,11 +236,12 @@ def allocate_unique_offset(
             )
         ).scalars().all()
     )
+    base_rials = int(base_amount) * 10
     extra_excluded = excluded_offsets or set()
     candidates = [
         off
         for off in VALID_UNIQUE_OFFSETS
-        if off not in extra_excluded and (int(base_amount) + off) not in open_payables
+        if off not in extra_excluded and (base_rials + off) not in open_payables
     ]
     if not candidates:
         raise BillingValidationError(
@@ -303,7 +304,7 @@ def issue_invoice_for_student(
             title=eff_title,
             base_amount=eff_amount,
             unique_offset=offset,
-            payable_amount=eff_amount + offset,
+            payable_amount=(eff_amount * 10) + offset,
             start_date=eff_start,
             due_date=eff_due_date,
             status=initial_status,
@@ -621,13 +622,13 @@ def process_forapp_webhook(
     if (
         not is_test
         and parsed.transaction_type == SmsTransactionType.DEPOSIT.value
-        and parsed.parsed_amount_toman is not None
+        and parsed.reported_amount_rials is not None
     ):
         sync_overdue_invoices(db)
         matched_invoice = db.execute(
             select(Invoice).where(
                 Invoice.status.in_(OPEN_INVOICE_STATUSES),
-                Invoice.payable_amount == parsed.parsed_amount_toman,
+                Invoice.payable_amount == parsed.reported_amount_rials,
             )
         ).scalar_one_or_none()
 
@@ -658,22 +659,25 @@ def process_forapp_webhook(
 
 
 def _enrich_invoice_display(inv: Invoice, today: date) -> Dict[str, Any]:
-    """Return display helpers (split base vs 3-digit suffix, Rial suffix for forapp, dates)."""
-    payable_int = int(inv.payable_amount)
-    payable_rials = payable_int * 10
+    """Return Rial display helpers (split base vs 3-digit Rial suffix, dates)."""
+    base_int = int(inv.base_amount)
+    raw_payable = int(inv.payable_amount)
     suffix_int = int(inv.unique_offset)
-    formatted_full = f"{payable_int:,}"
+    is_legacy_toman = base_int > 0 and raw_payable == base_int + suffix_int
+    payable_rials = raw_payable * 10 if is_legacy_toman else raw_payable
+    formatted_full = f"{payable_rials:,}"
     prefix_str = formatted_full[:-3]
     suffix_str = formatted_full[-3:]
+    rial_suffix = f"{payable_rials % 1000:03d}"
     days_remaining = (inv.due_date - today).days
     return {
         "invoice": inv,
         "formatted_full": formatted_full,
         "amount_prefix": prefix_str,
         "amount_suffix": suffix_str,
-        "suffix_digits": f"{suffix_int:03d}",
+        "suffix_digits": rial_suffix,
         "payable_rials": payable_rials,
-        "rial_suffix_digits": f"{payable_rials % 1000:03d}",
+        "rial_suffix_digits": rial_suffix,
         "days_remaining": days_remaining,
         "abs_days_overdue": abs(days_remaining) if days_remaining < 0 else 0,
         "start_date_jalali": format_jalali(inv.start_date),
@@ -833,9 +837,21 @@ def get_tutor_billing_workspace(
 
     sms_logs = list(db.execute(sms_stmt.limit(100)).scalars().unique().all())
 
-    # Aggregate KPI counters
+    # Aggregate KPI counters (normalize legacy Toman-stored paid/cancelled rows to Rials)
+    from sqlalchemy import and_, case
+
+    rial_expr = case(
+        (
+            and_(
+                Invoice.base_amount > 0,
+                Invoice.payable_amount == Invoice.base_amount + Invoice.unique_offset,
+            ),
+            Invoice.payable_amount * 10,
+        ),
+        else_=Invoice.payable_amount,
+    )
     kpis_rows = db.execute(
-        select(Invoice.status, func.count(Invoice.id), func.coalesce(func.sum(Invoice.payable_amount), 0))
+        select(Invoice.status, func.count(Invoice.id), func.coalesce(func.sum(rial_expr), 0))
         .group_by(Invoice.status)
     ).all()
     status_counts = {s.value: 0 for s in InvoiceStatus}
