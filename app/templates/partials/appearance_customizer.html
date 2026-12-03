@@ -252,9 +252,14 @@
                             {{ 'افکت شیشه‌ای نیمه‌شفاف با پس‌زمینه رنگی و حاشیه نورانی (الهام‌گرفته از طراحی Glisse / Apple Liquid Glass). هر زمان بخواهید می‌توانید آن را خاموش کنید.' if is_fa else 'Frosted translucent surfaces with a layered atmospheric backdrop and lit rim (Glisse / Apple Liquid Glass style). Turn off anytime.' }}
                         </p>
                     </div>
-                    <div id="vt-glisse-switch-mount"
-                         data-checked="{{ 'true' if appearance_prefs.liquid_glass else 'false' }}"
-                         data-label="{{ 'حالت شیشه‌ای اپل (Liquid Glass)' if is_fa else 'Toggle Liquid Glass' }}"></div>
+                    <button type="button"
+                            id="vt-liquid-glass-toggle"
+                            role="switch"
+                            aria-checked="{{ 'true' if appearance_prefs.liquid_glass else 'false' }}"
+                            aria-label="{{ 'حالت شیشه‌ای اپل (Liquid Glass)' if is_fa else 'Toggle Liquid Glass' }}"
+                            class="lg-switch">
+                        <span class="lg-switch-thumb"></span>
+                    </button>
                 </div>
             </section>
         </div>
@@ -269,10 +274,11 @@
 
                 <!-- Mini App Frame consuming live CSS variables -->
                 <div id="vt-preview-canvas"
-                     class="overflow-hidden border transition-all"
+                     data-lg-preview="{{ 'on' if appearance_prefs.liquid_glass else 'off' }}"
+                     class="vt-lg-preview-shell overflow-hidden border transition-all"
                      style="background-color: var(--bg-canvas, #09090b); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); color: var(--text-primary, #fafafa);">
                     <!-- Mini Top Nav -->
-                    <div class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
+                    <div class="vt-lg-preview-bar px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
                          style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
                         <div class="flex items-center gap-2">
                             <span class="w-5 h-5 flex items-center justify-center text-[10px] font-black"
@@ -289,7 +295,7 @@
 
                     <!-- Mini Body -->
                     <div class="space-y-3" style="padding: var(--density-pad, 1rem);">
-                        <div class="border space-y-2.5"
+                        <div class="vt-lg-preview-card border space-y-2.5"
                              style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 1rem);">
                             <div class="flex items-center justify-between gap-2">
                                 <div>
@@ -318,9 +324,6 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Real Glisse React Live Preview -->
-                <div id="vt-glisse-preview-mount"></div>
 
                 <!-- Token Readout -->
                 <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3 font-mono bidi-ltr" dir="ltr">
@@ -507,10 +510,20 @@
                 '--vt-border': p.border_subtle,
                 '--vt-border-strong': p.border_strong,
                 '--vt-accent': accent,
+                '--lg-transparency': isDark ? '0.58' : '0.66',
+                '--lg-blur': isDark ? '22px' : '20px',
+                '--lg-saturate': isDark ? '1.72' : '1.85',
+                '--lg-contrast': isDark ? '1.06' : '1.04',
+                '--lg-brightness': isDark ? '1.06' : '1.03',
                 '--lg-fill': accent,
+                '--lg-on': isDark ? '#30d158' : '#34c759',
                 '--lg-foreground': p.text_primary,
-                '--lg-glass': isDark ? 'rgba(24, 24, 28, 0.56)' : 'rgba(255, 255, 255, 0.58)',
-                '--lg-blur': '22px',
+                '--lg-glass': isDark ? 'rgba(26, 29, 38, 0.62)' : 'rgba(255, 255, 255, 0.66)',
+                '--lg-glass-tinted': 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.22' : '0.14') + ')',
+                '--lg-glass-clear': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.24)',
+                '--lg-rim-light': isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.88)',
+                '--lg-rim-inner': isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.06)',
+                '--lg-edge': isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.65)',
                 '--lg-rim-shine': isDark ? '0.45' : '0.65'
             }
         };
@@ -637,9 +650,14 @@
         toggleOptionGroup('[data-vt-radius]', 'data-vt-radius', state.radius);
         toggleOptionGroup('[data-vt-density]', 'data-vt-density', state.density);
 
-        window.dispatchEvent(new CustomEvent('vt:appearance-state-sync', {
-            detail: { liquid_glass: Boolean(state.liquid_glass) }
-        }));
+        const lgBtn = document.getElementById('vt-liquid-glass-toggle');
+        if (lgBtn) {
+            lgBtn.setAttribute('aria-checked', state.liquid_glass ? 'true' : 'false');
+        }
+        const previewCanvas = document.getElementById('vt-preview-canvas');
+        if (previewCanvas) {
+            previewCanvas.setAttribute('data-lg-preview', state.liquid_glass ? 'on' : 'off');
+        }
 
         if (colorPicker && HEX_RE.test(state.accent_color)) {
             colorPicker.value = state.accent_color.toLowerCase();
@@ -762,13 +780,13 @@
         });
     });
 
-    window.addEventListener('vt:glisse-toggle-change', function (evt) {
-        const detail = evt && evt.detail;
-        if (detail && typeof detail.liquid_glass === 'boolean') {
-            state.liquid_glass = detail.liquid_glass;
+    const liquidGlassBtn = document.getElementById('vt-liquid-glass-toggle');
+    if (liquidGlassBtn) {
+        liquidGlassBtn.addEventListener('click', function () {
+            state.liquid_glass = !state.liquid_glass;
             applyLivePreview(true);
-        }
-    });
+        });
+    }
 
     window.addEventListener('vt:theme-mode-changed', function (evt) {
         const nextMode = evt && evt.detail ? evt.detail.mode : null;

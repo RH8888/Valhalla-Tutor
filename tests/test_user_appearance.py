@@ -326,16 +326,15 @@ def test_liquid_glass_opt_in_toggle_and_reset(
     dash_off = client.get("/student/dashboard")
     assert dash_off.status_code == 200
     assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(dash_off.text)
-    assert "/static/glisse/glisse-ui.css" in dash_off.text
-    assert "/static/glisse/glisse-ui.js" in dash_off.text
+    assert "/static/css/glisse-theme.css" in dash_off.text
+    assert "/static/js/glisse-glass.js" in dash_off.text
     assert "data-glisse-backdrop" in dash_off.text
-    assert 'id="vt-glisse-toolbar-mount"' in dash_off.text
 
-    # Appearance page renders the React Glisse Switch & Preview mounts
+    # Appearance page renders the pure Glisse opt-in switch & live preview (for both student and tutor)
     app_page = client.get("/student/appearance")
     assert app_page.status_code == 200
-    assert 'id="vt-glisse-switch-mount"' in app_page.text
-    assert 'id="vt-glisse-preview-mount"' in app_page.text
+    assert 'id="vt-liquid-glass-toggle"' in app_page.text
+    assert 'data-lg-preview="off"' in app_page.text
 
     # Turn Liquid Glass ON
     resp_on = client.post(
@@ -345,8 +344,8 @@ def test_liquid_glass_opt_in_toggle_and_reset(
     )
     assert resp_on.status_code == 200
     assert resp_on.json()["preferences"]["liquid_glass"] is True
-    assert "--lg-glass" in resp_on.json()["css_vars"]
-    assert "--lg-blur" in resp_on.json()["css_vars"]
+    for expected_token in ("--lg-glass", "--lg-blur", "--lg-transparency", "--lg-rim-light", "--lg-fill"):
+        assert expected_token in resp_on.json()["css_vars"]
 
     dash_on = client.get("/student/dashboard")
     assert dash_on.status_code == 200
@@ -375,5 +374,132 @@ def test_liquid_glass_opt_in_toggle_and_reset(
     assert resp_reset.status_code == 200
     assert resp_reset.json()["preferences"]["liquid_glass"] is False
     assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/student/dashboard").text)
+
+
+def test_legacy_saved_preferences_without_liquid_glass_still_render(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    tutor_session,
+):
+    tutor_token, tutor_sess = tutor_session
+    # Legacy JSON saved before liquid_glass existed
+    tutor_user.ui_preferences = {
+        "preset": "midnight_slate",
+        "mode": "dark",
+        "accent_color": "#38bdf8",
+        "sidebar_style": "tinted",
+        "radius": "modern",
+        "density": "comfortable",
+    }
+    db_session.commit()
+
+    _auth_client(client, tutor_token)
+    tutor_app = client.get("/tutor/settings/appearance")
+    assert tutor_app.status_code == 200
+    assert 'id="vt-liquid-glass-toggle"' in tutor_app.text
+
+    del_resp = client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    )
+    assert del_resp.status_code == 200
+    assert del_resp.json()["reset"] is True
+
+
+def test_liquid_glass_renders_across_major_pages(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    tutor_user: User,
+    student_session,
+    tutor_session,
+):
+    student_token, student_sess = student_session
+    tutor_token, tutor_sess = tutor_session
+
+    _auth_client(client, student_token)
+    resp_student_save = client.post(
+        "/api/settings/appearance",
+        json={
+            "preset": "midnight_slate",
+            "mode": "dark",
+            "accent_color": "#38bdf8",
+            "liquid_glass": True,
+        },
+        headers={"X-CSRF-Token": student_sess.csrf_token},
+    )
+    assert resp_student_save.status_code == 200
+    assert resp_student_save.json()["preferences"]["liquid_glass"] is True
+
+    student_pages = (
+        "/student/dashboard",
+        "/student/progress",
+        "/student/exams",
+        "/student/billing",
+        "/student/chat",
+        "/student/settings/appearance",
+    )
+    for path in student_pages:
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Unexpected status on {path}: {resp.status_code}"
+        html_tag = _extract_html_tag(resp.text)
+        assert 'data-vt-liquid-glass="on"' in html_tag, f"Missing data-vt-liquid-glass on {path}"
+        assert 'data-theme="dark"' in html_tag, f"Missing dark theme on {path}"
+        assert "glisse-theme.css" in resp.text
+        assert "glisse-glass.js" in resp.text
+        assert "data-glisse-backdrop" in resp.text
+        assert "--lg-fill: #38bdf8;" in resp.text
+        assert "content-security-policy" in {k.lower() for k in resp.headers.keys()}
+
+    _auth_client(client, tutor_token)
+    resp_tutor_save = client.post(
+        "/api/settings/appearance",
+        json={
+            "preset": "clean_light",
+            "mode": "light",
+            "accent_color": "#4f46e5",
+            "liquid_glass": True,
+        },
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    )
+    assert resp_tutor_save.status_code == 200
+    assert resp_tutor_save.json()["preferences"]["liquid_glass"] is True
+
+    tutor_pages = (
+        "/tutor/students",
+        "/tutor/analytics",
+        "/tutor/billing",
+        "/tutor/messages",
+        "/tutor/settings/appearance",
+    )
+    for path in tutor_pages:
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Unexpected status on {path}: {resp.status_code}"
+        html_tag = _extract_html_tag(resp.text)
+        assert 'data-vt-liquid-glass="on"' in html_tag, f"Missing data-vt-liquid-glass on {path}"
+        assert 'data-theme="light"' in html_tag, f"Missing light theme on {path}"
+        assert "glisse-theme.css" in resp.text
+        assert "glisse-glass.js" in resp.text
+        assert "data-glisse-backdrop" in resp.text
+        assert "--lg-fill: #4f46e5;" in resp.text
+        assert "content-security-policy" in {k.lower() for k in resp.headers.keys()}
+
+    # Reset both users
+    assert client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    ).status_code == 200
+    _auth_client(client, student_token)
+    assert client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": student_sess.csrf_token},
+    ).status_code == 200
+    db_session.refresh(student_user)
+    db_session.refresh(tutor_user)
+    assert student_user.ui_preferences is None
+    assert tutor_user.ui_preferences is None
+
+
 
 
