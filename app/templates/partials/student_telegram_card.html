@@ -1,0 +1,141 @@
+{% set tg_return_url = tg_return_url | default('/student/sessions') %}
+<section id="telegram"
+         class="border p-5 sm:p-6 space-y-5 shadow-xs"
+         style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+         style="border-color: var(--border-subtle, #e2e8f0);">
+        <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg"
+                  style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5);">✈️</span>
+            <div>
+                <h3 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
+                    اتصال به ربات تلگرام
+                </h3>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                    دریافت فوری قبض‌های شهریه، یادآوری سررسید، برنامه مطالعاتی، نتایج آزمون‌ها و پیام‌های مدرس در تلگرام.
+                </p>
+            </div>
+        </div>
+        {% if current_user.telegram_chat_id %}
+        <span class="px-3 py-1 text-xs font-bold bg-emerald-100 text-emerald-800"
+              style="border-radius: var(--radius-badge, 9999px);">
+            متصل شده ✓
+        </span>
+        {% else %}
+        <span class="px-3 py-1 text-xs font-bold bg-slate-100 text-slate-600"
+              style="border-radius: var(--radius-badge, 9999px);">
+            متصل نشده
+        </span>
+        {% endif %}
+    </div>
+
+    {% if current_user.telegram_chat_id %}
+    <div class="p-4 border flex flex-wrap items-center justify-between gap-3"
+         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+        <div class="space-y-1 text-xs sm:text-sm">
+            <div style="color: var(--text-secondary, #334155);">
+                حساب متصل:
+                {% if current_user.telegram_username %}
+                <strong class="bidi-ltr font-mono" dir="ltr" style="color: var(--text-primary, #0f172a);">@{{ current_user.telegram_username }}</strong>
+                {% endif %}
+                <span class="bidi-ltr tnum text-xs" dir="ltr" style="color: var(--text-muted, #64748b);">
+                    (Chat ID: {{ current_user.telegram_chat_id }})
+                </span>
+            </div>
+            {% if current_user.telegram_linked_at %}
+            <div class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                زمان اتصال: {{ current_user.telegram_linked_at | local_dt(current_user.timezone) }}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="POST" action="/student/telegram/test">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="next_url" value="{{ tg_return_url }}">
+                <button type="submit"
+                        class="min-h-[38px] px-3.5 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
+                        style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 10px);">
+                    ارسال پیام آزمایشی
+                </button>
+            </form>
+            <form method="POST" action="/student/telegram/disconnect">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="next_url" value="{{ tg_return_url }}">
+                <button type="submit"
+                        class="min-h-[38px] px-3.5 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition cursor-pointer"
+                        style="border-radius: var(--radius-button, 10px);">
+                    قطع اتصال
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Toggles -->
+    <form method="POST" action="/student/telegram/preferences" class="space-y-3">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <input type="hidden" name="next_url" value="{{ tg_return_url }}">
+        <div class="text-xs font-bold" style="color: var(--text-secondary, #475569);">
+            انتخاب موضوعات اطلاع‌رسانی در تلگرام:
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
+                   style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
+                <input type="checkbox" name="tg_notify_billing" value="1" class="mt-0.5 rounded"
+                       {% if current_user.tg_notify_billing %}checked{% endif %}>
+                <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
+                    <strong>اطلاع‌رسانی شهریه و صورتحساب</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">صدور قبض، یادآوری سررسید و رسید پرداخت</span>
+                </span>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
+                   style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
+                <input type="checkbox" name="tg_notify_academic" value="1" class="mt-0.5 rounded"
+                       {% if current_user.tg_notify_academic %}checked{% endif %}>
+                <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
+                    <strong>برنامه مطالعاتی و آزمون‌ها</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">انتشار برنامه هفتگی، آزمون جدید و کارنامه</span>
+                </span>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 border cursor-pointer"
+                   style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 12px);">
+                <input type="checkbox" name="tg_notify_messages" value="1" class="mt-0.5 rounded"
+                       {% if current_user.tg_notify_messages %}checked{% endif %}>
+                <span class="text-xs leading-relaxed" style="color: var(--text-primary, #0f172a);">
+                    <strong>پیام‌های مدرس</strong><br>
+                    <span class="text-[11px]" style="color: var(--text-muted, #64748b);">دریافت پیام مستقیم هنگام آفلاین بودن در سایت</span>
+                </span>
+            </label>
+        </div>
+        <div class="flex justify-end">
+            <button type="submit"
+                    class="min-h-[38px] px-4 py-1.5 border text-xs font-bold transition cursor-pointer"
+                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 10px);">
+                ذخیره تنظیمات اطلاع‌رسانی
+            </button>
+        </div>
+    </form>
+
+    {% else %}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border"
+         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
+        <div class="space-y-1 text-xs leading-relaxed" style="color: var(--text-secondary, #475569);">
+            <p class="font-bold" style="color: var(--text-primary, #0f172a);">
+                فقط با یک کلیک ربات تلگرام را به حساب خود متصل کنید.
+            </p>
+            <p>
+                پس از کلیک روی دکمه زیر، تلگرام باز می‌شود؛ کافیست دکمه <strong>Start</strong> را در ربات بزنید تا اتصال خودکار انجام شود.
+            </p>
+        </div>
+        <form method="POST" action="/student/telegram/connect" class="shrink-0">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <input type="hidden" name="next_url" value="{{ tg_return_url }}">
+            <button type="submit"
+                    class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-black shadow-xs transition cursor-pointer"
+                    style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                ✈️ اتصال سریع به تلگرام
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</section>

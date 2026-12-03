@@ -347,6 +347,12 @@ def issue_invoice_for_student(
             try:
                 db.commit()
                 db.refresh(invoice)
+                try:
+                    from app.services.telegram_service import notify_invoice_issued
+
+                    notify_invoice_issued(db, invoice, billing_settings=settings)
+                except Exception:
+                    pass
                 return invoice
             except IntegrityError as exc:
                 db.rollback()
@@ -372,6 +378,12 @@ def issue_invoice_for_student(
     db.add(invoice)
     db.commit()
     db.refresh(invoice)
+    try:
+        from app.services.telegram_service import notify_invoice_issued
+
+        notify_invoice_issued(db, invoice, billing_settings=settings)
+    except Exception:
+        pass
     return invoice
 
 
@@ -461,6 +473,13 @@ def mark_invoice_paid_manual(
     inv.updated_at = now_utc()
     db.commit()
     db.refresh(inv)
+    _emit_tuition_paid_ws_event(inv)
+    try:
+        from app.services.telegram_service import notify_invoice_paid
+
+        notify_invoice_paid(db, inv)
+    except Exception:
+        pass
     return inv
 
 
@@ -478,6 +497,13 @@ def cancel_invoice(db: Session, invoice_id: uuid.UUID) -> Invoice:
     inv.updated_at = now_utc()
     db.commit()
     db.refresh(inv)
+    _emit_tuition_paid_ws_event(inv)
+    try:
+        from app.services.telegram_service import notify_invoice_paid
+
+        notify_invoice_paid(db, inv)
+    except Exception:
+        pass
     return inv
 
 
@@ -510,6 +536,12 @@ def link_sms_to_invoice(
     db.refresh(inv)
     db.refresh(sms)
     _emit_tuition_paid_ws_event(inv)
+    try:
+        from app.services.telegram_service import notify_invoice_paid
+
+        notify_invoice_paid(db, inv)
+    except Exception:
+        pass
     return sms, inv
 
 
@@ -710,6 +742,12 @@ def process_forapp_webhook(
     if matched_invoice is not None:
         db.refresh(matched_invoice)
         _emit_tuition_paid_ws_event(matched_invoice)
+        try:
+            from app.services.telegram_service import notify_invoice_paid
+
+            notify_invoice_paid(db, matched_invoice)
+        except Exception:
+            pass
 
     return {
         "status": "ok",

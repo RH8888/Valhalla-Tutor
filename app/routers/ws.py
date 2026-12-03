@@ -111,6 +111,19 @@ async def websocket_messages(
                         content=content,
                     )
                     await notify_new_message(db, msg, user)
+                    if user.role == UserRole.TUTOR:
+                        try:
+                            from app.services.telegram_service import notify_offline_tutor_message
+
+                            await asyncio.to_thread(
+                                notify_offline_tutor_message,
+                                db,
+                                message=msg,
+                                student_id=conv.student_id,
+                                sender=user,
+                            )
+                        except Exception:
+                            pass
                 except (ValueError, TypeError):
                     await websocket.send_json({"type": "error", "detail": "Invalid identifier"})
                 except (ConversationNotFoundError, MessagePermissionError, MessageValidationError) as exc:

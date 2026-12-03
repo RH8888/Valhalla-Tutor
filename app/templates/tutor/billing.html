@@ -214,6 +214,16 @@
                                         {{ row.open_invoices_count | fa_digits }} باز
                                     </span>
                                     {% endif %}
+                                    {% if st.telegram_chat_id %}
+                                    <span class="px-1.5 py-0.5 text-[10px] font-bold bg-sky-100 text-sky-800 rounded-full"
+                                          title="{{ '@' ~ st.telegram_username if st.telegram_username else 'Telegram Chat ID: ' ~ st.telegram_chat_id }}">
+                                        ✈️ تلگرام متصل
+                                    </span>
+                                    {% else %}
+                                    <span class="px-1.5 py-0.5 text-[10px] font-semibold bg-slate-100 text-slate-500 rounded-full">
+                                        بدون تلگرام
+                                    </span>
+                                    {% endif %}
                                     {% if not st.is_active %}
                                     <span class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-600 rounded-full">غیرفعال</span>
                                     {% endif %}
@@ -405,6 +415,13 @@
                                         <button type="submit"
                                                 class="px-2.5 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition cursor-pointer">
                                             تایید دستی پرداخت
+                                        </button>
+                                    </form>
+                                    <form action="/tutor/billing/invoices/{{ inv.id }}/remind" method="POST">
+                                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                        <button type="submit"
+                                                class="px-2.5 py-1.5 text-xs font-bold border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 rounded-lg transition cursor-pointer">
+                                            📲 یادآوری تلگرام
                                         </button>
                                     </form>
                                     <form action="/tutor/billing/invoices/{{ inv.id }}/cancel" method="POST">

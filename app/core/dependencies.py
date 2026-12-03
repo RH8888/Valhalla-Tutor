@@ -127,3 +127,25 @@ async def get_json_or_form(
             return None, None, True
     return None, await request.form(), False
 
+
+async def get_optional_json_or_form_body(
+    request: Request,
+) -> Tuple[Optional[dict[str, Any]], Optional[FormData]]:
+    """Safely parse optional POST JSON or form body without failing on GET or malformed content."""
+    if request.method != "POST":
+        return None, None
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type or not content_type:
+        try:
+            decoded = await request.json()
+            if isinstance(decoded, dict):
+                return decoded, None
+        except Exception:
+            return None, None
+    if "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
+        try:
+            return None, await request.form()
+        except Exception:
+            return None, None
+    return None, None
+

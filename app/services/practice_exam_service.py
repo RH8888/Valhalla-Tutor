@@ -410,6 +410,7 @@ def assign_practice_exam_to_students(
 
     unique_ids = list(dict.fromkeys(student_ids))
     selected_set = set(unique_ids)
+    newly_assigned_ids: List[uuid.UUID] = []
 
     for sid in unique_ids:
         existing = db.query(PracticeExamAssignment).filter(
@@ -419,6 +420,7 @@ def assign_practice_exam_to_students(
         if not existing:
             assignment = PracticeExamAssignment(practice_exam_id=exam.id, student_id=sid)
             db.add(assignment)
+            newly_assigned_ids.append(sid)
 
     if sync_omitted:
         existing_assignments = db.query(PracticeExamAssignment).filter(
@@ -429,6 +431,26 @@ def assign_practice_exam_to_students(
                 db.delete(existing_row)
 
     db.commit()
+    if newly_assigned_ids:
+        try:
+            from app.services.telegram_service import notify_exam_published
+
+            students_map = {
+                u.id: u
+                for u in db.query(User).filter(User.id.in_(newly_assigned_ids)).all()
+            }
+            for sid in newly_assigned_ids:
+                st = students_map.get(sid)
+                if st is not None:
+                    notify_exam_published(
+                        db,
+                        student=st,
+                        exam_title=exam.title,
+                        idempotency_key=f"practice_exam_published:{exam.id}:{st.id}",
+                        target_path="/student/practice-exams",
+                    )
+        except Exception:
+            pass
 
 
 def get_student_available_practice_exams(
@@ -1412,6 +1434,26 @@ def process_sealed_practice_exam(
 
     db.commit()
     db.refresh(exam)
+    try:
+        from app.services.telegram_service import notify_exam_graded
+
+        for att in attempts:
+            if att.status == "COMPLETED":
+                db.refresh(att)
+                st = db.get(User, att.student_id)
+                if st is not None:
+                    pct = getattr(att, "overall_percentage", None)
+                    score_txt = f"{pct:.1f}%" if pct is not None else "نتیجه آزمون آماده شد"
+                    notify_exam_graded(
+                        db,
+                        student=st,
+                        exam_title=exam.title,
+                        idempotency_key=f"exam_graded:{att.id}",
+                        score_line=score_txt,
+                        target_path=f"/student/practice-exams/attempts/{att.id}/results",
+                    )
+    except Exception:
+        pass
     return exam, old_pdf_path
 
 
@@ -1436,6 +1478,26 @@ def save_practice_exam_solution_pdf(
     exam.solution_pdf_name = solution_pdf_name
     db.commit()
     db.refresh(exam)
+    try:
+        from app.services.telegram_service import notify_exam_graded
+
+        for att in attempts:
+            if att.status == "COMPLETED":
+                db.refresh(att)
+                st = db.get(User, att.student_id)
+                if st is not None:
+                    pct = getattr(att, "overall_percentage", None)
+                    score_txt = f"{pct:.1f}%" if pct is not None else "نتیجه آزمون آماده شد"
+                    notify_exam_graded(
+                        db,
+                        student=st,
+                        exam_title=exam.title,
+                        idempotency_key=f"exam_graded:{att.id}",
+                        score_line=score_txt,
+                        target_path=f"/student/practice-exams/attempts/{att.id}/results",
+                    )
+    except Exception:
+        pass
     return exam, old_pdf_path
 
 

@@ -299,6 +299,25 @@ def post_cancel_invoice(
     return _billing_redirect("invoices", msg=f"صورتحساب «{inv.title}» لغو شد.")
 
 
+@router.post("/invoices/{invoice_id}/remind")
+def post_remind_invoice_telegram(
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    from app.models.billing import Invoice, InvoiceStatus
+    from app.services.telegram_service import send_manual_invoice_reminder
+
+    inv = db.get(Invoice, invoice_id)
+    if inv is None:
+        return _billing_redirect("invoices", err="صورتحساب یافت نشد.")
+    if inv.status not in (InvoiceStatus.PENDING.value, InvoiceStatus.OVERDUE.value):
+        return _billing_redirect("invoices", err="فقط برای صورتحساب‌های باز می‌توان یادآوری ارسال کرد.")
+    ok, feedback = send_manual_invoice_reminder(db, inv)
+    if ok:
+        return _billing_redirect("invoices", msg=feedback)
+    return _billing_redirect("invoices", err=feedback)
+
+
 @router.post("/sms/{sms_id}/link")
 def post_link_sms_to_invoice(
     sms_id: uuid.UUID,

@@ -436,6 +436,12 @@ def publish_study_plan(db: Session, plan_id: uuid.UUID, tutor_id: Optional[uuid.
     plan.status = PlanStatus.PUBLISHED
     db.commit()
     db.refresh(plan)
+    try:
+        from app.services.telegram_service import notify_study_plan_published
+
+        notify_study_plan_published(db, plan)
+    except Exception:
+        pass
     return plan
 
 

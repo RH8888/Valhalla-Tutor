@@ -197,7 +197,14 @@
                                 class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">{{ _('no_grade_badge') }}</span>
                             {% endif %}
                         </div>
-                        <div class="text-xs text-slate-500 bidi-ltr text-start" dir="ltr">@{{ s.username }}</div>
+                        <div class="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                            <span class="bidi-ltr text-start" dir="ltr">@{{ s.username }}</span>
+                            {% if s.telegram_chat_id %}
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">✈️ تلگرام متصل</span>
+                            {% else %}
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">بدون تلگرام</span>
+                            {% endif %}
+                        </div>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
                         {% if s.email %}<span class="bidi-ltr" dir="ltr">{{ s.email }}</span>{% else %}&mdash;{% endif %}

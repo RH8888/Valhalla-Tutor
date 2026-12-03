@@ -27,6 +27,7 @@ from app.routers import (
     student_exams,
     student_historical_exams,
     student_practice_exams,
+    telegram_webhook,
     tutor,
     tutor_billing,
     tutor_calendar,
@@ -88,17 +89,73 @@ async def _calendar_sync_scheduler_loop() -> None:
             _logger.exception("Scheduled calendar sync tick failed")
 
 
+def _run_billing_reminders_once() -> None:
+    from app.core.database import SessionLocal, ensure_current_engine
+    from app.services.telegram_service import run_billing_due_reminders_tick
+
+    ensure_current_engine()
+    with SessionLocal() as db:
+        run_billing_due_reminders_tick(db)
+
+
+async def _billing_due_reminder_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(3600)
+            await asyncio.to_thread(_run_billing_reminders_once)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            _logger.exception("Scheduled Telegram billing reminder tick failed")
+
+
+async def _startup_register_telegram_webhook() -> None:
+    if os.getenv("PYTEST_CURRENT_TEST") or (settings.ENVIRONMENT or "").strip().lower() == "test":
+        return
+    base_url = (
+        os.getenv("PUBLIC_BASE_URL") or settings.PUBLIC_BASE_URL or os.getenv("APP_BASE_URL") or ""
+    ).strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        return
+    try:
+        from app.core.database import SessionLocal, ensure_current_engine
+        from app.services.telegram_service import (
+            compute_webhook_header_secret,
+            compute_webhook_path_secret,
+            resolve_telegram_bot_token,
+            set_telegram_webhook_async,
+        )
+
+        ensure_current_engine()
+        with SessionLocal() as db:
+            token = resolve_telegram_bot_token(db)
+        if not token:
+            return
+        path_secret = compute_webhook_path_secret(token)
+        header_secret = compute_webhook_header_secret(token)
+        webhook_url = f"{base_url}/api/webhooks/telegram/{path_secret}"
+        await set_telegram_webhook_async(
+            bot_token=token,
+            webhook_url=webhook_url,
+            secret_token=header_secret,
+        )
+    except Exception:
+        _logger.debug("Non-fatal startup Telegram setWebhook skipped or failed")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_settings()
     scheduler_task = asyncio.create_task(_telegram_backup_scheduler_loop())
     calendar_sync_task = asyncio.create_task(_calendar_sync_scheduler_loop())
+    billing_reminder_task = asyncio.create_task(_billing_due_reminder_loop())
+    tg_webhook_task = asyncio.create_task(_startup_register_telegram_webhook())
     try:
         yield
     finally:
-        for task in (scheduler_task, calendar_sync_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
             task.cancel()
-        for task in (scheduler_task, calendar_sync_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
             try:
                 await task
             except asyncio.CancelledError:
@@ -370,7 +427,7 @@ def build_csp_header(
                 "object-src 'none'",
                 "frame-ancestors 'self'",
                 "base-uri 'self'",
-                "form-action 'self' https://gateway.zibal.ir",
+                "form-action 'self' https://gateway.zibal.ir https://t.me",
             ]
         )
         return "; ".join(directives) + ";"
@@ -386,7 +443,7 @@ def build_csp_header(
         "object-src 'none'; "
         "frame-ancestors 'self'; "
         "base-uri 'self'; "
-        "form-action 'self' https://gateway.zibal.ir;"
+        "form-action 'self' https://gateway.zibal.ir https://t.me;"
     )
 
 
@@ -442,6 +499,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
             or path == "/auth/logout"
             or path == "/set-language"
             or path == "/api/webhooks/forapp-sms"
+            or path.startswith("/api/webhooks/telegram/")
             or path == "/student/billing/zibal/callback"
         )
         maintenance_enabled = False
@@ -563,6 +621,7 @@ app.include_router(student_billing.callback_router)
 app.include_router(student_chat.router)
 app.include_router(ws.router)
 app.include_router(billing_webhook.router)
+app.include_router(telegram_webhook.router)
 app.include_router(student_exams.router)
 app.include_router(student_practice_exams.router)
 app.include_router(student_historical_exams.router)

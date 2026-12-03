@@ -25,6 +25,11 @@
                 <span>🎨</span>
                 <span>{{ _('Appearance') }}</span>
             </a>
+            <a href="/student/telegram"
+               class="py-2.5 px-1 inline-flex items-center gap-1.5 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 transition">
+                <span>✈️</span>
+                <span>تلگرام</span>
+            </a>
         </nav>
     </div>
 
@@ -81,6 +86,9 @@
             </button>
         </div>
     </form>
+
+    {% set tg_return_url = '/student/sessions' %}
+    {% include "partials/student_telegram_card.html" %}
 
     {% set two_factor_prefix = '/student/sessions/2fa' %}
     {% include "partials/two_factor_card.html" %}

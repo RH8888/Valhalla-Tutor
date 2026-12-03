@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     DATA_DIR: str = "data"
     UPLOAD_DIR: str = "uploads"
 
+    # Optional Telegram Bot & Public Base URL Configuration
+    TELEGRAM_BOT_TOKEN: Optional[str] = None
+    TELEGRAM_BOT_USERNAME: Optional[str] = None
+    PUBLIC_BASE_URL: Optional[str] = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

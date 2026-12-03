@@ -421,6 +421,8 @@ def get_student_sessions_page(
         current_user.id,
         current_session_id=current_session.id,
     )
+    from app.services.telegram_service import resolve_telegram_bot_token
+
     new_recovery_codes, clear_codes_cookie = pop_flash_recovery_codes(request)
     resp = templates.TemplateResponse(
         request=request,
@@ -428,6 +430,7 @@ def get_student_sessions_page(
         context={
             "sessions": sessions,
             "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
+            "tg_bot_configured": bool(resolve_telegram_bot_token(db)),
             "msg": msg,
             "err": err,
             "current_user": current_user,
@@ -564,5 +567,110 @@ def get_student_appearance_settings(
             "current_session": current_session,
             **get_appearance_customizer_context(current_user),
         },
+    )
+
+
+@router.get("/telegram", response_class=HTMLResponse)
+def get_student_telegram_settings(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    from app.services.telegram_service import resolve_telegram_bot_token
+
+    return templates.TemplateResponse(
+        request=request,
+        name="student/telegram.html",
+        context={
+            "tg_bot_configured": bool(resolve_telegram_bot_token(db)),
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/telegram/connect")
+def post_student_telegram_connect(
+    request: Request,
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import (
+        TelegramBotConfigError,
+        generate_student_telegram_link,
+    )
+
+    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    try:
+        deep_link = generate_student_telegram_link(db, current_user)
+    except TelegramBotConfigError as exc:
+        return RedirectResponse(
+            url=f"{fallback}?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(url=deep_link, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/telegram/preferences")
+def post_student_telegram_preferences(
+    tg_notify_billing: Optional[str] = Form(None),
+    tg_notify_academic: Optional[str] = Form(None),
+    tg_notify_messages: Optional[str] = Form(None),
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import update_student_telegram_preferences
+
+    update_student_telegram_preferences(
+        db,
+        current_user,
+        notify_billing=tg_notify_billing in ("1", "true", "on", "yes"),
+        notify_academic=tg_notify_academic in ("1", "true", "on", "yes"),
+        notify_messages=tg_notify_messages in ("1", "true", "on", "yes"),
+    )
+    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    return RedirectResponse(
+        url=f"{fallback}?msg={quote('تنظیمات اطلاع‌رسانی تلگرام ذخیره شد.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/telegram/test")
+def post_student_telegram_test(
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import send_test_student_telegram
+
+    ok, feedback = send_test_student_telegram(db, current_user)
+    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    param = "msg" if ok else "err"
+    return RedirectResponse(
+        url=f"{fallback}?{param}={quote(feedback, safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/telegram/disconnect")
+def post_student_telegram_disconnect(
+    next_url: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.telegram_service import disconnect_student_telegram
+
+    disconnect_student_telegram(db, current_user)
+    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    return RedirectResponse(
+        url=f"{fallback}?msg={quote('اتصال ربات تلگرام قطع شد.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 

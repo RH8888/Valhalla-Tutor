@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}اتصال به ربات تلگرام - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 pb-12">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-black text-slate-900 tracking-tight">اطلاع‌رسانی و اتصال ربات تلگرام</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">اتصال یک‌کلیک حساب تلگرام و مدیریت اعلان‌های شهریه، برنامه و پیام‌ها</p>
+        </div>
+        <a href="/student/dashboard" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 shrink-0">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('dashboard') }}
+        </a>
+    </div>
+
+    <div class="border-b border-slate-200">
+        <nav class="flex gap-4 sm:gap-6 -mb-px overflow-x-auto" aria-label="{{ _('Account Settings') }}">
+            <a href="/student/sessions"
+               class="py-2.5 px-1 inline-flex items-center gap-1.5 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 transition">
+                <span>🛡️</span>
+                <span>{{ _('Security & 2FA') }}</span>
+            </a>
+            <a href="/student/appearance"
+               class="py-2.5 px-1 inline-flex items-center gap-1.5 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 transition">
+                <span>🎨</span>
+                <span>{{ _('Appearance') }}</span>
+            </a>
+            <a href="/student/telegram"
+               class="py-2.5 px-1 inline-flex items-center gap-1.5 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap border-indigo-600 text-indigo-600 transition">
+                <span>✈️</span>
+                <span>تلگرام</span>
+            </a>
+        </nav>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ _(msg) }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ _(err) }}
+    </div>
+    {% endif %}
+
+    {% set tg_return_url = '/student/telegram' %}
+    {% include "partials/student_telegram_card.html" %}
+</div>
+{% endblock %}

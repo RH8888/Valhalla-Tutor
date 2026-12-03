@@ -1233,6 +1233,19 @@ def bulk_skip_exam_sessions(
         skipped.append(sess)
         skipped_count += 1
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {"affected_count": skipped_count, "skipped_with_results_count": with_results, "sessions": skipped}
 
 
@@ -1256,6 +1269,19 @@ def bulk_cancel_exam_sessions(
         log_exam_audit(db, "OCCURRENCE", sess.id, "CANCELLED", actor_id=actor_id, exam_id=sess.exam_id, reason=reason)
         cancelled.append(sess)
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {"affected_count": len(cancelled), "sessions": cancelled}
 
 
@@ -1281,6 +1307,19 @@ def bulk_restore_exam_sessions(
         log_exam_audit(db, "OCCURRENCE", sess.id, "RESTORED", actor_id=actor_id, exam_id=sess.exam_id, reason=reason)
         restored.append(sess)
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {"affected_count": len(restored), "sessions": restored}
 
 
@@ -1758,6 +1797,29 @@ def mark_exam_result_reviewed(
     )
     db.commit()
     db.refresh(result)
+    try:
+        from app.services.telegram_service import notify_exam_graded
+
+        st = result.student or db.get(User, result.student_id)
+        if st is not None:
+            exam_obj = result.exam_session.exam if result.exam_session else None
+            sess_title = (
+                (exam_obj.title if exam_obj else None)
+                or (result.exam_session.title if result.exam_session and hasattr(result.exam_session, "title") else None)
+                or "آزمون"
+            )
+            pct = getattr(result, "overall_percentage", None)
+            score_txt = f"{pct:.1f}%" if pct is not None else "کارنامه تایید و منتشر شد"
+            notify_exam_graded(
+                db,
+                student=st,
+                exam_title=sess_title,
+                idempotency_key=f"exam_graded:{result.id}",
+                score_line=score_txt,
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return result
 
 
@@ -1790,6 +1852,29 @@ def reopen_exam_result(
     )
     db.commit()
     db.refresh(result)
+    try:
+        from app.services.telegram_service import notify_exam_graded
+
+        st = result.student or db.get(User, result.student_id)
+        if st is not None:
+            exam_obj = result.exam_session.exam if result.exam_session else None
+            sess_title = (
+                (exam_obj.title if exam_obj else None)
+                or (result.exam_session.title if result.exam_session and hasattr(result.exam_session, "title") else None)
+                or "آزمون"
+            )
+            pct = getattr(result, "overall_percentage", None)
+            score_txt = f"{pct:.1f}%" if pct is not None else "کارنامه تایید و منتشر شد"
+            notify_exam_graded(
+                db,
+                student=st,
+                exam_title=sess_title,
+                idempotency_key=f"exam_graded:{result.id}",
+                score_line=score_txt,
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return result
 
 
@@ -1932,6 +2017,29 @@ def tutor_correct_exam_result(
     )
     db.commit()
     db.refresh(result)
+    try:
+        from app.services.telegram_service import notify_exam_graded
+
+        st = result.student or db.get(User, result.student_id)
+        if st is not None:
+            exam_obj = result.exam_session.exam if result.exam_session else None
+            sess_title = (
+                (exam_obj.title if exam_obj else None)
+                or (result.exam_session.title if result.exam_session and hasattr(result.exam_session, "title") else None)
+                or "آزمون"
+            )
+            pct = getattr(result, "overall_percentage", None)
+            score_txt = f"{pct:.1f}%" if pct is not None else "کارنامه تایید و منتشر شد"
+            notify_exam_graded(
+                db,
+                student=st,
+                exam_title=sess_title,
+                idempotency_key=f"exam_graded:{result.id}",
+                score_line=score_txt,
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return result
 
 
@@ -2531,6 +2639,7 @@ def assign_exam_series_to_students(
         raise IneligibleStudentError(f"Cannot assign series to incompatible students: {reasons}")
 
     assigned_count = 0
+    newly_assigned_students: List[User] = []
     selected_ids = {item["student"].id for item in eval_result["eligible"]}
     for item in eval_result["eligible"]:
         st = item["student"]
@@ -2542,6 +2651,7 @@ def assign_exam_series_to_students(
             sa = ExamSeriesAssignment(exam_id=exam.id, student_id=st.id)
             db.add(sa)
             assigned_count += 1
+            newly_assigned_students.append(st)
 
         for sess in exam.sessions:
             if sess.status == "SCHEDULED":
@@ -2588,6 +2698,19 @@ def assign_exam_series_to_students(
                 )
 
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {
         "assigned_count": assigned_count,
         "revoked_count": revoked_count,
@@ -2636,6 +2759,19 @@ def bulk_assign_occurrences_to_students(
                 log_exam_audit(db, "ASSIGNMENT", sess.id, "ASSIGNED", actor_id=actor_id, exam_id=sess.exam_id, reason=f"Assigned to {st.username}")
 
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {"assigned_count": assigned_count, "sessions_count": len(sessions), "students_count": len(students)}
 
 
@@ -2681,6 +2817,19 @@ def bulk_remove_students_from_future_occurrences(
             log_exam_audit(db, "SERIES", exam_id, "REMOVED", actor_id=actor_id, exam_id=exam_id, reason=f"Removed student {sid}")
 
     db.commit()
+    try:
+        from app.services.telegram_service import notify_exam_published
+
+        for st in newly_assigned_students:
+            notify_exam_published(
+                db,
+                student=st,
+                exam_title=exam.title,
+                idempotency_key=f"exam_published:{exam.id}:{st.id}",
+                target_path="/student/exams",
+            )
+    except Exception:
+        pass
     return {"removed_assignments_count": removed_count, "affected_students_count": len(student_ids)}
 
 

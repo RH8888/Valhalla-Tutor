@@ -71,6 +71,22 @@ def handle_chat_send(
             voice_duration_seconds=clean_duration,
         )
         notify_new_message_sync(db, msg, sender)
+        try:
+            from app.models.user import UserRole
+            from app.services.message_service import get_conversation_by_id
+            from app.services.telegram_service import notify_offline_tutor_message
+
+            if sender.role == UserRole.TUTOR:
+                conv = get_conversation_by_id(db, conversation_id)
+                if conv is not None:
+                    notify_offline_tutor_message(
+                        db,
+                        message=msg,
+                        student_id=conv.student_id,
+                        sender=sender,
+                    )
+        except Exception:
+            pass
         return msg
     except MessageValidationError as exc:
         delete_stored_file(att_path)

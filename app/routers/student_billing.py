@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
+    get_optional_json_or_form_body,
     require_student,
     verify_csrf_token,
 )
@@ -75,28 +76,6 @@ def _resolve_zibal_callback_url(request: Request) -> str:
     if host:
         return f"{scheme}://{host}/student/billing/zibal/callback"
     return str(request.url_for("zibal_payment_callback"))
-
-
-async def _extract_callback_body(
-    request: Request,
-) -> Tuple[Optional[dict[str, Any]], Optional[FormData]]:
-    """Safely parse POST JSON or form callback body asynchronously before sync verification."""
-    if request.method != "POST":
-        return None, None
-    content_type = (request.headers.get("content-type") or "").lower()
-    if "application/json" in content_type:
-        try:
-            decoded = await request.json()
-            if isinstance(decoded, dict):
-                return decoded, None
-        except Exception:
-            return None, None
-    if "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
-        try:
-            return None, await request.form()
-        except Exception:
-            return None, None
-    return None, None
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -190,7 +169,7 @@ def post_pay_invoice_zibal(
 def zibal_payment_callback(
     request: Request,
     db: Session = Depends(get_db),
-    body_data: Tuple[Optional[dict[str, Any]], Optional[FormData]] = Depends(_extract_callback_body),
+    body_data: Tuple[Optional[dict[str, Any]], Optional[FormData]] = Depends(get_optional_json_or_form_body),
 ):
     """
     Handle Zibal IPG return callback (GET query or POST JSON/form),
@@ -300,6 +279,12 @@ def zibal_payment_callback(
     db.refresh(invoice)
 
     emit_tuition_paid_ws_event(invoice)
+    try:
+        from app.services.telegram_service import notify_invoice_paid
+
+        notify_invoice_paid(db, invoice)
+    except Exception:
+        pass
 
     ref_note = f" | شماره پیگیری: {invoice.zibal_ref_number}" if invoice.zibal_ref_number else ""
     return _billing_redirect(
