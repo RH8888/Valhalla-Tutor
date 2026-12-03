@@ -6,6 +6,7 @@ from app.core.dependencies import get_current_user, verify_csrf_token
 from app.models.user import User
 from app.schemas.preferences import AppearancePreferences, AppearanceUpdateRequest
 from app.services.appearance_service import (
+    LIQUID_GLASS_TEMPORARILY_DISABLED,
     PRESET_DEFINITIONS,
     contrast_ratio,
     get_effective_mode,
@@ -29,6 +30,8 @@ def get_user_appearance_settings(
     prefs = parse_user_preferences(current_user)
     prefs_dict = prefs.model_dump()
     prefs_dict["mode"] = get_effective_mode(prefs)
+    if LIQUID_GLASS_TEMPORARILY_DISABLED:
+        prefs_dict["liquid_glass"] = False
     css_vars = resolve_user_theme_css(current_user)
     return {
         "has_custom": has_saved_appearance_preferences(current_user),
@@ -70,9 +73,13 @@ def update_user_appearance_settings(
         radius=payload.radius if payload.radius is not None else current.radius,
         density=payload.density if payload.density is not None else current.density,
         liquid_glass=(
-            payload.liquid_glass
-            if payload.liquid_glass is not None
-            else current.liquid_glass
+            False
+            if LIQUID_GLASS_TEMPORARILY_DISABLED
+            else (
+                payload.liquid_glass
+                if payload.liquid_glass is not None
+                else current.liquid_glass
+            )
         ),
     )
     return save_user_appearance(db, current_user, merged)

@@ -17,6 +17,10 @@ from app.schemas.preferences import (
 _SAFE_CSS_KEY_RE = re.compile(r"^--[a-z0-9-]+$")
 _SAFE_CSS_VAL_RE = re.compile(r"^[#a-zA-Z0-9(),.%\s-]+$")
 
+# Temporary feature gate: keeps all Liquid Glass CSS/JS/preference code intact
+# while preventing activation and forcing normal rendering even if previously enabled.
+LIQUID_GLASS_TEMPORARILY_DISABLED = True
+
 PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
     "apple_dark": {
         "default_mode": "dark",
@@ -563,6 +567,8 @@ def get_user_theme_mode(user: Optional[User]) -> Optional[str]:
 
 def get_user_liquid_glass(user: Optional[User]) -> bool:
     """Return True when user enabled the Glisse-inspired Liquid Glass material."""
+    if LIQUID_GLASS_TEMPORARILY_DISABLED:
+        return False
     if not has_saved_appearance_preferences(user):
         return False
     return bool(parse_user_preferences(user).liquid_glass)
@@ -724,7 +730,11 @@ def save_user_appearance(
         sidebar_style=prefs.sidebar_style,
         radius=prefs.radius,
         density=prefs.density,
-        liquid_glass=bool(prefs.liquid_glass),
+        liquid_glass=(
+            False
+            if LIQUID_GLASS_TEMPORARILY_DISABLED
+            else bool(prefs.liquid_glass)
+        ),
     )
     user.ui_preferences = stored.model_dump()
     db.commit()
@@ -769,6 +779,8 @@ def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
     css_vars = resolve_theme_css_from_prefs(prefs, mode_override=effective_mode)
     prefs_dict = prefs.model_dump()
     prefs_dict["mode"] = effective_mode
+    if LIQUID_GLASS_TEMPORARILY_DISABLED:
+        prefs_dict["liquid_glass"] = False
 
     preset_payload = {
         key: {
@@ -787,6 +799,7 @@ def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
         "appearance_has_custom": has_custom,
         "appearance_mode": effective_mode,
         "appearance_prefs": prefs_dict,
+        "liquid_glass_available": not LIQUID_GLASS_TEMPORARILY_DISABLED,
         "appearance_css_vars": css_vars,
         "appearance_presets": preset_payload,
         "appearance_accents": CURATED_ACCENTS,

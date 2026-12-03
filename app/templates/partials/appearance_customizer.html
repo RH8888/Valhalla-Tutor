@@ -237,16 +237,23 @@
             </div>
 
             <!-- 5. Liquid Glass (Glisse Style) Opt-In Toggle -->
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+            {% set lg_enabled_ui = (liquid_glass_available and appearance_prefs.liquid_glass) %}
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 {% if not liquid_glass_available %}opacity-75{% endif %}">
                 <div class="flex items-center justify-between gap-4">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-sm sm:text-base font-bold text-slate-900">
                                 {{ 'حالت شیشه‌ای اپل (Liquid Glass · Glisse)' if is_fa else 'Liquid Glass (Glisse Style)' }}
                             </h3>
+                            {% if liquid_glass_available %}
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
                                 {{ 'اختیاری' if is_fa else 'Opt-in' }}
                             </span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                {{ 'موقتاً غیرفعال' if is_fa else 'Temporarily Disabled' }}
+                            </span>
+                            {% endif %}
                         </div>
                         <p class="text-xs text-slate-500 leading-relaxed">
                             {{ 'افکت شیشه‌ای نیمه‌شفاف با پس‌زمینه رنگی و حاشیه نورانی (الهام‌گرفته از طراحی Glisse / Apple Liquid Glass). هر زمان بخواهید می‌توانید آن را خاموش کنید.' if is_fa else 'Frosted translucent surfaces with a layered atmospheric backdrop and lit rim (Glisse / Apple Liquid Glass style). Turn off anytime.' }}
@@ -255,9 +262,10 @@
                     <button type="button"
                             id="vt-liquid-glass-toggle"
                             role="switch"
-                            aria-checked="{{ 'true' if appearance_prefs.liquid_glass else 'false' }}"
+                            aria-checked="{{ 'true' if lg_enabled_ui else 'false' }}"
+                            {% if not liquid_glass_available %}disabled aria-disabled="true"{% endif %}
                             aria-label="{{ 'حالت شیشه‌ای اپل (Liquid Glass)' if is_fa else 'Toggle Liquid Glass' }}"
-                            class="lg-switch">
+                            class="lg-switch {% if not liquid_glass_available %}opacity-50 cursor-not-allowed{% endif %}">
                         <span class="lg-switch-thumb"></span>
                     </button>
                 </div>
@@ -274,7 +282,7 @@
 
                 <!-- Mini App Frame consuming live CSS variables -->
                 <div id="vt-preview-canvas"
-                     data-lg-preview="{{ 'on' if appearance_prefs.liquid_glass else 'off' }}"
+                     data-lg-preview="{{ 'on' if lg_enabled_ui else 'off' }}"
                      class="vt-lg-preview-shell overflow-hidden border transition-all"
                      style="background-color: var(--bg-canvas, #09090b); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); color: var(--text-primary, #fafafa);">
                     <!-- Mini Top Nav -->
@@ -352,6 +360,7 @@
 <script type="application/json" id="vt-appearance-bootstrap">
 {{ {
     "has_custom": appearance_has_custom,
+    "liquid_glass_available": true if liquid_glass_available else false,
     "prefs": appearance_prefs,
     "presets": appearance_presets,
     "radii": appearance_radii,
@@ -375,6 +384,7 @@
     const DATA = JSON.parse(bootstrapEl.textContent || '{}');
     const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
+    const LG_AVAILABLE = Boolean(DATA.liquid_glass_available);
     const state = {
         preset: DATA.prefs.preset || 'apple_dark',
         mode: DATA.prefs.mode === 'light' || DATA.prefs.mode === 'dark' ? DATA.prefs.mode : 'dark',
@@ -382,7 +392,7 @@
         sidebar_style: DATA.prefs.sidebar_style || 'unified',
         radius: DATA.prefs.radius || 'modern',
         density: DATA.prefs.density || 'comfortable',
-        liquid_glass: Boolean(DATA.prefs.liquid_glass)
+        liquid_glass: LG_AVAILABLE && Boolean(DATA.prefs.liquid_glass)
     };
 
     const statusEl = document.getElementById('vt-appearance-status');
@@ -652,11 +662,11 @@
 
         const lgBtn = document.getElementById('vt-liquid-glass-toggle');
         if (lgBtn) {
-            lgBtn.setAttribute('aria-checked', state.liquid_glass ? 'true' : 'false');
+            lgBtn.setAttribute('aria-checked', (LG_AVAILABLE && state.liquid_glass) ? 'true' : 'false');
         }
         const previewCanvas = document.getElementById('vt-preview-canvas');
         if (previewCanvas) {
-            previewCanvas.setAttribute('data-lg-preview', state.liquid_glass ? 'on' : 'off');
+            previewCanvas.setAttribute('data-lg-preview', (LG_AVAILABLE && state.liquid_glass) ? 'on' : 'off');
         }
 
         if (colorPicker && HEX_RE.test(state.accent_color)) {
@@ -676,7 +686,7 @@
         updateStyleTag(activeRes, lightRes, darkRes);
 
         const rootEl = document.documentElement;
-        if (state.liquid_glass) {
+        if (LG_AVAILABLE && state.liquid_glass) {
             rootEl.setAttribute('data-vt-liquid-glass', 'on');
         } else {
             rootEl.removeAttribute('data-vt-liquid-glass');
@@ -783,6 +793,7 @@
     const liquidGlassBtn = document.getElementById('vt-liquid-glass-toggle');
     if (liquidGlassBtn) {
         liquidGlassBtn.addEventListener('click', function () {
+            if (!LG_AVAILABLE) return;
             state.liquid_glass = !state.liquid_glass;
             applyLivePreview(true);
         });
