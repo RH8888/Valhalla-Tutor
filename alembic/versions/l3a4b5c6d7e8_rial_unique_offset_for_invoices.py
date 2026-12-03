@@ -26,13 +26,9 @@ _OLD_CHECK_SQL = "payable_amount = base_amount + unique_offset"
 
 
 def upgrade() -> None:
-    # 1. Relax check constraint first so uncompleted rows can transition from Toman to Rials
+    # 1. Drop old Toman check constraint first
     with op.batch_alter_table("invoices") as batch_op:
         batch_op.drop_constraint("ck_invoices_payable_amount_match", type_="check")
-        batch_op.create_check_constraint(
-            "ck_invoices_payable_amount_match",
-            _NEW_CHECK_SQL,
-        )
 
     # 2. Migrate existing uncompleted invoices (pending / overdue) to Rial payable amounts
     op.execute(
@@ -47,8 +43,18 @@ def upgrade() -> None:
         )
     )
 
+    # 3. Re-add check constraint allowing Rial invoices + legacy Toman paid/cancelled rows
+    with op.batch_alter_table("invoices") as batch_op:
+        batch_op.create_check_constraint(
+            "ck_invoices_payable_amount_match",
+            _NEW_CHECK_SQL,
+        )
+
 
 def downgrade() -> None:
+    with op.batch_alter_table("invoices") as batch_op:
+        batch_op.drop_constraint("ck_invoices_payable_amount_match", type_="check")
+
     op.execute(
         sa.text(
             """
@@ -62,7 +68,6 @@ def downgrade() -> None:
     )
 
     with op.batch_alter_table("invoices") as batch_op:
-        batch_op.drop_constraint("ck_invoices_payable_amount_match", type_="check")
         batch_op.create_check_constraint(
             "ck_invoices_payable_amount_match",
             _OLD_CHECK_SQL,

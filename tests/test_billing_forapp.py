@@ -593,8 +593,8 @@ def test_alembic_migrates_uncompleted_invoices_to_rial_offsets():
             with engine.begin() as conn:
                 conn.execute(
                     text(
-                        "INSERT INTO users (id, email, full_name, password_hash, role, is_active, timezone, billing_mode, created_at, updated_at) "
-                        "VALUES (:id, 's@example.com', 'Test Student', 'hash', 'student', 1, 'Asia/Tehran', 'default', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                        "INSERT INTO users (id, username, email, full_name, hashed_password, role, is_active, timezone, billing_mode, created_at, updated_at) "
+                        "VALUES (:id, 's_mig', 's@example.com', 'Test Student', 'hash', 'student', 1, 'Asia/Tehran', 'default', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                     ),
                     {"id": uid},
                 )
