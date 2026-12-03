@@ -426,26 +426,46 @@ def test_offline_tutor_message_rate_limit_and_online_skip(
     assert len(calls) == 1
     assert "سلام دانش‌آموز عزیز!" in calls[0]["json"]["text"]
 
-    # Rapid second message within 10 minutes is rate-limited
+    # Rapid second message ALSO sends (and repeats of same message remain idempotent)
     msg2 = send_message(db_session, conv.id, tutor_user, content="پیام دوم سریع")
     res2 = notify_offline_tutor_message(db_session, message=msg2, student_id=student_user.id, sender=tutor_user)
-    assert res2 == "rate_limited"
-    assert len(calls) == 1
+    assert res2 == "sent"
+    assert len(calls) == 2
+    assert (
+        notify_offline_tutor_message(db_session, message=msg2, student_id=student_user.id, sender=tutor_user)
+        == "already_sent"
+    )
+    assert len(calls) == 2
 
-    # When student has an active WebSocket connection, offline message alert is skipped
     class FakeWs:
         pass
 
-    fake_ws = FakeWs()
+    # User on a non-chat page (Dashboard, active_thread_id=None) -> STILL sends Telegram alert
+    dash_ws = FakeWs()
     with ws_manager._lock:
-        ws_manager._connections[str(student_user.id)] = {fake_ws}
+        ws_manager._connections[str(student_user.id)] = {dash_ws}
+    ws_manager.set_presence(dash_ws, visible=True, active_thread_id=None)
     try:
-        msg3 = send_message(db_session, conv.id, tutor_user, content="پیام آنلاین")
-        res3 = notify_offline_tutor_message(db_session, message=msg3, student_id=student_user.id, sender=tutor_user)
-        assert res3 == "skipped_online"
-        assert len(calls) == 1
+        msg_dash = send_message(db_session, conv.id, tutor_user, content="پیام وقتی در داشبورد است")
+        res_dash = notify_offline_tutor_message(db_session, message=msg_dash, student_id=student_user.id, sender=tutor_user)
+        assert res_dash == "sent"
+        assert len(calls) == 3
+
+        # User on chat tab but tab is minimized/hidden -> STILL sends Telegram alert
+        ws_manager.set_presence(dash_ws, visible=False, active_thread_id=str(conv.id))
+        msg_hidden = send_message(db_session, conv.id, tutor_user, content="پیام وقتی تب مینیمایز است")
+        res_hidden = notify_offline_tutor_message(db_session, message=msg_hidden, student_id=student_user.id, sender=tutor_user)
+        assert res_hidden == "sent"
+        assert len(calls) == 4
+
+        # User actively viewing this chat thread (visible=True, active_thread_id=conv.id) -> skipped_online
+        ws_manager.set_presence(dash_ws, visible=True, active_thread_id=str(conv.id))
+        msg_active = send_message(db_session, conv.id, tutor_user, content="پیام آنلاین در چت")
+        res_active = notify_offline_tutor_message(db_session, message=msg_active, student_id=student_user.id, sender=tutor_user)
+        assert res_active == "skipped_online"
+        assert len(calls) == 4
     finally:
-        ws_manager.disconnect(student_user.id, fake_ws)
+        ws_manager.disconnect(student_user.id, dash_ws)
 
 
 def test_idempotency_due_reminders_opt_out_and_api_403_fail_safe(

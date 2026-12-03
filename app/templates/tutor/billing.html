@@ -19,7 +19,7 @@
         <div class="flex items-center gap-2 shrink-0">
             <a href="/tutor/students"
                class="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 border text-xs font-bold transition"
-               style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
+               style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-btn, 12px);">
                 <span class="inline-block rtl:rotate-180">&larr;</span>
                 <span>فهرست دانش‌آموزان</span>
             </a>
@@ -95,17 +95,17 @@
          class="flex items-center gap-2 overflow-x-auto drag-scroll pb-1">
         <button type="button" data-billing-tab="students"
                 class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
-                style="border-radius: var(--radius-button, 12px);">
+                style="border-radius: var(--radius-btn, 12px);">
             👥 دانش‌آموزان و صدور صورتحساب
         </button>
         <button type="button" data-billing-tab="invoices"
                 class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
-                style="border-radius: var(--radius-button, 12px);">
+                style="border-radius: var(--radius-btn, 12px);">
             🧾 صورتحساب‌ها ({{ invoice_items | length | fa_digits }})
         </button>
         <button type="button" data-billing-tab="sms"
                 class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5"
-                style="border-radius: var(--radius-button, 12px);">
+                style="border-radius: var(--radius-btn, 12px);">
             <span>📲 پیامک‌های بانکی فوراپ</span>
             {% if kpis.unmatched_deposits_count > 0 %}
             <span class="px-1.5 py-0.5 text-[10px] font-black bg-amber-500 text-white rounded-full tnum">
@@ -115,7 +115,7 @@
         </button>
         <button type="button" data-billing-tab="settings"
                 class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
-                style="border-radius: var(--radius-button, 12px);">
+                style="border-radius: var(--radius-btn, 12px);">
             ⚙️ تنظیمات و اتصال فوراپ
         </button>
     </div>
@@ -167,7 +167,7 @@
                     <button type="submit"
                             data-confirm="آیا از صدور صورتحساب گروهی برای تمام دانش‌آموزان فعال (غیرمعاف) مطمئن هستید؟"
                             class="w-full min-h-[40px] px-4 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
-                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
                         صدور گروهی
                     </button>
                 </div>
@@ -267,7 +267,7 @@
                             <td class="px-3 py-3 text-center">
                                 <button type="submit" form="{{ form_id }}"
                                         class="px-3 py-1.5 border text-xs font-bold hover:opacity-90 transition cursor-pointer"
-                                        style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 10px);">
+                                        style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-btn, 10px);">
                                     ذخیره
                                 </button>
                             </td>
@@ -279,7 +279,7 @@
                                     <input type="hidden" name="title" value="{{ default_title }}">
                                     <button type="submit"
                                             class="px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                                            style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: var(--radius-button, 10px);">
+                                            style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: var(--radius-btn, 10px);">
                                         + صدور صورتحساب
                                     </button>
                                 </form>
@@ -551,7 +551,7 @@
                                     </select>
                                     <button type="submit"
                                             class="px-2.5 py-1.5 text-xs font-bold transition cursor-pointer shrink-0"
-                                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 8px);">
+                                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 8px);">
                                         اتصال به صورتحساب
                                     </button>
                                 </form>
@@ -709,7 +709,7 @@
 
                 <button type="submit"
                         class="w-full min-h-[42px] px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
-                        style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                        style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
                     ذخیره تنظیمات پرداخت و شهریه
                 </button>
             </form>

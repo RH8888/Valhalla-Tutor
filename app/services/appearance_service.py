@@ -669,11 +669,18 @@ def render_user_theme_style_block(user: Optional[User]) -> Markup:
     prefs = parse_user_preferences(user)
     if not has_custom:
         css_vars = resolve_theme_css_from_prefs(prefs)
-        default_lines = "\n".join(
-            f"  {k}: {v};"
-            for k, v in css_vars.items()
-            if k.startswith(("--accent", "--radius-", "--density-"))
-        )
+        default_accent_vars = {
+            "--accent": "#4f46e5",
+            "--accent-hover": "#4338ca",
+            "--accent-soft": "rgba(79, 70, 229, 0.12)",
+            "--accent-contrast": "#ffffff",
+            "--accent-ring": "rgba(79, 70, 229, 0.24)",
+        }
+        lines = [f"  {k}: {v};" for k, v in default_accent_vars.items()]
+        for k, v in css_vars.items():
+            if k.startswith(("--radius-", "--density-")):
+                lines.append(f"  {k}: {v};")
+        default_lines = "\n".join(lines)
         return Markup(f'<style id="user-theme-vars">\n:root {{\n{default_lines}\n}}\n</style>')
 
     active_mode = get_effective_mode(prefs)

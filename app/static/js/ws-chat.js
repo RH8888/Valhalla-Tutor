@@ -67,10 +67,60 @@
         }
     }
 
+    function sendPresence() {
+        var cfg = getActiveConfig();
+        var visible = !document.visibilityState || document.visibilityState === 'visible';
+        return sendWsFrame({
+            type: 'presence',
+            visible: visible,
+            active_thread_id: cfg.threadId || null
+        });
+    }
+
     function sendMarkRead(threadId) {
         if (!threadId) return false;
         if (document.visibilityState && document.visibilityState !== 'visible') return false;
         return sendWsFrame({ type: 'mark_read', thread_id: threadId });
+    }
+
+    function isRtlPersianUi() {
+        var htmlEl = document.documentElement;
+        return htmlEl && (htmlEl.getAttribute('lang') === 'fa' || htmlEl.getAttribute('dir') === 'rtl');
+    }
+
+    function toPersianDigits(str) {
+        return String(str).replace(/[0-9]/g, function (d) {
+            return '۰۱۲۳۴۵۶۷۸۹'[Number(d)];
+        });
+    }
+
+    function formatBubbleTime(isoStr) {
+        try {
+            var dt = new Date(isoStr);
+            if (isNaN(dt.getTime())) return '';
+            var hh = String(dt.getHours()).padStart(2, '0');
+            var mm = String(dt.getMinutes()).padStart(2, '0');
+            var out = hh + ':' + mm;
+            return isRtlPersianUi() ? toPersianDigits(out) : out;
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function removeDuplicateMessagesInContainer(rawHtml) {
+        var list = document.getElementById('messages-list');
+        if (!list || !rawHtml) return;
+        try {
+            var probe = document.createElement('div');
+            probe.innerHTML = rawHtml;
+            probe.querySelectorAll('[id^="msg-"]').forEach(function (node) {
+                if (!node.id) return;
+                var existing = document.getElementById(node.id);
+                if (existing && list.contains(existing)) {
+                    existing.remove();
+                }
+            });
+        } catch (e) {}
     }
 
     function appendLiveMessageBubble(msg, currentUserId) {
@@ -80,10 +130,16 @@
         var list = document.getElementById('messages-list');
         if (!list) return;
 
+        var isOwn = currentUserId && String(msg.sender_id) === String(currentUserId);
+        // When this tab just submitted via HTMX (#chat-form / #tutor-chat-form), let the HTMX swap render the full server bubble.
+        if (isOwn) {
+            var activeForm = document.querySelector('#chat-form.htmx-request, #tutor-chat-form.htmx-request');
+            if (activeForm) return;
+        }
+
         var emptyState = document.getElementById('empty-state');
         if (emptyState) emptyState.remove();
 
-        var isOwn = currentUserId && String(msg.sender_id) === String(currentUserId);
         var outer = document.createElement('div');
         outer.id = 'msg-' + msg.id;
         outer.setAttribute('data-msg-id', msg.id);
@@ -122,13 +178,16 @@
         meta.className = 'mt-1.5 flex items-center justify-end gap-1.5 text-[11px] opacity-80';
         var timeSpan = document.createElement('span');
         timeSpan.className = 'tnum';
-        try {
-            var dt = new Date(msg.created_at);
-            timeSpan.textContent = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } catch (e) {
-            timeSpan.textContent = '';
-        }
+        timeSpan.textContent = formatBubbleTime(msg.created_at);
         meta.appendChild(timeSpan);
+        if (isOwn) {
+            var tickSpan = document.createElement('span');
+            tickSpan.className = msg.is_read
+                ? 'msg-tick inline-flex items-center ms-0.5 text-sky-300 font-bold text-[11px]'
+                : 'msg-tick inline-flex items-center ms-0.5 opacity-80 text-[11px]';
+            tickSpan.textContent = msg.is_read ? '✓✓' : '✓';
+            meta.appendChild(tickSpan);
+        }
         bubble.appendChild(meta);
 
         outer.appendChild(bubble);
@@ -180,7 +239,13 @@
     function connectWebSocket() {
         if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
         var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        var url = proto + '//' + window.location.host + '/ws/messages';
+        var cfg = getActiveConfig();
+        var visParam = (!document.visibilityState || document.visibilityState === 'visible') ? '1' : '0';
+        var qs = '?visible=' + visParam;
+        if (cfg.threadId) {
+            qs += '&thread_id=' + encodeURIComponent(cfg.threadId);
+        }
+        var url = proto + '//' + window.location.host + '/ws/messages' + qs;
 
         try {
             ws = new WebSocket(url);
@@ -192,9 +257,10 @@
         ws.addEventListener('open', function () {
             reconnectAttempt = 0;
             startHeartbeat();
-            var cfg = getActiveConfig();
-            if (cfg.threadId) {
-                sendMarkRead(cfg.threadId);
+            sendPresence();
+            var activeCfg = getActiveConfig();
+            if (activeCfg.threadId) {
+                sendMarkRead(activeCfg.threadId);
             }
         });
 
@@ -257,6 +323,7 @@
     }
 
     document.addEventListener('visibilitychange', function () {
+        sendPresence();
         if (document.visibilityState === 'visible') {
             var cfg = getActiveConfig();
             if (cfg.threadId) sendMarkRead(cfg.threadId);
@@ -264,17 +331,26 @@
     });
 
     window.addEventListener('focus', function () {
+        sendPresence();
         var cfg = getActiveConfig();
         if (cfg.threadId) sendMarkRead(cfg.threadId);
     });
 
+    document.addEventListener('htmx:beforeSwap', function (evt) {
+        var target = evt.detail && evt.detail.target;
+        if (!target || target.id !== 'messages-list') return;
+        removeDuplicateMessagesInContainer(evt.detail.serverResponse || '');
+    });
+
     document.addEventListener('htmx:afterSwap', function () {
+        sendPresence();
         var cfg = getActiveConfig();
         if (cfg.threadId) {
             sendMarkRead(cfg.threadId);
         }
     });
 
+    window.vtRemoveDuplicateMessages = removeDuplicateMessagesInContainer;
     window.vtUpdateUnreadBadge = updateUnreadBadge;
     window.vtSendWsMessage = function (threadId, content) {
         return sendWsFrame({ type: 'send_message', thread_id: threadId, content: content });

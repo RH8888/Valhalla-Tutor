@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 TELEGRAM_SEND_TIMEOUT_SECONDS = 10.0
 TELEGRAM_LINK_TTL_MINUTES = 30
-CHAT_NOTIFY_COOLDOWN_MINUTES = 10
+CHAT_NOTIFY_COOLDOWN_MINUTES = 0
 _BOT_USERNAME_CACHE_TTL_SECONDS = 3600.0
 
 _username_cache_lock = threading.Lock()
@@ -789,7 +789,7 @@ def notify_offline_tutor_message(
     try:
         from app.services.ws_manager import ws_manager
 
-        if ws_manager.get_user_sockets(student_id):
+        if ws_manager.is_user_actively_viewing_thread(student_id, message.conversation_id):
             return "skipped_online"
     except Exception:
         pass
@@ -869,7 +869,7 @@ def notify_offline_student_message(
     for tutor in tutors:
         if ws_manager is not None:
             try:
-                if ws_manager.get_user_sockets(tutor.id):
+                if ws_manager.is_user_actively_viewing_thread(tutor.id, message.conversation_id):
                     last_status = "skipped_online"
                     continue
             except Exception:

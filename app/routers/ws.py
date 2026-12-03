@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -43,7 +44,15 @@ async def websocket_messages(
         return
 
     await websocket.accept()
-    await ws_manager.connect(user.id, websocket)
+    raw_visible = (websocket.query_params.get("visible") or "").strip().lower()
+    raw_thread = (websocket.query_params.get("thread_id") or "").strip() or None
+    init_visible = raw_visible in ("1", "true", "yes") if raw_visible else False
+    await ws_manager.connect(
+        user.id,
+        websocket,
+        visible=init_visible,
+        active_thread_id=raw_thread,
+    )
 
     try:
         # Send initial unread count snapshot upon connect / reconnect
@@ -64,6 +73,14 @@ async def websocket_messages(
             msg_type = data.get("type")
             if msg_type == "ping":
                 await websocket.send_json({"type": "pong"})
+                continue
+
+            if msg_type == "presence":
+                ws_manager.set_presence(
+                    websocket,
+                    visible=bool(data.get("visible")),
+                    active_thread_id=data.get("active_thread_id"),
+                )
                 continue
 
             if msg_type == "mark_read":

@@ -1,7 +1,7 @@
 import asyncio
 import threading
 import uuid
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket
 from sqlalchemy import func, select
@@ -22,13 +22,21 @@ class ConnectionManager:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._connections: Dict[str, Set[WebSocket]] = {}
+        self._presence: Dict[WebSocket, Tuple[bool, Optional[str]]] = {}
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         with self._lock:
             self._loop = loop
 
-    async def connect(self, user_id: Any, websocket: WebSocket) -> None:
+    async def connect(
+        self,
+        user_id: Any,
+        websocket: WebSocket,
+        *,
+        visible: Optional[bool] = None,
+        active_thread_id: Optional[str] = None,
+    ) -> None:
         try:
             self.set_loop(asyncio.get_running_loop())
         except RuntimeError:
@@ -38,10 +46,28 @@ class ConnectionManager:
             if key not in self._connections:
                 self._connections[key] = set()
             self._connections[key].add(websocket)
+            if visible is not None or active_thread_id is not None:
+                clean_tid = str(active_thread_id).strip() if active_thread_id else None
+                self._presence[websocket] = (
+                    True if visible is None else bool(visible),
+                    clean_tid or None,
+                )
+
+    def set_presence(
+        self,
+        websocket: WebSocket,
+        *,
+        visible: bool,
+        active_thread_id: Optional[str] = None,
+    ) -> None:
+        clean_tid = str(active_thread_id).strip() if active_thread_id else None
+        with self._lock:
+            self._presence[websocket] = (bool(visible), clean_tid or None)
 
     def disconnect(self, user_id: Any, websocket: WebSocket) -> None:
         key = str(user_id)
         with self._lock:
+            self._presence.pop(websocket, None)
             sockets = self._connections.get(key)
             if not sockets:
                 return
@@ -53,6 +79,26 @@ class ConnectionManager:
         key = str(user_id)
         with self._lock:
             return list(self._connections.get(key, set()))
+
+    def is_user_actively_viewing_thread(self, user_id: Any, thread_id: Any) -> bool:
+        """
+        Return True only when the user has at least one visible tab actively open on `thread_id`
+        (or a legacy test socket without presence metadata).
+        """
+        target_tid = str(thread_id) if thread_id is not None else ""
+        key = str(user_id)
+        with self._lock:
+            sockets = self._connections.get(key)
+            if not sockets:
+                return False
+            for ws in sockets:
+                info = self._presence.get(ws)
+                if info is None:
+                    return True
+                is_visible, active_tid = info
+                if is_visible and active_tid and active_tid == target_tid:
+                    return True
+            return False
 
     async def send_to_user(self, user_id: Any, payload: Dict[str, Any]) -> None:
         sockets = self.get_user_sockets(user_id)

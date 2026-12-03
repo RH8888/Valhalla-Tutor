@@ -79,12 +79,20 @@ def test_student_appearance_persistence_zero_fouc_and_reset(
     raw_token, session_rec = student_session
     _auth_client(client, raw_token)
 
-    # Default state: no locked theme attribute, clean default CSS variables
+    # Default state: no locked theme attribute, clean default Indigo CSS variables (white button text)
     resp_default = client.get("/student/dashboard")
     assert resp_default.status_code == 200
     assert "data-vt-locked-theme" not in _extract_html_tag(resp_default.text)
     default_style = _extract_user_theme_style(resp_default.text)
     assert "--radius-card: 12px;" in default_style
+    assert "--accent: #4f46e5;" in default_style
+    assert "--accent-contrast: #ffffff;" in default_style
+
+    # No template references nonexistent --radius-button
+    from pathlib import Path
+
+    for tpl in Path("app/templates").rglob("*.html"):
+        assert "--radius-button" not in tpl.read_text(encoding="utf-8"), f"Found --radius-button in {tpl}"
 
     # Save custom dark theme + gold accent + pill + compact
     payload = {

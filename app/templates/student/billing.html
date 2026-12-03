@@ -30,7 +30,7 @@
         </div>
         <a href="/student/dashboard"
            class="px-3.5 py-2 border text-xs font-bold transition"
-           style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--accent, #4f46e5); border-radius: var(--radius-button, 12px);">
+           style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--accent, #4f46e5); border-radius: var(--radius-btn, 12px);">
             <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('dashboard') }}
         </a>
     </div>
@@ -120,8 +120,8 @@
                 <form action="/student/billing/invoices/{{ inv.id }}/pay/zibal" method="POST" class="pt-1">
                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit"
-                            class="min-h-[46px] px-7 py-2.5 text-sm font-black shadow-sm transition cursor-pointer"
-                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                            class="min-h-[46px] px-7 py-2.5 text-sm font-black shadow-sm transition cursor-pointer hover:opacity-95"
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
                         💳 پرداخت آنلاین از طریق درگاه زیبال
                     </button>
                 </form>
@@ -164,8 +164,8 @@
                     <button type="button"
                             data-copy-value="{{ active_invoice.payable_rials }}"
                             data-copied-label="مبلغ به ریال کپی شد ✓"
-                            class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
-                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                            class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer hover:opacity-95"
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
                         📋 کپی مبلغ دقیق (ریال)
                     </button>
                 </div>
@@ -200,8 +200,8 @@
                 <button type="button"
                         data-copy-value="{{ settings.card_number }}"
                         data-copied-label="شماره کارت کپی شد ✓"
-                        class="min-h-[44px] px-5 py-2.5 border text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
-                        style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 12px);">
+                        class="min-h-[44px] px-5 py-2.5 border text-xs sm:text-sm font-bold transition cursor-pointer shrink-0 hover:opacity-90"
+                        style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-btn, 12px);">
                     💳 کپی شماره کارت
                 </button>
                 {% endif %}

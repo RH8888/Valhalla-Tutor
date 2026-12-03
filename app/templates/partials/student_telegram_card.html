@@ -60,8 +60,8 @@
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="next_url" value="{{ tg_return_url }}">
                 <button type="submit"
-                        class="min-h-[38px] px-3.5 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
-                        style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 10px);">
+                        class="min-h-[38px] px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer rounded-xl"
+                        style="border-radius: var(--radius-btn, 10px);">
                     {{ _('Send Test Message') }}
                 </button>
             </form>
@@ -69,8 +69,8 @@
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="next_url" value="{{ tg_return_url }}">
                 <button type="submit"
-                        class="min-h-[38px] px-3.5 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition cursor-pointer"
-                        style="border-radius: var(--radius-button, 10px);">
+                        class="min-h-[38px] px-3.5 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition cursor-pointer rounded-xl"
+                        style="border-radius: var(--radius-btn, 10px);">
                     {{ _('Disconnect') }}
                 </button>
             </form>
@@ -131,8 +131,8 @@
         </div>
         <div class="flex justify-end">
             <button type="submit"
-                    class="min-h-[38px] px-4 py-1.5 border text-xs font-bold transition cursor-pointer"
-                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-button, 10px);">
+                    class="min-h-[38px] px-4 py-1.5 border text-xs font-bold transition cursor-pointer rounded-xl hover:opacity-90"
+                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-btn, 10px);">
                 {{ _('Save Notification Preferences') }}
             </button>
         </div>
@@ -153,24 +153,24 @@
             <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
             <input type="hidden" name="next_url" value="{{ tg_return_url }}">
             <button type="submit"
-                    class="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-black shadow-xs transition cursor-pointer"
-                    style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                    class="min-h-[42px] px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-black shadow-xs transition cursor-pointer rounded-xl"
+                    style="border-radius: var(--radius-btn, 12px);">
                 ✈️ {{ _('Quick Connect to Telegram') }}
             </button>
         </form>
     </div>
 
     {% if pending_tg_link %}
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 border border-sky-200 bg-sky-50"
-         style="border-radius: var(--radius-card, 12px);">
-        <span class="text-xs font-medium text-sky-900">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 border"
+         style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.10)); border-color: var(--accent, #4f46e5); color: var(--text-primary, #0f172a); border-radius: var(--radius-card, 12px);">
+        <span class="text-xs font-medium" style="color: var(--text-primary, #0f172a);">
             {{ _('A pending link is ready — if Telegram did not open automatically, click here to open it:') }}
         </span>
         <a href="{{ pending_tg_link }}"
            target="_blank"
            rel="noopener noreferrer"
-           class="inline-flex items-center justify-center px-3.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shrink-0"
-           style="border-radius: var(--radius-button, 10px);">
+           class="inline-flex items-center justify-center px-3.5 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 rounded-xl transition"
+           style="border-radius: var(--radius-btn, 10px);">
             ✈️ {{ _('Open Bot in Telegram') }}
         </a>
     </div>

@@ -214,6 +214,9 @@
                 const html = await resp.text();
                 const listEl = document.getElementById("messages-list");
                 if (listEl && html.trim()) {
+                    if (typeof window.vtRemoveDuplicateMessages === "function") {
+                        window.vtRemoveDuplicateMessages(html);
+                    }
                     listEl.insertAdjacentHTML("beforeend", html);
                     if (window.htmx) window.htmx.process(listEl);
                     if (contentInput) {
