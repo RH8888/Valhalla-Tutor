@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block title %}شهریه و پرداخت کارت‌به‌کارت &mdash; {{ _('app_name') }}{% endblock %}
+{% block title %}شهریه و پرداخت آنلاین &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
+{% set provider = settings.payment_provider or 'forapp' %}
 <div id="student-billing-page" class="max-w-4xl mx-auto space-y-6 pb-16">
     <!-- Live Payment Notification Banner (hidden until WS event fires) -->
     <div id="student-payment-live-toast"
@@ -18,7 +19,13 @@
                 کیف‌پول و شهریه
             </span>
             <h1 class="text-2xl sm:text-3xl font-black tracking-tight" style="color: var(--text-primary, #0f172a);">
-                صورتحساب شهریه و پرداخت کارت‌به‌کارت
+                {% if provider == 'zibal' %}
+                    صورتحساب شهریه و پرداخت آنلاین
+                {% elif provider == 'none' %}
+                    صورتحساب شهریه و وضعیت تسویه
+                {% else %}
+                    صورتحساب شهریه و پرداخت کارت‌به‌کارت
+                {% endif %}
             </h1>
         </div>
         <a href="/student/dashboard"
@@ -86,7 +93,47 @@
         </div>
 
         <div class="p-5 sm:p-8 space-y-6">
-            <!-- Exact Payable Amount Hero Box -->
+            {% if provider == 'zibal' %}
+            <!-- Zibal Online Payment Hero Box -->
+            <div class="p-5 sm:p-6 border text-center space-y-4"
+                 style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.06)); border-color: var(--accent, #4f46e5); border-radius: var(--radius-card, 16px);">
+                <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-secondary, #475569);">
+                    مبلغ قابل پرداخت در درگاه زیبال
+                </span>
+
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <div class="text-3xl sm:text-5xl font-black tracking-tight tnum bidi-ltr inline-flex items-baseline"
+                         dir="ltr"
+                         style="color: var(--text-primary, #0f172a);">
+                        <span>{{ active_invoice.formatted_full | fa_digits }}</span>
+                    </div>
+                    <span class="text-base sm:text-lg font-bold" style="color: var(--text-secondary, #475569);">{{ active_invoice.display_unit }}</span>
+                </div>
+
+                {% if active_invoice.display_unit != 'ریال' %}
+                <div class="text-xs tnum" style="color: var(--text-muted, #64748b);">
+                    مبلغ ارسالی به درگاه بانکی: <strong class="bidi-ltr" dir="ltr">{{ active_invoice.payable_rials | fa_num }}</strong> ریال
+                </div>
+                {% endif %}
+
+                {% if settings.zibal_merchant %}
+                <form action="/student/billing/invoices/{{ inv.id }}/pay/zibal" method="POST" class="pt-1">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit"
+                            class="min-h-[46px] px-7 py-2.5 text-sm font-black shadow-sm transition cursor-pointer"
+                            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
+                        💳 پرداخت آنلاین از طریق درگاه زیبال
+                    </button>
+                </form>
+                {% else %}
+                <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 text-xs font-bold text-amber-900 max-w-md mx-auto">
+                    درگاه پرداخت زیبال انتخاب شده اما کد مرچنت هنوز در پنل مدرس تنظیم نشده است.
+                </div>
+                {% endif %}
+            </div>
+
+            {% elif provider == 'forapp' %}
+            <!-- Exact Payable Amount Hero Box (ForApp Card-to-Card) -->
             <div class="p-5 sm:p-6 border text-center space-y-4"
                  style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.06)); border-color: var(--accent, #4f46e5); border-radius: var(--radius-card, 16px);">
                 <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-secondary, #475569);">
@@ -160,6 +207,22 @@
                 {% endif %}
             </div>
 
+            {% else %}
+            <!-- Manual / Disabled Online Payment Mode -->
+            <div class="p-5 sm:p-6 border text-center space-y-3"
+                 style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+                <span class="text-xs font-bold uppercase tracking-wider block" style="color: var(--text-muted, #64748b);">
+                    مبلغ صورتحساب
+                </span>
+                <div class="text-2xl sm:text-4xl font-black tracking-tight tnum" style="color: var(--text-primary, #0f172a);">
+                    {{ active_invoice.formatted_full | fa_digits }} {{ active_invoice.display_unit }}
+                </div>
+                <p class="text-xs sm:text-sm max-w-lg mx-auto leading-relaxed" style="color: var(--text-secondary, #475569);">
+                    پرداخت آنلاین در حال حاضر غیرفعال است. لطفاً پس از هماهنگی و تسویه با مدرس، منتظر تایید دستی بمانید.
+                </p>
+            </div>
+            {% endif %}
+
             {% if open_invoices | length > 1 %}
             <div class="text-xs p-3 rounded-xl border"
                  style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #475569);">
@@ -213,7 +276,7 @@
                     <tr>
                         <td class="px-4 py-3 font-bold" style="color: var(--text-primary, #0f172a);">{{ inv.title }}</td>
                         <td class="px-3 py-3 tnum whitespace-nowrap font-bold" style="color: var(--text-primary, #0f172a);">
-                            {{ item.formatted_full | fa_digits }} ریال
+                            {{ item.formatted_full | fa_digits }} {{ item.display_unit }}
                         </td>
                         <td class="px-3 py-3 whitespace-nowrap text-xs" style="color: var(--text-secondary, #475569);">
                             {{ item.start_date_jalali }} تا {{ item.due_date_jalali }}
@@ -233,7 +296,13 @@
                             {% if inv.paid_at %}
                                 <div>{{ inv.paid_at | local_dt(current_user.timezone) }}</div>
                                 <div class="text-[10px]">
-                                    {% if inv.payment_method == 'sms_auto' %}تایید خودکار پیامکی{% else %}تایید دستی مدرس{% endif %}
+                                    {% if inv.payment_method == 'zibal' %}
+                                        درگاه زیبال{% if inv.zibal_ref_number %} &bull; <span class="tnum">شماره پیگیری زیبال: {{ inv.zibal_ref_number | fa_digits }}</span>{% endif %}
+                                    {% elif inv.payment_method == 'sms_auto' %}
+                                        تایید خودکار پیامکی
+                                    {% else %}
+                                        تایید دستی مدرس
+                                    {% endif %}
                                 </div>
                             {% else %}
                                 —
@@ -253,5 +322,5 @@
     </section>
 </div>
 
-<script src="/static/js/billing.js?v=20261202" defer></script>
+<script src="/static/js/billing.js?v=20261203" defer></script>
 {% endblock %}

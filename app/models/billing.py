@@ -49,6 +49,13 @@ class InvoiceStatus(str, enum.Enum):
 class PaymentMethod(str, enum.Enum):
     SMS_AUTO = "sms_auto"
     MANUAL_TUTOR = "manual_tutor"
+    ZIBAL = "zibal"
+
+
+class PaymentProvider(str, enum.Enum):
+    ZIBAL = "zibal"
+    FORAPP = "forapp"
+    NONE = "none"
 
 
 class SmsTransactionType(str, enum.Enum):
@@ -68,6 +75,10 @@ class BillingSettings(Base):
             "default_due_days >= 1 AND default_due_days <= 365",
             name="ck_billing_settings_due_days",
         ),
+        CheckConstraint(
+            "payment_provider IN ('zibal', 'forapp', 'none')",
+            name="ck_billing_settings_payment_provider",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=1)
@@ -83,6 +94,13 @@ class BillingSettings(Base):
         default=14,
         server_default="14",
     )
+    payment_provider: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=PaymentProvider.FORAPP.value,
+        server_default="forapp",
+    )
+    zibal_merchant: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     card_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     card_holder_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     webhook_secret: Mapped[str] = mapped_column(
@@ -111,11 +129,12 @@ class Invoice(Base):
     __table_args__ = (
         CheckConstraint("base_amount >= 0", name="ck_invoices_base_amount"),
         CheckConstraint(
-            "unique_offset >= 101 AND unique_offset <= 999 AND unique_offset % 10 != 0",
+            "(unique_offset = 0) OR (unique_offset >= 101 AND unique_offset <= 999 AND unique_offset % 10 != 0)",
             name="ck_invoices_unique_offset",
         ),
         CheckConstraint(
-            "(payable_amount = (base_amount * 10) + unique_offset) OR "
+            "(unique_offset = 0 AND payable_amount = base_amount) OR "
+            "(unique_offset > 0 AND payable_amount = (base_amount * 10) + unique_offset) OR "
             "(status IN ('paid', 'cancelled') AND payable_amount = base_amount + unique_offset)",
             name="ck_invoices_payable_amount_match",
         ),
@@ -124,15 +143,15 @@ class Invoice(Base):
             name="ck_invoices_status",
         ),
         CheckConstraint(
-            "payment_method IS NULL OR payment_method IN ('sms_auto', 'manual_tutor')",
+            "payment_method IS NULL OR payment_method IN ('sms_auto', 'manual_tutor', 'zibal')",
             name="ck_invoices_payment_method",
         ),
         Index(
             "uq_invoices_open_payable_amount",
             "payable_amount",
             unique=True,
-            postgresql_where=text("status IN ('pending', 'overdue')"),
-            sqlite_where=text("status IN ('pending', 'overdue')"),
+            postgresql_where=text("status IN ('pending', 'overdue') AND unique_offset > 0"),
+            sqlite_where=text("status IN ('pending', 'overdue') AND unique_offset > 0"),
         ),
     )
 
@@ -157,6 +176,9 @@ class Invoice(Base):
     )
     paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     payment_method: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    zibal_track_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True)
+    zibal_ref_number: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    zibal_card_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     matched_sms_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid,
         ForeignKey(

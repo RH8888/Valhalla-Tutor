@@ -370,7 +370,7 @@ def build_csp_header(
                 "object-src 'none'",
                 "frame-ancestors 'self'",
                 "base-uri 'self'",
-                "form-action 'self'",
+                "form-action 'self' https://gateway.zibal.ir",
             ]
         )
         return "; ".join(directives) + ";"
@@ -386,7 +386,7 @@ def build_csp_header(
         "object-src 'none'; "
         "frame-ancestors 'self'; "
         "base-uri 'self'; "
-        "form-action 'self';"
+        "form-action 'self' https://gateway.zibal.ir;"
     )
 
 
@@ -442,6 +442,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
             or path == "/auth/logout"
             or path == "/set-language"
             or path == "/api/webhooks/forapp-sms"
+            or path == "/student/billing/zibal/callback"
         )
         maintenance_enabled = False
         maintenance_msg = None
@@ -558,6 +559,7 @@ app.include_router(tutor_billing.router)
 app.include_router(tutor_settings.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
+app.include_router(student_billing.callback_router)
 app.include_router(student_chat.router)
 app.include_router(ws.router)
 app.include_router(billing_webhook.router)

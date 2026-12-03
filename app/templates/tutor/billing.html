@@ -348,6 +348,7 @@
                                 {{ inv.title }}
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap">
+                                {% if item.has_unique_offset %}
                                 <span class="text-sm font-black tnum" style="color: var(--text-primary, #0f172a);">
                                     {{ item.amount_prefix | fa_digits }}<span class="px-1 py-0.5 mx-0.5 font-black rounded-md"
                                           style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.14)); color: var(--accent, #4f46e5);">{{ item.amount_suffix | fa_digits }}</span>
@@ -356,6 +357,14 @@
                                 <span class="block text-[10px] tnum" style="color: var(--text-muted, #64748b);">
                                     کد تطبیق: {{ item.suffix_digits | fa_digits }}
                                 </span>
+                                {% else %}
+                                <span class="text-sm font-black tnum" style="color: var(--text-primary, #0f172a);">
+                                    {{ item.formatted_full | fa_digits }} تومان
+                                </span>
+                                <span class="block text-[10px] tnum" style="color: var(--text-muted, #64748b);">
+                                    معادل {{ item.payable_rials | fa_num }} ریال
+                                </span>
+                                {% endif %}
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap text-xs">
                                 <div style="color: var(--text-secondary, #334155);">شروع: {{ item.start_date_jalali }}</div>
@@ -367,7 +376,16 @@
                                 {% if inv.status == 'paid' %}
                                 <span class="px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">پرداخت‌شده</span>
                                 <div class="text-[10px] mt-1" style="color: var(--text-muted, #64748b);">
-                                    {% if inv.payment_method == 'sms_auto' %}تایید خودکار پیامکی{% else %}تایید دستی مدرس{% endif %}
+                                    {% if inv.payment_method == 'zibal' %}
+                                        <span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">درگاه زیبال</span>
+                                        {% if inv.zibal_ref_number %}
+                                        <span class="block tnum mt-0.5">کد پیگیری: {{ inv.zibal_ref_number | fa_digits }}</span>
+                                        {% endif %}
+                                    {% elif inv.payment_method == 'sms_auto' %}
+                                        <span class="inline-block px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-bold">فوراپ پیامکی</span>
+                                    {% else %}
+                                        <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">تایید دستی</span>
+                                    {% endif %}
                                 </div>
                                 {% elif inv.status == 'overdue' %}
                                 <span class="px-2.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">سررسید گذشته</span>
@@ -510,7 +528,7 @@
                                             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
                                         {% for open_inv in open_invoices_for_linking %}
                                         <option value="{{ open_inv.id }}">
-                                            {{ open_inv.student.full_name if open_inv.student else '' }} ({{ open_inv.payable_amount | fa_num }} ریال)
+                                            {{ open_inv.student.full_name if open_inv.student else '' }} ({{ open_inv.payable_amount | fa_num }} {% if open_inv.unique_offset > 0 %}ریال{% else %}تومان{% endif %})
                                         </option>
                                         {% endfor %}
                                     </select>
@@ -538,22 +556,61 @@
         </div>
     </section>
 
-    <!-- PANEL 4: Global Settings & ForApp Webhook Setup -->
+    <!-- PANEL 4: Global Settings & Payment Provider Setup -->
+    {% set active_provider = settings.payment_provider or 'forapp' %}
     <section data-billing-panel="settings" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Global Card & Tuition Defaults -->
+        <!-- Global Payment Method & Tuition Defaults -->
         <div class="lg:col-span-6 border p-5 sm:p-6 space-y-5 shadow-xs"
              style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
             <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
                 <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
-                    تنظیمات کارت بانکی و شهریه پیش‌فرض
+                    تنظیمات روش پرداخت و شهریه پیش‌فرض
                 </h2>
                 <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
-                    این شماره کارت و نام صاحب حساب در پنل شهریه دانش‌آموزان نمایش داده می‌شود.
+                    روش پرداخت فعال برای دانش‌آموزان و مبالغ پیش‌فرض صورتحساب‌ها را انتخاب کنید.
                 </p>
             </div>
 
             <form action="/tutor/billing/settings" method="POST" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+                <!-- 3-Way Payment Provider Selector -->
+                <div class="space-y-2">
+                    <span class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                        روش پرداخت فعال (Payment Option)
+                    </span>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <label class="vt-provider-option flex flex-col gap-1 p-3 rounded-xl border cursor-pointer transition"
+                               data-provider-card="zibal"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <span class="flex items-center gap-2 text-xs font-black" style="color: var(--text-primary, #0f172a);">
+                                <input type="radio" name="payment_provider" value="zibal" {% if active_provider == 'zibal' %}checked{% endif %}>
+                                <span>درگاه پرداخت زیبال</span>
+                            </span>
+                            <span class="text-[11px] leading-snug" style="color: var(--text-muted, #64748b);">پرداخت آنلاین بانکی با مبلغ رُند و تایید آنی</span>
+                        </label>
+
+                        <label class="vt-provider-option flex flex-col gap-1 p-3 rounded-xl border cursor-pointer transition"
+                               data-provider-card="forapp"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <span class="flex items-center gap-2 text-xs font-black" style="color: var(--text-primary, #0f172a);">
+                                <input type="radio" name="payment_provider" value="forapp" {% if active_provider == 'forapp' %}checked{% endif %}>
+                                <span>کارت‌به‌کارت فوراپ</span>
+                            </span>
+                            <span class="text-[11px] leading-snug" style="color: var(--text-muted, #64748b);">تطبیق خودکار پیامکی با کد ۳ رقمی ریال</span>
+                        </label>
+
+                        <label class="vt-provider-option flex flex-col gap-1 p-3 rounded-xl border cursor-pointer transition"
+                               data-provider-card="none"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <span class="flex items-center gap-2 text-xs font-black" style="color: var(--text-primary, #0f172a);">
+                                <input type="radio" name="payment_provider" value="none" {% if active_provider == 'none' %}checked{% endif %}>
+                                <span>غیرفعال (دستی)</span>
+                            </span>
+                            <span class="text-[11px] leading-snug" style="color: var(--text-muted, #64748b);">عدم نمایش درگاه؛ تسویه و تایید دستی مدرس</span>
+                        </label>
+                    </div>
+                </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="space-y-1">
@@ -576,119 +633,200 @@
                     </div>
                 </div>
 
-                <div class="space-y-1">
+                <!-- Zibal Settings Fields -->
+                <div data-provider-section="zibal" class="space-y-2 {% if active_provider != 'zibal' %}hidden{% endif %}">
                     <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
-                        شماره کارت ۱۶ رقمی مقصد
+                        کد مرچنت زیبال (Merchant ID)
                     </label>
-                    <input type="text" name="card_number" maxlength="25" dir="ltr"
-                           value="{{ formatted_card_number }}"
-                           placeholder="6037-9912-3456-7890"
+                    <input type="text" name="zibal_merchant" maxlength="128" dir="ltr"
+                           value="{{ settings.zibal_merchant or '' }}"
+                           placeholder="zibal"
                            class="w-full px-3 py-2 border text-sm font-mono rounded-xl bidi-ltr"
                            style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    <p class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                        برای تست در محیط سندباکس زیبال می‌توانید مقدار <code dir="ltr" class="font-bold">zibal</code> را وارد کنید.
+                    </p>
                 </div>
 
-                <div class="space-y-1">
-                    <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
-                        نام صاحب کارت (برای اطمینان دانش‌آموز هنگام کارت‌به‌کارت)
+                <!-- ForApp Card-to-Card Fields -->
+                <div data-provider-section="forapp" class="space-y-4 {% if active_provider != 'forapp' %}hidden{% endif %}">
+                    <div class="space-y-1">
+                        <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                            شماره کارت ۱۶ رقمی مقصد
+                        </label>
+                        <input type="text" name="card_number" maxlength="25" dir="ltr"
+                               value="{{ formatted_card_number }}"
+                               placeholder="6037-9912-3456-7890"
+                               class="w-full px-3 py-2 border text-sm font-mono rounded-xl bidi-ltr"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                            نام صاحب کارت (برای اطمینان دانش‌آموز هنگام کارت‌به‌کارت)
+                        </label>
+                        <input type="text" name="card_holder_name" maxlength="120"
+                               value="{{ settings.card_holder_name or '' }}"
+                               placeholder="مثلاً کیان ..."
+                               class="w-full px-3 py-2 border text-sm rounded-xl"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    </div>
+
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer"
+                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                        <input type="checkbox" name="sms_amount_in_rials" value="1" class="mt-0.5 rounded"
+                               {% if settings.sms_amount_in_rials %}checked{% endif %}>
+                        <span class="text-xs leading-relaxed" style="color: var(--text-secondary, #334155);">
+                            <strong>پیامک‌های بانک به ریال است (تبدیل خودکار ۱ تومان = ۱۰ ریال)</strong><br>
+                            <span style="color: var(--text-muted, #64748b);">تقریباً همه بانک‌های ایران مبلغ را به ریال پیامک می‌کنند؛ در صورت فعال بودن، تبدیل خودکار انجام می‌شود.</span>
+                        </span>
                     </label>
-                    <input type="text" name="card_holder_name" maxlength="120"
-                           value="{{ settings.card_holder_name or '' }}"
-                           placeholder="مثلاً کیان ..."
-                           class="w-full px-3 py-2 border text-sm rounded-xl"
-                           style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
                 </div>
 
-                <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer"
-                       style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
-                    <input type="checkbox" name="sms_amount_in_rials" value="1" class="mt-0.5 rounded"
-                           {% if settings.sms_amount_in_rials %}checked{% endif %}>
-                    <span class="text-xs leading-relaxed" style="color: var(--text-secondary, #334155);">
-                        <strong>پیامک‌های بانک به ریال است (تبدیل خودکار ۱ تومان = ۱۰ ریال)</strong><br>
-                        <span style="color: var(--text-muted, #64748b);">تقریباً همه بانک‌های ایران مبلغ را به ریال پیامک می‌کنند؛ در صورت فعال بودن، تقسیم بر ۱۰ خودکار انجام می‌شود.</span>
-                    </span>
-                </label>
+                <!-- Manual/None Mode Info -->
+                <div data-provider-section="none"
+                     class="p-3.5 rounded-xl border text-xs leading-relaxed {% if active_provider != 'none' %}hidden{% endif %}"
+                     style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #334155);">
+                    در حالت <strong>غیرفعال (پرداخت دستی)</strong>، دکمه درگاه زیبال و اطلاعات کارت‌به‌کارت به دانش‌آموز نمایش داده نمی‌شود و تسویه صورتحساب‌ها از تب «صورتحساب‌ها» به‌صورت دستی تایید می‌گردد. اطلاعات ذخیره‌شده زیبال و فوراپ شما محفوظ می‌مانند.
+                </div>
 
                 <button type="submit"
                         class="w-full min-h-[42px] px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
                         style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-button, 12px);">
-                    ذخیره تنظیمات شهریه
+                    ذخیره تنظیمات پرداخت و شهریه
                 </button>
             </form>
         </div>
 
-        <!-- Webhook Configuration for forapp-master -->
-        <div class="lg:col-span-6 border p-5 sm:p-6 space-y-5 shadow-xs"
-             style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
-            <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
-                <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
-                    مشخصات اتصال اپلیکیشن فوراپ (Webhook)
-                </h2>
-                <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
-                    اطلاعات زیر را عیناً در بخش «افزودن مقصد ← وبهوک» در برنامه اندرویدی ForApp وارد کنید.
-                </p>
+        <!-- Right Panel: Dynamic Setup Info for Zibal / ForApp / Manual -->
+        <div class="lg:col-span-6 space-y-6">
+            <!-- Zibal Callback & Guide -->
+            <div data-provider-section="zibal"
+                 class="border p-5 sm:p-6 space-y-5 shadow-xs {% if active_provider != 'zibal' %}hidden{% endif %}"
+                 style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+                <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
+                    <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                        راهنمای اتصال درگاه پرداخت زیبال
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                        دامنه سایت و آدرس بازگشت زیر را در پنل پذیرندگان زیبال ثبت کنید.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="space-y-1.5">
+                        <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">آدرس بازگشت (Callback URL)</span>
+                        <div class="flex items-center gap-2 p-2.5 border rounded-xl"
+                             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <code class="flex-1 text-xs font-mono break-all bidi-ltr text-start" dir="ltr" style="color: var(--text-primary, #0f172a);">{{ zibal_callback_url }}</code>
+                            <button type="button" data-copy-value="{{ zibal_callback_url }}" data-copied-label="کپی شد ✓"
+                                    class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
+                                    style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
+                                کپی آدرس
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl border text-xs space-y-1.5"
+                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #334155);">
+                        <div class="font-bold" style="color: var(--text-primary, #0f172a);">نکات مهم درگاه زیبال:</div>
+                        <ul class="list-disc ps-5 space-y-1">
+                            <li>در حالت زیبال، صورتحساب‌های جدید بدون کد تطبیق ۳ رقمی (با مبلغ رُند) صادر می‌شوند و مبلغ به‌صورت خودکار به ریال به درگاه ارسال می‌شود.</li>
+                            <li>برای آزمایش پیش از تایید نهایی درگاه، می‌توانید کد مرچنت سندباکس <code dir="ltr">{{ zibal_sandbox_merchant }}</code> را ذخیره کنید.</li>
+                            <li>تراکنش پس از بازگشت کاربر از طریق متد سمت سرور <code dir="ltr">/v1/verify</code> و تطابق دقیق مبلغ ریالی تایید می‌شود.</li>
+                        </ul>
+                    </div>
+                </div>
             </div>
 
-            <div class="space-y-4">
-                <div class="space-y-1.5">
-                    <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">آدرس وبهوک (Webhook URL)</span>
-                    <div class="flex items-center gap-2 p-2.5 border rounded-xl"
-                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
-                        <code class="flex-1 text-xs font-mono break-all bidi-ltr text-start" dir="ltr" style="color: var(--text-primary, #0f172a);">{{ webhook_url }}</code>
-                        <button type="button" data-copy-value="{{ webhook_url }}" data-copied-label="کپی شد ✓"
-                                class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
-                                style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
-                            کپی آدرس
-                        </button>
-                    </div>
+            <!-- Webhook Configuration for forapp-master -->
+            <div data-provider-section="forapp"
+                 class="border p-5 sm:p-6 space-y-5 shadow-xs {% if active_provider != 'forapp' %}hidden{% endif %}"
+                 style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+                <div class="border-b pb-3" style="border-color: var(--border-subtle, #e2e8f0);">
+                    <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                        مشخصات اتصال اپلیکیشن فوراپ (Webhook)
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted, #64748b);">
+                        اطلاعات زیر را عیناً در بخش «افزودن مقصد ← وبهوک» در برنامه اندرویدی ForApp وارد کنید.
+                    </p>
                 </div>
 
-                <div class="space-y-1.5">
-                    <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">کلید API / توکن امنیتی (API Key)</span>
-                    <div class="flex flex-wrap items-center gap-2 p-2.5 border rounded-xl"
-                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
-                        <code id="billing-webhook-secret-display"
-                              data-masked="1"
-                              data-raw-secret="{{ settings.webhook_secret }}"
-                              class="flex-1 text-xs font-mono break-all bidi-ltr text-start"
-                              dir="ltr"
-                              style="color: var(--text-primary, #0f172a);">••••••••••••••••••••••••••••••••</code>
-                        <button type="button"
-                                data-toggle-secret="billing-webhook-secret-display"
-                                data-show-label="نمایش"
-                                data-hide-label="پنهان"
-                                class="px-2.5 py-1.5 border text-xs font-bold rounded-lg cursor-pointer"
-                                style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
-                            نمایش
-                        </button>
-                        <button type="button" data-copy-value="{{ settings.webhook_secret }}" data-copied-label="کپی شد ✓"
-                                class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
-                                style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
-                            کپی کلید
-                        </button>
+                <div class="space-y-4">
+                    <div class="space-y-1.5">
+                        <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">آدرس وبهوک (Webhook URL)</span>
+                        <div class="flex items-center gap-2 p-2.5 border rounded-xl"
+                             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <code class="flex-1 text-xs font-mono break-all bidi-ltr text-start" dir="ltr" style="color: var(--text-primary, #0f172a);">{{ webhook_url }}</code>
+                            <button type="button" data-copy-value="{{ webhook_url }}" data-copied-label="کپی شد ✓"
+                                    class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
+                                    style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
+                                کپی آدرس
+                            </button>
+                        </div>
                     </div>
-                    <form action="/tutor/billing/settings/rotate-secret" method="POST" class="pt-1">
-                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                        <button type="submit"
-                                data-confirm="با ساخت کلید جدید، کلید قبلی بلافاصله از کار می‌افتد و باید کلید جدید را در گوشی خود وارد کنید. ادامه می‌دهید؟"
-                                class="text-xs font-bold text-rose-600 hover:underline cursor-pointer">
-                            تولید کلید امنیتی جدید (Rotate Secret)
-                        </button>
-                    </form>
-                </div>
 
-                <div class="p-3.5 rounded-xl border text-xs space-y-1.5"
-                     style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #334155);">
-                    <div class="font-bold" style="color: var(--text-primary, #0f172a);">پروتکل پیش‌فرض ForApp (بدون نیاز به تغییر قالب):</div>
-                    <ul class="list-disc ps-5 space-y-1">
-                        <li>نوع مقصد: <strong>وبهوک (Webhook)</strong> &bull; متد: <code dir="ltr">POST</code> &bull; بدنه: <code dir="ltr">JSON</code></li>
-                        <li>هدر احراز هویت: <code dir="ltr">X-API-Key: {{ '{{api_key}}' }}</code></li>
-                        <li>دکمه‌ی <strong>«ارسال آزمایشی»</strong> در ForApp با <code dir="ltr">test: true</code> آزمایش می‌شود و هیچ صورتحسابی را تغییر نمی‌دهد.</li>
-                    </ul>
+                    <div class="space-y-1.5">
+                        <span class="text-xs font-bold block" style="color: var(--text-secondary, #475569);">کلید API / توکن امنیتی (API Key)</span>
+                        <div class="flex flex-wrap items-center gap-2 p-2.5 border rounded-xl"
+                             style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0);">
+                            <code id="billing-webhook-secret-display"
+                                  data-masked="1"
+                                  data-raw-secret="{{ settings.webhook_secret }}"
+                                  class="flex-1 text-xs font-mono break-all bidi-ltr text-start"
+                                  dir="ltr"
+                                  style="color: var(--text-primary, #0f172a);">••••••••••••••••••••••••••••••••</code>
+                            <button type="button"
+                                    data-toggle-secret="billing-webhook-secret-display"
+                                    data-show-label="نمایش"
+                                    data-hide-label="پنهان"
+                                    class="px-2.5 py-1.5 border text-xs font-bold rounded-lg cursor-pointer"
+                                    style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                                نمایش
+                            </button>
+                            <button type="button" data-copy-value="{{ settings.webhook_secret }}" data-copied-label="کپی شد ✓"
+                                    class="px-3 py-1.5 text-xs font-bold shrink-0 cursor-pointer transition"
+                                    style="background-color: var(--accent-soft, rgba(79, 70, 229, 0.12)); color: var(--accent, #4f46e5); border-radius: 8px;">
+                                کپی کلید
+                            </button>
+                        </div>
+                        <form action="/tutor/billing/settings/rotate-secret" method="POST" class="pt-1">
+                            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                            <button type="submit"
+                                    data-confirm="با ساخت کلید جدید، کلید قبلی بلافاصله از کار می‌افتد و باید کلید جدید را در گوشی خود وارد کنید. ادامه می‌دهید؟"
+                                    class="text-xs font-bold text-rose-600 hover:underline cursor-pointer">
+                                تولید کلید امنیتی جدید (Rotate Secret)
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl border text-xs space-y-1.5"
+                         style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-secondary, #334155);">
+                        <div class="font-bold" style="color: var(--text-primary, #0f172a);">پروتکل پیش‌فرض ForApp (بدون نیاز به تغییر قالب):</div>
+                        <ul class="list-disc ps-5 space-y-1">
+                            <li>نوع مقصد: <strong>وبهوک (Webhook)</strong> &bull; متد: <code dir="ltr">POST</code> &bull; بدنه: <code dir="ltr">JSON</code></li>
+                            <li>هدر احراز هویت: <code dir="ltr">X-API-Key: {{ '{{api_key}}' }}</code></li>
+                            <li>دکمه‌ی <strong>«ارسال آزمایشی»</strong> در ForApp با <code dir="ltr">test: true</code> آزمایش می‌شود و هیچ صورتحسابی را تغییر نمی‌دهد.</li>
+                        </ul>
+                    </div>
                 </div>
+            </div>
+
+            <!-- None / Manual Mode Card -->
+            <div data-provider-section="none"
+                 class="border p-5 sm:p-6 space-y-3 shadow-xs {% if active_provider != 'none' %}hidden{% endif %}"
+                 style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
+                <h2 class="text-base sm:text-lg font-black" style="color: var(--text-primary, #0f172a);">
+                    حالت پرداخت دستی (غیرفعال)
+                </h2>
+                <p class="text-xs leading-relaxed" style="color: var(--text-muted, #64748b);">
+                    در این حالت هیچ درگاه آنلاین یا شماره کارتی برای پرداخت خودکار به دانش‌آموز نمایش داده نمی‌شود.
+                    صورتحساب‌های جدید با مبلغ رُند صادر می‌شوند و پس از دریافت وجه از دانش‌آموز می‌توانید از تب «صورتحساب‌ها» گزینه «تایید دستی پرداخت» را بزنید.
+                </p>
             </div>
         </div>
     </section>
 </div>
 
-<script src="/static/js/billing.js?v=20261202" defer></script>
+<script src="/static/js/billing.js?v=20261203" defer></script>
 {% endblock %}

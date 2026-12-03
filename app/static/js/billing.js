@@ -157,11 +157,45 @@
         });
     }
 
+    function initPaymentProviderSwitcher() {
+        var radios = document.querySelectorAll('input[name="payment_provider"]');
+        if (!radios.length) return;
+
+        function syncProviderUI(selected) {
+            document.querySelectorAll('[data-provider-section]').forEach(function (sec) {
+                var matches = sec.getAttribute('data-provider-section') === selected;
+                sec.classList.toggle('hidden', !matches);
+            });
+            document.querySelectorAll('[data-provider-card]').forEach(function (card) {
+                var active = card.getAttribute('data-provider-card') === selected;
+                card.style.borderColor = active
+                    ? 'var(--accent, #4f46e5)'
+                    : 'var(--border-subtle, #e2e8f0)';
+                card.style.backgroundColor = active
+                    ? 'var(--accent-soft, rgba(79, 70, 229, 0.08))'
+                    : 'var(--bg-surface-elevated, #f8fafc)';
+            });
+        }
+
+        var checked = document.querySelector('input[name="payment_provider"]:checked');
+        if (checked) {
+            syncProviderUI(checked.value);
+        }
+        radios.forEach(function (r) {
+            r.addEventListener('change', function () {
+                if (r.checked) {
+                    syncProviderUI(r.value);
+                }
+            });
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         initCopyButtons();
         initSecretToggle();
         initBillingTabs();
         initCustomModeInputs();
         initRealtimePaymentRefresh();
+        initPaymentProviderSwitcher();
     });
 })();

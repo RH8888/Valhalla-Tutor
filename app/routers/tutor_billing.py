@@ -38,15 +38,31 @@ router = APIRouter(
 )
 
 
-def _resolve_webhook_url(request: Request) -> str:
-    """Compute public webhook URL honoring reverse-proxy headers (Nginx / ArvanCloud)."""
+def _resolve_public_origin(request: Request) -> Optional[str]:
+    """Compute public origin honoring reverse-proxy headers (Nginx / ArvanCloud)."""
     forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
     forwarded_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
     scheme = forwarded_proto or request.url.scheme or "https"
     host = forwarded_host or request.headers.get("host") or request.url.netloc
     if host:
-        return f"{scheme}://{host}/api/webhooks/forapp-sms"
+        return f"{scheme}://{host}"
+    return None
+
+
+def _resolve_webhook_url(request: Request) -> str:
+    """Compute public ForApp webhook URL honoring reverse-proxy headers."""
+    origin = _resolve_public_origin(request)
+    if origin:
+        return f"{origin}/api/webhooks/forapp-sms"
     return str(request.url_for("receive_forapp_sms_webhook"))
+
+
+def _resolve_zibal_callback_url(request: Request) -> str:
+    """Compute public Zibal callback URL honoring reverse-proxy headers."""
+    origin = _resolve_public_origin(request)
+    if origin:
+        return f"{origin}/student/billing/zibal/callback"
+    return str(request.url_for("zibal_payment_callback"))
 
 
 def _parse_int_field(raw: Optional[str]) -> Optional[int]:
@@ -106,6 +122,7 @@ def get_tutor_billing_page(
         search=search,
     )
     webhook_url = _resolve_webhook_url(request)
+    zibal_callback_url = _resolve_zibal_callback_url(request)
     return templates.TemplateResponse(
         request=request,
         name="tutor/billing.html",
@@ -113,6 +130,8 @@ def get_tutor_billing_page(
             **workspace,
             "active_tab": active_tab,
             "webhook_url": webhook_url,
+            "zibal_callback_url": zibal_callback_url,
+            "zibal_sandbox_merchant": "zibal",
             "msg": msg,
             "err": err,
             "current_user": current_user,
@@ -125,6 +144,8 @@ def get_tutor_billing_page(
 def post_save_billing_settings(
     default_tuition_amount: str = Form(...),
     default_due_days: str = Form("14"),
+    payment_provider: Optional[str] = Form(None),
+    zibal_merchant: Optional[str] = Form(None),
     card_number: Optional[str] = Form(None),
     card_holder_name: Optional[str] = Form(None),
     sms_amount_in_rials: Optional[str] = Form(None),
@@ -135,7 +156,13 @@ def post_save_billing_settings(
         parsed_due_days = _parse_int_field(default_due_days)
         if parsed_amount is None or parsed_due_days is None:
             return _billing_redirect("settings", err="مبلغ پیش‌فرض و مهلت پرداخت الزامی هستند.")
-        is_rials = sms_amount_in_rials in ("1", "true", "on", "yes")
+        is_rials: Optional[bool]
+        if sms_amount_in_rials is not None:
+            is_rials = sms_amount_in_rials in ("1", "true", "on", "yes")
+        elif (payment_provider or "").strip().lower() == "forapp":
+            is_rials = False
+        else:
+            is_rials = None
         update_billing_settings(
             db,
             default_tuition_amount=parsed_amount,
@@ -143,11 +170,13 @@ def post_save_billing_settings(
             card_number=card_number,
             card_holder_name=card_holder_name,
             sms_amount_in_rials=is_rials,
+            payment_provider=payment_provider,
+            zibal_merchant=zibal_merchant,
         )
     except (BillingError, ValueError) as exc:
         return _billing_redirect("settings", err=str(exc))
 
-    return _billing_redirect("settings", msg="تنظیمات مالی و کارت بانکی با موفقیت ذخیره شد.")
+    return _billing_redirect("settings", msg="تنظیمات روش پرداخت و شهریه با موفقیت ذخیره شد.")
 
 
 @router.post("/settings/rotate-secret")

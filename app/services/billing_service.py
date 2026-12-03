@@ -18,6 +18,7 @@ from app.models.billing import (
     Invoice,
     InvoiceStatus,
     PaymentMethod,
+    PaymentProvider,
     SmsTransactionType,
     generate_webhook_secret,
 )
@@ -79,6 +80,8 @@ def get_or_create_billing_settings(db: Session) -> BillingSettings:
             id=1,
             default_tuition_amount=500000,
             default_due_days=14,
+            payment_provider=PaymentProvider.FORAPP.value,
+            zibal_merchant=None,
             card_number=None,
             card_holder_name=None,
             webhook_secret=generate_webhook_secret(),
@@ -104,23 +107,51 @@ def update_billing_settings(
     default_due_days: int,
     card_number: Optional[str] = None,
     card_holder_name: Optional[str] = None,
-    sms_amount_in_rials: bool = True,
+    sms_amount_in_rials: Optional[bool] = None,
+    payment_provider: Optional[str] = None,
+    zibal_merchant: Optional[str] = None,
 ) -> BillingSettings:
-    """Validate and update global tuition billing configuration."""
+    """Validate and update global tuition billing configuration while preserving inactive provider credentials."""
     if default_tuition_amount < 0 or default_tuition_amount > 1_000_000_000:
         raise BillingValidationError("مبلغ شهریه پیش‌فرض باید بین ۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان باشد.")
     if default_due_days < 1 or default_due_days > 365:
         raise BillingValidationError("مهلت پیش‌فرض پرداخت باید بین ۱ تا ۳۶۵ روز باشد.")
 
-    normalized_card = normalize_card_number(card_number)
-    cleaned_holder = (card_holder_name or "").strip()[:120] or None
-
     rec = get_or_create_billing_settings(db)
+    valid_providers = {p.value for p in PaymentProvider}
+    if payment_provider is not None:
+        cleaned_provider = payment_provider.strip().lower()
+        if cleaned_provider not in valid_providers:
+            raise BillingValidationError("روش پرداخت فعال نامعتبر است.")
+        target_provider = cleaned_provider
+    else:
+        target_provider = (getattr(rec, "payment_provider", None) or PaymentProvider.FORAPP.value).lower()
+
     rec.default_tuition_amount = int(default_tuition_amount)
     rec.default_due_days = int(default_due_days)
-    rec.card_number = normalized_card
-    rec.card_holder_name = cleaned_holder
-    rec.sms_amount_in_rials = bool(sms_amount_in_rials)
+    rec.payment_provider = target_provider
+
+    # Preserve ForApp card credentials unless explicitly edited/cleared in ForApp mode
+    if card_number is not None and (
+        target_provider == PaymentProvider.FORAPP.value or card_number.strip() != ""
+    ):
+        rec.card_number = normalize_card_number(card_number)
+    if card_holder_name is not None and (
+        target_provider == PaymentProvider.FORAPP.value or card_holder_name.strip() != ""
+    ):
+        rec.card_holder_name = card_holder_name.strip()[:120] or None
+    if sms_amount_in_rials is not None:
+        rec.sms_amount_in_rials = bool(sms_amount_in_rials)
+
+    # Preserve Zibal merchant unless explicitly edited/cleared in Zibal mode
+    if zibal_merchant is not None and (
+        target_provider == PaymentProvider.ZIBAL.value or zibal_merchant.strip() != ""
+    ):
+        cleaned_merchant = zibal_merchant.strip()[:128] or None
+        if cleaned_merchant and any(ch.isspace() for ch in cleaned_merchant):
+            raise BillingValidationError("کد مرچنت زیبال نباید شامل فاصله باشد.")
+        rec.zibal_merchant = cleaned_merchant
+
     rec.updated_at = now_utc()
     db.commit()
     db.refresh(rec)
@@ -294,35 +325,54 @@ def issue_invoice_for_student(
         else InvoiceStatus.PENDING.value
     )
 
-    tried_offsets: set[int] = set()
-    last_err: Optional[Exception] = None
-    for _attempt in range(5):
-        offset = allocate_unique_offset(db, eff_amount, excluded_offsets=tried_offsets)
-        tried_offsets.add(offset)
-        invoice = Invoice(
-            student_id=student.id,
-            title=eff_title,
-            base_amount=eff_amount,
-            unique_offset=offset,
-            payable_amount=(eff_amount * 10) + offset,
-            start_date=eff_start,
-            due_date=eff_due_date,
-            status=initial_status,
-            notes=cleaned_notes,
-        )
-        db.add(invoice)
-        try:
-            db.commit()
-            db.refresh(invoice)
-            return invoice
-        except IntegrityError as exc:
-            db.rollback()
-            last_err = exc
-            continue
+    active_provider = (getattr(settings, "payment_provider", None) or PaymentProvider.FORAPP.value).lower()
+    if active_provider == PaymentProvider.FORAPP.value:
+        tried_offsets: set[int] = set()
+        last_err: Optional[Exception] = None
+        for _attempt in range(5):
+            offset = allocate_unique_offset(db, eff_amount, excluded_offsets=tried_offsets)
+            tried_offsets.add(offset)
+            invoice = Invoice(
+                student_id=student.id,
+                title=eff_title,
+                base_amount=eff_amount,
+                unique_offset=offset,
+                payable_amount=(eff_amount * 10) + offset,
+                start_date=eff_start,
+                due_date=eff_due_date,
+                status=initial_status,
+                notes=cleaned_notes,
+            )
+            db.add(invoice)
+            try:
+                db.commit()
+                db.refresh(invoice)
+                return invoice
+            except IntegrityError as exc:
+                db.rollback()
+                last_err = exc
+                continue
 
-    raise BillingValidationError(
-        "خطا در تخصیص مبلغ یکتا به دلیل تداخل هم‌زمان صورتحساب‌ها."
-    ) from last_err
+        raise BillingValidationError(
+            "خطا در تخصیص مبلغ یکتا به دلیل تداخل هم‌زمان صورتحساب‌ها."
+        ) from last_err
+
+    # Zibal and manual ("none") modes use clean round Toman payable amounts (unique_offset = 0)
+    invoice = Invoice(
+        student_id=student.id,
+        title=eff_title,
+        base_amount=eff_amount,
+        unique_offset=0,
+        payable_amount=eff_amount,
+        start_date=eff_start,
+        due_date=eff_due_date,
+        status=initial_status,
+        notes=cleaned_notes,
+    )
+    db.add(invoice)
+    db.commit()
+    db.refresh(invoice)
+    return invoice
 
 
 def issue_bulk_invoices(
@@ -507,7 +557,7 @@ def _parse_sms_timestamp(
     return None
 
 
-def _emit_tuition_paid_ws_event(inv: Invoice) -> None:
+def emit_tuition_paid_ws_event(inv: Invoice) -> None:
     """Push real-time WebSocket payment confirmation to the student (non-fatal)."""
     try:
         from app.services.ws_manager import ws_manager
@@ -523,6 +573,21 @@ def _emit_tuition_paid_ws_event(inv: Invoice) -> None:
         ws_manager.emit_to_user_sync(inv.student_id, payload)
     except Exception:
         logger.debug("Non-fatal WebSocket emit failure for tuition invoice %s", inv.id)
+
+
+_emit_tuition_paid_ws_event = emit_tuition_paid_ws_event
+
+
+def resolve_invoice_rials(inv: Invoice) -> int:
+    """Return exact payable amount in Rials regardless of provider or legacy/Rial invoice format."""
+    base_int = int(inv.base_amount)
+    raw_payable = int(inv.payable_amount)
+    offset_int = int(inv.unique_offset)
+    if offset_int == 0:
+        return raw_payable * 10
+    if base_int > 0 and raw_payable == base_int + offset_int:
+        return raw_payable * 10
+    return raw_payable
 
 
 def process_forapp_webhook(
@@ -659,19 +724,29 @@ def process_forapp_webhook(
 
 
 def _enrich_invoice_display(inv: Invoice, today: date) -> Dict[str, Any]:
-    """Return Rial display helpers (split base vs 3-digit Rial suffix, dates)."""
-    base_int = int(inv.base_amount)
-    raw_payable = int(inv.payable_amount)
-    suffix_int = int(inv.unique_offset)
-    is_legacy_toman = base_int > 0 and raw_payable == base_int + suffix_int
-    payable_rials = raw_payable * 10 if is_legacy_toman else raw_payable
-    formatted_full = f"{payable_rials:,}"
-    prefix_str = formatted_full[:-3]
-    suffix_str = formatted_full[-3:]
+    """Return display helpers normalized for both Rial-offset ForApp and round Zibal/manual invoices."""
+    offset_int = int(inv.unique_offset)
+    payable_rials = resolve_invoice_rials(inv)
     rial_suffix = f"{payable_rials % 1000:03d}"
+    if offset_int > 0:
+        formatted_full = f"{payable_rials:,}"
+        prefix_str = formatted_full[:-3]
+        suffix_str = formatted_full[-3:]
+        display_unit = "ریال"
+        payable_toman = None
+    else:
+        payable_toman = int(inv.payable_amount)
+        formatted_full = f"{payable_toman:,}"
+        prefix_str = formatted_full
+        suffix_str = ""
+        display_unit = "تومان"
+
     days_remaining = (inv.due_date - today).days
     return {
         "invoice": inv,
+        "has_unique_offset": offset_int > 0,
+        "display_unit": display_unit,
+        "payable_toman": payable_toman,
         "formatted_full": formatted_full,
         "amount_prefix": prefix_str,
         "amount_suffix": suffix_str,
@@ -837,10 +912,11 @@ def get_tutor_billing_workspace(
 
     sms_logs = list(db.execute(sms_stmt.limit(100)).scalars().unique().all())
 
-    # Aggregate KPI counters (normalize legacy Toman-stored paid/cancelled rows to Rials)
+    # Aggregate KPI counters (normalize all invoice formats cleanly to Rials)
     from sqlalchemy import and_, case
 
     rial_expr = case(
+        (Invoice.unique_offset == 0, Invoice.payable_amount * 10),
         (
             and_(
                 Invoice.base_amount > 0,
