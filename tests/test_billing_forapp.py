@@ -525,3 +525,50 @@ def test_manual_sms_link_and_tutor_student_billing_ui_rbac(
     linked_inv = db_session.get(Invoice, inv.id)
     assert linked_inv.status == InvoiceStatus.PAID.value
     assert linked_inv.matched_sms_id == uuid.UUID(sms_id)
+
+
+def test_rial_matching_code_display_matches_forapp_example(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+    tutor_session,
+    student_session,
+):
+    from datetime import date
+    from app.services.billing_service import _enrich_invoice_display
+
+    tutor_token, _ = tutor_session
+    student_token, _ = student_session
+
+    inv = Invoice(
+        student_id=student_user.id,
+        title="شهریه نمونه ریالی",
+        base_amount=5_000_000,
+        unique_offset=575,
+        payable_amount=5_000_575,
+        start_date=date(2026, 12, 1),
+        due_date=date(2026, 12, 15),
+        status=InvoiceStatus.PENDING.value,
+    )
+    db_session.add(inv)
+    db_session.commit()
+    db_session.refresh(inv)
+
+    display = _enrich_invoice_display(inv, date(2026, 12, 3))
+    assert display["suffix_digits"] == "575"
+    assert display["payable_rials"] == 50_005_750
+    assert display["rial_suffix_digits"] == "750"
+
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    tutor_resp = client.get("/tutor/billing?tab=invoices")
+    assert tutor_resp.status_code == 200
+    assert "کد تطبیق (ریال): 750 (" in tutor_resp.text
+    assert "ریال)" in tutor_resp.text
+
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    student_resp = client.get("/student/billing")
+    assert student_resp.status_code == 200
+    assert "کد تطبیق ریال:" in student_resp.text
+    assert "750" in student_resp.text
+

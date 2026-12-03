@@ -658,8 +658,9 @@ def process_forapp_webhook(
 
 
 def _enrich_invoice_display(inv: Invoice, today: date) -> Dict[str, Any]:
-    """Return display helpers (split base vs 3-digit suffix, days remaining, formatted dates)."""
+    """Return display helpers (split base vs 3-digit suffix, Rial suffix for forapp, dates)."""
     payable_int = int(inv.payable_amount)
+    payable_rials = payable_int * 10
     suffix_int = int(inv.unique_offset)
     formatted_full = f"{payable_int:,}"
     prefix_str = formatted_full[:-3]
@@ -671,6 +672,8 @@ def _enrich_invoice_display(inv: Invoice, today: date) -> Dict[str, Any]:
         "amount_prefix": prefix_str,
         "amount_suffix": suffix_str,
         "suffix_digits": f"{suffix_int:03d}",
+        "payable_rials": payable_rials,
+        "rial_suffix_digits": f"{payable_rials % 1000:03d}",
         "days_remaining": days_remaining,
         "abs_days_overdue": abs(days_remaining) if days_remaining < 0 else 0,
         "start_date_jalali": format_jalali(inv.start_date),

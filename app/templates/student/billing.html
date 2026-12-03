@@ -105,7 +105,8 @@
                 </div>
 
                 <div class="text-xs tnum" style="color: var(--text-muted, #64748b);">
-                    معادل <strong class="bidi-ltr" dir="ltr">{{ (inv.payable_amount * 10) | fa_num }}</strong> ریال در درگاه‌های بانکی
+                    معادل <strong class="bidi-ltr" dir="ltr">{{ active_invoice.payable_rials | fa_num }}</strong> ریال در درگاه‌های بانکی
+                    <span class="opacity-80">(کد تطبیق ریال: <strong class="tnum">{{ active_invoice.rial_suffix_digits | fa_digits }}</strong>)</span>
                 </div>
 
                 <!-- Critical Exact-Amount Warning -->

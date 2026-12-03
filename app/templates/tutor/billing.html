@@ -354,7 +354,7 @@
                                     تومان
                                 </span>
                                 <span class="block text-[10px] tnum" style="color: var(--text-muted, #64748b);">
-                                    کد تطبیق: {{ item.suffix_digits | fa_digits }} ({{ (inv.payable_amount * 10) | fa_num }} ریال)
+                                    کد تطبیق (ریال): {{ item.rial_suffix_digits | fa_digits }} ({{ item.payable_rials | fa_num }} ریال)
                                 </span>
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap text-xs">
@@ -487,6 +487,7 @@
                                 {% if sms.reported_amount_rials %}
                                 <div class="text-[11px]" style="color: var(--text-muted, #64748b);">
                                     {{ sms.reported_amount_rials | fa_num }} ریال
+                                    <span class="opacity-80">(کد تطبیق: {{ ("%03d" % (sms.reported_amount_rials % 1000)) | fa_digits }})</span>
                                 </div>
                                 {% endif %}
                             </td>
