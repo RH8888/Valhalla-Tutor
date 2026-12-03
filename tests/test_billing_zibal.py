@@ -191,11 +191,12 @@ def test_invoice_offset_rule_by_payment_provider(
         payment_provider=PaymentProvider.ZIBAL.value,
         zibal_merchant="zibal",
     )
-    zibal_invs = issue_bulk_invoices(
+    zibal_bulk = issue_bulk_invoices(
         db_session,
         title="شهریه زیبال",
         start_date=date(2026, 12, 1),
     )
+    zibal_invs = zibal_bulk["issued"]
     assert len(zibal_invs) >= 2
     for inv in zibal_invs:
         assert inv.unique_offset == 0
@@ -524,8 +525,11 @@ def test_student_billing_renders_distinct_ui_for_zibal_forapp_and_none(
     assert "شماره کارت مقصد جهت واریز" not in r_none.text
 
     # 4. Paid Zibal receipt renders tracking number in student & tutor UI
+    from app.core.timezone import now_utc
+
     inv.status = InvoiceStatus.PAID.value
     inv.payment_method = PaymentMethod.ZIBAL.value
+    inv.paid_at = now_utc()
     inv.zibal_ref_number = "55443322"
     db_session.commit()
 

@@ -293,8 +293,10 @@
                             {% endif %}
                         </td>
                         <td class="px-4 py-3 text-end whitespace-nowrap text-xs" style="color: var(--text-muted, #64748b);">
-                            {% if inv.paid_at %}
+                            {% if inv.paid_at or inv.payment_method %}
+                                {% if inv.paid_at %}
                                 <div>{{ inv.paid_at | local_dt(current_user.timezone) }}</div>
+                                {% endif %}
                                 <div class="text-[10px]">
                                     {% if inv.payment_method == 'zibal' %}
                                         درگاه زیبال{% if inv.zibal_ref_number %} &bull; <span class="tnum">شماره پیگیری زیبال: {{ inv.zibal_ref_number | fa_digits }}</span>{% endif %}
