@@ -25,6 +25,7 @@ from app.routers import (
     health,
     student,
     student_billing,
+    student_exam_analysis,
     student_exams,
     student_historical_exams,
     student_practice_exams,
@@ -668,6 +669,7 @@ app.include_router(telegram_webhook.router)
 app.include_router(student_exams.router)
 app.include_router(student_practice_exams.router)
 app.include_router(student_historical_exams.router)
+app.include_router(student_exam_analysis.router)
 
 # Mount static assets if the directory exists
 static_dir = os.path.join(os.path.dirname(__file__), "static")

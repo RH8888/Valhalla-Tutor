@@ -81,6 +81,10 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                             </svg>
                         </a>
+                        <a href="/student/exam-analysis/practice_attempt/{{ user_attempt.id }}"
+                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
+                            <span>🔍 {{ _('exam_analysis_btn') }}</span>
+                        </a>
                         {% if ex.allow_retake and not ex.is_deadline_passed %}
                         <form method="POST" action="/student/practice-exams/{{ ex.id }}/start" class="inline">
                             <input type="hidden" name="csrf_token"

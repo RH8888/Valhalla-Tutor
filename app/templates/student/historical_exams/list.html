@@ -23,6 +23,7 @@
                             <th class="px-4 py-3 text-center">{{ _('Overall Rank') }}</th>
                             <th class="px-6 py-3 text-start">{{ _('Subject Percentages') }}</th>
                             <th class="px-4 py-3 text-center">{{ _('report_card_sheet') }}</th>
+                            <th class="px-4 py-3 text-center">{{ _('exam_analysis_btn') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -55,6 +56,12 @@
                                     {% else %}
                                         <span class="text-slate-300 text-xs">—</span>
                                     {% endif %}
+                                </td>
+                                <td class="px-4 py-4 text-center whitespace-nowrap">
+                                    <a href="/student/exam-analysis/historical_exam_result/{{ r.id }}"
+                                       class="inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
+                                        🔍 {{ _('exam_analysis_btn') }}
+                                    </a>
                                 </td>
                             </tr>
                         {% endfor %}

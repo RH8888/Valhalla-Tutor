@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+{% block title %}{{ workspace.exam_meta.title }} — تحلیل آزمون - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<style>
+    .ea-tnum { font-variant-numeric: tabular-nums; }
+    .ea-map-btn { transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease; }
+    .ea-map-btn:hover { transform: translateY(-1px); }
+    html[data-theme="dark"] .ea-surface {
+        background-color: var(--bg-surface, #0f172a) !important;
+        border-color: var(--border-subtle, #334155) !important;
+        color: var(--text-primary, #f8fafc) !important;
+    }
+    html[data-theme="dark"] .ea-soft {
+        background-color: var(--bg-surface-elevated, #1e293b) !important;
+        border-color: var(--border-subtle, #334155) !important;
+    }
+</style>
+
+<div id="exam-analysis-root" class="max-w-7xl mx-auto space-y-5 pb-10">
+    <!-- Sticky Workshop Header -->
+    <header class="ea-surface bg-white/95 backdrop-blur rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1.5 min-w-0">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <a href="{{ workspace.exam_meta.back_url }}"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        <span>{{ workspace.exam_meta.back_label }}</span>
+                    </a>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {{ workspace.exam_meta.subtitle }}
+                    </span>
+                    {% if workspace.exam_meta.date_label %}
+                    <span class="text-xs text-slate-500 ea-tnum">{{ workspace.exam_meta.date_label }}</span>
+                    {% endif %}
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
+                    {{ workspace.exam_meta.title }}
+                </h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold ea-tnum">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                    <span>غلط:</span>
+                    <span id="hdr-wrong-count">۰</span>
+                </div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold ea-tnum">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>نزده:</span>
+                    <span id="hdr-unanswered-count">۰</span>
+                </div>
+
+                {% if workspace.exam_meta.solution_pdf_url %}
+                <a href="{{ workspace.exam_meta.solution_pdf_url }}" target="_blank"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+                    <span>📄 پاسخنامه PDF</span>
+                </a>
+                {% endif %}
+                {% if workspace.exam_meta.report_card_url %}
+                <a href="{{ workspace.exam_meta.report_card_url }}" target="_blank"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+                    <span>📎 فایل کارنامه</span>
+                </a>
+                {% endif %}
+
+                <button type="button" id="btn-review-mode"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition cursor-pointer">
+                    <span>🔁 حالت مرور مجدد</span>
+                </button>
+                <button type="button" id="btn-open-summary"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition cursor-pointer">
+                    <span>📊 کارنامه تحلیل من</span>
+                </button>
+            </div>
+        </div>
+
+        {% if workspace.exam_meta.booklets %}
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+            <span class="text-xs font-semibold text-slate-500">دفترچه‌های آزمون:</span>
+            {% for b in workspace.exam_meta.booklets %}
+            <a href="{{ b.download_url }}" target="_blank"
+               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition">
+                <span>📘 {{ b.title }}</span>
+                <span class="text-[11px] text-slate-400 ea-tnum">({{ b.question_start | fa_digits }} تا {{ b.question_end | fa_digits }})</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Mastery Progress -->
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
+                <span>پیشرفت تسلط بر سؤالات چالشی</span>
+                <span id="mastery-progress-label" class="ea-tnum text-indigo-700 font-bold">۰ از ۰ سؤال تسلط یافته</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div id="mastery-progress-bar" class="h-full bg-gradient-to-l from-emerald-500 to-indigo-500 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Subject / Exam Summary Strip (when available) -->
+    {% if workspace.exam_meta.subject_summary or workspace.exam_meta.group_summary %}
+    <section class="ea-surface bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-extrabold text-slate-800">خلاصه وضعیت درس‌ها در کارنامه</h2>
+            <div class="flex items-center gap-3 text-xs text-slate-500 ea-tnum">
+                {% if workspace.exam_meta.overall_percentage is defined and workspace.exam_meta.overall_percentage is not none %}
+                <span>تراز/درصد کل: <strong class="text-indigo-700">{{ workspace.exam_meta.overall_percentage | fa_percent(1) }}</strong></span>
+                {% endif %}
+                {% if workspace.exam_meta.overall_rank %}
+                <span>رتبه: <strong class="text-slate-900">{{ workspace.exam_meta.overall_rank | fa_digits }}</strong></span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
+            {% for s in workspace.exam_meta.subject_summary %}
+            <div class="ea-soft rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1">
+                <div class="text-xs font-bold text-slate-800 truncate" title="{{ s.name }}">{{ s.name }}</div>
+                <div class="flex items-center justify-between text-[11px] ea-tnum">
+                    <span class="font-extrabold text-indigo-700">{{ s.percentage | fa_percent(1) }}</span>
+                    {% if s.incorrect is defined and s.incorrect is not none %}
+                    <span class="text-rose-600 font-semibold">غلط: {{ s.incorrect | fa_digits }}{% if s.unanswered is defined and s.unanswered %} · نزده: {{ s.unanswered | fa_digits }}{% endif %}</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+            {% if not workspace.exam_meta.subject_summary %}
+                {% for g in workspace.exam_meta.group_summary %}
+                <div class="ea-soft rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1">
+                    <div class="text-xs font-bold text-slate-800 truncate">{{ g.name }}</div>
+                    <div class="text-[11px] font-extrabold text-indigo-700 ea-tnum">{{ g.percentage | fa_percent(1) }}</div>
+                </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Manual Question Entry Form (External & Historical Exams without question details) -->
+    {% if workspace.is_manual_question_entry %}
+    <section id="manual-entry-panel" class="ea-surface bg-white rounded-2xl border border-indigo-200 shadow-xs p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm sm:text-base font-extrabold text-slate-900">ثبت شماره سؤالات غلط یا نزده</h2>
+                <p class="text-xs text-slate-500 mt-0.5">شماره سؤالات را به‌صورت تکی یا جداشده با کاما (مثلاً <span dir="ltr" class="font-mono font-bold text-slate-700">14, 19, 42</span>) وارد کنید تا برای هر سؤال علت اشتباه و یادداشت ثبت شود.</p>
+            </div>
+        </div>
+        <form id="manual-add-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-4">
+                <label for="manual-subject-select" class="block text-xs font-bold text-slate-700 mb-1">درس</label>
+                <select id="manual-subject-select"
+                        class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    {% for opt in workspace.subject_options %}
+                    <option value="{{ opt.id }}" data-name="{{ opt.name }}">{{ opt.name }}</option>
+                    {% endfor %}
+                    <option value="" data-name="">سایر / عمومی</option>
+                    <option value="__custom__" data-name="__custom__">وارد کردن نام درس دلخواه...</option>
+                </select>
+                <input type="text" id="manual-custom-subject" maxlength="150" placeholder="نام درس را بنویسید..."
+                       class="hidden mt-2 w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div class="sm:col-span-3">
+                <label for="manual-status-select" class="block text-xs font-bold text-slate-700 mb-1">وضعیت سؤال</label>
+                <select id="manual-status-select"
+                        class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    <option value="wrong">غلط (نادرست)</option>
+                    <option value="unanswered">نزده (بی‌پاسخ)</option>
+                </select>
+            </div>
+            <div class="sm:col-span-3">
+                <label for="manual-qnums-input" class="block text-xs font-bold text-slate-700 mb-1">شماره سؤال‌ها</label>
+                <input type="text" id="manual-qnums-input" dir="ltr" required
+                       placeholder="14, 19, 42"
+                       class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 text-start font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div class="sm:col-span-2">
+                <button type="submit" id="manual-add-submit"
+                        class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer">
+                    + افزودن به تحلیل
+                </button>
+            </div>
+        </form>
+        <p id="manual-add-error" class="hidden text-xs font-semibold text-rose-600"></p>
+    </section>
+    {% endif %}
+
+    <!-- Filter Bar -->
+    <section class="ea-surface bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-500 me-1">وضعیت:</span>
+            <div id="status-filter-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-500 me-1">درس:</span>
+            <div id="subject-filter-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-500 me-1">علت اشتباه:</span>
+            <div id="tag-filter-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+    </section>
+
+    <!-- Main 12-Col Analysis Stage -->
+    <div id="workshop-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Mobile Question Rail -->
+        <div class="lg:hidden ea-surface bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-extrabold text-slate-700">سؤالات فیلترشده</span>
+                <span id="mobile-question-counter" class="text-xs text-slate-500 ea-tnum"></span>
+            </div>
+            <div id="mobile-question-rail" class="flex gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
+        <!-- Desktop Sticky Question Map -->
+        <aside class="hidden lg:block lg:col-span-3 sticky top-20 ea-surface bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 max-h-[75vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-900">نقشه سؤالات</h2>
+                <span id="desktop-question-counter" class="text-xs text-slate-500 ea-tnum"></span>
+            </div>
+            <div id="desktop-question-map" class="grid grid-cols-4 gap-2"></div>
+            <div class="pt-3 border-t border-slate-100 grid grid-cols-2 gap-1.5 text-[11px] text-slate-500">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>غلط</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>نزده</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>تسلط‌یافته</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-600 inline-block"></span>تحلیل‌شده</span>
+            </div>
+        </aside>
+
+        <!-- Focused Analysis Card Stage -->
+        <div class="lg:col-span-9 space-y-4">
+            <div id="empty-workshop-state" class="hidden ea-surface bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center space-y-3 shadow-xs">
+                <div id="empty-state-icon" class="text-4xl">📝</div>
+                <h3 id="empty-state-title" class="text-base sm:text-lg font-extrabold text-slate-900"></h3>
+                <p id="empty-state-desc" class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed"></p>
+            </div>
+
+            <article id="active-question-card" class="hidden ea-surface bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <!-- Card Top Bar -->
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="card-qnum-badge" class="inline-flex items-center px-3 py-1 rounded-xl bg-slate-900 text-white text-sm font-extrabold ea-tnum"></span>
+                        <span id="card-subject-badge" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"></span>
+                        <span id="card-booklet-badge" class="hidden inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold"></span>
+                        <span id="card-status-badge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold"></span>
+                        <span id="card-mastered-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ تسلط‌یافته</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <!-- Stopwatch -->
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 ea-tnum">
+                            <span>⏱</span>
+                            <span id="stopwatch-display" dir="ltr">00:00</span>
+                            <button type="button" id="stopwatch-toggle" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer">شروع</button>
+                            <button type="button" id="stopwatch-reset" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer" title="صفر کردن">↺</button>
+                        </div>
+                        <button type="button" id="btn-delete-question" class="hidden px-2.5 py-1 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer">
+                            حذف سؤال
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-4 sm:p-6 space-y-5">
+                    <!-- Practice Exam Option Comparison Strip -->
+                    <div id="practice-choices-panel" class="hidden ea-soft rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-extrabold text-slate-700">وضعیت پاسخ‌برگ ثبت‌شده در سیستم</span>
+                            <span id="practice-choice-summary" class="font-bold text-slate-600"></span>
+                        </div>
+                        <div id="practice-choices-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+                    </div>
+
+                    <!-- Manual Exam Status Toggle (external / historical) -->
+                    <div id="manual-status-panel" class="hidden flex flex-wrap items-center gap-2 text-xs">
+                        <span class="font-bold text-slate-600">وضعیت سؤال:</span>
+                        <button type="button" data-manual-status="wrong" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">غلط (نادرست)</button>
+                        <button type="button" data-manual-status="unanswered" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">نزده (بی‌پاسخ)</button>
+                    </div>
+
+                    <!-- Mistake Reason Tags -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-xs sm:text-sm font-extrabold text-slate-800">علت اشتباه یا نزده گذاشتن این سؤال چه بود؟</label>
+                            <span id="save-sync-indicator" class="text-[11px] font-semibold text-slate-400"></span>
+                        </div>
+                        <div id="mistake-tags-container" class="flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <!-- Personal Note -->
+                    <div class="space-y-2">
+                        <label for="question-note-input" class="block text-xs sm:text-sm font-extrabold text-slate-800">یادداشت و نکته شخصی برای مرور بعدی</label>
+                        <textarea id="question-note-input" rows="4" maxlength="2000"
+                                  placeholder="مثلاً: در تبدیل واحد سانتی‌متر به متر بی‌دقتی کردم، یا فرمول انرژی پتانسیل را با کار اشتباه گرفتم..."
+                                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- Footer Controls -->
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="btn-prev-question"
+                                    class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                <span>→ سؤال قبلی</span>
+                            </button>
+                            <button type="button" id="btn-next-question"
+                                    class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                <span>سؤال بعدی ←</span>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-2.5">
+                            <button type="button" id="btn-save-analysis"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+                                <span>ذخیره تحلیل</span>
+                            </button>
+                            <button type="button" id="btn-toggle-mastered"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer">
+                                <span id="btn-toggle-mastered-label">تسلط یافتم ✓</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Feedback -->
+<div id="ea-toast" class="fixed bottom-5 start-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
+
+<script id="exam-analysis-data" type="application/json">{{ workspace | tojson }}</script>
+<script src="/static/js/exam_analysis.js?v=20261204" defer></script>
+{% endblock %}
+
+{% block modals %}
+<!-- Summary Modal: کارنامه تحلیل من -->
+<div id="analysis-summary-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="summary-modal-title">
+    <div class="ea-surface w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+                <h2 id="summary-modal-title" class="text-lg font-extrabold text-slate-900">کارنامه تحلیل من</h2>
+                <p class="text-xs text-slate-500 mt-0.5">جمع‌بندی علل اشتباه و وضعیت تسلط روی سؤالات این آزمون</p>
+            </div>
+            <button type="button" id="btn-close-summary" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">بستن</button>
+        </div>
+
+        <div id="summary-stats-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+        <div class="space-y-2.5">
+            <h3 class="text-sm font-extrabold text-slate-800">فراوانی علل اشتباه (برای فیلتر کلیک کنید)</h3>
+            <div id="summary-tags-breakdown" class="space-y-2"></div>
+        </div>
+
+        <div class="space-y-2.5">
+            <h3 class="text-sm font-extrabold text-slate-800">سؤالات نیازمند مرور مجدد</h3>
+            <div id="summary-unmastered-list" class="flex flex-wrap gap-2"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

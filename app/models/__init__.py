@@ -67,6 +67,7 @@ from app.models.calendar_integration import (
     CalendarMeetingSyncLink,
     ExternalCalendarEvent,
 )
+from app.models.exam_analysis import ExamQuestionAnalysis
 
 __all__ = [
     "Base",
@@ -138,4 +139,5 @@ __all__ = [
     "CalendarIntegrationSettings",
     "CalendarMeetingSyncLink",
     "ExternalCalendarEvent",
+    "ExamQuestionAnalysis",
 ]

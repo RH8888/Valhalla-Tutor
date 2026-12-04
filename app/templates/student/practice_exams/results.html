@@ -10,6 +10,10 @@
                     <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
                     <span>{{ _('back_to_practice_exams') }}</span>
                 </a>
+                <a href="/student/exam-analysis/practice_attempt/{{ attempt.id }}"
+                   class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-xs transition">
+                    🔍 {{ _('exam_analysis_btn') }}
+                </a>
                 {% if exam.solution_pdf_path %}
                 <a href="/student/practice-exams/attempts/{{ attempt.id }}/solution-pdf" target="_blank"
                    class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
