@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ workspace.exam_meta.title }} — تحلیل آزمون - {{ _('app_name') }}{% endblock %}
+{% block title %}{{ workspace.exam_meta.title }} — {{ _('exam_analysis_btn') }} - {{ _('app_name') }}{% endblock %}
 
 {% block content %}
 <style>
@@ -45,47 +45,47 @@
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold ea-tnum">
                     <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                    <span>غلط:</span>
-                    <span id="hdr-wrong-count">۰</span>
+                    <span>{{ _('ea_wrong_label') }}</span>
+                    <span id="hdr-wrong-count">{{ 0 | fa_digits }}</span>
                 </div>
                 <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold ea-tnum">
                     <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span>نزده:</span>
-                    <span id="hdr-unanswered-count">۰</span>
+                    <span>{{ _('ea_unanswered_label') }}</span>
+                    <span id="hdr-unanswered-count">{{ 0 | fa_digits }}</span>
                 </div>
 
                 {% if workspace.exam_meta.solution_pdf_url %}
                 <a href="{{ workspace.exam_meta.solution_pdf_url }}" target="_blank"
                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
-                    <span>📄 پاسخنامه PDF</span>
+                    <span>📄 {{ _('ea_solution_pdf_btn') }}</span>
                 </a>
                 {% endif %}
                 {% if workspace.exam_meta.report_card_url %}
                 <a href="{{ workspace.exam_meta.report_card_url }}" target="_blank"
                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
-                    <span>📎 فایل کارنامه</span>
+                    <span>📎 {{ _('ea_report_card_btn') }}</span>
                 </a>
                 {% endif %}
 
                 <button type="button" id="btn-review-mode"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition cursor-pointer">
-                    <span>🔁 حالت مرور مجدد</span>
+                    <span>🔁 {{ _('ea_review_mode_btn') }}</span>
                 </button>
                 <button type="button" id="btn-open-summary"
                         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition cursor-pointer">
-                    <span>📊 کارنامه تحلیل من</span>
+                    <span>📊 {{ _('ea_my_report_btn') }}</span>
                 </button>
             </div>
         </div>
 
         {% if workspace.exam_meta.booklets %}
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-            <span class="text-xs font-semibold text-slate-500">دفترچه‌های آزمون:</span>
+            <span class="text-xs font-semibold text-slate-500">{{ _('ea_exam_booklets_label') }}</span>
             {% for b in workspace.exam_meta.booklets %}
             <a href="{{ b.download_url }}" target="_blank"
                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition">
                 <span>📘 {{ b.title }}</span>
-                <span class="text-[11px] text-slate-400 ea-tnum">({{ b.question_start | fa_digits }} تا {{ b.question_end | fa_digits }})</span>
+                <span class="text-[11px] text-slate-400 ea-tnum">({{ b.question_start | fa_digits }} {{ _('ea_q_range_to') }} {{ b.question_end | fa_digits }})</span>
             </a>
             {% endfor %}
         </div>
@@ -94,8 +94,8 @@
         <!-- Mastery Progress -->
         <div class="pt-2 border-t border-slate-100 space-y-1.5">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>پیشرفت تسلط بر سؤالات چالشی</span>
-                <span id="mastery-progress-label" class="ea-tnum text-indigo-700 font-bold">۰ از ۰ سؤال تسلط یافته</span>
+                <span>{{ _('ea_mastery_progress_title') }}</span>
+                <span id="mastery-progress-label" class="ea-tnum text-indigo-700 font-bold"></span>
             </div>
             <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
                 <div id="mastery-progress-bar" class="h-full bg-gradient-to-l from-emerald-500 to-indigo-500 transition-all duration-300" style="width: 0%;"></div>
@@ -107,13 +107,13 @@
     {% if workspace.exam_meta.subject_summary or workspace.exam_meta.group_summary %}
     <section class="ea-surface bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-sm font-extrabold text-slate-800">خلاصه وضعیت درس‌ها در کارنامه</h2>
+            <h2 class="text-sm font-extrabold text-slate-800">{{ _('ea_subject_summary_title') }}</h2>
             <div class="flex items-center gap-3 text-xs text-slate-500 ea-tnum">
                 {% if workspace.exam_meta.overall_percentage is defined and workspace.exam_meta.overall_percentage is not none %}
-                <span>تراز/درصد کل: <strong class="text-indigo-700">{{ workspace.exam_meta.overall_percentage | fa_percent(1) }}</strong></span>
+                <span>{{ _('ea_overall_score_label') }} <strong class="text-indigo-700">{{ workspace.exam_meta.overall_percentage | fa_percent(1) }}</strong></span>
                 {% endif %}
                 {% if workspace.exam_meta.overall_rank %}
-                <span>رتبه: <strong class="text-slate-900">{{ workspace.exam_meta.overall_rank | fa_digits }}</strong></span>
+                <span>{{ _('ea_overall_rank_label') }} <strong class="text-slate-900">{{ workspace.exam_meta.overall_rank | fa_digits }}</strong></span>
                 {% endif %}
             </div>
         </div>
@@ -124,7 +124,7 @@
                 <div class="flex items-center justify-between text-[11px] ea-tnum">
                     <span class="font-extrabold text-indigo-700">{{ s.percentage | fa_percent(1) }}</span>
                     {% if s.incorrect is defined and s.incorrect is not none %}
-                    <span class="text-rose-600 font-semibold">غلط: {{ s.incorrect | fa_digits }}{% if s.unanswered is defined and s.unanswered %} · نزده: {{ s.unanswered | fa_digits }}{% endif %}</span>
+                    <span class="text-rose-600 font-semibold">{{ _('ea_wrong_label') }} {{ s.incorrect | fa_digits }}{% if s.unanswered is defined and s.unanswered %} · {{ _('ea_unanswered_label') }} {{ s.unanswered | fa_digits }}{% endif %}</span>
                     {% endif %}
                 </div>
             </div>
@@ -146,34 +146,34 @@
     <section id="manual-entry-panel" class="ea-surface bg-white rounded-2xl border border-indigo-200 shadow-xs p-4 sm:p-5 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-                <h2 class="text-sm sm:text-base font-extrabold text-slate-900">ثبت شماره سؤالات غلط یا نزده</h2>
-                <p class="text-xs text-slate-500 mt-0.5">شماره سؤالات را به‌صورت تکی یا جداشده با کاما (مثلاً <span dir="ltr" class="font-mono font-bold text-slate-700">14, 19, 42</span>) وارد کنید تا برای هر سؤال علت اشتباه و یادداشت ثبت شود.</p>
+                <h2 class="text-sm sm:text-base font-extrabold text-slate-900">{{ _('ea_manual_entry_title') }}</h2>
+                <p class="text-xs text-slate-500 mt-0.5">{{ _('ea_manual_entry_desc') }}</p>
             </div>
         </div>
         <form id="manual-add-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-4">
-                <label for="manual-subject-select" class="block text-xs font-bold text-slate-700 mb-1">درس</label>
+                <label for="manual-subject-select" class="block text-xs font-bold text-slate-700 mb-1">{{ _('ea_subject_label') }}</label>
                 <select id="manual-subject-select"
                         class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                     {% for opt in workspace.subject_options %}
                     <option value="{{ opt.id }}" data-name="{{ opt.name }}">{{ opt.name }}</option>
                     {% endfor %}
-                    <option value="" data-name="">سایر / عمومی</option>
-                    <option value="__custom__" data-name="__custom__">وارد کردن نام درس دلخواه...</option>
+                    <option value="" data-name="">{{ _('ea_other_general_opt') }}</option>
+                    <option value="__custom__" data-name="__custom__">{{ _('ea_custom_subject_opt') }}</option>
                 </select>
-                <input type="text" id="manual-custom-subject" maxlength="150" placeholder="نام درس را بنویسید..."
+                <input type="text" id="manual-custom-subject" maxlength="150" placeholder="{{ _('ea_custom_subject_placeholder') }}"
                        class="hidden mt-2 w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
             </div>
             <div class="sm:col-span-3">
-                <label for="manual-status-select" class="block text-xs font-bold text-slate-700 mb-1">وضعیت سؤال</label>
+                <label for="manual-status-select" class="block text-xs font-bold text-slate-700 mb-1">{{ _('ea_question_status_label') }}</label>
                 <select id="manual-status-select"
                         class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                    <option value="wrong">غلط (نادرست)</option>
-                    <option value="unanswered">نزده (بی‌پاسخ)</option>
+                    <option value="wrong">{{ _('ea_status_wrong_opt') }}</option>
+                    <option value="unanswered">{{ _('ea_status_unanswered_opt') }}</option>
                 </select>
             </div>
             <div class="sm:col-span-3">
-                <label for="manual-qnums-input" class="block text-xs font-bold text-slate-700 mb-1">شماره سؤال‌ها</label>
+                <label for="manual-qnums-input" class="block text-xs font-bold text-slate-700 mb-1">{{ _('ea_question_numbers_label') }}</label>
                 <input type="text" id="manual-qnums-input" dir="ltr" required
                        placeholder="14, 19, 42"
                        class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 text-start font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
@@ -181,7 +181,7 @@
             <div class="sm:col-span-2">
                 <button type="submit" id="manual-add-submit"
                         class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer">
-                    + افزودن به تحلیل
+                    {{ _('ea_add_to_analysis_btn') }}
                 </button>
             </div>
         </form>
@@ -192,15 +192,15 @@
     <!-- Filter Bar -->
     <section class="ea-surface bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
         <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold text-slate-500 me-1">وضعیت:</span>
+            <span class="text-xs font-bold text-slate-500 me-1">{{ _('ea_filter_status') }}</span>
             <div id="status-filter-pills" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold text-slate-500 me-1">درس:</span>
+            <span class="text-xs font-bold text-slate-500 me-1">{{ _('ea_filter_subject') }}</span>
             <div id="subject-filter-pills" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold text-slate-500 me-1">علت اشتباه:</span>
+            <span class="text-xs font-bold text-slate-500 me-1">{{ _('ea_filter_reason') }}</span>
             <div id="tag-filter-pills" class="flex flex-wrap gap-1.5"></div>
         </div>
     </section>
@@ -210,7 +210,7 @@
         <!-- Mobile Question Rail -->
         <div class="lg:hidden ea-surface bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
             <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-extrabold text-slate-700">سؤالات فیلترشده</span>
+                <span class="text-xs font-extrabold text-slate-700">{{ _('ea_filtered_questions') }}</span>
                 <span id="mobile-question-counter" class="text-xs text-slate-500 ea-tnum"></span>
             </div>
             <div id="mobile-question-rail" class="flex gap-2 overflow-x-auto pb-1"></div>
@@ -219,15 +219,15 @@
         <!-- Desktop Sticky Question Map -->
         <aside class="hidden lg:block lg:col-span-3 sticky top-20 ea-surface bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 max-h-[75vh] overflow-y-auto">
             <div class="flex items-center justify-between">
-                <h2 class="text-sm font-extrabold text-slate-900">نقشه سؤالات</h2>
+                <h2 class="text-sm font-extrabold text-slate-900">{{ _('ea_question_map') }}</h2>
                 <span id="desktop-question-counter" class="text-xs text-slate-500 ea-tnum"></span>
             </div>
             <div id="desktop-question-map" class="grid grid-cols-4 gap-2"></div>
             <div class="pt-3 border-t border-slate-100 grid grid-cols-2 gap-1.5 text-[11px] text-slate-500">
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>غلط</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>نزده</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>تسلط‌یافته</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-600 inline-block"></span>تحلیل‌شده</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>{{ _('ea_legend_wrong') }}</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>{{ _('ea_legend_unanswered') }}</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>{{ _('ea_legend_mastered') }}</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-600 inline-block"></span>{{ _('ea_legend_analyzed') }}</span>
             </div>
         </aside>
 
@@ -247,7 +247,7 @@
                         <span id="card-subject-badge" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"></span>
                         <span id="card-booklet-badge" class="hidden inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold"></span>
                         <span id="card-status-badge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold"></span>
-                        <span id="card-mastered-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ تسلط‌یافته</span>
+                        <span id="card-mastered-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{{ _('ea_mastered_badge') }}</span>
                     </div>
 
                     <div class="flex items-center gap-2">
@@ -255,11 +255,11 @@
                         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 ea-tnum">
                             <span>⏱</span>
                             <span id="stopwatch-display" dir="ltr">00:00</span>
-                            <button type="button" id="stopwatch-toggle" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer">شروع</button>
-                            <button type="button" id="stopwatch-reset" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer" title="صفر کردن">↺</button>
+                            <button type="button" id="stopwatch-toggle" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer">{{ _('js_ea_timer_start') }}</button>
+                            <button type="button" id="stopwatch-reset" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[11px] hover:bg-slate-50 cursor-pointer" title="{{ _('ea_reset_timer_title') }}">↺</button>
                         </div>
                         <button type="button" id="btn-delete-question" class="hidden px-2.5 py-1 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer">
-                            حذف سؤال
+                            {{ _('ea_delete_question_btn') }}
                         </button>
                     </div>
                 </div>
@@ -268,7 +268,7 @@
                     <!-- Practice Exam Option Comparison Strip -->
                     <div id="practice-choices-panel" class="hidden ea-soft rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span class="font-extrabold text-slate-700">وضعیت پاسخ‌برگ ثبت‌شده در سیستم</span>
+                            <span class="font-extrabold text-slate-700">{{ _('ea_answer_sheet_title') }}</span>
                             <span id="practice-choice-summary" class="font-bold text-slate-600"></span>
                         </div>
                         <div id="practice-choices-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
@@ -276,15 +276,15 @@
 
                     <!-- Manual Exam Status Toggle (external / historical) -->
                     <div id="manual-status-panel" class="hidden flex flex-wrap items-center gap-2 text-xs">
-                        <span class="font-bold text-slate-600">وضعیت سؤال:</span>
-                        <button type="button" data-manual-status="wrong" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">غلط (نادرست)</button>
-                        <button type="button" data-manual-status="unanswered" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">نزده (بی‌پاسخ)</button>
+                        <span class="font-bold text-slate-600">{{ _('ea_question_status_label') }}:</span>
+                        <button type="button" data-manual-status="wrong" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">{{ _('ea_status_wrong_opt') }}</button>
+                        <button type="button" data-manual-status="unanswered" class="manual-status-btn px-3 py-1 rounded-lg border font-bold cursor-pointer transition">{{ _('ea_status_unanswered_opt') }}</button>
                     </div>
 
                     <!-- Mistake Reason Tags -->
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2">
-                            <label class="text-xs sm:text-sm font-extrabold text-slate-800">علت اشتباه یا نزده گذاشتن این سؤال چه بود؟</label>
+                            <label class="text-xs sm:text-sm font-extrabold text-slate-800">{{ _('ea_reason_prompt') }}</label>
                             <span id="save-sync-indicator" class="text-[11px] font-semibold text-slate-400"></span>
                         </div>
                         <div id="mistake-tags-container" class="flex flex-wrap gap-2"></div>
@@ -292,9 +292,9 @@
 
                     <!-- Personal Note -->
                     <div class="space-y-2">
-                        <label for="question-note-input" class="block text-xs sm:text-sm font-extrabold text-slate-800">یادداشت و نکته شخصی برای مرور بعدی</label>
+                        <label for="question-note-input" class="block text-xs sm:text-sm font-extrabold text-slate-800">{{ _('ea_note_label') }}</label>
                         <textarea id="question-note-input" rows="4" maxlength="2000"
-                                  placeholder="مثلاً: در تبدیل واحد سانتی‌متر به متر بی‌دقتی کردم، یا فرمول انرژی پتانسیل را با کار اشتباه گرفتم..."
+                                  placeholder="{{ _('ea_note_placeholder') }}"
                                   class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 leading-relaxed"></textarea>
                     </div>
 
@@ -303,22 +303,22 @@
                         <div class="flex items-center gap-2">
                             <button type="button" id="btn-prev-question"
                                     class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                                <span>→ سؤال قبلی</span>
+                                <span>{% if is_rtl() %}→ {{ _('ea_prev_question_btn') }}{% else %}← {{ _('ea_prev_question_btn') }}{% endif %}</span>
                             </button>
                             <button type="button" id="btn-next-question"
                                     class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                                <span>سؤال بعدی ←</span>
+                                <span>{% if is_rtl() %}{{ _('ea_next_question_btn') }} ←{% else %}{{ _('ea_next_question_btn') }} →{% endif %}</span>
                             </button>
                         </div>
 
                         <div class="flex items-center gap-2.5">
                             <button type="button" id="btn-save-analysis"
                                     class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
-                                <span>ذخیره تحلیل</span>
+                                <span>{{ _('ea_save_analysis_btn') }}</span>
                             </button>
                             <button type="button" id="btn-toggle-mastered"
                                     class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer">
-                                <span id="btn-toggle-mastered-label">تسلط یافتم ✓</span>
+                                <span id="btn-toggle-mastered-label">{{ _('js_ea_mark_mastered') }}</span>
                             </button>
                         </div>
                     </div>
@@ -332,30 +332,30 @@
 <div id="ea-toast" class="fixed bottom-5 start-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
 
 <script id="exam-analysis-data" type="application/json">{{ workspace | tojson }}</script>
-<script src="/static/js/exam_analysis.js?v=20261204" defer></script>
+<script src="/static/js/exam_analysis.js?v=20261204b" defer></script>
 {% endblock %}
 
 {% block modals %}
-<!-- Summary Modal: کارنامه تحلیل من -->
+<!-- Summary Modal: My Analysis Report -->
 <div id="analysis-summary-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="summary-modal-title">
     <div class="ea-surface w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-5">
         <div class="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
-                <h2 id="summary-modal-title" class="text-lg font-extrabold text-slate-900">کارنامه تحلیل من</h2>
-                <p class="text-xs text-slate-500 mt-0.5">جمع‌بندی علل اشتباه و وضعیت تسلط روی سؤالات این آزمون</p>
+                <h2 id="summary-modal-title" class="text-lg font-extrabold text-slate-900">{{ _('ea_summary_modal_title') }}</h2>
+                <p class="text-xs text-slate-500 mt-0.5">{{ _('ea_summary_modal_subtitle') }}</p>
             </div>
-            <button type="button" id="btn-close-summary" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">بستن</button>
+            <button type="button" id="btn-close-summary" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">{{ _('Close') }}</button>
         </div>
 
         <div id="summary-stats-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
 
         <div class="space-y-2.5">
-            <h3 class="text-sm font-extrabold text-slate-800">فراوانی علل اشتباه (برای فیلتر کلیک کنید)</h3>
+            <h3 class="text-sm font-extrabold text-slate-800">{{ _('ea_summary_reasons_title') }}</h3>
             <div id="summary-tags-breakdown" class="space-y-2"></div>
         </div>
 
         <div class="space-y-2.5">
-            <h3 class="text-sm font-extrabold text-slate-800">سؤالات نیازمند مرور مجدد</h3>
+            <h3 class="text-sm font-extrabold text-slate-800">{{ _('ea_summary_unmastered_title') }}</h3>
             <div id="summary-unmastered-list" class="flex flex-wrap gap-2"></div>
         </div>
     </div>

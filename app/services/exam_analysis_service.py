@@ -1,10 +1,11 @@
 import uuid
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.i18n import format_jalali, to_persian_digits
+from app.core.i18n import DEFAULT_LOCALE, format_jalali, to_persian_digits, translate
 from app.core.timezone import to_local
 from app.models.exam import (
     ExamSession,
@@ -39,14 +40,14 @@ class ExamAnalysisValidationError(ExamAnalysisError):
     """Raised on invalid input or an unanalyzable exam state."""
 
 
-MISTAKE_TAGS: List[Dict[str, str]] = [
-    {"id": "careless", "label": "بی‌دقتی محاسباتی"},
-    {"id": "forgot_formula", "label": "فراموشی نکته / فرمول"},
-    {"id": "trap_choice", "label": "دام تستی"},
-    {"id": "time_shortage", "label": "کمبود وقت"},
-    {"id": "relearn_needed", "label": "نیاز به تجدید آموزش"},
-]
-VALID_MISTAKE_TAG_IDS = {tag["id"] for tag in MISTAKE_TAGS}
+MISTAKE_TAG_IDS: Tuple[str, ...] = (
+    "careless",
+    "forgot_formula",
+    "trap_choice",
+    "time_shortage",
+    "relearn_needed",
+)
+VALID_MISTAKE_TAG_IDS = set(MISTAKE_TAG_IDS)
 VALID_QUESTION_STATUSES = {"wrong", "unanswered"}
 VALID_SOURCE_TYPES = {"practice_attempt", "exam_result", "historical_exam_result"}
 
@@ -56,6 +57,31 @@ _MAX_QUESTION_NUMBER = 2000
 _MAX_NOTE_LENGTH = 2000
 _MAX_SUBJECT_NAME_LENGTH = 150
 _MAX_ELAPSED_SECONDS = 86400
+
+
+def get_mistake_tags(locale: str = DEFAULT_LOCALE) -> List[Dict[str, str]]:
+    """Return localized mistake reason tag definitions."""
+    return [
+        {"id": tag_id, "label": translate(f"ea_tag_{tag_id}", locale=locale)}
+        for tag_id in MISTAKE_TAG_IDS
+    ]
+
+
+def _format_exam_dt(dt: Optional[datetime], locale: str) -> str:
+    if not dt:
+        return translate("ea_recently", locale=locale)
+    local_dt = to_local(dt)
+    if locale == "fa":
+        return f"{format_jalali(local_dt)} - {to_persian_digits(local_dt.strftime('%H:%M'))}"
+    return local_dt.strftime("%b %d, %Y - %H:%M")
+
+
+def _format_exam_date(d: Optional[date], locale: str) -> str:
+    if not d:
+        return ""
+    if locale == "fa":
+        return format_jalali(d)
+    return d.strftime("%b %d, %Y")
 
 
 def normalize_digits(text: str) -> str:
@@ -98,7 +124,7 @@ def sanitize_elapsed_seconds(value: Any) -> int:
     return max(0, min(_MAX_ELAPSED_SECONDS, num))
 
 
-def parse_question_numbers_input(raw_input: str) -> List[int]:
+def parse_question_numbers_input(raw_input: str, locale: str = DEFAULT_LOCALE) -> List[int]:
     """Parse single or comma/space-separated question numbers (ASCII, Persian, or Arabic digits)."""
     normalized = normalize_digits(raw_input or "")
     for sep in ("،", ";", "؛", "\n", "\r", "\t", " "):
@@ -106,44 +132,44 @@ def parse_question_numbers_input(raw_input: str) -> List[int]:
 
     tokens = [tok.strip() for tok in normalized.split(",") if tok.strip()]
     if not tokens:
-        raise ExamAnalysisValidationError("لطفاً حداقل یک شماره سؤال معتبر وارد کنید.")
+        raise ExamAnalysisValidationError(translate("ea_err_empty_qnums", locale=locale))
 
     numbers: List[int] = []
     seen = set()
     for tok in tokens:
         if not tok.isdigit():
-            raise ExamAnalysisValidationError(f"شماره سؤال نامعتبر است: {tok}")
+            raise ExamAnalysisValidationError(translate("ea_err_invalid_qnum", locale=locale, tok=tok))
         num = int(tok)
         if num < 1 or num > _MAX_QUESTION_NUMBER:
             raise ExamAnalysisValidationError(
-                f"شماره سؤال باید بین ۱ تا {_MAX_QUESTION_NUMBER} باشد."
+                translate("ea_err_qnum_range", locale=locale, max_num=_MAX_QUESTION_NUMBER)
             )
         if num not in seen:
             seen.add(num)
             numbers.append(num)
         if len(numbers) > _MAX_BATCH_QUESTIONS:
             raise ExamAnalysisValidationError(
-                f"در هر مرحله حداکثر {_MAX_BATCH_QUESTIONS} شماره سؤال قابل ثبت است."
+                translate("ea_err_max_batch", locale=locale, max_batch=_MAX_BATCH_QUESTIONS)
             )
     return numbers
 
 
-def _source_fk_column(source_type: str):
+def _source_fk_column(source_type: str, locale: str = DEFAULT_LOCALE):
     if source_type == "practice_attempt":
         return ExamQuestionAnalysis.practice_attempt_id
     if source_type == "exam_result":
         return ExamQuestionAnalysis.exam_result_id
     if source_type == "historical_exam_result":
         return ExamQuestionAnalysis.historical_exam_result_id
-    raise ExamAnalysisValidationError("نوع آزمون انتخاب‌شده نامعتبر است.")
+    raise ExamAnalysisValidationError(translate("ea_err_invalid_source_type", locale=locale))
 
 
-def _serialize_analysis_row(row: ExamQuestionAnalysis) -> Dict[str, Any]:
+def _serialize_analysis_row(row: ExamQuestionAnalysis, locale: str = DEFAULT_LOCALE) -> Dict[str, Any]:
     return {
         "id": str(row.id),
         "question_number": row.question_number,
         "subject_id": str(row.subject_id) if row.subject_id else None,
-        "subject_name": row.subject_name or "عمومی / نامشخص",
+        "subject_name": row.subject_name or translate("ea_general_other_subject", locale=locale),
         "raw_subject_name": row.subject_name or "",
         "status": row.question_status,
         "mistake_tags": list(row.mistake_tags or []),
@@ -158,6 +184,7 @@ def _load_owned_practice_attempt_details(
     db: Session,
     student: User,
     attempt_id: uuid.UUID,
+    locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
     from app.models.practice_exam import StudentPracticeAttempt
 
@@ -167,22 +194,23 @@ def _load_owned_practice_attempt_details(
         .first()
     )
     if not attempt:
-        raise ExamAnalysisNotFoundError("نتیجه آزمون تمرینی موردنظر یافت نشد.")
+        raise ExamAnalysisNotFoundError(translate("ea_err_practice_not_found", locale=locale))
     if attempt.student_id != student.id:
-        raise ExamAnalysisForbiddenError("شما به تحلیل این آزمون دسترسی ندارید.")
+        raise ExamAnalysisForbiddenError(translate("ea_err_forbidden", locale=locale))
 
     try:
         return get_practice_exam_detailed_results(db, attempt_id, mark_student_viewed=True)
     except PracticeExamNotFoundError as exc:
-        raise ExamAnalysisNotFoundError(str(exc)) from exc
+        raise ExamAnalysisNotFoundError(translate(str(exc), locale=locale)) from exc
     except PracticeExamValidationError as exc:
-        raise ExamAnalysisValidationError(str(exc)) from exc
+        raise ExamAnalysisValidationError(translate(str(exc), locale=locale)) from exc
 
 
 def _load_owned_exam_result(
     db: Session,
     student: User,
     result_id: uuid.UUID,
+    locale: str = DEFAULT_LOCALE,
 ) -> StudentExamResult:
     result = (
         db.query(StudentExamResult)
@@ -195,9 +223,9 @@ def _load_owned_exam_result(
         .first()
     )
     if not result:
-        raise ExamAnalysisNotFoundError("کارنامه آزمون موردنظر یافت نشد.")
+        raise ExamAnalysisNotFoundError(translate("ea_err_exam_result_not_found", locale=locale))
     if result.student_id != student.id:
-        raise ExamAnalysisForbiddenError("شما به تحلیل این کارنامه دسترسی ندارید.")
+        raise ExamAnalysisForbiddenError(translate("ea_err_forbidden", locale=locale))
     return result
 
 
@@ -205,6 +233,7 @@ def _load_owned_historical_result(
     db: Session,
     student: User,
     result_id: uuid.UUID,
+    locale: str = DEFAULT_LOCALE,
 ) -> HistoricalExamResult:
     result = (
         db.query(HistoricalExamResult)
@@ -216,14 +245,13 @@ def _load_owned_historical_result(
         .first()
     )
     if not result:
-        raise ExamAnalysisNotFoundError("سابقه آزمون موردنظر یافت نشد.")
+        raise ExamAnalysisNotFoundError(translate("ea_err_historical_not_found", locale=locale))
     if result.student_id != student.id:
-        raise ExamAnalysisForbiddenError("شما به تحلیل این سابقه آزمون دسترسی ندارید.")
+        raise ExamAnalysisForbiddenError(translate("ea_err_forbidden", locale=locale))
     return result
 
 
 def _build_subject_options_for_exam_result(
-    db: Session,
     student: User,
     result: StudentExamResult,
 ) -> List[Dict[str, Optional[str]]]:
@@ -259,7 +287,6 @@ def _build_subject_options_for_exam_result(
 
 
 def _build_subject_options_for_historical_result(
-    db: Session,
     student: User,
     result: HistoricalExamResult,
 ) -> List[Dict[str, Optional[str]]]:
@@ -295,12 +322,13 @@ def build_analysis_workspace_payload(
     student: User,
     source_type: str,
     source_id: uuid.UUID,
+    locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
     """Build complete Exam Analysis payload for practice, external, or historical exams."""
     if source_type not in VALID_SOURCE_TYPES:
-        raise ExamAnalysisValidationError("نوع آزمون انتخاب‌شده نامعتبر است.")
+        raise ExamAnalysisValidationError(translate("ea_err_invalid_source_type", locale=locale))
 
-    fk_col = _source_fk_column(source_type)
+    fk_col = _source_fk_column(source_type, locale=locale)
     saved_rows = (
         db.query(ExamQuestionAnalysis)
         .filter(
@@ -311,8 +339,10 @@ def build_analysis_workspace_payload(
         .all()
     )
 
+    mistake_tags = get_mistake_tags(locale=locale)
+
     if source_type == "practice_attempt":
-        details = _load_owned_practice_attempt_details(db, student, source_id)
+        details = _load_owned_practice_attempt_details(db, student, source_id, locale=locale)
         exam = details["exam"]
         attempt = details["attempt"]
         answers_map: Dict[int, Optional[int]] = details["answers_map"]
@@ -321,6 +351,7 @@ def build_analysis_workspace_payload(
 
         saved_by_qnum = {row.question_number: row for row in saved_rows}
         items: List[Dict[str, Any]] = []
+        general_label = translate("ea_general_subject", locale=locale)
 
         for q in questions:
             selected_choice = answers_map.get(q.question_number)
@@ -335,7 +366,7 @@ def build_analysis_workspace_payload(
                     break
 
             saved = saved_by_qnum.get(q.question_number)
-            subject_name = q.subject.name if q.subject else "عمومی"
+            subject_name = q.subject.name if q.subject else general_label
             items.append(
                 {
                     "id": str(saved.id) if saved else None,
@@ -370,18 +401,15 @@ def build_analysis_workspace_payload(
         return {
             "source_type": source_type,
             "source_id": str(source_id),
+            "locale": locale,
             "mode": "practice_exam",
             "is_manual_question_entry": False,
             "exam_meta": {
                 "title": exam.title,
-                "subtitle": "تحلیل آزمون تمرینی سیستم",
+                "subtitle": translate("ea_subtitle_practice", locale=locale),
                 "back_url": f"/student/practice-exams/attempts/{attempt.id}/results",
-                "back_label": "بازگشت به کارنامه آزمون",
-                "date_label": (
-                    f"{format_jalali(to_local(attempt.completed_at))} - {to_persian_digits(to_local(attempt.completed_at).strftime('%H:%M'))}"
-                    if attempt.completed_at
-                    else "اخیراً"
-                ),
+                "back_label": translate("ea_back_to_report", locale=locale),
+                "date_label": _format_exam_dt(attempt.completed_at, locale=locale),
                 "overall_percentage": details["overall_percentage"],
                 "total_correct": details["total_correct"],
                 "total_incorrect": details["total_incorrect"],
@@ -400,17 +428,18 @@ def build_analysis_workspace_payload(
                 "exam_notes": None,
             },
             "subject_options": [],
-            "mistake_tags": MISTAKE_TAGS,
+            "mistake_tags": mistake_tags,
             "items": items,
         }
 
     if source_type == "exam_result":
-        result = _load_owned_exam_result(db, student, source_id)
+        result = _load_owned_exam_result(db, student, source_id, locale=locale)
         session = result.exam_session
         exam = session.exam if session else None
+        general_label = translate("ea_general_other_subject", locale=locale)
         subject_summary = [
             {
-                "name": sr.subject.name if sr.subject else "نامشخص",
+                "name": sr.subject.name if sr.subject else general_label,
                 "correct": sr.correct_answers,
                 "incorrect": sr.incorrect_answers,
                 "percentage": sr.percentage,
@@ -425,22 +454,23 @@ def build_analysis_workspace_payload(
             }
             for gr in result.group_results
         ]
-        items = [_serialize_analysis_row(row) for row in saved_rows]
-        title = exam.title if exam else "آزمون آزمایشی"
+        items = [_serialize_analysis_row(row, locale=locale) for row in saved_rows]
+        title = exam.title if exam else translate("ea_default_external_exam", locale=locale)
         if session and session.title:
             title = f"{title} — {session.title}"
 
         return {
             "source_type": source_type,
             "source_id": str(source_id),
+            "locale": locale,
             "mode": "external_exam",
             "is_manual_question_entry": True,
             "exam_meta": {
                 "title": title,
-                "subtitle": "تحلیل آزمون بیرونی (ثبت شماره سؤالات غلط و نزده)",
+                "subtitle": translate("ea_subtitle_external", locale=locale),
                 "back_url": "/student/exams",
-                "back_label": "بازگشت به آزمون‌ها",
-                "date_label": format_jalali(session.date) if session and session.date else "",
+                "back_label": translate("ea_back_to_exams", locale=locale),
+                "date_label": _format_exam_date(session.date if session else None, locale=locale),
                 "overall_rank": result.overall_rank,
                 "exam_notes": result.notes,
                 "report_card_url": (
@@ -453,13 +483,13 @@ def build_analysis_workspace_payload(
                 "subject_summary": subject_summary,
                 "group_summary": group_summary,
             },
-            "subject_options": _build_subject_options_for_exam_result(db, student, result),
-            "mistake_tags": MISTAKE_TAGS,
+            "subject_options": _build_subject_options_for_exam_result(student, result),
+            "mistake_tags": mistake_tags,
             "items": items,
         }
 
     # historical_exam_result
-    hist = _load_owned_historical_result(db, student, source_id)
+    hist = _load_owned_historical_result(db, student, source_id, locale=locale)
     subject_summary = [
         {
             "name": sr.subject_name,
@@ -467,18 +497,19 @@ def build_analysis_workspace_payload(
         }
         for sr in hist.subject_results
     ]
-    items = [_serialize_analysis_row(row) for row in saved_rows]
+    items = [_serialize_analysis_row(row, locale=locale) for row in saved_rows]
     return {
         "source_type": source_type,
         "source_id": str(source_id),
+        "locale": locale,
         "mode": "historical_exam",
         "is_manual_question_entry": True,
         "exam_meta": {
             "title": hist.exam_name,
-            "subtitle": "تحلیل سابقه آزمون (ثبت شماره سؤالات غلط و نزده)",
+            "subtitle": translate("ea_subtitle_historical", locale=locale),
             "back_url": "/student/historical-exams",
-            "back_label": "بازگشت به سوابق آزمون",
-            "date_label": format_jalali(hist.exam_date) if hist.exam_date else "",
+            "back_label": translate("ea_back_to_historical", locale=locale),
+            "date_label": _format_exam_date(hist.exam_date, locale=locale),
             "overall_rank": hist.overall_rank,
             "exam_notes": hist.notes,
             "report_card_url": (
@@ -491,8 +522,8 @@ def build_analysis_workspace_payload(
             "subject_summary": subject_summary,
             "group_summary": [],
         },
-        "subject_options": _build_subject_options_for_historical_result(db, student, hist),
-        "mistake_tags": MISTAKE_TAGS,
+        "subject_options": _build_subject_options_for_historical_result(student, hist),
+        "mistake_tags": mistake_tags,
         "items": items,
     }
 
@@ -501,16 +532,16 @@ def _resolve_subject_choice(
     db: Session,
     subject_id_raw: Optional[str],
     subject_name_raw: Optional[str],
+    locale: str = DEFAULT_LOCALE,
 ) -> Tuple[Optional[uuid.UUID], str]:
-    subject_id: Optional[uuid.UUID] = None
     if subject_id_raw and str(subject_id_raw).strip():
         try:
             subject_id = uuid.UUID(str(subject_id_raw).strip())
         except ValueError as exc:
-            raise ExamAnalysisValidationError("شناسه درس انتخاب‌شده نامعتبر است.") from exc
+            raise ExamAnalysisValidationError(translate("ea_err_invalid_subject_id", locale=locale)) from exc
         subject = db.query(Subject).filter(Subject.id == subject_id).first()
         if not subject:
-            raise ExamAnalysisValidationError("درس انتخاب‌شده در سیستم یافت نشد.")
+            raise ExamAnalysisValidationError(translate("ea_err_subject_not_found", locale=locale))
         return subject.id, subject.name[:_MAX_SUBJECT_NAME_LENGTH]
 
     clean_name = (subject_name_raw or "").strip()[:_MAX_SUBJECT_NAME_LENGTH]
@@ -528,27 +559,28 @@ def add_manual_analysis_questions(
     subject_name_raw: Optional[str] = None,
     mistake_tags: Optional[Sequence[Any]] = None,
     note: Optional[str] = None,
+    locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
     """Add one or more missed/unanswered question numbers for an external or historical exam."""
     if source_type not in ("exam_result", "historical_exam_result"):
-        raise ExamAnalysisValidationError("افزودن دستی شماره سؤال فقط برای آزمون‌های بیرونی و سوابق امکان‌پذیر است.")
+        raise ExamAnalysisValidationError(translate("ea_err_manual_only", locale=locale))
 
     if question_status not in VALID_QUESTION_STATUSES:
-        raise ExamAnalysisValidationError("وضعیت سؤال باید غلط یا نزده باشد.")
+        raise ExamAnalysisValidationError(translate("ea_err_invalid_status", locale=locale))
 
     if source_type == "exam_result":
-        _load_owned_exam_result(db, student, source_id)
+        _load_owned_exam_result(db, student, source_id, locale=locale)
     else:
-        _load_owned_historical_result(db, student, source_id)
+        _load_owned_historical_result(db, student, source_id, locale=locale)
 
-    numbers = parse_question_numbers_input(question_numbers_input)
+    numbers = parse_question_numbers_input(question_numbers_input, locale=locale)
     resolved_subject_id, resolved_subject_name = _resolve_subject_choice(
-        db, subject_id_raw, subject_name_raw
+        db, subject_id_raw, subject_name_raw, locale=locale
     )
     cleaned_tags = sanitize_mistake_tags(mistake_tags)
     cleaned_note = sanitize_note(note)
 
-    fk_col = _source_fk_column(source_type)
+    fk_col = _source_fk_column(source_type, locale=locale)
     existing_rows = (
         db.query(ExamQuestionAnalysis)
         .filter(
@@ -592,7 +624,7 @@ def add_manual_analysis_questions(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise ExamAnalysisValidationError("برخی از این شماره سؤالات قبلاً ثبت شده‌اند.") from exc
+        raise ExamAnalysisValidationError(translate("ea_err_duplicate_qnums", locale=locale)) from exc
 
     all_rows = (
         db.query(ExamQuestionAnalysis)
@@ -608,7 +640,7 @@ def add_manual_analysis_questions(
         "skipped": skipped_count,
         "focus_question_number": first_target_qnum,
         "focus_subject_name": resolved_subject_name,
-        "items": [_serialize_analysis_row(r) for r in all_rows],
+        "items": [_serialize_analysis_row(r, locale=locale) for r in all_rows],
     }
 
 
@@ -625,42 +657,47 @@ def upsert_question_analysis(
     subject_name_raw: Optional[str] = None,
     question_status: Optional[str] = None,
     analysis_id: Optional[uuid.UUID] = None,
+    locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
     """Create or update a student's analysis record for a single question."""
     if source_type not in VALID_SOURCE_TYPES:
-        raise ExamAnalysisValidationError("نوع آزمون نامعتبر است.")
+        raise ExamAnalysisValidationError(translate("ea_err_invalid_source_type", locale=locale))
 
     try:
         qnum = int(normalize_digits(str(question_number)).strip())
     except (TypeError, ValueError) as exc:
-        raise ExamAnalysisValidationError("شماره سؤال نامعتبر است.") from exc
+        raise ExamAnalysisValidationError(
+            translate("ea_err_invalid_qnum", locale=locale, tok=str(question_number or ""))
+        ) from exc
 
     if qnum < 1 or qnum > _MAX_QUESTION_NUMBER:
-        raise ExamAnalysisValidationError("شماره سؤال خارج از بازه مجاز است.")
+        raise ExamAnalysisValidationError(
+            translate("ea_err_qnum_range", locale=locale, max_num=_MAX_QUESTION_NUMBER)
+        )
 
     cleaned_tags = sanitize_mistake_tags(mistake_tags)
     cleaned_note = sanitize_note(note)
     cleaned_mastered = bool(is_mastered)
     cleaned_elapsed = sanitize_elapsed_seconds(elapsed_seconds)
-    fk_col = _source_fk_column(source_type)
+    fk_col = _source_fk_column(source_type, locale=locale)
 
     if source_type == "practice_attempt":
-        details = _load_owned_practice_attempt_details(db, student, source_id)
+        details = _load_owned_practice_attempt_details(db, student, source_id, locale=locale)
         answers_map: Dict[int, Optional[int]] = details["answers_map"]
         target_q = next((q for q in details["questions"] if q.question_number == qnum), None)
         if not target_q:
-            raise ExamAnalysisValidationError("شماره سؤال در این آزمون تمرینی یافت نشد.")
+            raise ExamAnalysisValidationError(translate("ea_err_qnum_not_in_practice", locale=locale))
 
         selected_choice = answers_map.get(qnum)
         if selected_choice is not None and selected_choice == target_q.correct_choice:
-            raise ExamAnalysisValidationError("تحلیل خطا فقط برای سؤالات غلط یا نزده مجاز است.")
+            raise ExamAnalysisValidationError(translate("ea_err_only_wrong_or_unans", locale=locale))
 
         authoritative_status = "unanswered" if selected_choice is None else "wrong"
         authoritative_subject_id = target_q.subject_id
         authoritative_subject_name = (
             target_q.subject.name[:_MAX_SUBJECT_NAME_LENGTH]
             if target_q.subject
-            else "عمومی"
+            else translate("ea_general_subject", locale=locale)
         )
 
         row = (
@@ -717,13 +754,13 @@ def upsert_question_analysis(
             db.commit()
 
         db.refresh(row)
-        return _serialize_analysis_row(row)
+        return _serialize_analysis_row(row, locale=locale)
 
     # External or historical exam
     if source_type == "exam_result":
-        _load_owned_exam_result(db, student, source_id)
+        _load_owned_exam_result(db, student, source_id, locale=locale)
     else:
-        _load_owned_historical_result(db, student, source_id)
+        _load_owned_historical_result(db, student, source_id, locale=locale)
 
     clean_subject_name = (subject_name_raw or "").strip()[:_MAX_SUBJECT_NAME_LENGTH]
     row = None
@@ -738,7 +775,7 @@ def upsert_question_analysis(
             .first()
         )
         if not row:
-            raise ExamAnalysisNotFoundError("آیتم تحلیل سؤال موردنظر یافت نشد.")
+            raise ExamAnalysisNotFoundError(translate("ea_err_item_not_found", locale=locale))
     else:
         row = (
             db.query(ExamQuestionAnalysis)
@@ -751,11 +788,11 @@ def upsert_question_analysis(
             .first()
         )
         if not row:
-            raise ExamAnalysisNotFoundError("ابتدا این شماره سؤال را به لیست تحلیل اضافه کنید.")
+            raise ExamAnalysisNotFoundError(translate("ea_err_add_first", locale=locale))
 
     if question_status is not None:
         if question_status not in VALID_QUESTION_STATUSES:
-            raise ExamAnalysisValidationError("وضعیت سؤال نامعتبر است.")
+            raise ExamAnalysisValidationError(translate("ea_err_invalid_status", locale=locale))
         row.question_status = question_status
 
     row.mistake_tags = cleaned_tags
@@ -764,7 +801,7 @@ def upsert_question_analysis(
     row.elapsed_seconds = cleaned_elapsed
     db.commit()
     db.refresh(row)
-    return _serialize_analysis_row(row)
+    return _serialize_analysis_row(row, locale=locale)
 
 
 def delete_manual_analysis_question(
@@ -773,17 +810,18 @@ def delete_manual_analysis_question(
     source_type: str,
     source_id: uuid.UUID,
     analysis_id: uuid.UUID,
+    locale: str = DEFAULT_LOCALE,
 ) -> None:
     """Delete a student-added question entry from an external or historical exam analysis."""
     if source_type not in ("exam_result", "historical_exam_result"):
-        raise ExamAnalysisValidationError("حذف سؤال فقط برای آزمون‌های بیرونی و سوابق امکان‌پذیر است.")
+        raise ExamAnalysisValidationError(translate("ea_err_delete_manual_only", locale=locale))
 
     if source_type == "exam_result":
-        _load_owned_exam_result(db, student, source_id)
+        _load_owned_exam_result(db, student, source_id, locale=locale)
     else:
-        _load_owned_historical_result(db, student, source_id)
+        _load_owned_historical_result(db, student, source_id, locale=locale)
 
-    fk_col = _source_fk_column(source_type)
+    fk_col = _source_fk_column(source_type, locale=locale)
     row = (
         db.query(ExamQuestionAnalysis)
         .filter(
@@ -794,7 +832,7 @@ def delete_manual_analysis_question(
         .first()
     )
     if not row:
-        raise ExamAnalysisNotFoundError("سؤال موردنظر یافت نشد.")
+        raise ExamAnalysisNotFoundError(translate("ea_err_item_not_found", locale=locale))
 
     db.delete(row)
     db.commit()

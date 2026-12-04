@@ -14,11 +14,24 @@
     var csrfMeta = document.querySelector('meta[name="csrf-token"]');
     var csrfToken = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
 
-    var FA_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
-    function toFaDigits(val) {
-        return String(val == null ? "" : val).replace(/[0-9]/g, function (d) {
-            return FA_DIGITS[Number(d)];
-        });
+    function t(key, vars) {
+        if (typeof window.vt === "function") {
+            return window.vt(key, vars);
+        }
+        return key;
+    }
+
+    function fmtDigits(val) {
+        if (typeof window.vtDigits === "function") {
+            return window.vtDigits(val);
+        }
+        return String(val == null ? "" : val);
+    }
+
+    function isRtl() {
+        return typeof window.vtIsRtl === "function"
+            ? window.vtIsRtl()
+            : document.documentElement.dir === "rtl";
     }
 
     function itemKey(item) {
@@ -42,11 +55,6 @@
         timerInterval: null,
         dirtySaveTimer: null,
     };
-
-    var tagLabelMap = {};
-    state.mistakeTags.forEach(function (t) {
-        tagLabelMap[t.id] = t.label;
-    });
 
     function baseUrl() {
         return "/student/exam-analysis/" + encodeURIComponent(state.sourceType) + "/" + encodeURIComponent(state.sourceId);
@@ -118,14 +126,14 @@
             state.timerInterval = null;
         }
         var toggleBtn = document.getElementById("stopwatch-toggle");
-        if (toggleBtn) toggleBtn.textContent = "شروع";
+        if (toggleBtn) toggleBtn.textContent = t("js_ea_timer_start");
     }
 
     function startTimer() {
         if (state.timerRunning) return;
         state.timerRunning = true;
         var toggleBtn = document.getElementById("stopwatch-toggle");
-        if (toggleBtn) toggleBtn.textContent = "توقف";
+        if (toggleBtn) toggleBtn.textContent = t("js_ea_timer_stop");
         state.timerInterval = setInterval(function () {
             var filtered = getFilteredItems();
             var active = getActiveItem(filtered);
@@ -167,10 +175,13 @@
         var progLabel = document.getElementById("mastery-progress-label");
         var progBar = document.getElementById("mastery-progress-bar");
 
-        if (wrongEl) wrongEl.textContent = toFaDigits(wrongCount);
-        if (unansEl) unansEl.textContent = toFaDigits(unansCount);
+        if (wrongEl) wrongEl.textContent = fmtDigits(wrongCount);
+        if (unansEl) unansEl.textContent = fmtDigits(unansCount);
         if (progLabel) {
-            progLabel.textContent = toFaDigits(masteredCount) + " از " + toFaDigits(state.items.length) + " سؤال تسلط یافته";
+            progLabel.textContent = t("js_ea_mastery_progress", {
+                done: fmtDigits(masteredCount),
+                total: fmtDigits(state.items.length),
+            });
         }
         if (progBar) {
             var pct = state.items.length > 0 ? Math.round((masteredCount / state.items.length) * 100) : 0;
@@ -194,11 +205,11 @@
 
         if (statusWrap) {
             var statusDefs = [
-                { id: "all", label: "همه (" + toFaDigits(state.items.length) + ")" },
-                { id: "wrong", label: "غلط‌ها" },
-                { id: "unanswered", label: "نزده‌ها" },
-                { id: "unmastered", label: "نیاز به مرور" },
-                { id: "mastered", label: "تسلط‌یافته" },
+                { id: "all", label: t("js_ea_filter_all", { count: fmtDigits(state.items.length) }) },
+                { id: "wrong", label: t("js_ea_filter_wrong") },
+                { id: "unanswered", label: t("js_ea_filter_unanswered") },
+                { id: "unmastered", label: t("js_ea_filter_unmastered") },
+                { id: "mastered", label: t("js_ea_filter_mastered") },
             ];
             var nodes = statusDefs.map(function (sd) {
                 return createPillButton(sd.label, state.filterStatus === sd.id, function () {
@@ -218,7 +229,7 @@
                     subjects.push(it.subject_name);
                 }
             });
-            var sNodes = [createPillButton("همه درس‌ها", state.filterSubject === "all", function () {
+            var sNodes = [createPillButton(t("js_ea_filter_all_subjects"), state.filterSubject === "all", function () {
                 state.filterSubject = "all";
                 renderAll();
             })];
@@ -232,13 +243,13 @@
         }
 
         if (tagWrap) {
-            var tNodes = [createPillButton("همه علت‌ها", state.filterTag === "all", function () {
+            var tNodes = [createPillButton(t("js_ea_filter_all_reasons"), state.filterTag === "all", function () {
                 state.filterTag = "all";
                 renderAll();
             })];
-            state.mistakeTags.forEach(function (t) {
-                tNodes.push(createPillButton(t.label, state.filterTag === t.id, function () {
-                    state.filterTag = t.id;
+            state.mistakeTags.forEach(function (tag) {
+                tNodes.push(createPillButton(tag.label, state.filterTag === tag.id, function () {
+                    state.filterTag = tag.id;
                     renderAll();
                 }));
             });
@@ -254,8 +265,8 @@
 
         var activeIdx = active ? filtered.indexOf(active) : -1;
         var counterText = filtered.length > 0
-            ? toFaDigits(activeIdx + 1) + " / " + toFaDigits(filtered.length)
-            : "۰ / ۰";
+            ? fmtDigits(activeIdx + 1) + " / " + fmtDigits(filtered.length)
+            : fmtDigits(0) + " / " + fmtDigits(0);
 
         if (desktopCounter) desktopCounter.textContent = counterText;
         if (mobileCounter) mobileCounter.textContent = counterText;
@@ -285,10 +296,10 @@
             }
 
             btn.className = baseCls + toneCls;
-            btn.title = (item.subject_name || "") + " — سؤال " + toFaDigits(item.question_number);
+            btn.title = (item.subject_name || "") + " — " + t("js_ea_question_n", { num: fmtDigits(item.question_number) });
 
             var numSpan = document.createElement("span");
-            numSpan.textContent = toFaDigits(item.question_number);
+            numSpan.textContent = fmtDigits(item.question_number);
             btn.appendChild(numSpan);
 
             if (hasAnalysis) {
@@ -329,17 +340,17 @@
             if (state.items.length === 0) {
                 if (state.isManual) {
                     if (iconEl) iconEl.textContent = "✍️";
-                    if (titleEl) titleEl.textContent = "هنوز سؤال غلط یا نزده‌ای برای این آزمون ثبت نشده است";
-                    if (descEl) descEl.textContent = "از کادر «ثبت شماره سؤالات غلط یا نزده» در بالا استفاده کنید و شماره سؤالات چالشی را وارد کنید تا علت اشتباه هرکدام را تحلیل کنید.";
+                    if (titleEl) titleEl.textContent = t("js_ea_empty_manual_title");
+                    if (descEl) descEl.textContent = t("js_ea_empty_manual_desc");
                 } else {
                     if (iconEl) iconEl.textContent = "🎉";
-                    if (titleEl) titleEl.textContent = "تبریک! هیچ سؤال غلط یا نزده‌ای در این آزمون ندارید";
-                    if (descEl) descEl.textContent = "تمام سؤالات این آزمون تمرینی را به‌درستی پاسخ داده‌اید.";
+                    if (titleEl) titleEl.textContent = t("js_ea_empty_perfect_title");
+                    if (descEl) descEl.textContent = t("js_ea_empty_perfect_desc");
                 }
             } else {
                 if (iconEl) iconEl.textContent = "🔍";
-                if (titleEl) titleEl.textContent = "سؤالی مطابق فیلتر فعلی یافت نشد";
-                if (descEl) descEl.textContent = "فیلترهای وضعیت، درس، علت اشتباه یا حالت مرور مجدد را تغییر دهید تا سؤالات نمایش داده شوند.";
+                if (titleEl) titleEl.textContent = t("js_ea_empty_filter_title");
+                if (descEl) descEl.textContent = t("js_ea_empty_filter_desc");
             }
             return;
         }
@@ -354,8 +365,8 @@
         var masteredBadge = document.getElementById("card-mastered-badge");
         var deleteBtn = document.getElementById("btn-delete-question");
 
-        if (qnumBadge) qnumBadge.textContent = "سؤال " + toFaDigits(active.question_number);
-        if (subjBadge) subjBadge.textContent = active.subject_name || "عمومی";
+        if (qnumBadge) qnumBadge.textContent = t("js_ea_question_n", { num: fmtDigits(active.question_number) });
+        if (subjBadge) subjBadge.textContent = active.subject_name || t("ea_general_subject");
         if (bookletBadge) {
             if (active.booklet_title) {
                 bookletBadge.textContent = active.booklet_title;
@@ -366,10 +377,10 @@
         }
         if (statusBadge) {
             if (active.status === "wrong") {
-                statusBadge.textContent = "پاسخ غلط";
+                statusBadge.textContent = t("js_ea_status_wrong_badge");
                 statusBadge.className = "inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800";
             } else {
-                statusBadge.textContent = "نزده (بی‌پاسخ)";
+                statusBadge.textContent = t("js_ea_status_unanswered_badge");
                 statusBadge.className = "inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800";
             }
         }
@@ -392,8 +403,11 @@
             if (state.mode === "practice_exam" && active.correct_choice != null) {
                 practicePanel.classList.remove("hidden");
                 if (practiceSummary) {
-                    var selText = active.selected_choice ? ("پاسخ شما: گزینه " + toFaDigits(active.selected_choice)) : "پاسخ شما: نزده";
-                    practiceSummary.textContent = selText + " | کلید صحیح: گزینه " + toFaDigits(active.correct_choice);
+                    var selText = active.selected_choice
+                        ? t("js_ea_your_answer", { num: fmtDigits(active.selected_choice) })
+                        : t("js_ea_your_answer_none");
+                    var corrText = t("js_ea_correct_key", { num: fmtDigits(active.correct_choice) });
+                    practiceSummary.textContent = selText + " | " + corrText;
                 }
                 var choiceCards = [];
                 for (var c = 1; c <= 4; c++) {
@@ -411,13 +425,13 @@
                     box.className = boxCls;
 
                     var leftLabel = document.createElement("span");
-                    leftLabel.textContent = "گزینه " + toFaDigits(c);
+                    leftLabel.textContent = t("js_ea_choice_n", { num: fmtDigits(c) });
                     box.appendChild(leftLabel);
 
                     if (isCorrect || isWrongSelected) {
                         var rightTag = document.createElement("span");
                         rightTag.className = "text-[11px] font-extrabold";
-                        rightTag.textContent = isCorrect ? "✓ کلید صحیح" : "✕ انتخاب شما";
+                        rightTag.textContent = isCorrect ? t("js_ea_key_tag") : t("js_ea_selected_tag");
                         box.appendChild(rightTag);
                     }
                     choiceCards.push(box);
@@ -449,11 +463,11 @@
         var tagsContainer = document.getElementById("mistake-tags-container");
         if (tagsContainer) {
             var activeTags = Array.isArray(active.mistake_tags) ? active.mistake_tags : [];
-            var tagButtons = state.mistakeTags.map(function (t) {
-                var selected = activeTags.indexOf(t.id) !== -1;
+            var tagButtons = state.mistakeTags.map(function (tag) {
+                var selected = activeTags.indexOf(tag.id) !== -1;
                 var b = document.createElement("button");
                 b.type = "button";
-                b.textContent = (selected ? "✓ " : "") + t.label;
+                b.textContent = (selected ? "✓ " : "") + tag.label;
                 b.className = "px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer " + (
                     selected
                         ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
@@ -461,8 +475,8 @@
                 );
                 b.addEventListener("click", function () {
                     var currentTags = Array.isArray(active.mistake_tags) ? active.mistake_tags.slice() : [];
-                    var idx = currentTags.indexOf(t.id);
-                    if (idx === -1) currentTags.push(t.id);
+                    var idx = currentTags.indexOf(tag.id);
+                    if (idx === -1) currentTags.push(tag.id);
                     else currentTags.splice(idx, 1);
                     active.mistake_tags = currentTags;
                     renderAll();
@@ -484,10 +498,10 @@
         var masterLabel = document.getElementById("btn-toggle-mastered-label");
         if (masterBtn && masterLabel) {
             if (active.is_mastered) {
-                masterLabel.textContent = "تسلط یافتم ✓ (لغو تسلط)";
+                masterLabel.textContent = t("js_ea_unmark_mastered");
                 masterBtn.className = "inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700";
             } else {
-                masterLabel.textContent = "تسلط یافتم ✓";
+                masterLabel.textContent = t("js_ea_mark_mastered");
                 masterBtn.className = "inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100";
             }
         }
@@ -511,7 +525,7 @@
 
     function persistQuestion(item, silentToast) {
         if (!item) return Promise.resolve();
-        setSyncIndicator("در حال ذخیره...", "pending");
+        setSyncIndicator(t("js_ea_saving"), "pending");
         var noteInput = document.getElementById("question-note-input");
         if (noteInput && getActiveItem(getFilteredItems()) === item) {
             item.note = noteInput.value;
@@ -538,7 +552,7 @@
             .then(function (resp) {
                 return resp.json().then(function (data) {
                     if (!resp.ok) {
-                        throw new Error((data && data.detail) || "خطا در ذخیره‌سازی");
+                        throw new Error((data && data.detail) || t("js_ea_toast_save_err"));
                     }
                     return data;
                 });
@@ -552,14 +566,14 @@
                     item.status = data.item.status;
                     state.activeKey = itemKey(item);
                 }
-                setSyncIndicator("ذخیره شد ✓", "saved");
+                setSyncIndicator(t("js_ea_saved"), "saved");
                 if (!silentToast) {
-                    showToast("تحلیل سؤال ذخیره شد", false);
+                    showToast(t("js_ea_toast_saved"), false);
                 }
             })
             .catch(function (err) {
-                setSyncIndicator("خطا در ذخیره", "error");
-                showToast(err.message || "خطا در ذخیره تحلیل", true);
+                setSyncIndicator(t("js_ea_save_error"), "error");
+                showToast(err.message || t("js_ea_toast_save_err"), true);
             });
     }
 
@@ -575,7 +589,7 @@
         var wrong = 0;
         var unanswered = 0;
         var tagCounts = {};
-        state.mistakeTags.forEach(function (t) { tagCounts[t.id] = 0; });
+        state.mistakeTags.forEach(function (tag) { tagCounts[tag.id] = 0; });
 
         var unmasteredItems = [];
         state.items.forEach(function (it) {
@@ -590,10 +604,10 @@
 
         if (statsGrid) {
             var boxes = [
-                { title: "کل سؤالات چالشی", value: toFaDigits(total), cls: "bg-slate-50 border-slate-200 text-slate-900" },
-                { title: "تسلط‌یافته", value: toFaDigits(mastered), cls: "bg-emerald-50 border-emerald-200 text-emerald-700" },
-                { title: "غلط‌ها", value: toFaDigits(wrong), cls: "bg-rose-50 border-rose-200 text-rose-700" },
-                { title: "نزده‌ها", value: toFaDigits(unanswered), cls: "bg-amber-50 border-amber-200 text-amber-800" },
+                { title: t("js_ea_stat_total"), value: fmtDigits(total), cls: "bg-slate-50 border-slate-200 text-slate-900" },
+                { title: t("js_ea_stat_mastered"), value: fmtDigits(mastered), cls: "bg-emerald-50 border-emerald-200 text-emerald-700" },
+                { title: t("js_ea_stat_wrong"), value: fmtDigits(wrong), cls: "bg-rose-50 border-rose-200 text-rose-700" },
+                { title: t("js_ea_stat_unanswered"), value: fmtDigits(unanswered), cls: "bg-amber-50 border-amber-200 text-amber-800" },
             ];
             statsGrid.replaceChildren.apply(statsGrid, boxes.map(function (b) {
                 var card = document.createElement("div");
@@ -611,8 +625,8 @@
         }
 
         if (tagsBreakdown) {
-            var rows = state.mistakeTags.map(function (t) {
-                var count = tagCounts[t.id] || 0;
+            var rows = state.mistakeTags.map(function (tag) {
+                var count = tagCounts[tag.id] || 0;
                 var pct = total > 0 ? Math.round((count / total) * 100) : 0;
                 var rowBtn = document.createElement("button");
                 rowBtn.type = "button";
@@ -621,10 +635,10 @@
                 var topRow = document.createElement("div");
                 topRow.className = "flex items-center justify-between text-xs font-bold text-slate-800";
                 var nameSpan = document.createElement("span");
-                nameSpan.textContent = t.label;
+                nameSpan.textContent = tag.label;
                 var countSpan = document.createElement("span");
                 countSpan.className = "ea-tnum text-indigo-700";
-                countSpan.textContent = toFaDigits(count) + " سؤال";
+                countSpan.textContent = t("js_ea_count_questions", { count: fmtDigits(count) });
                 topRow.appendChild(nameSpan);
                 topRow.appendChild(countSpan);
 
@@ -638,7 +652,7 @@
                 rowBtn.appendChild(topRow);
                 rowBtn.appendChild(track);
                 rowBtn.addEventListener("click", function () {
-                    state.filterTag = t.id;
+                    state.filterTag = tag.id;
                     modal.classList.add("hidden");
                     modal.classList.remove("flex");
                     renderAll();
@@ -652,7 +666,7 @@
             if (!unmasteredItems.length) {
                 var doneMsg = document.createElement("span");
                 doneMsg.className = "text-xs font-semibold text-emerald-700";
-                doneMsg.textContent = "آفرین! تمام سؤالات این کارنامه را مسلط شده‌اید.";
+                doneMsg.textContent = t("js_ea_all_mastered");
                 unmasteredList.replaceChildren(doneMsg);
             } else {
                 var jumpBtns = unmasteredItems.map(function (it) {
@@ -663,7 +677,8 @@
                             ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
                             : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
                     );
-                    jb.textContent = (it.subject_name ? it.subject_name + " — " : "") + "سؤال " + toFaDigits(it.question_number);
+                    var qLabel = t("js_ea_question_n", { num: fmtDigits(it.question_number) });
+                    jb.textContent = (it.subject_name ? it.subject_name + " — " : "") + qLabel;
                     jb.addEventListener("click", function () {
                         state.filterStatus = "all";
                         state.filterSubject = "all";
@@ -741,7 +756,7 @@
                 var active = getActiveItem(getFilteredItems());
                 if (!active) return;
                 active.note = noteInput.value;
-                setSyncIndicator("تغییرات ذخیره نشده...", "pending");
+                setSyncIndicator(t("js_ea_unsaved"), "pending");
                 clearTimeout(state.dirtySaveTimer);
                 state.dirtySaveTimer = setTimeout(function () {
                     persistQuestion(active, true);
@@ -765,7 +780,10 @@
                 active.is_mastered = !active.is_mastered;
                 renderAll();
                 persistQuestion(active, true);
-                showToast(active.is_mastered ? "به سؤالات تسلط‌یافته اضافه شد" : "تسلط لغو شد", false);
+                showToast(
+                    active.is_mastered ? t("js_ea_toast_mastered_on") : t("js_ea_toast_mastered_off"),
+                    false
+                );
             });
         }
 
@@ -815,7 +833,7 @@
                 })
                     .then(function (resp) {
                         return resp.json().then(function (data) {
-                            if (!resp.ok) throw new Error((data && data.detail) || "خطا در حذف");
+                            if (!resp.ok) throw new Error((data && data.detail) || t("js_ea_toast_delete_err"));
                             return data;
                         });
                     })
@@ -823,10 +841,10 @@
                         state.items = state.items.filter(function (it) { return it.id !== active.id; });
                         state.activeKey = null;
                         renderAll();
-                        showToast("سؤال از لیست تحلیل حذف شد", false);
+                        showToast(t("js_ea_toast_deleted"), false);
                     })
                     .catch(function (err) {
-                        showToast(err.message || "خطا در حذف سؤال", true);
+                        showToast(err.message || t("js_ea_toast_delete_err"), true);
                     });
             });
         }
@@ -874,7 +892,7 @@
                 })
                     .then(function (resp) {
                         return resp.json().then(function (data) {
-                            if (!resp.ok) throw new Error((data && data.detail) || "خطا در ثبت شماره سؤالات");
+                            if (!resp.ok) throw new Error((data && data.detail) || t("js_ea_add_error"));
                             return data;
                         });
                     })
@@ -895,13 +913,15 @@
                         state.filterTag = "all";
                         state.reviewOnly = false;
                         renderAll();
-                        var msg = "ثبت شد: " + toFaDigits(data.created || 0) + " سؤال جدید";
-                        if (data.skipped) msg += " (" + toFaDigits(data.skipped) + " تکراری نادیده گرفته شد)";
+                        var msg = t("js_ea_toast_added", { count: fmtDigits(data.created || 0) });
+                        if (data.skipped) {
+                            msg += t("js_ea_toast_skipped_suffix", { count: fmtDigits(data.skipped) });
+                        }
                         showToast(msg, false);
                     })
                     .catch(function (err) {
                         if (errEl) {
-                            errEl.textContent = err.message || "خطا در ثبت شماره سؤالات";
+                            errEl.textContent = err.message || t("js_ea_add_error");
                             errEl.classList.remove("hidden");
                         }
                     });
@@ -917,8 +937,13 @@
             }
             var tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
             if (tag === "input" || tag === "textarea" || tag === "select") return;
-            if (ev.key === "ArrowLeft") navigate(1);
-            else if (ev.key === "ArrowRight") navigate(-1);
+            if (isRtl()) {
+                if (ev.key === "ArrowLeft") navigate(1);
+                else if (ev.key === "ArrowRight") navigate(-1);
+            } else {
+                if (ev.key === "ArrowRight") navigate(1);
+                else if (ev.key === "ArrowLeft") navigate(-1);
+            }
         });
     }
 

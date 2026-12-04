@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import LOCALE_COOKIE_NAME
 from app.core.timezone import now_utc
 from app.models.exam import (
     Exam,
@@ -475,4 +476,97 @@ def test_entry_links_render_on_student_exam_pages(client: TestClient, db_session
     hist_list = client.get("/student/historical-exams")
     assert hist_list.status_code == 200
     assert f"/student/exam-analysis/historical_exam_result/{hist.id}" in hist_list.text
+
+
+def test_exam_analysis_switches_cleanly_between_english_and_persian(client: TestClient, db_session: Session):
+    en_catalog = json.loads(Path("app/locales/en.json").read_text(encoding="utf-8"))
+    fa_catalog = json.loads(Path("app/locales/fa.json").read_text(encoding="utf-8"))
+    assert set(en_catalog.keys()) == set(fa_catalog.keys())
+
+    tpl_text = Path("app/templates/student/exam_analysis/workshop.html").read_text(encoding="utf-8")
+    for m in re.finditer(r"_\(\s*(['\"])(.*?)\1", tpl_text):
+        key = m.group(2)
+        assert key in en_catalog, f"Missing EN key: {key}"
+        assert key in fa_catalog, f"Missing FA key: {key}"
+
+    student = create_student(
+        db_session,
+        username=f"i18n_stu_{uuid.uuid4().hex[:6]}",
+        full_name="Bilingual Student",
+        password="Password123!",
+        grade="12",
+    )
+    hist = HistoricalExamResult(
+        student_id=student.id,
+        exam_name="Mock Exam 1",
+        exam_date=date(2026, 5, 10),
+        grade="12",
+    )
+    db_session.add(hist)
+    db_session.flush()
+    db_session.add(
+        HistoricalExamSubjectResult(
+            historical_exam_result_id=hist.id,
+            subject_name="Physics",
+            percentage=72.0,
+        )
+    )
+    db_session.commit()
+
+    token, sess = create_session(db_session, student)
+    client.cookies.set(SESSION_COOKIE_NAME, token)
+
+    # 1. English mode
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
+    resp_en = client.get(f"/student/exam-analysis/historical_exam_result/{hist.id}")
+    assert resp_en.status_code == 200
+    assert 'lang="en" dir="ltr"' in resp_en.text
+    assert "Log Wrong or Unanswered Question Numbers" in resp_en.text
+    assert "My Analysis Report" in resp_en.text
+    assert "Save Analysis" in resp_en.text
+    # Ensure NO Persian characters leaked in Exam Analysis workshop root, summary modal, workspace JSON, or js_ea_* client keys
+    ea_root_match = re.search(r'(<div id="exam-analysis-root".*?)<footer', resp_en.text, re.DOTALL)
+    assert ea_root_match is not None
+    assert re.search(r"[\u0600-\u06FF]", ea_root_match.group(1)) is None
+
+    client_i18n_match = re.search(
+        r'<script[^>]*id="valhalla-i18n-data"[^>]*>(.*?)</script>',
+        resp_en.text,
+        re.DOTALL,
+    )
+    assert client_i18n_match is not None
+    client_i18n = json.loads(client_i18n_match.group(1))
+    assert client_i18n["js_ea_filter_wrong"] == "Wrong"
+    assert client_i18n["js_ea_mark_mastered"] == "Mark Mastered ✓"
+    for k, v in client_i18n.items():
+        if k.startswith(("js_ea_", "ea_")):
+            assert re.search(r"[\u0600-\u06FF]", v) is None, f"Persian char in EN client key {k}: {v}"
+
+    ws_en = _extract_embedded_workspace(resp_en.text)
+    assert ws_en["locale"] == "en"
+    assert ws_en["mistake_tags"][0]["label"] == "Calculation Mistake"
+    assert ws_en["exam_meta"]["back_label"] == "Back to Historical Exams"
+
+    # Validation errors must also return in English when locale is en
+    bad_add_en = client.post(
+        f"/student/exam-analysis/historical_exam_result/{hist.id}/questions/add",
+        headers={"X-CSRF-Token": sess.csrf_token},
+        json={"question_numbers": "", "question_status": "wrong"},
+    )
+    assert bad_add_en.status_code == 400
+    assert bad_add_en.json()["detail"] == "Please enter at least one valid question number."
+
+    # 2. Persian mode
+    client.cookies.set(LOCALE_COOKIE_NAME, "fa")
+    resp_fa = client.get(f"/student/exam-analysis/historical_exam_result/{hist.id}")
+    assert resp_fa.status_code == 200
+    assert 'lang="fa" dir="rtl"' in resp_fa.text
+    assert "ثبت شماره سؤالات غلط یا نزده" in resp_fa.text
+    assert "کارنامه تحلیل من" in resp_fa.text
+
+    ws_fa = _extract_embedded_workspace(resp_fa.text)
+    assert ws_fa["locale"] == "fa"
+    assert ws_fa["mistake_tags"][0]["label"] == "بی‌دقتی محاسباتی"
+    assert ws_fa["exam_meta"]["back_label"] == "بازگشت به سوابق آزمون"
+
 

@@ -1,5 +1,5 @@
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -13,6 +13,7 @@ from app.core.dependencies import (
     require_student,
     verify_csrf_token,
 )
+from app.core.i18n import get_locale_from_request, translate
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
@@ -62,12 +63,14 @@ def get_exam_analysis_workshop(
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
+    locale = get_locale_from_request(request)
     try:
         payload = build_analysis_workspace_payload(
             db=db,
             student=current_user,
             source_type=source_type,
             source_id=source_id,
+            locale=locale,
         )
     except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
         _raise_http_error(exc)
@@ -85,15 +88,17 @@ def get_exam_analysis_workshop(
 
 @router.post("/{source_type}/{source_id}/questions/save")
 def post_save_question_analysis(
+    request: Request,
     source_type: str,
     source_id: uuid.UUID,
     payload=Depends(get_json_or_form),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    locale = get_locale_from_request(request)
     body, form_data, json_err = payload
     if json_err:
-        return JSONResponse(status_code=400, content={"detail": "ساختار JSON نامعتبر است."})
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
 
     data: Dict[str, Any]
     if isinstance(body, dict):
@@ -102,7 +107,7 @@ def post_save_question_analysis(
         data = dict(form_data)
         data["mistake_tags"] = form_data.getlist("mistake_tags")
     else:
-        return JSONResponse(status_code=400, content={"detail": "بدنه درخواست نامعتبر است."})
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
 
     analysis_id: Optional[uuid.UUID] = None
     raw_analysis_id = data.get("analysis_id")
@@ -110,7 +115,7 @@ def post_save_question_analysis(
         try:
             analysis_id = uuid.UUID(str(raw_analysis_id).strip())
         except ValueError:
-            return JSONResponse(status_code=400, content={"detail": "شناسه تحلیل نامعتبر است."})
+            return JSONResponse(status_code=400, content={"detail": translate("ea_err_item_not_found", locale=locale)})
 
     raw_tags = data.get("mistake_tags")
     if isinstance(raw_tags, str):
@@ -136,6 +141,7 @@ def post_save_question_analysis(
             subject_name_raw=data.get("subject_name"),
             question_status=raw_status,
             analysis_id=analysis_id,
+            locale=locale,
         )
         return JSONResponse(status_code=200, content={"status": "ok", "item": saved_item})
     except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
@@ -145,15 +151,17 @@ def post_save_question_analysis(
 
 @router.post("/{source_type}/{source_id}/questions/add")
 def post_add_manual_questions(
+    request: Request,
     source_type: str,
     source_id: uuid.UUID,
     payload=Depends(get_json_or_form),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    locale = get_locale_from_request(request)
     body, form_data, json_err = payload
     if json_err:
-        return JSONResponse(status_code=400, content={"detail": "ساختار JSON نامعتبر است."})
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
 
     data: Dict[str, Any]
     if isinstance(body, dict):
@@ -162,7 +170,7 @@ def post_add_manual_questions(
         data = dict(form_data)
         data["mistake_tags"] = form_data.getlist("mistake_tags")
     else:
-        return JSONResponse(status_code=400, content={"detail": "بدنه درخواست نامعتبر است."})
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
 
     raw_tags = data.get("mistake_tags")
     if isinstance(raw_tags, str):
@@ -182,6 +190,7 @@ def post_add_manual_questions(
             subject_name_raw=data.get("subject_name"),
             mistake_tags=raw_tags,
             note=data.get("note"),
+            locale=locale,
         )
         return JSONResponse(status_code=200, content={"status": "ok", **res})
     except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
@@ -191,12 +200,14 @@ def post_add_manual_questions(
 
 @router.post("/{source_type}/{source_id}/questions/{analysis_id}/delete")
 def post_delete_manual_question(
+    request: Request,
     source_type: str,
     source_id: uuid.UUID,
     analysis_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    locale = get_locale_from_request(request)
     try:
         delete_manual_analysis_question(
             db=db,
@@ -204,6 +215,7 @@ def post_delete_manual_question(
             source_type=source_type,
             source_id=source_id,
             analysis_id=analysis_id,
+            locale=locale,
         )
         return JSONResponse(status_code=200, content={"status": "ok"})
     except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
