@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,8 @@ from app.core.dependencies import (
     require_tutor,
     verify_csrf_token,
 )
+from app.core.security import resolve_safe_prefixed_redirect
+from app.core.storage import build_safe_attachment_response
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
@@ -892,10 +894,11 @@ async def post_download_database_snapshot(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
-    return FileResponse(
-        path=str(dump_path),
-        filename=filename,
+    return build_safe_attachment_response(
+        dump_path,
+        filename,
         media_type="application/octet-stream",
+        force_download=True,
         background=BackgroundTask(_safe_unlink_file, dump_path),
     )
 
@@ -1181,11 +1184,7 @@ def post_tutor_telegram_connect(
         generate_student_telegram_link,
     )
 
-    fallback = (
-        next_url
-        if (next_url and next_url.startswith("/tutor/"))
-        else "/tutor/settings/telegram"
-    )
+    fallback = resolve_safe_prefixed_redirect(next_url, "/tutor/", "/tutor/settings/telegram")
     try:
         ensure_telegram_webhook_for_request(db, request)
         deep_link = generate_student_telegram_link(db, current_user)
@@ -1219,11 +1218,7 @@ def post_tutor_telegram_preferences(
         ),
         notify_messages=tg_notify_messages in ("1", "true", "on", "yes"),
     )
-    fallback = (
-        next_url
-        if (next_url and next_url.startswith("/tutor/"))
-        else "/tutor/settings/telegram"
-    )
+    fallback = resolve_safe_prefixed_redirect(next_url, "/tutor/", "/tutor/settings/telegram")
     return RedirectResponse(
         url=f"{fallback}?msg={quote('Telegram notification preferences saved.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
@@ -1239,11 +1234,7 @@ def post_tutor_telegram_test(
     from app.services.telegram_service import send_test_student_telegram
 
     ok, feedback = send_test_student_telegram(db, current_user)
-    fallback = (
-        next_url
-        if (next_url and next_url.startswith("/tutor/"))
-        else "/tutor/settings/telegram"
-    )
+    fallback = resolve_safe_prefixed_redirect(next_url, "/tutor/", "/tutor/settings/telegram")
     param = "msg" if ok else "err"
     return RedirectResponse(
         url=f"{fallback}?{param}={quote(feedback, safe='')}",
@@ -1260,11 +1251,7 @@ def post_tutor_telegram_disconnect(
     from app.services.telegram_service import disconnect_student_telegram
 
     disconnect_student_telegram(db, current_user)
-    fallback = (
-        next_url
-        if (next_url and next_url.startswith("/tutor/"))
-        else "/tutor/settings/telegram"
-    )
+    fallback = resolve_safe_prefixed_redirect(next_url, "/tutor/", "/tutor/settings/telegram")
     return RedirectResponse(
         url=f"{fallback}?msg={quote('Telegram bot disconnected.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
@@ -1279,11 +1266,7 @@ def post_tutor_telegram_sync_webhook(
 ):
     from app.services.telegram_service import ensure_telegram_webhook_for_request
 
-    fallback = (
-        next_url
-        if (next_url and next_url.startswith("/tutor/"))
-        else "/tutor/settings/telegram"
-    )
+    fallback = resolve_safe_prefixed_redirect(next_url, "/tutor/", "/tutor/settings/telegram")
     ok = ensure_telegram_webhook_for_request(db, request, force=True)
     if ok:
         return RedirectResponse(

@@ -1,12 +1,12 @@
 import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_session, get_current_user, require_student, verify_csrf_token
-from app.core.storage import get_absolute_file_path
+from app.core.storage import build_safe_attachment_response, get_absolute_file_path
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
@@ -61,8 +61,9 @@ def download_student_report_card(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Report card file not found on disk.")
 
-    return FileResponse(
-        path=str(abs_path),
-        filename=res.report_card_file_name or "report_card.pdf",
+    return build_safe_attachment_response(
+        abs_path,
+        res.report_card_file_name or "report_card.pdf",
+        force_download=True,
     )
 

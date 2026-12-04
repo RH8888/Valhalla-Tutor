@@ -15,6 +15,7 @@ from starlette import status as http_status
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.core.rate_limit import is_trusted_proxy
 from app.core.db_runtime import is_migration_in_progress
 from app.routers import (
     analytics,
@@ -267,6 +268,23 @@ def _get_error_title(status_code: int, locale: str) -> str:
     return translate(raw_title, locale=locale) if locale == "fa" else raw_title
 
 
+def _is_https_request(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if fwd_proto != "https":
+        return False
+    raw_peer = (request.client.host if request.client else "").strip()
+    if raw_peer == "testclient" and os.getenv("PYTEST_CURRENT_TEST"):
+        return True
+    try:
+        import ipaddress
+        peer_ip = ipaddress.ip_address(raw_peer.split("%")[0].strip("[]"))
+        return is_trusted_proxy(peer_ip)
+    except ValueError:
+        return False
+
+
 def _build_html_error_response(
     request: Request,
     *,
@@ -311,7 +329,7 @@ def _build_html_error_response(
                 max_age=30,
                 httponly=False,
                 samesite="lax",
-                secure=(request.url.scheme == "https"),
+                secure=_is_https_request(request),
                 path="/",
             )
             return redirect_resp
@@ -691,7 +709,7 @@ def set_language(
 ):
     from fastapi.responses import JSONResponse
     from app.core.i18n import DEFAULT_LOCALE, LOCALE_COOKIE_NAME, SUPPORTED_LOCALES
-    from app.routers.tutor import is_safe_redirect_url
+    from app.core.security import is_safe_redirect_url
 
     if lang not in SUPPORTED_LOCALES:
         lang = DEFAULT_LOCALE
@@ -709,6 +727,7 @@ def set_language(
         max_age=31536000,
         httponly=False,
         samesite="lax",
+        secure=_is_https_request(request),
         path="/",
     )
     return response

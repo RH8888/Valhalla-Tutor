@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import uuid
 from typing import List, Optional
-from urllib.parse import quote
 
 from fastapi import HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -11,8 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import (
     FilePathTraversalError,
+    build_safe_attachment_response,
     delete_stored_file,
     get_absolute_file_path,
+    safe_ascii_download_filename,
     save_chat_attachment,
 )
 from app.models.user import User
@@ -111,13 +112,7 @@ def handle_chat_send(
 
 def _safe_ascii_filename(filename: str) -> str:
     """Return an ASCII-safe fallback filename preserving extension for RFC 6266 headers."""
-    cleaned = "".join(
-        ch if (32 <= ord(ch) < 127 and ch not in ('"', "\\", "/", "\r", "\n")) else "_"
-        for ch in (filename or "attachment")
-    ).strip(" .")
-    if not cleaned:
-        return "attachment"
-    return cleaned[:150]
+    return safe_ascii_download_filename(filename)
 
 
 def build_attachment_download_response(
@@ -145,23 +140,13 @@ def build_attachment_download_response(
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment file missing on disk.")
 
-    if force_download or msg.attachment_kind not in ("image", "voice"):
-        disp_type = "attachment"
-    else:
-        disp_type = "inline"
-
-    orig_name = msg.attachment_name or file_path.name
-    ascii_name = _safe_ascii_filename(orig_name)
-    encoded_name = quote(orig_name, safe="")
-    headers = {
-        "Content-Disposition": f'{disp_type}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=3600",
-    }
-    return FileResponse(
-        path=str(file_path),
+    should_attach = bool(force_download or msg.attachment_kind not in ("image", "voice"))
+    return build_safe_attachment_response(
+        file_path,
+        msg.attachment_name or file_path.name,
         media_type=msg.attachment_mime or "application/octet-stream",
-        headers=headers,
+        force_download=should_attach,
+        cache_control="private, max-age=3600",
     )
 
 

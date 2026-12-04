@@ -45,6 +45,7 @@ env/
 htmlcov/
 tests/
 docs/
+api-1.json
 
 # Logs and temporary files
 *.log

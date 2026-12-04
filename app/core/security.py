@@ -1,7 +1,8 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta
-from typing import Tuple
+from typing import Optional, Tuple
+from urllib.parse import unquote, urlsplit
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -53,4 +54,71 @@ def get_session_lifetime(*, remember_me: bool = True) -> timedelta:
 def calculate_session_expiry(created_at: datetime, *, remember_me: bool = True) -> datetime:
     """Calculate fixed (non-rolling) session expiration timestamp from login time."""
     return created_at + get_session_lifetime(remember_me=remember_me)
+
+
+def is_safe_redirect_url(url: Optional[str]) -> bool:
+    """Validate that redirect destination is a safe local application path."""
+    if not url or not isinstance(url, str):
+        return False
+
+    url = url.strip()
+    if not url:
+        return False
+
+    if any(ord(c) < 32 or ord(c) == 127 for c in url):
+        return False
+
+    if "\\" in url:
+        return False
+
+    try:
+        unquoted = unquote(url)
+    except Exception:
+        return False
+
+    if "\\" in unquoted:
+        return False
+
+    if not url.startswith("/") or url.startswith("//"):
+        return False
+
+    if not unquoted.startswith("/") or unquoted.startswith("//"):
+        return False
+
+    try:
+        parsed = urlsplit(url)
+        parsed_unquoted = urlsplit(unquoted)
+    except Exception:
+        return False
+
+    if parsed.scheme or parsed_unquoted.scheme:
+        return False
+
+    if parsed.netloc or parsed_unquoted.netloc:
+        return False
+
+    if not parsed.path.startswith("/") or parsed.path.startswith("//"):
+        return False
+
+    if not parsed_unquoted.path.startswith("/") or parsed_unquoted.path.startswith("//"):
+        return False
+
+    return True
+
+
+def resolve_safe_prefixed_redirect(
+    next_url: Optional[str],
+    required_prefix: str,
+    default_url: str,
+) -> str:
+    """Return a validated local path starting with `required_prefix` (without query/fragment injection)."""
+    if not next_url or not isinstance(next_url, str):
+        return default_url
+    cleaned = next_url.strip()
+    if not is_safe_redirect_url(cleaned):
+        return default_url
+    parsed = urlsplit(cleaned)
+    if not parsed.path.startswith(required_prefix) or parsed.query or parsed.fragment:
+        return default_url
+    return parsed.path
 

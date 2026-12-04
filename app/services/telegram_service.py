@@ -389,6 +389,38 @@ async def send_telegram_message_async(
         return False, sanitize_telegram_error(str(exc), bot_token)
 
 
+def _write_notification_log_row(
+    target_db: Session,
+    *,
+    user_id: uuid.UUID,
+    event_type: str,
+    idempotency_key: str,
+    status_val: str,
+    clean_err: Optional[str],
+) -> None:
+    key = idempotency_key[:160]
+    existing = target_db.execute(
+        select(TelegramNotificationLog).where(
+            TelegramNotificationLog.idempotency_key == key
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        existing.status = status_val
+        existing.error_message = clean_err
+        existing.created_at = now_utc()
+    else:
+        target_db.add(
+            TelegramNotificationLog(
+                user_id=user_id,
+                event_type=event_type[:64],
+                idempotency_key=key,
+                status=status_val,
+                error_message=clean_err,
+                created_at=now_utc(),
+            )
+        )
+
+
 def _persist_notification_log(
     db: Session,
     *,
@@ -398,33 +430,50 @@ def _persist_notification_log(
     status_val: str,
     error_message: Optional[str] = None,
 ) -> None:
+    clean_err = sanitize_telegram_error(error_message)[:500] if error_message else None
+    bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+
+    # On PostgreSQL outside advisory-locked workers, isolate log writes in their own
+    # short session so any DB/IntegrityError never rolls back caller billing/chat writes.
+    if dialect_name == "postgresql" and not db.info.get("_advisory_lock_held"):
+        iso_db = Session(bind=bind, autocommit=False, autoflush=False)
+        try:
+            _write_notification_log_row(
+                iso_db,
+                user_id=user_id,
+                event_type=event_type,
+                idempotency_key=idempotency_key,
+                status_val=status_val,
+                clean_err=clean_err,
+            )
+            iso_db.commit()
+        except IntegrityError:
+            iso_db.rollback()
+        except Exception as exc:
+            iso_db.rollback()
+            logger.debug("Non-fatal error saving TelegramNotificationLog: %s", sanitize_telegram_error(str(exc)))
+        finally:
+            iso_db.close()
+        return
+
+    has_pending_caller_writes = bool(db.new or db.dirty or db.deleted)
     try:
-        existing = db.execute(
-            select(TelegramNotificationLog).where(
-                TelegramNotificationLog.idempotency_key == idempotency_key
+        with db.begin_nested():
+            _write_notification_log_row(
+                db,
+                user_id=user_id,
+                event_type=event_type,
+                idempotency_key=idempotency_key,
+                status_val=status_val,
+                clean_err=clean_err,
             )
-        ).scalar_one_or_none()
-        clean_err = sanitize_telegram_error(error_message)[:500] if error_message else None
-        if existing is not None:
-            existing.status = status_val
-            existing.error_message = clean_err
-            existing.created_at = now_utc()
-        else:
-            db.add(
-                TelegramNotificationLog(
-                    user_id=user_id,
-                    event_type=event_type[:64],
-                    idempotency_key=idempotency_key[:160],
-                    status=status_val,
-                    error_message=clean_err,
-                    created_at=now_utc(),
-                )
-            )
-        db.commit()
+            db.flush()
+        if not has_pending_caller_writes:
+            db.commit()
     except IntegrityError:
-        db.rollback()
+        pass
     except Exception as exc:
-        db.rollback()
         logger.debug("Non-fatal error saving TelegramNotificationLog: %s", sanitize_telegram_error(str(exc)))
 
 
@@ -1048,6 +1097,7 @@ def handle_telegram_webhook_update(
     raw_text = (msg_obj.get("text") or "").strip()
 
     def _reply(reply_text: str) -> None:
+        release_db_connection(db)
         run_telegram_coro(send_telegram_message_async(bot_token, chat_id, reply_text))
 
     parts = raw_text.split(maxsplit=1)
@@ -1057,12 +1107,12 @@ def handle_telegram_webhook_update(
     if cmd == "/start":
         if arg.startswith("link_"):
             link_token = arg[5:].strip()
-            target_user = (
-                db.execute(select(User).where(User.telegram_link_token == link_token))
-                .scalar_one_or_none()
-                if link_token
-                else None
-            )
+            target_user: Optional[User] = None
+            if len(link_token) >= 16:
+                tok_stmt = select(User).where(User.telegram_link_token == link_token)
+                if db.bind is not None and db.bind.dialect.name == "postgresql":
+                    tok_stmt = tok_stmt.with_for_update()
+                target_user = db.execute(tok_stmt).scalar_one_or_none()
             now = now_utc()
             exp_utc = (
                 to_utc(target_user.telegram_link_token_expires_at)
@@ -1070,6 +1120,11 @@ def handle_telegram_webhook_update(
                 else None
             )
             if target_user is None or exp_utc is None or now >= exp_utc:
+                if target_user is not None:
+                    # Burn expired single-use token safely
+                    target_user.telegram_link_token = None
+                    target_user.telegram_link_token_expires_at = None
+                    db.commit()
                 _reply(
                     "❌ لینک اتصال نامعتبر یا منقضی شده است.\n"
                     "لطفاً وارد پنل خود در Valhalla Tutor شوید و لینک اتصال جدید بسازید."
@@ -1082,8 +1137,17 @@ def handle_telegram_webhook_update(
             target_user.telegram_linked_at = now
             target_user.telegram_link_token = None
             target_user.telegram_link_token_expires_at = None
-            db.commit()
-            if target_user.role == UserRole.TUTOR:
+            target_role = target_user.role
+            target_user_id = target_user.id
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                _reply(
+                    "⚠️ خطا در ثبت اتصال هم‌زمان تلگرام رخ داد. لطفاً یک بار دیگر تلاش کنید."
+                )
+                return {"ok": True, "handled": True, "linked": False, "reason": "conflict"}
+            if target_role == UserRole.TUTOR:
                 _reply(
                     "✅ حساب تلگرام شما با موفقیت به پنل مدرس Valhalla Tutor متصل شد. "
                     "از این پس اعلان پرداخت‌های شهریه و پیام‌های دانش‌آموزان برای شما ارسال خواهد شد."
@@ -1093,7 +1157,7 @@ def handle_telegram_webhook_update(
                     "✅ حساب تلگرام شما با موفقیت به پنل دانش‌آموزی Valhalla Tutor متصل شد. "
                     "از این پس اطلاع‌رسانی‌های شهریه، برنامه مطالعاتی و آزمون‌ها برای شما ارسال خواهد شد."
                 )
-            return {"ok": True, "handled": True, "linked": True, "user_id": str(target_user.id)}
+            return {"ok": True, "handled": True, "linked": True, "user_id": str(target_user_id)}
 
         _reply(
             "👋 سلام! برای اتصال خودکار ربات به حساب Valhalla Tutor، "

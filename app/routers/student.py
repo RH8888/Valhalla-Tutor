@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_session, get_current_user, require_student, verify_csrf_token
+from app.core.security import resolve_safe_prefixed_redirect
 from app.core.templates import templates
 from app.models.plan import PlanAssignment, PlanStatus
 from app.models.session import UserSession
@@ -615,7 +616,7 @@ def post_student_telegram_connect(
         generate_student_telegram_link,
     )
 
-    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    fallback = resolve_safe_prefixed_redirect(next_url, "/student/", "/student/sessions")
     try:
         ensure_telegram_webhook_for_request(db, request)
         deep_link = generate_student_telegram_link(db, current_user)
@@ -645,7 +646,7 @@ def post_student_telegram_preferences(
         notify_academic=tg_notify_academic in ("1", "true", "on", "yes"),
         notify_messages=tg_notify_messages in ("1", "true", "on", "yes"),
     )
-    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    fallback = resolve_safe_prefixed_redirect(next_url, "/student/", "/student/sessions")
     return RedirectResponse(
         url=f"{fallback}?msg={quote('Telegram notification preferences saved.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
@@ -661,7 +662,7 @@ def post_student_telegram_test(
     from app.services.telegram_service import send_test_student_telegram
 
     ok, feedback = send_test_student_telegram(db, current_user)
-    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    fallback = resolve_safe_prefixed_redirect(next_url, "/student/", "/student/sessions")
     param = "msg" if ok else "err"
     return RedirectResponse(
         url=f"{fallback}?{param}={quote(feedback, safe='')}",
@@ -678,7 +679,7 @@ def post_student_telegram_disconnect(
     from app.services.telegram_service import disconnect_student_telegram
 
     disconnect_student_telegram(db, current_user)
-    fallback = next_url if (next_url and next_url.startswith("/student/")) else "/student/sessions"
+    fallback = resolve_safe_prefixed_redirect(next_url, "/student/", "/student/sessions")
     return RedirectResponse(
         url=f"{fallback}?msg={quote('Telegram bot disconnected.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,

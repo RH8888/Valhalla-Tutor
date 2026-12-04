@@ -785,18 +785,15 @@ def download_tutor_exam_report_card(
     if not result.report_card_file_path:
         raise HTTPException(status_code=404, detail="No report card attachment uploaded.")
 
-    from app.core.storage import get_absolute_file_path
+    from app.core.storage import build_safe_attachment_response, get_absolute_file_path
     abs_path = get_absolute_file_path(result.report_card_file_path)
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Report card file not found on disk.")
 
-    import mimetypes
-    from fastapi.responses import FileResponse
-    media_type, _ = mimetypes.guess_type(str(abs_path))
-    return FileResponse(
-        path=str(abs_path),
-        filename=result.report_card_file_name or "report_card.pdf",
-        media_type=media_type or "application/octet-stream",
+    return build_safe_attachment_response(
+        abs_path,
+        result.report_card_file_name or "report_card.pdf",
+        force_download=True,
     )
 
 

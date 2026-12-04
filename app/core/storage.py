@@ -3,8 +3,10 @@ import os
 import re
 import uuid
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import quote
 from fastapi import HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 
 from app.core.config import settings
 
@@ -308,4 +310,59 @@ def delete_stored_file(relative_path: Optional[str]) -> None:
             target.unlink()
     except (OSError, ValueError, FilePathTraversalError):
         pass
+
+
+_ACTIVE_SCRIPT_EXTENSIONS = {".svg", ".html", ".htm", ".xhtml", ".js", ".mjs", ".xml"}
+
+
+def safe_ascii_download_filename(filename: Optional[str]) -> str:
+    """Return an ASCII-safe fallback filename preserving extension for RFC 6266 headers."""
+    cleaned = "".join(
+        ch if (32 <= ord(ch) < 127 and ch not in ('"', "\\", "/", "\r", "\n")) else "_"
+        for ch in (filename or "attachment")
+    ).strip(" .")
+    if not cleaned:
+        return "attachment"
+    return cleaned[:150]
+
+
+def build_safe_attachment_response(
+    file_path: Path,
+    download_name: Optional[str],
+    *,
+    media_type: Optional[str] = None,
+    force_download: bool = True,
+    cache_control: Optional[str] = "private, no-store",
+    background: Any = None,
+) -> FileResponse:
+    """
+    Build a hardened FileResponse with Content-Disposition and X-Content-Type-Options: nosniff,
+    forcing attachment download and opaque MIME type for active script/SVG extensions.
+    """
+    orig_name = (download_name or file_path.name or "attachment").strip() or "attachment"
+    ascii_name = safe_ascii_download_filename(orig_name)
+    encoded_name = quote(orig_name, safe="")
+    ext = os.path.splitext(orig_name)[1].lower() or os.path.splitext(file_path.name)[1].lower()
+
+    is_active_web = ext in _ACTIVE_SCRIPT_EXTENSIONS
+    disp_type = "attachment" if (force_download or is_active_web) else "inline"
+    resolved_mime = (
+        "application/octet-stream"
+        if is_active_web
+        else (media_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream")
+    )
+
+    headers: Dict[str, str] = {
+        "Content-Disposition": f'{disp_type}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+        "X-Content-Type-Options": "nosniff",
+    }
+    if cache_control:
+        headers["Cache-Control"] = cache_control
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=resolved_mime,
+        headers=headers,
+        background=background,
+    )
 

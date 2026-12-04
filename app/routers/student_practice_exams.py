@@ -2,7 +2,7 @@ import uuid
 from urllib.parse import quote
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,7 +13,7 @@ from app.core.dependencies import (
     require_student,
     verify_csrf_token,
 )
-from app.core.storage import get_absolute_file_path
+from app.core.storage import build_safe_attachment_response, get_absolute_file_path
 from app.core.templates import templates
 from app.core.timezone import now_utc
 from app.models.practice_exam import PracticeExamBooklet, StudentPracticeAttempt
@@ -163,10 +163,11 @@ def download_student_practice_booklet(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Booklet file not found on disk.")
 
-    return FileResponse(
-        path=str(abs_path),
-        filename=booklet.pdf_file_name,
+    return build_safe_attachment_response(
+        abs_path,
+        booklet.pdf_file_name,
         media_type="application/pdf",
+        force_download=True,
     )
 
 
@@ -637,8 +638,9 @@ def download_student_solution_pdf(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Solutions PDF file not found on disk.")
 
-    return FileResponse(
-        path=str(abs_path),
-        filename=exam.solution_pdf_name or "solutions.pdf",
+    return build_safe_attachment_response(
+        abs_path,
+        exam.solution_pdf_name or "solutions.pdf",
         media_type="application/pdf",
+        force_download=True,
     )

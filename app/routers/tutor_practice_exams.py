@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, File, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,6 +12,7 @@ from app.core.storage import (
     BOOKLET_ALLOWED_EXTENSIONS,
     BOOKLET_ALLOWED_MIMES,
     BOOKLET_MAX_SIZE_BYTES,
+    build_safe_attachment_response,
     get_absolute_file_path,
     save_uploaded_file,
 )
@@ -374,10 +375,11 @@ def download_tutor_solution_pdf(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Solutions PDF file not found on disk.")
 
-    return FileResponse(
-        path=str(abs_path),
-        filename=exam.solution_pdf_name or "solutions.pdf",
+    return build_safe_attachment_response(
+        abs_path,
+        exam.solution_pdf_name or "solutions.pdf",
         media_type="application/pdf",
+        force_download=True,
     )
 
 
@@ -486,10 +488,11 @@ def download_practice_booklet(
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="Booklet PDF file not found on disk.")
 
-    return FileResponse(
-        path=str(abs_path),
-        filename=booklet.pdf_file_name,
+    return build_safe_attachment_response(
+        abs_path,
+        booklet.pdf_file_name,
         media_type="application/pdf",
+        force_download=True,
     )
 
 

@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from fastapi import Request, Response, status
 from fastapi.responses import RedirectResponse
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -310,7 +311,7 @@ def get_two_factor_context(
         try:
             from app.services.qr_svg import render_qr_svg
 
-            pending_qr_svg = render_qr_svg(pending_uri, border=4)
+            pending_qr_svg = Markup(render_qr_svg(pending_uri, border=4))
         except Exception:
             pending_qr_svg = None
     return {
