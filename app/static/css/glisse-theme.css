@@ -246,6 +246,8 @@ html[data-vt-liquid-glass="on"][data-theme] .vt-shell-bg {
 
 /* Top navigation bar & mobile navigation drawer */
 html[data-vt-liquid-glass="on"] body > nav {
+    position: relative;
+    z-index: 40;
     background-color: var(--lg-glass-bar) !important;
     border-bottom: 1px solid var(--lg-edge) !important;
     border-top: 3px solid var(--lg-fill) !important;
@@ -281,6 +283,12 @@ html[data-vt-liquid-glass="on"] #mobile-menu {
         var(--lg-shadow) !important;
 }
 
+html[data-vt-liquid-glass="on"] body > main {
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+}
+
 /* Top-level floating cards, banners, and workspace panels */
 html[data-vt-liquid-glass="on"] main > div > :is(.rounded-xl, .rounded-2xl, .rounded-3xl).border:not(#runner_form):not(#advance_locked_form),
 html[data-vt-liquid-glass="on"] main > div > section.border,
@@ -314,6 +322,8 @@ html[data-vt-liquid-glass="on"] [data-billing-panel] > .lg\:col-span-6 {
 /* Modals & Dialogs */
 html[data-vt-liquid-glass="on"] #vt-error-modal > div,
 html[data-vt-liquid-glass="on"] #new-chat-modal > div,
+html[data-vt-liquid-glass="on"] #add-task-modal > div,
+html[data-vt-liquid-glass="on"] #edit-task-modal > div,
 html[data-vt-liquid-glass="on"] #modal-container > div {
     background-color: var(--lg-surface-sheet) !important;
     border-color: var(--lg-edge) !important;

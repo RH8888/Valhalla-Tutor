@@ -6,7 +6,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from starlette.responses import Response
 
-from app.core.timezone import to_local
+from app.core.timezone import now_utc, to_local
 from app.core.i18n import (
     format_jalali,
     get_client_translations,
@@ -92,7 +92,7 @@ def format_chat_time(context: Any, dt: Optional[datetime], tz_name: Optional[str
     if not dt:
         return ""
     local = to_local(dt, tz_name)
-    now_local = to_local(datetime.now(), tz_name)
+    now_local = to_local(now_utc(), tz_name)
     if jinja_get_locale(context) == "fa":
         time_str = to_persian_digits(local.strftime("%H:%M"))
         if local.date() == now_local.date():

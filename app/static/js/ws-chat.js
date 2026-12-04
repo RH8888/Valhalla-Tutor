@@ -238,6 +238,7 @@
 
     function connectWebSocket() {
         if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         var cfg = getActiveConfig();
         var visParam = (!document.visibilityState || document.visibilityState === 'visible') ? '1' : '0';
@@ -311,16 +312,26 @@
             }
         });
 
-        ws.addEventListener('close', function () {
+        ws.addEventListener('close', function (evt) {
+            ws = null;
             stopHeartbeat();
+            var code = evt && typeof evt.code === 'number' ? evt.code : 0;
+            if (code === 1000 || code === 1008 || code === 4401 || code === 4403) {
+                return;
+            }
             scheduleReconnect();
         });
 
         ws.addEventListener('error', function () {
             stopHeartbeat();
-            try { ws.close(); } catch (e) {}
+            try { if (ws) ws.close(); } catch (e) {}
         });
     }
+
+    window.addEventListener('online', function () {
+        reconnectAttempt = 0;
+        connectWebSocket();
+    });
 
     document.addEventListener('visibilitychange', function () {
         sendPresence();

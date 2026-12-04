@@ -153,6 +153,18 @@ class Invoice(Base):
             postgresql_where=text("status IN ('pending', 'overdue') AND unique_offset > 0"),
             sqlite_where=text("status IN ('pending', 'overdue') AND unique_offset > 0"),
         ),
+        Index(
+            "uq_invoices_zibal_track_id_not_null",
+            "zibal_track_id",
+            unique=True,
+            postgresql_where=text("zibal_track_id IS NOT NULL"),
+            sqlite_where=text("zibal_track_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_invoices_status_due_date",
+            "status",
+            "due_date",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

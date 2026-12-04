@@ -212,200 +212,7 @@
             </tbody>
         </table>
     </div>
-
-    <!-- Add Task Modal (Optimized for Mobile & iPad) -->
-    <div id="add-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4">
-        <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
-            <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
-                <div>
-                    <h3 class="text-base sm:text-lg font-black text-slate-900" id="modal-title">{{ _('add_study_task_title') }}</h3>
-                    <p class="text-xs text-slate-500 mt-0.5" id="modal-subtitle">{{ _('add_study_task_subtitle') }}</p>
-                </div>
-                <button type="button" onclick="closeAddTaskModal()" class="text-slate-400 hover:text-slate-600 text-2xl p-1 rounded-lg leading-none min-h-[44px] min-w-[44px] flex items-center justify-center">&times;</button>
-            </div>
-
-            <!-- Task Type Tabs -->
-            <div class="px-4 sm:px-6 pt-4">
-                <div class="flex rounded-xl bg-slate-100 p-1 gap-1 text-xs font-bold text-slate-600">
-                    <button type="button" id="tab-btn-video" onclick="switchTaskTab('VIDEO')"
-                        class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition bg-white text-indigo-700 shadow-xs flex items-center justify-center gap-1">
-                        <span>🎥</span>
-                        <span>{{ _('video_course_tab') }}</span>
-                    </button>
-                    <button type="button" id="tab-btn-test" onclick="switchTaskTab('TEST')"
-                        class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1">
-                        <span>📝</span>
-                        <span>{{ _('book_tests_tab') }}</span>
-                    </button>
-                    <button type="button" id="tab-btn-custom" onclick="switchTaskTab('CUSTOM')"
-                        class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1">
-                        <span>📌</span>
-                        <span>{{ _('custom_task_tab') }}</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Forms Container -->
-            <div class="p-4 sm:p-6">
-                <!-- FORM 1: VIDEO ASSIGNMENT -->
-                <form id="form-video" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <input type="hidden" name="task_type" value="VIDEO">
-                    <input type="hidden" name="scheduled_date" id="video-scheduled-date">
-                    <input type="hidden" name="subject_id" id="video-subject-id">
-                    <input type="hidden" name="is_estimated" id="video-is-estimated-input" value="false">
-                    <input type="hidden" name="estimated_duration_minutes" id="video-estimated-duration-input" value="">
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('course_teacher_label') }}</label>
-                        <select name="course_id" id="course-select" required
-                            onchange="fetchCourseChapters(this.value)"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
-                            <option value="">{{ _('js_select_course_opt') }}</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
-                        <select name="course_chapter_id" id="course-chapter-select" required
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
-                            <option value="">{{ _('js_select_chapter_opt') }}</option>
-                        </select>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_video_num') }}</label>
-                            <input type="number" name="video_start_num" id="video-start-num" min="1" value="1" dir="ltr"
-                                oninput="recalcVideoEstimate()"
-                                class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_video_num') }}</label>
-                            <input type="number" name="video_end_num" id="video-end-num" min="1" value="1" dir="ltr"
-                                oninput="recalcVideoEstimate()"
-                                class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                        </div>
-                    </div>
-
-                    <!-- Historical Estimate Result Badge -->
-                    <div id="video-estimate-container"></div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                        <input type="number" name="recommended_duration_minutes" id="video-duration-input" min="1" required dir="ltr"
-                            placeholder="60"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
-                    </div>
-
-                    <button type="submit"
-                        class="w-full min-h-[44px] py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-md transition">
-                        {{ _('add_video_assignment_btn') }}
-                    </button>
-                </form>
-
-                <!-- FORM 2: BOOK / TEST ASSIGNMENT -->
-                <form id="form-test" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <input type="hidden" name="task_type" value="TEST">
-                    <input type="hidden" name="scheduled_date" id="test-scheduled-date">
-                    <input type="hidden" name="subject_id" id="test-subject-id">
-                    <input type="hidden" name="is_estimated" id="test-is-estimated-input" value="false">
-                    <input type="hidden" name="estimated_duration_minutes" id="test-estimated-duration-input" value="">
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Book') }}</label>
-                        <select name="book_id" id="book-select" required
-                            onchange="fetchBookChapters(this.value)"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
-                            <option value="">{{ _('js_select_book_opt') }}</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
-                        <select name="book_chapter_id" id="book-chapter-select" required
-                            onchange="recalcTestEstimate()"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
-                            <option value="">{{ _('js_select_chapter_opt') }}</option>
-                        </select>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_test_num') }}</label>
-                            <input type="number" name="test_start_num" id="test-start-num" min="1" value="1" required dir="ltr"
-                                oninput="recalcTestEstimate()"
-                                class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_test_num') }}</label>
-                            <input type="number" name="test_end_num" id="test-end-num" min="1" value="1" required dir="ltr"
-                                oninput="recalcTestEstimate()"
-                                class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                        </div>
-                    </div>
-
-                    <!-- Historical Estimate Result Badge -->
-                    <div id="test-estimate-container"></div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                        <input type="number" name="recommended_duration_minutes" id="test-duration-input" min="1" required dir="ltr"
-                            placeholder="90"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
-                    </div>
-
-                    <button type="submit"
-                        class="w-full min-h-[44px] py-3 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-bold shadow-md transition">
-                        {{ _('add_test_assignment_btn') }}
-                    </button>
-                </form>
-
-                <!-- FORM 3: CUSTOM ASSIGNMENT -->
-                <form id="form-custom" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <input type="hidden" name="task_type" value="CUSTOM">
-                    <input type="hidden" name="scheduled_date" id="custom-scheduled-date">
-                    <input type="hidden" name="subject_id" id="custom-subject-id">
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task Title') }}</label>
-                        <input type="text" name="title" required
-                            placeholder="{{ _('custom_task_example') }}"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-purple-500 focus:border-purple-500">
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                        <input type="number" name="recommended_duration_minutes" min="1" required dir="ltr"
-                            placeholder="45"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-purple-500 focus:border-purple-500 text-start">
-                        <p class="text-[11px] text-slate-500 mt-1">{{ _('Manual duration required for custom tasks.') }}</p>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Description / Notes (Optional)') }}</label>
-                        <textarea name="description" rows="2"
-                            placeholder="{{ _('custom_notes_example') }}"
-                            class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-purple-500 focus:border-purple-500 bidi-auto"></textarea>
-                    </div>
-
-                    <button type="submit"
-                        class="w-full min-h-[44px] py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-bold shadow-md transition">
-                        {{ _('add_custom_task_btn') }}
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Edit Task Modal Container -->
-    <div id="edit-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
-        <div id="edit-modal-content" class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
-            <!-- Loaded dynamically via HTMX -->
-        </div>
-    </div>
+</div>
 
     <!-- Modal & Dynamic Estimation Scripts (iPad touch & Apple Pencil friendly) -->
     <script>
@@ -610,5 +417,198 @@
             }
         });
     </script>
+{% endblock %}
+
+{% block modals %}
+<!-- Add Task Modal (Optimized for Mobile & iPad) -->
+<div id="add-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+        <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+            <div>
+                <h3 class="text-base sm:text-lg font-black text-slate-900" id="modal-title">{{ _('add_study_task_title') }}</h3>
+                <p class="text-xs text-slate-500 mt-0.5" id="modal-subtitle">{{ _('add_study_task_subtitle') }}</p>
+            </div>
+            <button type="button" onclick="closeAddTaskModal()" class="text-slate-400 hover:text-slate-600 text-2xl p-1 rounded-lg leading-none min-h-[44px] min-w-[44px] flex items-center justify-center">&times;</button>
+        </div>
+
+        <!-- Task Type Tabs -->
+        <div class="px-4 sm:px-6 pt-4">
+            <div class="flex rounded-xl bg-slate-100 p-1 gap-1 text-xs font-bold text-slate-600">
+                <button type="button" id="tab-btn-video" onclick="switchTaskTab('VIDEO')"
+                    class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition bg-white text-indigo-700 shadow-xs flex items-center justify-center gap-1">
+                    <span>🎥</span>
+                    <span>{{ _('video_course_tab') }}</span>
+                </button>
+                <button type="button" id="tab-btn-test" onclick="switchTaskTab('TEST')"
+                    class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1">
+                    <span>📝</span>
+                    <span>{{ _('book_tests_tab') }}</span>
+                </button>
+                <button type="button" id="tab-btn-custom" onclick="switchTaskTab('CUSTOM')"
+                    class="flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1">
+                    <span>📌</span>
+                    <span>{{ _('custom_task_tab') }}</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Forms Container -->
+        <div class="p-4 sm:p-6">
+            <!-- FORM 1: VIDEO ASSIGNMENT -->
+            <form id="form-video" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="task_type" value="VIDEO">
+                <input type="hidden" name="scheduled_date" id="video-scheduled-date">
+                <input type="hidden" name="subject_id" id="video-subject-id">
+                <input type="hidden" name="is_estimated" id="video-is-estimated-input" value="false">
+                <input type="hidden" name="estimated_duration_minutes" id="video-estimated-duration-input" value="">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('course_teacher_label') }}</label>
+                    <select name="course_id" id="course-select" required
+                        onchange="fetchCourseChapters(this.value)"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
+                        <option value="">{{ _('js_select_course_opt') }}</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
+                    <select name="course_chapter_id" id="course-chapter-select" required
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
+                        <option value="">{{ _('js_select_chapter_opt') }}</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_video_num') }}</label>
+                        <input type="number" name="video_start_num" id="video-start-num" min="1" value="1" dir="ltr"
+                            oninput="recalcVideoEstimate()"
+                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_video_num') }}</label>
+                        <input type="number" name="video_end_num" id="video-end-num" min="1" value="1" dir="ltr"
+                            oninput="recalcVideoEstimate()"
+                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
+                    </div>
+                </div>
+
+                <div id="video-estimate-container"></div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
+                    <input type="number" name="recommended_duration_minutes" id="video-duration-input" min="1" required dir="ltr"
+                        placeholder="60"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
+                </div>
+
+                <button type="submit"
+                    class="w-full min-h-[44px] py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-md transition">
+                    {{ _('add_video_assignment_btn') }}
+                </button>
+            </form>
+
+            <!-- FORM 2: BOOK / TEST ASSIGNMENT -->
+            <form id="form-test" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="task_type" value="TEST">
+                <input type="hidden" name="scheduled_date" id="test-scheduled-date">
+                <input type="hidden" name="subject_id" id="test-subject-id">
+                <input type="hidden" name="is_estimated" id="test-is-estimated-input" value="false">
+                <input type="hidden" name="estimated_duration_minutes" id="test-estimated-duration-input" value="">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Book') }}</label>
+                    <select name="book_id" id="book-select" required
+                        onchange="fetchBookChapters(this.value)"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
+                        <option value="">{{ _('js_select_book_opt') }}</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
+                    <select name="book_chapter_id" id="book-chapter-select" required
+                        onchange="recalcTestEstimate()"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
+                        <option value="">{{ _('js_select_chapter_opt') }}</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_test_num') }}</label>
+                        <input type="number" name="test_start_num" id="test-start-num" min="1" value="1" required dir="ltr"
+                            oninput="recalcTestEstimate()"
+                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_test_num') }}</label>
+                        <input type="number" name="test_end_num" id="test-end-num" min="1" value="1" required dir="ltr"
+                            oninput="recalcTestEstimate()"
+                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
+                    </div>
+                </div>
+
+                <div id="test-estimate-container"></div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
+                    <input type="number" name="recommended_duration_minutes" id="test-duration-input" min="1" required dir="ltr"
+                        placeholder="90"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
+                </div>
+
+                <button type="submit"
+                    class="w-full min-h-[44px] py-3 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-bold shadow-md transition">
+                    {{ _('add_test_assignment_btn') }}
+                </button>
+            </form>
+
+            <!-- FORM 3: CUSTOM ASSIGNMENT -->
+            <form id="form-custom" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="task_type" value="CUSTOM">
+                <input type="hidden" name="scheduled_date" id="custom-scheduled-date">
+                <input type="hidden" name="subject_id" id="custom-subject-id">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task Title') }}</label>
+                    <input type="text" name="title" required
+                        placeholder="{{ _('custom_task_example') }}"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-purple-500 focus:border-purple-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
+                    <input type="number" name="recommended_duration_minutes" min="1" required dir="ltr"
+                        placeholder="45"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-purple-500 focus:border-purple-500 text-start">
+                    <p class="text-[11px] text-slate-500 mt-1">{{ _('Manual duration required for custom tasks.') }}</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Description / Notes (Optional)') }}</label>
+                    <textarea name="description" rows="2"
+                        placeholder="{{ _('custom_notes_example') }}"
+                        class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-purple-500 focus:border-purple-500 bidi-auto"></textarea>
+                </div>
+
+                <button type="submit"
+                    class="w-full min-h-[44px] py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-bold shadow-md transition">
+                    {{ _('add_custom_task_btn') }}
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Task Modal Container -->
+<div id="edit-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div id="edit-modal-content" class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+        <!-- Loaded dynamically via HTMX -->
+    </div>
 </div>
 {% endblock %}

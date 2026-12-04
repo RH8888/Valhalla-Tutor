@@ -58,6 +58,19 @@
     </div>
 </div>
 
+<script src="/static/js/chat.js?v=20261203"></script>
+<script>
+function openSelectedStudentChat() {
+    const select = document.getElementById('modal-student-select');
+    const studentId = select.value;
+    if (!studentId) return;
+    document.getElementById('new-chat-modal').classList.add('hidden');
+    window.location.href = '/tutor/messages?student_id=' + studentId;
+}
+</script>
+{% endblock %}
+
+{% block modals %}
 <!-- New Chat Modal -->
 <div id="new-chat-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5 border border-slate-200">
@@ -87,15 +100,4 @@
         </div>
     </div>
 </div>
-
-<script src="/static/js/chat.js?v=20261203"></script>
-<script>
-function openSelectedStudentChat() {
-    const select = document.getElementById('modal-student-select');
-    const studentId = select.value;
-    if (!studentId) return;
-    document.getElementById('new-chat-modal').classList.add('hidden');
-    window.location.href = '/tutor/messages?student_id=' + studentId;
-}
-</script>
 {% endblock %}

@@ -190,6 +190,22 @@
         });
     }
 
+    function initConfirmActions() {
+        if (document.body && document.body.dataset.vtBillingConfirmBound === '1') return;
+        if (document.body) {
+            document.body.dataset.vtBillingConfirmBound = '1';
+        }
+        document.addEventListener('click', function (evt) {
+            var trigger = evt.target && evt.target.closest ? evt.target.closest('[data-confirm]') : null;
+            if (!trigger) return;
+            var msg = trigger.getAttribute('data-confirm');
+            if (msg && !window.confirm(msg)) {
+                evt.preventDefault();
+                evt.stopPropagation();
+            }
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         initCopyButtons();
         initSecretToggle();
@@ -197,5 +213,6 @@
         initCustomModeInputs();
         initRealtimePaymentRefresh();
         initPaymentProviderSwitcher();
+        initConfirmActions();
     });
 })();
