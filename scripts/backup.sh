@@ -265,7 +265,13 @@ subprocess.run([pg_restore_bin, '--list'], check=True)
     || die "Database dump failed pg_restore --list verification"
 
 log "Capturing uploaded files archive..."
-run_web_exec_or_run tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz"
+tar_rc=0
+run_web_exec_or_run tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz" || tar_rc=$?
+if [[ "$tar_rc" -eq 1 ]]; then
+    log "WARNING: uploads changed while archiving (tar exit 1); continuing to archive verification."
+elif [[ "$tar_rc" -ne 0 ]]; then
+    die "Failed to archive /app/uploads (tar exited with code $tar_rc)"
+fi
 
 log "Verifying uploaded files archive..."
 gzip -t "$STAGING_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"

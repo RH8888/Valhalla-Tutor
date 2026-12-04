@@ -1794,6 +1794,7 @@ def run_scheduled_calendar_sync_tick(
         )
         if not lock_acquired:
             return 0
+        db.info["_advisory_lock_held"] = True
 
     synced_tutors = 0
     try:
@@ -1838,6 +1839,7 @@ def run_scheduled_calendar_sync_tick(
         return synced_tutors
     finally:
         if is_postgres and lock_acquired:
+            db.info.pop("_advisory_lock_held", None)
             try:
                 db.rollback()
             except Exception:

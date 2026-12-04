@@ -14,6 +14,7 @@ from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.database import release_db_connection
 from app.services.telegram_backup_service import (
     TELEGRAM_API_BASE,
     _get_decrypted_token,
@@ -148,11 +149,16 @@ def check_telegram_subsystem(
     *,
     client: Optional[httpx.Client] = None,
     use_cache: bool = True,
+    resolved_config: Optional[Tuple[bool, Optional[str]]] = None,
 ) -> Tuple[int, Dict[str, Any]]:
     """Check Telegram Bot API getMe when configured, or report disabled (200)."""
     global _tg_health_cache
     started = time.perf_counter()
-    enabled, token = _resolve_active_telegram_token(db)
+    if resolved_config is not None:
+        enabled, token = resolved_config
+    else:
+        enabled, token = _resolve_active_telegram_token(db)
+        release_db_connection(db)
     if not enabled or not token:
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         return 200, {

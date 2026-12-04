@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.database import release_db_connection
 from app.core.timezone import now_utc
 from app.models.settings import CaptchaSettings
 from app.services.telegram_backup_service import (
@@ -266,6 +267,7 @@ def verify_login_captcha(
     if remote_ip:
         payload["remoteip"] = remote_ip
 
+    release_db_connection(db)
     own_client = client is None
     http_client = client or httpx.Client(timeout=CAPTCHA_HTTP_TIMEOUT_SECONDS)
     try:

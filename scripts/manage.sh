@@ -334,7 +334,7 @@ Zero-downtime Blue/Green deployment update:
   2. Check clean Git tree, create local backup via scripts/backup.sh --no-telegram, pull latest code
   3. Build updated web image once and run alembic upgrade head
   4. Start standby slot and poll /health/db (aborting & cleaning up standby on failure)
-  5. Atomically update Nginx upstream, reload Nginx, drain 5s, and stop/remove old slot
+  5. Atomically update Nginx upstream, reload Nginx, and immediately stop/remove old slot
 EOF
                 return 0
                 ;;
@@ -416,10 +416,7 @@ EOF
     record_active_slot "$TARGET_SLOT"
 
     if [[ -n "$OLD_SLOT" && "$OLD_SLOT" != "$TARGET_SLOT" ]]; then
-        log_step "Draining in-flight requests on old slot '$OLD_SLOT' for ${DRAIN_SECONDS}s"
-        sleep "$DRAIN_SECONDS"
-
-        log_step "Stopping and removing old slot '$OLD_SLOT' container"
+        log_step "Stopping and removing old slot '$OLD_SLOT' container immediately to free DB pool"
         stop_and_remove_slot "$OLD_SLOT"
         log_info "Old slot '$OLD_SLOT' stopped and removed."
     fi
@@ -468,8 +465,7 @@ cmd_rollback() {
     switch_nginx_upstream "$TARGET_PORT"
     record_active_slot "$TARGET_SLOT"
 
-    log_step "Draining requests on '$CURRENT_SLOT' for ${DRAIN_SECONDS}s before stopping it"
-    sleep "$DRAIN_SECONDS"
+    log_step "Stopping and removing previous slot '$CURRENT_SLOT' immediately to free DB pool"
     stop_and_remove_slot "$CURRENT_SLOT"
 
     log_step "Rollback complete -> active slot: $TARGET_SLOT (port $TARGET_PORT)"
@@ -496,6 +492,15 @@ cmd_start() {
     wait_for_slot_health "$slot" "$HEALTH_WAIT_SECONDS" || fail "Slot '$slot' failed /health/db check."
     switch_nginx_upstream "$port"
     record_active_slot "$slot"
+
+    local other_slot="green"
+    if [[ "$slot" == "green" ]]; then
+        other_slot="blue"
+    fi
+    if is_slot_running "$other_slot"; then
+        log_step "Stopping inactive slot '$other_slot' container to stay within DB pool limits"
+        stop_and_remove_slot "$other_slot"
+    fi
 }
 
 cmd_stop() {

@@ -15,11 +15,12 @@ from datetime import datetime, timedelta
 from typing import Any, Coroutine, Dict, Optional, Tuple, TypeVar
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.database import release_db_connection
 from app.core.i18n import format_jalali, to_persian_digits
 from app.core.timezone import now_utc, to_utc, today_local
 from app.models.billing import BillingSettings, Invoice, InvoiceStatus, PaymentMethod, PaymentProvider
@@ -40,6 +41,7 @@ TELEGRAM_SEND_TIMEOUT_SECONDS = 10.0
 TELEGRAM_LINK_TTL_MINUTES = 30
 CHAT_NOTIFY_COOLDOWN_MINUTES = 0
 _BOT_USERNAME_CACHE_TTL_SECONDS = 3600.0
+_BILLING_REMINDER_ADVISORY_LOCK_ID = 948271003
 
 _username_cache_lock = threading.Lock()
 _bot_username_cache: Dict[str, Tuple[str, float]] = {}
@@ -133,6 +135,7 @@ def resolve_telegram_bot_username(
         if cached and now_mono < cached[1]:
             return cached[0]
 
+    release_db_connection(db)
     discovered = run_telegram_coro(fetch_bot_username_async(token))
     if discovered:
         with _username_cache_lock:
@@ -260,6 +263,7 @@ def ensure_telegram_webhook_for_request(
             if _synced_webhook_urls.get(token_digest) == webhook_url:
                 return True
 
+    release_db_connection(db)
     ok = run_telegram_coro(
         set_telegram_webhook_async(
             bot_token=token,
@@ -466,12 +470,14 @@ def send_idempotent_telegram_notification(
         if not token:
             return "skipped"
 
+        target_user_id = user.id
+        target_chat_id = int(user.telegram_chat_id)
         if cooldown_minutes and cooldown_minutes > 0:
             cutoff = now_utc() - timedelta(minutes=cooldown_minutes)
             recent = db.execute(
                 select(TelegramNotificationLog.id)
                 .where(
-                    TelegramNotificationLog.user_id == user.id,
+                    TelegramNotificationLog.user_id == target_user_id,
                     TelegramNotificationLog.event_type == event_type,
                     TelegramNotificationLog.status == TelegramNotificationStatus.SENT.value,
                     TelegramNotificationLog.created_at >= cutoff,
@@ -481,7 +487,7 @@ def send_idempotent_telegram_notification(
             if recent is not None:
                 _persist_notification_log(
                     db,
-                    user_id=user.id,
+                    user_id=target_user_id,
                     event_type=event_type,
                     idempotency_key=idempotency_key,
                     status_val=TelegramNotificationStatus.SKIPPED.value,
@@ -489,8 +495,9 @@ def send_idempotent_telegram_notification(
                 )
                 return "rate_limited"
 
+        release_db_connection(db)
         ok, err_msg = run_telegram_coro(
-            send_telegram_message_async(token, int(user.telegram_chat_id), text)
+            send_telegram_message_async(token, target_chat_id, text)
         )
         final_status = (
             TelegramNotificationStatus.SENT.value
@@ -499,7 +506,7 @@ def send_idempotent_telegram_notification(
         )
         _persist_notification_log(
             db,
-            user_id=user.id,
+            user_id=target_user_id,
             event_type=event_type,
             idempotency_key=idempotency_key,
             status_val=final_status,
@@ -676,16 +683,19 @@ def send_test_student_telegram(db: Session, user: User) -> Tuple[bool, str]:
     """Send a test Telegram notification requested from the user's Telegram settings card."""
     if not user.telegram_chat_id:
         return False, "Your Telegram account is not connected."
+    chat_id = int(user.telegram_chat_id)
+    full_name = user.full_name
     token = resolve_telegram_bot_token(db)
     if not token:
         return False, "Telegram Bot Token is not configured."
 
     msg = (
         f"🔔 <b>پیام آزمایشی Valhalla Tutor</b>\n\n"
-        f"سلام {html.escape(user.full_name)} عزیز! اتصال تلگرام شما فعال است و اطلاع‌رسانی‌ها به این گفتگو ارسال می‌شوند."
+        f"سلام {html.escape(full_name)} عزیز! اتصال تلگرام شما فعال است و اطلاع‌رسانی‌ها به این گفتگو ارسال می‌شوند."
     )
+    release_db_connection(db)
     ok, err = run_telegram_coro(
-        send_telegram_message_async(token, int(user.telegram_chat_id), msg)
+        send_telegram_message_async(token, chat_id, msg)
     )
     if ok:
         return True, "Test message sent to your Telegram successfully."
@@ -895,88 +905,121 @@ def run_billing_due_reminders_tick(
     Hourly idempotent billing reminder worker:
     - Marks past-due pending invoices as `overdue` and notifies (`invoice_overdue:{id}`)
     - Notifies pending invoices due within the next 48 hours (`invoice_due_48h:{id}`)
+    Uses a non-blocking PostgreSQL advisory lock so multi-worker / Blue-Green overlaps do not race.
     """
     from app.services.billing_service import sync_overdue_invoices
 
-    ref_now = now_dt or now_utc()
-    today = ref_now.date() if now_dt is not None else today_local()
-    sync_overdue_invoices(db, today=today)
+    is_postgres = db.bind is not None and db.bind.dialect.name == "postgresql"
+    lock_acquired = False
+    if is_postgres:
+        lock_acquired = bool(
+            db.execute(
+                text("SELECT pg_try_advisory_lock(:lock_id)"),
+                {"lock_id": _BILLING_REMINDER_ADVISORY_LOCK_ID},
+            ).scalar()
+        )
+        if not lock_acquired:
+            return {"due_48h_sent": 0, "overdue_sent": 0}
+        db.info["_advisory_lock_held"] = True
 
-    billing_settings = db.get(BillingSettings, 1)
-    due_horizon = today + timedelta(days=2)
+    try:
+        ref_now = now_dt or now_utc()
+        today = ref_now.date() if now_dt is not None else today_local()
+        sync_overdue_invoices(db, today=today)
 
-    due_soon_invoices = list(
-        db.execute(
-            select(Invoice).where(
-                Invoice.status == InvoiceStatus.PENDING.value,
-                Invoice.due_date >= today,
-                Invoice.due_date <= due_horizon,
+        billing_settings = db.get(BillingSettings, 1)
+        due_horizon = today + timedelta(days=2)
+
+        due_soon_invoices = list(
+            db.execute(
+                select(Invoice).where(
+                    Invoice.status == InvoiceStatus.PENDING.value,
+                    Invoice.due_date >= today,
+                    Invoice.due_date <= due_horizon,
+                )
+            ).scalars().all()
+        )
+        overdue_invoices = list(
+            db.execute(
+                select(Invoice).where(
+                    Invoice.status == InvoiceStatus.OVERDUE.value,
+                )
+            ).scalars().all()
+        )
+
+        due_48h_sent = 0
+        overdue_sent = 0
+        billing_url = build_public_url("/student/billing")
+
+        for inv in due_soon_invoices:
+            student = inv.student or db.get(User, inv.student_id)
+            if not student:
+                continue
+            amount_text, hint_text = _format_invoice_amount_lines(inv, billing_settings)
+            due_jalali = format_jalali(inv.due_date)
+            msg = (
+                f"⏳ <b>یادآوری سررسید شهریه (کمتر از ۴۸ ساعت)</b>\n\n"
+                f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
+                f"• مبلغ: <b>{amount_text}</b>\n"
+                f"• سررسید: <b>{due_jalali}</b>\n"
+                f"• {hint_text}\n\n"
+                f"🔗 پرداخت: {html.escape(billing_url)}"
             )
-        ).scalars().all()
-    )
-    overdue_invoices = list(
-        db.execute(
-            select(Invoice).where(
-                Invoice.status == InvoiceStatus.OVERDUE.value,
+            res = send_idempotent_telegram_notification(
+                db,
+                user=student,
+                event_type="invoice_due_48h",
+                idempotency_key=f"invoice_due_48h:{inv.id}",
+                text=msg,
+                preference_attr="tg_notify_billing",
             )
-        ).scalars().all()
-    )
+            if res == "sent":
+                due_48h_sent += 1
 
-    due_48h_sent = 0
-    overdue_sent = 0
-    billing_url = build_public_url("/student/billing")
+        for inv in overdue_invoices:
+            student = inv.student or db.get(User, inv.student_id)
+            if not student:
+                continue
+            amount_text, hint_text = _format_invoice_amount_lines(inv, billing_settings)
+            due_jalali = format_jalali(inv.due_date)
+            msg = (
+                f"🚨 <b>هشدار سررسید گذشته شهریه</b>\n\n"
+                f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
+                f"• مبلغ: <b>{amount_text}</b>\n"
+                f"• تاریخ سررسید: <b>{due_jalali}</b>\n"
+                f"• {hint_text}\n\n"
+                f"لطفاً در اسرع وقت نسبت به تسویه اقدام کنید:\n🔗 {html.escape(billing_url)}"
+            )
+            res = send_idempotent_telegram_notification(
+                db,
+                user=student,
+                event_type="invoice_overdue",
+                idempotency_key=f"invoice_overdue:{inv.id}",
+                text=msg,
+                preference_attr="tg_notify_billing",
+            )
+            if res == "sent":
+                overdue_sent += 1
 
-    for inv in due_soon_invoices:
-        student = inv.student or db.get(User, inv.student_id)
-        if not student:
-            continue
-        amount_text, hint_text = _format_invoice_amount_lines(inv, billing_settings)
-        due_jalali = format_jalali(inv.due_date)
-        msg = (
-            f"⏳ <b>یادآوری سررسید شهریه (کمتر از ۴۸ ساعت)</b>\n\n"
-            f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
-            f"• مبلغ: <b>{amount_text}</b>\n"
-            f"• سررسید: <b>{due_jalali}</b>\n"
-            f"• {hint_text}\n\n"
-            f"🔗 پرداخت: {html.escape(billing_url)}"
-        )
-        res = send_idempotent_telegram_notification(
-            db,
-            user=student,
-            event_type="invoice_due_48h",
-            idempotency_key=f"invoice_due_48h:{inv.id}",
-            text=msg,
-            preference_attr="tg_notify_billing",
-        )
-        if res == "sent":
-            due_48h_sent += 1
-
-    for inv in overdue_invoices:
-        student = inv.student or db.get(User, inv.student_id)
-        if not student:
-            continue
-        amount_text, hint_text = _format_invoice_amount_lines(inv, billing_settings)
-        due_jalali = format_jalali(inv.due_date)
-        msg = (
-            f"🚨 <b>هشدار سررسید گذشته شهریه</b>\n\n"
-            f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
-            f"• مبلغ: <b>{amount_text}</b>\n"
-            f"• تاریخ سررسید: <b>{due_jalali}</b>\n"
-            f"• {hint_text}\n\n"
-            f"لطفاً در اسرع وقت نسبت به تسویه اقدام کنید:\n🔗 {html.escape(billing_url)}"
-        )
-        res = send_idempotent_telegram_notification(
-            db,
-            user=student,
-            event_type="invoice_overdue",
-            idempotency_key=f"invoice_overdue:{inv.id}",
-            text=msg,
-            preference_attr="tg_notify_billing",
-        )
-        if res == "sent":
-            overdue_sent += 1
-
-    return {"due_48h_sent": due_48h_sent, "overdue_sent": overdue_sent}
+        return {"due_48h_sent": due_48h_sent, "overdue_sent": overdue_sent}
+    finally:
+        if is_postgres and lock_acquired:
+            db.info.pop("_advisory_lock_held", None)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            try:
+                db.execute(
+                    text("SELECT pg_advisory_unlock(:lock_id)"),
+                    {"lock_id": _BILLING_REMINDER_ADVISORY_LOCK_ID},
+                )
+                db.commit()
+            except Exception:
+                try:
+                    db.invalidate()
+                except Exception:
+                    pass
 
 
 def handle_telegram_webhook_update(

@@ -1,8 +1,10 @@
+from contextlib import contextmanager
 import threading
-from typing import Generator, Optional, Tuple
+from typing import Any, Generator, Optional, Tuple
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.core.config import settings
 from app.core.db_runtime import get_effective_database_url, get_runtime_generation
@@ -14,11 +16,17 @@ def _build_engine_kwargs(db_url: str) -> dict:
         "pool_pre_ping": True,
         "echo": settings.DEBUG,
     }
-    if not db_url.startswith("sqlite"):
+    if db_url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+        if db_url in {"sqlite://", "sqlite:///:memory:"} or ":memory:" in db_url:
+            kwargs["poolclass"] = StaticPool
+        else:
+            kwargs["poolclass"] = NullPool
+    else:
         kwargs.update(
             {
-                "pool_size": settings.DB_POOL_SIZE,
-                "max_overflow": settings.DB_MAX_OVERFLOW,
+                "pool_size": max(1, min(int(settings.DB_POOL_SIZE), 3)),
+                "max_overflow": max(0, min(int(settings.DB_MAX_OVERFLOW), 2)),
                 "pool_timeout": settings.DB_POOL_TIMEOUT,
                 "pool_recycle": settings.DB_POOL_RECYCLE,
             }
@@ -103,6 +111,57 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+@contextmanager
+def session_scope(app: Optional[Any] = None) -> Generator[Session, None, None]:
+    """
+    Open a short-lived database session and close it immediately on exit.
+    Honors FastAPI `app.dependency_overrides[get_db]` when running under tests.
+    """
+    override = None
+    if app is not None:
+        overrides = getattr(app, "dependency_overrides", None)
+        if overrides:
+            override = overrides.get(get_db)
+
+    if override is not None:
+        gen = override()
+        db = next(gen)
+        try:
+            yield db
+        finally:
+            try:
+                next(gen)
+            except StopIteration:
+                pass
+            except Exception:
+                pass
+        return
+
+    ensure_current_engine()
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def release_db_connection(db: Optional[Session]) -> None:
+    """
+    Return any checked-out DBAPI connection back to the pool before slow external I/O.
+    Only closes clean/read-only transactions so uncommitted pending writes are never discarded,
+    and preserves session-pinned connections while a PostgreSQL advisory lock is active.
+    """
+    if db is None or db.info.get("_advisory_lock_held"):
+        return
+    if db.new or db.dirty or db.deleted:
+        return
+    try:
+        if db.in_transaction():
+            db.rollback()
+    except Exception:
+        pass
 
 
 def check_db_connectivity(session: Optional[Session] = None) -> Tuple[bool, Optional[str]]:

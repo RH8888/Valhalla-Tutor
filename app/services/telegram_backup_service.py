@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret, mask_bot_token
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, release_db_connection
 from app.core.db_runtime import get_effective_database_url, select_pg_tool_for_server
 from app.core.storage import get_upload_base_path
 from app.core.timezone import get_timezone, now_utc, to_utc
@@ -319,7 +319,9 @@ def test_saved_telegram_connection(
         return False, "Saved Bot Token could not be decrypted. Please re-enter it."
     if not bot_token:
         return False, "Telegram Bot Token is not configured."
-    return send_test_message(bot_token, rec.chat_id, client=client)
+    chat_id = rec.chat_id
+    release_db_connection(db)
+    return send_test_message(bot_token, chat_id, client=client)
 
 
 def _send_document_part(
@@ -405,6 +407,8 @@ def deliver_backup_to_telegram(
         _record_status(db, rec, success=False, message=msg)
         return TelegramDeliveryResult(delivered=False, skipped=False, message=msg)
 
+    chat_id = rec.chat_id
+    release_db_connection(db)
     own_client = client is None
     http_client = client or httpx.Client(timeout=120.0)
     try:
@@ -435,7 +439,7 @@ def deliver_backup_to_telegram(
                 _send_document_part(
                     http_client,
                     bot_token,
-                    rec.chat_id,
+                    chat_id,
                     part_path,
                     caption,
                     sleep_fn=sleep_fn,
@@ -637,6 +641,7 @@ def run_scheduled_backup_tick(
         )
         if not lock_acquired:
             return False
+        db.info["_advisory_lock_held"] = True
 
     try:
         rec = get_or_create_telegram_settings(db)
@@ -679,6 +684,7 @@ def run_scheduled_backup_tick(
         return True
     finally:
         if is_postgres and lock_acquired:
+            db.info.pop("_advisory_lock_held", None)
             try:
                 db.rollback()
             except Exception:

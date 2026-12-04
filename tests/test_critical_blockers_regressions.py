@@ -63,7 +63,7 @@ def test_database_pool_settings_configured():
     from app.core.config import Settings
 
     cfg = Settings()
-    assert cfg.DB_POOL_SIZE >= 10
-    assert cfg.DB_MAX_OVERFLOW >= 10
-    assert cfg.DB_POOL_TIMEOUT > 0
-    assert cfg.DB_POOL_RECYCLE > 0
+    assert 1 <= cfg.DB_POOL_SIZE <= 3
+    assert 0 <= cfg.DB_MAX_OVERFLOW <= 2
+    assert cfg.DB_POOL_TIMEOUT == 15
+    assert cfg.DB_POOL_RECYCLE == 1800

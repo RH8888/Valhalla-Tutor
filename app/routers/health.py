@@ -12,10 +12,12 @@ from app.core.database import (
     check_db_connectivity,
     ensure_current_engine,
     get_db,
+    session_scope,
 )
 from app.core.timezone import now_utc, to_local
 from app.schemas.health import HealthCheckResponse, SimpleHealthResponse
 from app.services.health_service import (
+    _resolve_active_telegram_token,
     check_storage_subsystem,
     check_telegram_subsystem,
     check_ui_subsystem,
@@ -140,10 +142,32 @@ def storage_health_check() -> JSONResponse:
     return JSONResponse(status_code=code, content=payload)
 
 
+def _resolve_telegram_config_brief(request: Request) -> Tuple[bool, Optional[str]]:
+    """Resolve active Telegram token in a short-lived DB session closed before HTTP calls."""
+    if request.app.dependency_overrides.get(get_db) is not None:
+        with session_scope(request.app) as db:
+            return _resolve_active_telegram_token(db)
+
+    db: Optional[Session] = None
+    try:
+        ensure_current_engine()
+        db = SessionLocal()
+        return _resolve_active_telegram_token(db)
+    except Exception:
+        return _resolve_active_telegram_token(None)
+    finally:
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
 @router.get("/health/telegram", summary="Telegram Bot API integration probe")
 def telegram_health_check(request: Request) -> JSONResponse:
     """Check active Telegram Bot API connectivity via getMe when configured."""
-    code, payload = _run_with_optional_db(request, check_telegram_subsystem)
+    tg_config = _resolve_telegram_config_brief(request)
+    code, payload = check_telegram_subsystem(None, resolved_config=tg_config)
     return JSONResponse(status_code=code, content=payload)
 
 
@@ -170,7 +194,8 @@ def deep_health_check(request: Request) -> JSONResponse:
 
     storage_code, storage_result = check_storage_subsystem()
     ui_code, ui_result = check_ui_subsystem(request)
-    tg_code, tg_result = _run_with_optional_db(request, check_telegram_subsystem)
+    tg_config = _resolve_telegram_config_brief(request)
+    tg_code, tg_result = check_telegram_subsystem(None, resolved_config=tg_config)
 
     checks = {
         "db": db_result,

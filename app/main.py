@@ -64,7 +64,7 @@ async def _telegram_backup_scheduler_loop() -> None:
             await asyncio.sleep(60)
             await asyncio.to_thread(_run_scheduled_backup_once)
         except asyncio.CancelledError:
-            break
+            raise
         except Exception:
             _logger.exception("Scheduled Telegram backup tick failed")
 
@@ -84,7 +84,7 @@ async def _calendar_sync_scheduler_loop() -> None:
             await asyncio.sleep(60)
             await asyncio.to_thread(_run_scheduled_calendar_sync_once)
         except asyncio.CancelledError:
-            break
+            raise
         except Exception:
             _logger.exception("Scheduled calendar sync tick failed")
 
@@ -104,7 +104,7 @@ async def _billing_due_reminder_loop() -> None:
             await asyncio.sleep(3600)
             await asyncio.to_thread(_run_billing_reminders_once)
         except asyncio.CancelledError:
-            break
+            raise
         except Exception:
             _logger.exception("Scheduled Telegram billing reminder tick failed")
 
@@ -143,16 +143,41 @@ async def _startup_register_telegram_webhook() -> None:
         _logger.debug("Non-fatal startup Telegram setWebhook skipped or failed")
 
 
+async def _run_supervised_worker(name: str, worker_fn, stop_event: asyncio.Event) -> None:
+    """Supervise a background worker coroutine so unexpected exits log and auto-restart."""
+    while not stop_event.is_set():
+        try:
+            await worker_fn()
+            if stop_event.is_set():
+                break
+            _logger.error("Background worker '%s' exited unexpectedly; restarting in 5s", name)
+        except asyncio.CancelledError:
+            raise
+        except BaseException:
+            _logger.exception("Background worker '%s' crashed; restarting in 5s", name)
+        if stop_event.is_set():
+            break
+        await asyncio.sleep(5)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_settings()
-    scheduler_task = asyncio.create_task(_telegram_backup_scheduler_loop())
-    calendar_sync_task = asyncio.create_task(_calendar_sync_scheduler_loop())
-    billing_reminder_task = asyncio.create_task(_billing_due_reminder_loop())
+    stop_event = asyncio.Event()
+    scheduler_task = asyncio.create_task(
+        _run_supervised_worker("telegram_backup_scheduler", _telegram_backup_scheduler_loop, stop_event)
+    )
+    calendar_sync_task = asyncio.create_task(
+        _run_supervised_worker("calendar_sync_scheduler", _calendar_sync_scheduler_loop, stop_event)
+    )
+    billing_reminder_task = asyncio.create_task(
+        _run_supervised_worker("billing_due_reminders", _billing_due_reminder_loop, stop_event)
+    )
     tg_webhook_task = asyncio.create_task(_startup_register_telegram_webhook())
     try:
         yield
     finally:
+        stop_event.set()
         for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
             task.cancel()
         for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
