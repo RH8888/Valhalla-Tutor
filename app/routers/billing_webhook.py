@@ -1,6 +1,7 @@
 import hmac
 import json
 import logging
+import math
 from typing import Any, Dict, Optional
 from urllib.parse import parse_qs
 
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["billing_webhook"])
 
 _MAX_WEBHOOK_BODY_BYTES = 32 * 1024
+_INT64_MIN = -(2**63)
+_INT64_MAX = (2**63) - 1
 
 
 def _extract_provided_secret(request: Request) -> Optional[str]:
@@ -58,16 +61,19 @@ def _coerce_int(val: Any) -> Optional[int]:
     if val is None or val == "" or isinstance(val, bool):
         return None
     if isinstance(val, int):
-        return val
-    if isinstance(val, float):
-        return int(val)
-    cleaned = to_ascii_digits(str(val)).replace(",", "").replace("٬", "").strip()
-    if not cleaned:
-        return None
-    try:
-        return int(cleaned)
-    except ValueError:
-        return None
+        parsed = val
+    elif isinstance(val, float):
+        if not math.isfinite(val):
+            raise ValueError("Non-finite numeric value")
+        parsed = int(val)
+    else:
+        cleaned = to_ascii_digits(str(val)).replace(",", "").replace("٬", "").strip()
+        if not cleaned:
+            return None
+        parsed = int(cleaned)
+    if parsed < _INT64_MIN or parsed > _INT64_MAX:
+        raise OverflowError("Integer value exceeds 64-bit bounds")
+    return parsed
 
 
 @router.post("/api/webhooks/forapp-sms")
@@ -140,7 +146,16 @@ async def receive_forapp_sms_webhook(
         or payload.get("message")
         or ""
     ).strip()
-    reported_amount = _coerce_int(payload.get("amount"))
+    raw_amount_val = payload.get("amount")
+    try:
+        reported_amount = _coerce_int(raw_amount_val)
+    except OverflowError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Webhook amount is out of valid 64-bit integer range",
+        )
+    except ValueError:
+        reported_amount = None
     if not sms_body and reported_amount is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

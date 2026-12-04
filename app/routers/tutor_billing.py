@@ -26,6 +26,7 @@ from app.services.billing_service import (
     issue_invoice_for_student,
     link_sms_to_invoice,
     mark_invoice_paid_manual,
+    resolve_safe_public_origin,
     rotate_webhook_secret,
     update_billing_settings,
     update_student_billing_profile,
@@ -39,14 +40,8 @@ router = APIRouter(
 
 
 def _resolve_public_origin(request: Request) -> Optional[str]:
-    """Compute public origin honoring reverse-proxy headers (Nginx / ArvanCloud)."""
-    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
-    forwarded_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
-    scheme = forwarded_proto or request.url.scheme or "https"
-    host = forwarded_host or request.headers.get("host") or request.url.netloc
-    if host:
-        return f"{scheme}://{host}"
-    return None
+    """Compute canonical public origin cleanly without Host/X-Forwarded-Host poisoning."""
+    return resolve_safe_public_origin(request)
 
 
 def _resolve_webhook_url(request: Request) -> str:

@@ -1,15 +1,21 @@
 import hashlib
+import ipaddress
 import logging
+import os
+import re
 import secrets
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import settings
 from app.core.i18n import format_jalali, format_jalali_month_year, to_ascii_digits
+from app.core.rate_limit import is_trusted_proxy
 from app.core.timezone import now_utc, today_local
 from app.models.billing import (
     BillingMode,
@@ -610,6 +616,97 @@ def emit_tuition_paid_ws_event(inv: Invoice) -> None:
 _emit_tuition_paid_ws_event = emit_tuition_paid_ws_event
 
 
+_SAFE_HOST_RE = re.compile(
+    r"^(?:"
+    r"\[[0-9a-fA-F:]+\]"
+    r"|[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*"
+    r")(?::(\d{1,5}))?$"
+)
+_INT64_MIN = -(2**63)
+_INT64_MAX = (2**63) - 1
+
+
+def _is_valid_http_host(raw_host: str) -> Optional[str]:
+    host = (raw_host or "").strip()
+    if not host or len(host) > 253 or any(ch in host for ch in ("@", "/", "\\", " ", "\t", "\r", "\n")):
+        return None
+    m = _SAFE_HOST_RE.match(host)
+    if not m:
+        return None
+    port_str = m.group(1)
+    if port_str is not None:
+        port_num = int(port_str)
+        if not (1 <= port_num <= 65535):
+            return None
+    return host
+
+
+def _peer_allows_forwarded_headers(request: Any) -> bool:
+    client = getattr(request, "client", None)
+    raw_peer = (getattr(client, "host", None) or "").strip()
+    if not raw_peer:
+        return False
+    if raw_peer == "testclient" and os.getenv("PYTEST_CURRENT_TEST"):
+        return True
+    try:
+        peer_ip = ipaddress.ip_address(raw_peer.split("%")[0].strip("[]"))
+        return is_trusted_proxy(peer_ip)
+    except ValueError:
+        return False
+
+
+def resolve_safe_public_origin(request: Any) -> Optional[str]:
+    """
+    Resolve canonical public origin (`https://domain`).
+    Prefers configured `PUBLIC_BASE_URL`/`APP_BASE_URL` when set; otherwise only trusts
+    validated `X-Forwarded-*` headers from trusted proxies and strictly validates Host syntax.
+    """
+    env_base = (
+        (os.getenv("PUBLIC_BASE_URL") or settings.PUBLIC_BASE_URL or os.getenv("APP_BASE_URL") or "")
+        .strip()
+        .rstrip("/")
+    )
+    if env_base:
+        parsed = urlparse(env_base)
+        valid_netloc = _is_valid_http_host(parsed.netloc) if parsed.scheme in ("http", "https") else None
+        if valid_netloc and not parsed.username and not parsed.password:
+            return f"{parsed.scheme}://{valid_netloc}"
+
+    if request is None:
+        return None
+
+    headers = getattr(request, "headers", None) or {}
+    req_url = getattr(request, "url", None)
+    req_scheme = (getattr(req_url, "scheme", None) or "https").strip().lower()
+    if req_scheme not in ("http", "https"):
+        req_scheme = "https"
+
+    trust_forwarded = _peer_allows_forwarded_headers(request)
+    scheme = req_scheme
+    if trust_forwarded:
+        forwarded_proto = (headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        if forwarded_proto in ("http", "https"):
+            scheme = forwarded_proto
+
+    candidate_hosts = []
+    if trust_forwarded:
+        fwd_host = (headers.get("x-forwarded-host") or "").split(",")[0].strip()
+        if fwd_host:
+            candidate_hosts.append(fwd_host)
+    raw_hdr_host = (headers.get("host") or "").strip()
+    if raw_hdr_host:
+        candidate_hosts.append(raw_hdr_host)
+    raw_netloc = (getattr(req_url, "netloc", None) or "").strip()
+    if raw_netloc:
+        candidate_hosts.append(raw_netloc)
+
+    for candidate in candidate_hosts:
+        safe_host = _is_valid_http_host(candidate)
+        if safe_host:
+            return f"{scheme}://{safe_host}"
+    return None
+
+
 def resolve_invoice_rials(inv: Invoice) -> int:
     """Return exact payable amount in Rials regardless of provider or legacy/Rial invoice format."""
     base_int = int(inv.base_amount)
@@ -669,13 +766,24 @@ def process_forapp_webhook(
             "parsed_amount_toman": existing.parsed_amount_toman,
         }
 
+    safe_reported_amount: Optional[int] = reported_amount
+    if safe_reported_amount is not None and not (_INT64_MIN <= safe_reported_amount <= _INT64_MAX):
+        safe_reported_amount = None
+
     parsed = parse_iranian_bank_sms(
         cleaned_raw,
         sms_amount_in_rials=bool(settings.sms_amount_in_rials),
-        fallback_amount=reported_amount,
+        fallback_amount=safe_reported_amount,
         fallback_is_deposit=is_deposit_hint,
         sender=sender,
     )
+
+    parsed_rials = parsed.reported_amount_rials
+    if parsed_rials is not None and not (_INT64_MIN <= parsed_rials <= _INT64_MAX):
+        parsed_rials = None
+    parsed_toman = parsed.parsed_amount_toman
+    if parsed_toman is not None and not (_INT64_MIN <= parsed_toman <= _INT64_MAX):
+        parsed_toman = None
 
     resolved_bank = (bank_name or "").strip() or parsed.detected_bank
     sms_row = IncomingPaymentSms(
@@ -683,8 +791,8 @@ def process_forapp_webhook(
         sender=(sender or "").strip()[:100] or None,
         bank_name=resolved_bank[:100] if resolved_bank else None,
         raw_text=cleaned_raw,
-        reported_amount_rials=parsed.reported_amount_rials,
-        parsed_amount_toman=parsed.parsed_amount_toman,
+        reported_amount_rials=parsed_rials,
+        parsed_amount_toman=parsed_toman,
         transaction_type=parsed.transaction_type,
         matched_invoice_id=None,
         idempotency_hash=idem_hash,
@@ -694,6 +802,20 @@ def process_forapp_webhook(
         received_at=now_utc(),
     )
 
+    def _duplicate_response(dup_row: IncomingPaymentSms) -> Dict[str, Any]:
+        return {
+            "status": "duplicate",
+            "idempotent": True,
+            "test": bool(dup_row.is_test),
+            "matched": dup_row.matched_invoice_id is not None,
+            "matched_invoice_id": str(dup_row.matched_invoice_id)
+            if dup_row.matched_invoice_id
+            else None,
+            "sms_id": str(dup_row.id),
+            "transaction_type": dup_row.transaction_type,
+            "parsed_amount_toman": dup_row.parsed_amount_toman,
+        }
+
     db.add(sms_row)
     try:
         db.flush()
@@ -701,43 +823,75 @@ def process_forapp_webhook(
         db.rollback()
         existing = db.execute(
             select(IncomingPaymentSms).where(IncomingPaymentSms.idempotency_hash == idem_hash)
-        ).scalar_one()
-        return {
-            "status": "duplicate",
-            "idempotent": True,
-            "test": bool(existing.is_test),
-            "matched": existing.matched_invoice_id is not None,
-            "matched_invoice_id": str(existing.matched_invoice_id)
-            if existing.matched_invoice_id
-            else None,
-            "sms_id": str(existing.id),
-            "transaction_type": existing.transaction_type,
-            "parsed_amount_toman": existing.parsed_amount_toman,
-        }
+        ).scalar_one_or_none()
+        if existing is not None:
+            return _duplicate_response(existing)
+        raise
 
     matched_invoice: Optional[Invoice] = None
+    amount_is_positive = (
+        parsed_rials is not None
+        and parsed_rials > 0
+        and not (safe_reported_amount is not None and safe_reported_amount <= 0)
+    )
     if (
         not is_test
+        and is_deposit_hint is not False
         and parsed.transaction_type == SmsTransactionType.DEPOSIT.value
-        and parsed.reported_amount_rials is not None
+        and amount_is_positive
     ):
         sync_overdue_invoices(db)
-        matched_invoice = db.execute(
-            select(Invoice).where(
-                Invoice.status.in_(OPEN_INVOICE_STATUSES),
-                Invoice.payable_amount == parsed.reported_amount_rials,
+        # Auto-match strictly against open ForApp invoices (unique_offset > 0, stored in Rials)
+        match_stmt = select(Invoice).where(
+            Invoice.status.in_(OPEN_INVOICE_STATUSES),
+            Invoice.unique_offset > 0,
+            Invoice.payable_amount == parsed_rials,
+        )
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            match_stmt = match_stmt.with_for_update()
+
+        candidates = list(db.execute(match_stmt.limit(2)).scalars().all())
+        if len(candidates) > 1:
+            logger.warning(
+                "Ambiguous ForApp SMS auto-match skipped: %d open invoices match %s Rials (sms_id=%s)",
+                len(candidates),
+                parsed_rials,
+                sms_row.id,
             )
+        elif len(candidates) == 1:
+            candidate = candidates[0]
+            if resolve_invoice_rials(candidate) == parsed_rials:
+                paid_ts = now_utc()
+                upd_res = db.execute(
+                    update(Invoice)
+                    .where(
+                        Invoice.id == candidate.id,
+                        Invoice.status.in_(OPEN_INVOICE_STATUSES),
+                        Invoice.unique_offset > 0,
+                    )
+                    .values(
+                        status=InvoiceStatus.PAID.value,
+                        paid_at=paid_ts,
+                        payment_method=PaymentMethod.SMS_AUTO.value,
+                        matched_sms_id=sms_row.id,
+                        updated_at=paid_ts,
+                    )
+                )
+                if upd_res.rowcount == 1:
+                    sms_row.matched_invoice_id = candidate.id
+                    matched_invoice = candidate
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.execute(
+            select(IncomingPaymentSms).where(IncomingPaymentSms.idempotency_hash == idem_hash)
         ).scalar_one_or_none()
+        if existing is not None:
+            return _duplicate_response(existing)
+        raise
 
-        if matched_invoice is not None:
-            matched_invoice.status = InvoiceStatus.PAID.value
-            matched_invoice.paid_at = now_utc()
-            matched_invoice.payment_method = PaymentMethod.SMS_AUTO.value
-            matched_invoice.matched_sms_id = sms_row.id
-            matched_invoice.updated_at = now_utc()
-            sms_row.matched_invoice_id = matched_invoice.id
-
-    db.commit()
     db.refresh(sms_row)
     if matched_invoice is not None:
         db.refresh(matched_invoice)

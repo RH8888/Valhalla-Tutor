@@ -15,6 +15,8 @@ ZIBAL_VERIFY_URL = f"{ZIBAL_BASE_URL}/v1/verify"
 ZIBAL_START_URL_TEMPLATE = f"{ZIBAL_BASE_URL}/start/{{track_id}}"
 ZIBAL_SANDBOX_MERCHANT = "zibal"
 ZIBAL_TIMEOUT_SECONDS = 15.0
+ZIBAL_MIN_AMOUNT_RIALS = 1_000
+ZIBAL_MAX_AMOUNT_RIALS = 4_000_000_000
 
 ZIBAL_RESULT_MESSAGES: Dict[int, str] = {
     -1: "درخواست دیگری برای این تراکنش در حال پردازش است.",
@@ -106,12 +108,22 @@ async def request_zibal_payment(
 ) -> Tuple[int, str]:
     """
     Call `POST https://gateway.zibal.ir/v1/request` and return `(track_id, start_url)`.
-    Raises `ZibalGatewayError` on timeout, network error, or non-100 result codes.
+    Raises `ZibalGatewayError` on timeout, network error, invalid bounds, or non-100 result codes.
     """
+    amount_int = int(amount_rials)
+    if amount_int < ZIBAL_MIN_AMOUNT_RIALS:
+        raise ZibalGatewayError(ZIBAL_RESULT_MESSAGES[105], result_code=105)
+    if amount_int > ZIBAL_MAX_AMOUNT_RIALS:
+        raise ZibalGatewayError(ZIBAL_RESULT_MESSAGES[113], result_code=113)
+
+    clean_cb = (callback_url or "").strip()
+    if not clean_cb.startswith(("http://", "https://")) or len(clean_cb) > 5000:
+        raise ZibalGatewayError(ZIBAL_RESULT_MESSAGES[106], result_code=106)
+
     payload: Dict[str, Any] = {
         "merchant": merchant.strip(),
-        "amount": int(amount_rials),
-        "callbackUrl": callback_url,
+        "amount": amount_int,
+        "callbackUrl": clean_cb,
         "orderId": order_id,
         "description": description[:255],
     }
@@ -154,6 +166,8 @@ async def request_zibal_payment(
         track_id = int(track_raw)
     except (TypeError, ValueError) as exc:
         raise ZibalGatewayError("شناسه پیگیری دریافتی از زیبال نامعتبر است.") from exc
+    if track_id <= 0:
+        raise ZibalGatewayError("شناسه پیگیری دریافتی از زیبال نامعتبر است.")
 
     return track_id, build_zibal_start_url(track_id)
 
@@ -163,9 +177,12 @@ async def verify_zibal_payment(*, merchant: str, track_id: int) -> Dict[str, Any
     Call `POST https://gateway.zibal.ir/v1/verify` and return the parsed JSON response.
     Raises `ZibalGatewayError` on timeout, network error, or malformed response.
     """
+    track_int = int(track_id)
+    if track_int <= 0:
+        raise ZibalGatewayError(ZIBAL_RESULT_MESSAGES[203], result_code=203)
     payload = {
         "merchant": merchant.strip(),
-        "trackId": int(track_id),
+        "trackId": track_int,
     }
     try:
         async with httpx.AsyncClient(timeout=ZIBAL_TIMEOUT_SECONDS) as client:
