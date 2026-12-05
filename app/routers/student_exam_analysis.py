@@ -1,7 +1,7 @@
 import uuid
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,11 @@ from app.core.i18n import get_locale_from_request, translate
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.answer_sheet_parser import (
+    ANSWER_SHEET_MAX_BYTES,
+    AnswerSheetParseError,
+    parse_answer_sheet_image,
+)
 from app.services.exam_analysis_service import (
     ExamAnalysisForbiddenError,
     ExamAnalysisNotFoundError,
@@ -24,7 +29,10 @@ from app.services.exam_analysis_service import (
     add_manual_analysis_questions,
     build_analysis_workspace_payload,
     delete_manual_analysis_question,
+    import_manual_analysis_questions,
+    normalize_digits,
     upsert_question_analysis,
+    verify_manual_exam_ownership,
 )
 
 router = APIRouter(
@@ -190,6 +198,101 @@ def post_add_manual_questions(
             subject_name_raw=data.get("subject_name"),
             mistake_tags=raw_tags,
             note=data.get("note"),
+            locale=locale,
+        )
+        return JSONResponse(status_code=200, content={"status": "ok", **res})
+    except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
+        status_code = 404 if isinstance(exc, ExamAnalysisNotFoundError) else (403 if isinstance(exc, ExamAnalysisForbiddenError) else 400)
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+
+
+@router.post("/{source_type}/{source_id}/parse-answer-sheet")
+def post_parse_answer_sheet(
+    request: Request,
+    source_type: str,
+    source_id: uuid.UUID,
+    image: UploadFile = File(...),
+    start_question_number: str = Form("1"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    locale = get_locale_from_request(request)
+
+    try:
+        verify_manual_exam_ownership(
+            db=db,
+            student=current_user,
+            source_type=source_type,
+            source_id=source_id,
+            locale=locale,
+        )
+    except (ExamAnalysisNotFoundError, ExamAnalysisForbiddenError, ExamAnalysisValidationError) as exc:
+        status_code = 404 if isinstance(exc, ExamAnalysisNotFoundError) else (403 if isinstance(exc, ExamAnalysisForbiddenError) else 400)
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+    finally:
+        # Release DB transaction before reading upload stream and running OpenCV parsing
+        db.rollback()
+
+    norm_start = normalize_digits(start_question_number or "1").strip()
+    if not norm_start.isdigit():
+        return JSONResponse(
+            status_code=400,
+            content={"detail": translate("ea_err_qnum_range", locale=locale, max_num=2000)},
+        )
+    start_q = int(norm_start)
+
+    try:
+        image_bytes = image.file.read(ANSWER_SHEET_MAX_BYTES + 1)
+    finally:
+        try:
+            image.file.close()
+        except Exception:
+            pass
+
+    try:
+        parsed = parse_answer_sheet_image(
+            image_bytes=image_bytes,
+            filename=image.filename,
+            content_type=image.content_type,
+            start_question_number=start_q,
+            locale=locale,
+        )
+        return JSONResponse(status_code=200, content={"status": "ok", **parsed})
+    except AnswerSheetParseError as exc:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@router.post("/{source_type}/{source_id}/questions/import")
+def post_import_reviewed_questions(
+    request: Request,
+    source_type: str,
+    source_id: uuid.UUID,
+    payload=Depends(get_json_or_form),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    locale = get_locale_from_request(request)
+    body, form_data, json_err = payload
+    if json_err:
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
+
+    if isinstance(body, dict):
+        data = body
+    elif form_data is not None:
+        data = dict(form_data)
+    else:
+        return JSONResponse(status_code=400, content={"detail": translate("Please check your input and try again.", locale=locale)})
+
+    try:
+        res = import_manual_analysis_questions(
+            db=db,
+            student=current_user,
+            source_type=source_type,
+            source_id=source_id,
+            wrong_numbers_input=str(data.get("wrong_numbers") or ""),
+            unanswered_numbers_input=str(data.get("unanswered_numbers") or ""),
+            subject_id_raw=data.get("subject_id"),
+            subject_name_raw=data.get("subject_name"),
             locale=locale,
         )
         return JSONResponse(status_code=200, content={"status": "ok", **res})

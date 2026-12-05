@@ -720,6 +720,12 @@ def get_client_translations(locale: str = DEFAULT_LOCALE) -> Dict[str, str]:
         "js_ea_stat_unanswered",
         "js_ea_count_questions",
         "js_ea_all_mastered",
+        "js_ea_img_parsing",
+        "js_ea_img_select_file",
+        "js_ea_img_parse_error",
+        "js_ea_img_scan_summary",
+        "js_ea_img_nothing_found",
+        "ea_img_parse_btn",
         "ea_general_other_subject",
         "ea_general_subject",
     ]

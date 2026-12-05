@@ -377,8 +377,6 @@ def build_analysis_workspace_payload(
                     "reporting_group": q.reporting_group.title if q.reporting_group else None,
                     "booklet_title": booklet_title,
                     "status": q_status,
-                    "selected_choice": selected_choice,
-                    "correct_choice": q.correct_choice,
                     "mistake_tags": list(saved.mistake_tags or []) if saved else [],
                     "note": (saved.note or "") if saved else "",
                     "is_mastered": bool(saved.is_mastered) if saved else False,
@@ -548,37 +546,52 @@ def _resolve_subject_choice(
     return None, clean_name
 
 
-def add_manual_analysis_questions(
+def verify_manual_exam_ownership(
     db: Session,
     student: User,
     source_type: str,
     source_id: uuid.UUID,
-    question_numbers_input: str,
-    question_status: str = "wrong",
+    locale: str = DEFAULT_LOCALE,
+) -> None:
+    """Verify student owns an external or historical exam record before processing imports."""
+    if source_type not in ("exam_result", "historical_exam_result"):
+        raise ExamAnalysisValidationError(translate("ea_err_manual_only", locale=locale))
+    if source_type == "exam_result":
+        _load_owned_exam_result(db, student, source_id, locale=locale)
+    else:
+        _load_owned_historical_result(db, student, source_id, locale=locale)
+
+
+def _persist_manual_question_batches(
+    db: Session,
+    student: User,
+    source_type: str,
+    source_id: uuid.UUID,
+    batches: List[Tuple[List[int], str]],
     subject_id_raw: Optional[str] = None,
     subject_name_raw: Optional[str] = None,
     mistake_tags: Optional[Sequence[Any]] = None,
     note: Optional[str] = None,
     locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
-    """Add one or more missed/unanswered question numbers for an external or historical exam."""
-    if source_type not in ("exam_result", "historical_exam_result"):
-        raise ExamAnalysisValidationError(translate("ea_err_manual_only", locale=locale))
-
-    if question_status not in VALID_QUESTION_STATUSES:
-        raise ExamAnalysisValidationError(translate("ea_err_invalid_status", locale=locale))
-
-    if source_type == "exam_result":
-        _load_owned_exam_result(db, student, source_id, locale=locale)
-    else:
-        _load_owned_historical_result(db, student, source_id, locale=locale)
-
-    numbers = parse_question_numbers_input(question_numbers_input, locale=locale)
     resolved_subject_id, resolved_subject_name = _resolve_subject_choice(
         db, subject_id_raw, subject_name_raw, locale=locale
     )
     cleaned_tags = sanitize_mistake_tags(mistake_tags)
     cleaned_note = sanitize_note(note)
+
+    all_numbers: List[int] = []
+    seen_all = set()
+    deduped_batches: List[Tuple[List[int], str]] = []
+    for nums, st in batches:
+        filtered_nums = []
+        for n in nums:
+            if n not in seen_all:
+                seen_all.add(n)
+                all_numbers.append(n)
+                filtered_nums.append(n)
+        if filtered_nums:
+            deduped_batches.append((filtered_nums, st))
 
     fk_col = _source_fk_column(source_type, locale=locale)
     existing_rows = (
@@ -587,7 +600,7 @@ def add_manual_analysis_questions(
             ExamQuestionAnalysis.student_id == student.id,
             fk_col == source_id,
             ExamQuestionAnalysis.subject_name == resolved_subject_name,
-            ExamQuestionAnalysis.question_number.in_(numbers),
+            ExamQuestionAnalysis.question_number.in_(all_numbers),
         )
         .all()
     )
@@ -597,28 +610,28 @@ def add_manual_analysis_questions(
     skipped_count = 0
     first_target_qnum: Optional[int] = None
 
-    for qnum in numbers:
-        if first_target_qnum is None:
-            first_target_qnum = qnum
-        if qnum in existing_by_qnum:
-            skipped_count += 1
-            continue
-        row = ExamQuestionAnalysis(
-            student_id=student.id,
-            practice_attempt_id=source_id if source_type == "practice_attempt" else None,
-            exam_result_id=source_id if source_type == "exam_result" else None,
-            historical_exam_result_id=source_id if source_type == "historical_exam_result" else None,
-            question_number=qnum,
-            subject_id=resolved_subject_id,
-            subject_name=resolved_subject_name,
-            question_status=question_status,
-            mistake_tags=cleaned_tags,
-            note=cleaned_note,
-            is_mastered=False,
-            elapsed_seconds=0,
-        )
-        db.add(row)
-        created_count += 1
+    for nums, q_status in deduped_batches:
+        for qnum in nums:
+            if first_target_qnum is None:
+                first_target_qnum = qnum
+            if qnum in existing_by_qnum:
+                skipped_count += 1
+                continue
+            row = ExamQuestionAnalysis(
+                student_id=student.id,
+                exam_result_id=source_id if source_type == "exam_result" else None,
+                historical_exam_result_id=source_id if source_type == "historical_exam_result" else None,
+                question_number=qnum,
+                subject_id=resolved_subject_id,
+                subject_name=resolved_subject_name,
+                question_status=q_status,
+                mistake_tags=cleaned_tags,
+                note=cleaned_note,
+                is_mastered=False,
+                elapsed_seconds=0,
+            )
+            db.add(row)
+            created_count += 1
 
     try:
         db.commit()
@@ -642,6 +655,74 @@ def add_manual_analysis_questions(
         "focus_subject_name": resolved_subject_name,
         "items": [_serialize_analysis_row(r, locale=locale) for r in all_rows],
     }
+
+
+def add_manual_analysis_questions(
+    db: Session,
+    student: User,
+    source_type: str,
+    source_id: uuid.UUID,
+    question_numbers_input: str,
+    question_status: str = "wrong",
+    subject_id_raw: Optional[str] = None,
+    subject_name_raw: Optional[str] = None,
+    mistake_tags: Optional[Sequence[Any]] = None,
+    note: Optional[str] = None,
+    locale: str = DEFAULT_LOCALE,
+) -> Dict[str, Any]:
+    """Add one or more missed/unanswered question numbers for an external or historical exam."""
+    verify_manual_exam_ownership(db, student, source_type, source_id, locale=locale)
+    if question_status not in VALID_QUESTION_STATUSES:
+        raise ExamAnalysisValidationError(translate("ea_err_invalid_status", locale=locale))
+
+    numbers = parse_question_numbers_input(question_numbers_input, locale=locale)
+    return _persist_manual_question_batches(
+        db=db,
+        student=student,
+        source_type=source_type,
+        source_id=source_id,
+        batches=[(numbers, question_status)],
+        subject_id_raw=subject_id_raw,
+        subject_name_raw=subject_name_raw,
+        mistake_tags=mistake_tags,
+        note=note,
+        locale=locale,
+    )
+
+
+def import_manual_analysis_questions(
+    db: Session,
+    student: User,
+    source_type: str,
+    source_id: uuid.UUID,
+    wrong_numbers_input: str = "",
+    unanswered_numbers_input: str = "",
+    subject_id_raw: Optional[str] = None,
+    subject_name_raw: Optional[str] = None,
+    locale: str = DEFAULT_LOCALE,
+) -> Dict[str, Any]:
+    """Batch-import reviewed wrong and unanswered question numbers from an answer-sheet scan."""
+    verify_manual_exam_ownership(db, student, source_type, source_id, locale=locale)
+
+    batches: List[Tuple[List[int], str]] = []
+    if (wrong_numbers_input or "").strip():
+        batches.append((parse_question_numbers_input(wrong_numbers_input, locale=locale), "wrong"))
+    if (unanswered_numbers_input or "").strip():
+        batches.append((parse_question_numbers_input(unanswered_numbers_input, locale=locale), "unanswered"))
+
+    if not batches:
+        raise ExamAnalysisValidationError(translate("ea_err_import_empty", locale=locale))
+
+    return _persist_manual_question_batches(
+        db=db,
+        student=student,
+        source_type=source_type,
+        source_id=source_id,
+        batches=batches,
+        subject_id_raw=subject_id_raw,
+        subject_name_raw=subject_name_raw,
+        locale=locale,
+    )
 
 
 def upsert_question_analysis(

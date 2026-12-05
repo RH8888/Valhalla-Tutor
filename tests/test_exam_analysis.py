@@ -156,11 +156,11 @@ def test_practice_exam_analysis_flow_and_persistence(client: TestClient, db_sess
     qnums = [it["question_number"] for it in workspace["items"]]
     assert qnums == [2, 3]
     assert workspace["items"][0]["status"] == "wrong"
-    assert workspace["items"][0]["selected_choice"] == 1
-    assert workspace["items"][0]["correct_choice"] == 4
+    assert "selected_choice" not in workspace["items"][0]
+    assert "correct_choice" not in workspace["items"][0]
     assert workspace["items"][1]["status"] == "unanswered"
-    assert workspace["items"][1]["selected_choice"] is None
-    assert workspace["items"][1]["correct_choice"] == 1
+    assert "selected_choice" not in workspace["items"][1]
+    assert "correct_choice" not in workspace["items"][1]
 
     # Missing CSRF token rejected
     no_csrf = client.post(
@@ -568,5 +568,181 @@ def test_exam_analysis_switches_cleanly_between_english_and_persian(client: Test
     assert ws_fa["locale"] == "fa"
     assert ws_fa["mistake_tags"][0]["label"] == "بی‌دقتی محاسباتی"
     assert ws_fa["exam_meta"]["back_label"] == "بازگشت به سوابق آزمون"
+
+
+def _build_synthetic_rtl_answer_sheet_png() -> bytes:
+    """
+    Create a crisp 2-column RTL answer-sheet PNG image (BGR):
+      Column 1 (right side): Q1 (filled OK), Q2 (red X = wrong), Q3 (hollow circle + blank = unanswered), Q4 (filled OK)
+      Column 2 (left side):  Q5 (red circle = wrong), Q6 (filled OK), Q7 (unanswered empty bubbles), Q8 (filled OK)
+    """
+    import cv2
+    import numpy as np
+
+    canvas = np.full((520, 960, 3), 255, dtype=np.uint8)
+    # Two RTL columns: Col 1 on right (x around 620..880), Col 2 on left (x around 120..380)
+    cols_config = [
+        # Right column: Q1..Q4
+        {"opts_right_x": 800, "rows": ["ok_2", "wrong_red_x", "unans_circle", "ok_4"]},
+        # Left column: Q5..Q8
+        {"opts_right_x": 320, "rows": ["wrong_red_circle", "ok_3", "unans_blank", "ok_1"]},
+    ]
+    y_positions = [90, 190, 290, 390]
+    bubble_w, bubble_h = 34, 24
+    bubble_step = 54
+
+    for col in cols_config:
+        opts_right_x = col["opts_right_x"]
+        num_x = opts_right_x + 48
+        for row_idx, mode in enumerate(col["rows"]):
+            y = y_positions[row_idx]
+            # Draw right-aligned question number stub
+            cv2.putText(
+                canvas,
+                str(row_idx + 1),
+                (num_x, y + 18),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (30, 30, 30),
+                2,
+            )
+            # Draw 4 RTL options (Option 1 rightmost -> Option 4 leftmost)
+            for opt_num in range(1, 5):
+                bx = opts_right_x - (opt_num - 1) * bubble_step - bubble_w
+                by = y
+                cv2.rectangle(canvas, (bx, by), (bx + bubble_w, by + bubble_h), (40, 40, 40), 2)
+                if mode == f"ok_{opt_num}" or (mode.startswith("wrong_") and opt_num == 1):
+                    cv2.rectangle(canvas, (bx + 4, by + 4), (bx + bubble_w - 4, by + bubble_h - 4), (25, 25, 25), -1)
+
+            if mode == "wrong_red_x":
+                # Red cross over the row number / option area (BGR = (0, 0, 220))
+                cv2.line(canvas, (num_x - 8, y - 4), (num_x + 28, y + bubble_h + 4), (0, 0, 220), 4)
+                cv2.line(canvas, (num_x + 28, y - 4), (num_x - 8, y + bubble_h + 4), (0, 0, 220), 4)
+            elif mode == "wrong_red_circle":
+                # Red highlight circle over first option bubble
+                cv2.circle(canvas, (opts_right_x - 16, y + bubble_h // 2), 18, (0, 0, 230), 3)
+            elif mode == "unans_circle":
+                # Hollow dark circle marker around question number
+                cv2.circle(canvas, (num_x + 10, y + bubble_h // 2), 18, (25, 25, 25), 2)
+
+    ok, encoded = cv2.imencode(".png", canvas)
+    assert ok
+    return encoded.tobytes()
+
+
+def test_answer_sheet_image_parser_rtl_multicolumn_and_import_flow(client: TestClient, db_session: Session):
+    from app.services.answer_sheet_parser import AnswerSheetParseError, parse_answer_sheet_image
+
+    png_bytes = _build_synthetic_rtl_answer_sheet_png()
+    parsed = parse_answer_sheet_image(png_bytes, filename="sheet.png", content_type="image/png", start_question_number=1)
+    assert parsed["detected_columns"] == 2
+    assert parsed["total_rows_scanned"] == 8
+    assert parsed["wrong_questions"] == [2, 5]
+    assert parsed["unanswered_questions"] == [3, 7]
+
+    # Respects custom start_question_number offset
+    parsed_offset = parse_answer_sheet_image(png_bytes, filename="sheet.png", content_type="image/png", start_question_number=21)
+    assert parsed_offset["wrong_questions"] == [22, 25]
+    assert parsed_offset["unanswered_questions"] == [23, 27]
+
+    # Invalid file signature / unsupported extension rejected cleanly
+    with pytest.raises(AnswerSheetParseError):
+        parse_answer_sheet_image(b"not a png", filename="sheet.png", content_type="image/png")
+    with pytest.raises(AnswerSheetParseError):
+        parse_answer_sheet_image(png_bytes, filename="sheet.pdf", content_type="application/pdf")
+
+    # Setup external exam result & ownership test via HTTP route
+    sub_phys = create_subject(db_session, name="فیزیک", grades=["12"])
+    track = create_track(db_session, name="ریاضی فیزیک", subject_ids=[sub_phys.id])
+    student_a = create_student(
+        db_session,
+        username=f"ocr_a_{uuid.uuid4().hex[:6]}",
+        full_name="Student OCR",
+        password="Password123!",
+        grade="12",
+    )
+    student_a = assign_student_track(db_session, student_a.id, track.id)
+    student_b = create_student(
+        db_session,
+        username=f"ocr_b_{uuid.uuid4().hex[:6]}",
+        full_name="Other Student",
+        password="Password123!",
+        grade="12",
+    )
+    student_b = assign_student_track(db_session, student_b.id, track.id)
+
+    exam = Exam(title="ماز مرحله ۲", description="آزمون بیرونی")
+    db_session.add(exam)
+    db_session.flush()
+    esess = ExamSession(exam_id=exam.id, title="آذر", date=date(2026, 12, 1))
+    db_session.add(esess)
+    db_session.flush()
+    res = StudentExamResult(student_id=student_a.id, exam_session_id=esess.id)
+    db_session.add(res)
+    db_session.commit()
+
+    # Cross-student IDOR blocked
+    token_b, sess_b = create_session(db_session, student_b)
+    client.cookies.set(SESSION_COOKIE_NAME, token_b)
+    idor_resp = client.post(
+        f"/student/exam-analysis/exam_result/{res.id}/parse-answer-sheet",
+        headers={"X-CSRF-Token": sess_b.csrf_token},
+        files={"image": ("sheet.png", png_bytes, "image/png")},
+        data={"start_question_number": "1"},
+    )
+    assert idor_resp.status_code == 403
+
+    # Owner parses answer sheet (review-before-save: DB remains empty until confirmed)
+    token_a, sess_a = create_session(db_session, student_a)
+    client.cookies.set(SESSION_COOKIE_NAME, token_a)
+    parse_resp = client.post(
+        f"/student/exam-analysis/exam_result/{res.id}/parse-answer-sheet",
+        headers={"X-CSRF-Token": sess_a.csrf_token},
+        files={"image": ("sheet.png", png_bytes, "image/png")},
+        data={"start_question_number": "1"},
+    )
+    assert parse_resp.status_code == 200
+    pdata = parse_resp.json()
+    assert pdata["wrong_questions"] == [2, 5]
+    assert pdata["unanswered_questions"] == [3, 7]
+    assert (
+        db_session.query(ExamQuestionAnalysis)
+        .filter(ExamQuestionAnalysis.exam_result_id == res.id)
+        .count()
+        == 0
+    )
+
+    # User reviews/edits (adds Q9 to wrong) and confirms import
+    imp_resp = client.post(
+        f"/student/exam-analysis/exam_result/{res.id}/questions/import",
+        headers={"X-CSRF-Token": sess_a.csrf_token},
+        json={
+            "subject_id": str(sub_phys.id),
+            "wrong_numbers": "2, 5, 9",
+            "unanswered_numbers": "3, 7",
+        },
+    )
+    assert imp_resp.status_code == 200
+    imp_data = imp_resp.json()
+    assert imp_data["created"] == 5
+    status_by_qnum = {it["question_number"]: it["status"] for it in imp_data["items"]}
+    assert status_by_qnum == {2: "wrong", 3: "unanswered", 5: "wrong", 7: "unanswered", 9: "wrong"}
+
+    # Assign mistake category & note to imported question #2
+    q2 = next(it for it in imp_data["items"] if it["question_number"] == 2)
+    save_q2 = client.post(
+        f"/student/exam-analysis/exam_result/{res.id}/questions/save",
+        headers={"X-CSRF-Token": sess_a.csrf_token},
+        json={
+            "analysis_id": q2["id"],
+            "question_number": 2,
+            "mistake_tags": ["careless"],
+            "note": "واحد نیرو را تبدیل نکردم",
+            "is_mastered": False,
+        },
+    )
+    assert save_q2.status_code == 200
+    assert save_q2.json()["item"]["mistake_tags"] == ["careless"]
+    assert save_q2.json()["item"]["note"] == "واحد نیرو را تبدیل نکردم"
 
 

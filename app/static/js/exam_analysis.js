@@ -394,54 +394,6 @@
         var stopwatchDisp = document.getElementById("stopwatch-display");
         if (stopwatchDisp) stopwatchDisp.textContent = formatClock(active.elapsed_seconds);
 
-        // Practice Exam Option Comparison Strip
-        var practicePanel = document.getElementById("practice-choices-panel");
-        var practiceSummary = document.getElementById("practice-choice-summary");
-        var practiceGrid = document.getElementById("practice-choices-grid");
-
-        if (practicePanel && practiceGrid) {
-            if (state.mode === "practice_exam" && active.correct_choice != null) {
-                practicePanel.classList.remove("hidden");
-                if (practiceSummary) {
-                    var selText = active.selected_choice
-                        ? t("js_ea_your_answer", { num: fmtDigits(active.selected_choice) })
-                        : t("js_ea_your_answer_none");
-                    var corrText = t("js_ea_correct_key", { num: fmtDigits(active.correct_choice) });
-                    practiceSummary.textContent = selText + " | " + corrText;
-                }
-                var choiceCards = [];
-                for (var c = 1; c <= 4; c++) {
-                    var box = document.createElement("div");
-                    var isCorrect = c === active.correct_choice;
-                    var isWrongSelected = active.selected_choice === c && c !== active.correct_choice;
-                    var boxCls = "rounded-xl border px-3 py-2.5 text-xs font-bold flex items-center justify-between ";
-                    if (isCorrect) {
-                        boxCls += "bg-emerald-50 border-emerald-300 text-emerald-800";
-                    } else if (isWrongSelected) {
-                        boxCls += "bg-rose-50 border-rose-300 text-rose-800";
-                    } else {
-                        boxCls += "bg-white border-slate-200 text-slate-500";
-                    }
-                    box.className = boxCls;
-
-                    var leftLabel = document.createElement("span");
-                    leftLabel.textContent = t("js_ea_choice_n", { num: fmtDigits(c) });
-                    box.appendChild(leftLabel);
-
-                    if (isCorrect || isWrongSelected) {
-                        var rightTag = document.createElement("span");
-                        rightTag.className = "text-[11px] font-extrabold";
-                        rightTag.textContent = isCorrect ? t("js_ea_key_tag") : t("js_ea_selected_tag");
-                        box.appendChild(rightTag);
-                    }
-                    choiceCards.push(box);
-                }
-                practiceGrid.replaceChildren.apply(practiceGrid, choiceCards);
-            } else {
-                practicePanel.classList.add("hidden");
-            }
-        }
-
         // Manual Status Toggle
         var manualPanel = document.getElementById("manual-status-panel");
         if (manualPanel) {
@@ -858,6 +810,44 @@
             });
         }
 
+        function getSelectedManualSubject() {
+            var selectedOpt = subjSelect ? subjSelect.options[subjSelect.selectedIndex] : null;
+            var subjectIdVal = subjSelect && subjSelect.value !== "__custom__" ? subjSelect.value : "";
+            var subjectNameVal = "";
+            if (subjSelect && subjSelect.value === "__custom__" && customSubjInput) {
+                subjectNameVal = customSubjInput.value.trim();
+            } else if (selectedOpt) {
+                subjectNameVal = selectedOpt.getAttribute("data-name") || "";
+            }
+            return {
+                subject_id: subjectIdVal || null,
+                subject_name: subjectNameVal,
+            };
+        }
+
+        function applyImportedQuestionsResponse(data) {
+            if (Array.isArray(data.items)) {
+                state.items = data.items;
+            }
+            if (data.focus_question_number) {
+                var match = state.items.find(function (it) {
+                    return it.question_number === data.focus_question_number &&
+                        (it.raw_subject_name || "") === (data.focus_subject_name || "");
+                });
+                if (match) state.activeKey = itemKey(match);
+            }
+            state.filterStatus = "all";
+            state.filterSubject = "all";
+            state.filterTag = "all";
+            state.reviewOnly = false;
+            renderAll();
+            var msg = t("js_ea_toast_added", { count: fmtDigits(data.created || 0) });
+            if (data.skipped) {
+                msg += t("js_ea_toast_skipped_suffix", { count: fmtDigits(data.skipped) });
+            }
+            showToast(msg, false);
+        }
+
         var addForm = document.getElementById("manual-add-form");
         if (addForm) {
             addForm.addEventListener("submit", function (ev) {
@@ -867,14 +857,7 @@
 
                 var qInput = document.getElementById("manual-qnums-input");
                 var statusSelect = document.getElementById("manual-status-select");
-                var selectedOpt = subjSelect ? subjSelect.options[subjSelect.selectedIndex] : null;
-                var subjectIdVal = subjSelect && subjSelect.value !== "__custom__" ? subjSelect.value : "";
-                var subjectNameVal = "";
-                if (subjSelect && subjSelect.value === "__custom__" && customSubjInput) {
-                    subjectNameVal = customSubjInput.value.trim();
-                } else if (selectedOpt) {
-                    subjectNameVal = selectedOpt.getAttribute("data-name") || "";
-                }
+                var subjInfo = getSelectedManualSubject();
 
                 fetch(baseUrl() + "/questions/add", {
                     method: "POST",
@@ -884,8 +867,8 @@
                         "X-CSRF-Token": csrfToken,
                     },
                     body: JSON.stringify({
-                        subject_id: subjectIdVal || null,
-                        subject_name: subjectNameVal,
+                        subject_id: subjInfo.subject_id,
+                        subject_name: subjInfo.subject_name,
                         question_status: statusSelect ? statusSelect.value : "wrong",
                         question_numbers: qInput ? qInput.value : "",
                     }),
@@ -897,32 +880,149 @@
                         });
                     })
                     .then(function (data) {
-                        if (Array.isArray(data.items)) {
-                            state.items = data.items;
-                        }
-                        if (data.focus_question_number) {
-                            var match = state.items.find(function (it) {
-                                return it.question_number === data.focus_question_number &&
-                                    (it.raw_subject_name || "") === (data.focus_subject_name || "");
-                            });
-                            if (match) state.activeKey = itemKey(match);
-                        }
                         if (qInput) qInput.value = "";
-                        state.filterStatus = "all";
-                        state.filterSubject = "all";
-                        state.filterTag = "all";
-                        state.reviewOnly = false;
-                        renderAll();
-                        var msg = t("js_ea_toast_added", { count: fmtDigits(data.created || 0) });
-                        if (data.skipped) {
-                            msg += t("js_ea_toast_skipped_suffix", { count: fmtDigits(data.skipped) });
-                        }
-                        showToast(msg, false);
+                        applyImportedQuestionsResponse(data);
                     })
                     .catch(function (err) {
                         if (errEl) {
                             errEl.textContent = err.message || t("js_ea_add_error");
                             errEl.classList.remove("hidden");
+                        }
+                    });
+            });
+        }
+
+        // Answer-Sheet Image Parser & Review-Before-Save
+        var sheetForm = document.getElementById("answer-sheet-import-form");
+        var sheetReviewPanel = document.getElementById("answer-sheet-review-panel");
+        var sheetWrongInput = document.getElementById("sheet-review-wrong");
+        var sheetUnansInput = document.getElementById("sheet-review-unanswered");
+        var sheetParseErr = document.getElementById("sheet-parse-error");
+        var sheetSummary = document.getElementById("sheet-scan-summary");
+        var sheetWarnings = document.getElementById("sheet-scan-warnings");
+        var sheetParseBtn = document.getElementById("sheet-parse-submit");
+
+        if (sheetForm) {
+            sheetForm.addEventListener("submit", function (ev) {
+                ev.preventDefault();
+                if (sheetParseErr) sheetParseErr.classList.add("hidden");
+                var fileInput = document.getElementById("sheet-image-input");
+                var startInput = document.getElementById("sheet-start-qnum");
+                if (!fileInput || !fileInput.files || !fileInput.files.length) {
+                    if (sheetParseErr) {
+                        sheetParseErr.textContent = t("js_ea_img_select_file");
+                        sheetParseErr.classList.remove("hidden");
+                    }
+                    return;
+                }
+
+                var fd = new FormData();
+                fd.append("image", fileInput.files[0]);
+                fd.append("start_question_number", startInput ? (startInput.value || "1") : "1");
+
+                if (sheetParseBtn) {
+                    sheetParseBtn.disabled = true;
+                    sheetParseBtn.textContent = t("js_ea_img_parsing");
+                }
+
+                fetch(baseUrl() + "/parse-answer-sheet", {
+                    method: "POST",
+                    headers: {
+                        "Accept": "application/json",
+                        "X-CSRF-Token": csrfToken,
+                    },
+                    body: fd,
+                })
+                    .then(function (resp) {
+                        return resp.json().then(function (data) {
+                            if (!resp.ok) throw new Error((data && data.detail) || t("js_ea_img_parse_error"));
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        var wrongArr = Array.isArray(data.wrong_questions) ? data.wrong_questions : [];
+                        var unansArr = Array.isArray(data.unanswered_questions) ? data.unanswered_questions : [];
+                        if (sheetWrongInput) sheetWrongInput.value = wrongArr.join(", ");
+                        if (sheetUnansInput) sheetUnansInput.value = unansArr.join(", ");
+                        if (sheetSummary) {
+                            sheetSummary.textContent = t("js_ea_img_scan_summary", {
+                                rows: fmtDigits(data.total_rows_scanned || 0),
+                                cols: fmtDigits(data.detected_columns || 0),
+                                wrong: fmtDigits(wrongArr.length),
+                                unans: fmtDigits(unansArr.length),
+                            });
+                        }
+                        if (sheetWarnings) {
+                            var warnList = Array.isArray(data.warnings) ? data.warnings.slice() : [];
+                            if (!wrongArr.length && !unansArr.length) {
+                                warnList.push(t("js_ea_img_nothing_found"));
+                            }
+                            if (warnList.length) {
+                                sheetWarnings.textContent = warnList.join(" ");
+                                sheetWarnings.classList.remove("hidden");
+                            } else {
+                                sheetWarnings.classList.add("hidden");
+                            }
+                        }
+                        if (sheetReviewPanel) sheetReviewPanel.classList.remove("hidden");
+                    })
+                    .catch(function (err) {
+                        if (sheetParseErr) {
+                            sheetParseErr.textContent = err.message || t("js_ea_img_parse_error");
+                            sheetParseErr.classList.remove("hidden");
+                        }
+                    })
+                    .finally(function () {
+                        if (sheetParseBtn) {
+                            sheetParseBtn.disabled = false;
+                            sheetParseBtn.textContent = "📷 " + t("ea_img_parse_btn");
+                        }
+                    });
+            });
+        }
+
+        var sheetCancelBtn = document.getElementById("sheet-cancel-review");
+        if (sheetCancelBtn && sheetReviewPanel) {
+            sheetCancelBtn.addEventListener("click", function () {
+                sheetReviewPanel.classList.add("hidden");
+            });
+        }
+
+        var sheetConfirmBtn = document.getElementById("sheet-confirm-import");
+        if (sheetConfirmBtn) {
+            sheetConfirmBtn.addEventListener("click", function () {
+                if (sheetParseErr) sheetParseErr.classList.add("hidden");
+                var subjInfo = getSelectedManualSubject();
+                fetch(baseUrl() + "/questions/import", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                        "X-CSRF-Token": csrfToken,
+                    },
+                    body: JSON.stringify({
+                        subject_id: subjInfo.subject_id,
+                        subject_name: subjInfo.subject_name,
+                        wrong_numbers: sheetWrongInput ? sheetWrongInput.value : "",
+                        unanswered_numbers: sheetUnansInput ? sheetUnansInput.value : "",
+                    }),
+                })
+                    .then(function (resp) {
+                        return resp.json().then(function (data) {
+                            if (!resp.ok) throw new Error((data && data.detail) || t("js_ea_add_error"));
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        if (sheetReviewPanel) sheetReviewPanel.classList.add("hidden");
+                        if (sheetWrongInput) sheetWrongInput.value = "";
+                        if (sheetUnansInput) sheetUnansInput.value = "";
+                        applyImportedQuestionsResponse(data);
+                    })
+                    .catch(function (err) {
+                        if (sheetParseErr) {
+                            sheetParseErr.textContent = err.message || t("js_ea_add_error");
+                            sheetParseErr.classList.remove("hidden");
                         }
                     });
             });
