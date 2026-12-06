@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -76,7 +77,7 @@ def test_tutor_settings_key_masking_preservation_and_auth(
     assert resp_get.status_code == 200
     assert "ai_support_settings" or "AI Support" in resp_get.text
 
-    # Save Gemini + Groq keys and custom system prompt
+    # Save Gemini + Groq keys, slash-prefixed Groq model ID, and custom system prompt
     post_resp = client.post(
         "/tutor/settings/ai-support",
         data={
@@ -85,12 +86,26 @@ def test_tutor_settings_key_masking_preservation_and_auth(
             "gemini_api_key": "AIzaSecretGeminiKey9988",
             "gemini_model": "gemini-flash-lite-latest",
             "groq_api_key": "gsk_SecretGroqKey7766",
-            "groq_model": "llama-3.1-8b-instant",
+            "groq_model": "openai/gpt-oss-20b",
             "system_prompt": "Always answer concisely with study tips.",
         },
         follow_redirects=False,
     )
     assert post_resp.status_code == 303
+    assert "err=" not in post_resp.headers["location"]
+
+    # Path traversal / invalid model names are still rejected
+    bad_model = client.post(
+        "/tutor/settings/ai-support",
+        data={
+            "csrf_token": tut_sess.csrf_token,
+            "mode": "groq_only",
+            "groq_model": "../bad/model",
+        },
+        follow_redirects=False,
+    )
+    assert bad_model.status_code == 303
+    assert "Invalid%20Groq%20model%20name" in bad_model.headers["location"]
 
     # Check masked values on settings page and raw secrets NOT leaked in HTML
     page_after = client.get("/tutor/settings/ai-support")
@@ -104,9 +119,10 @@ def test_tutor_settings_key_masking_preservation_and_auth(
     assert cfg.gemini_api_key == "AIzaSecretGeminiKey9988"
     assert cfg.groq_api_key == "gsk_SecretGroqKey7766"
     assert cfg.gemini_model == "gemini-flash-lite-latest"
+    assert cfg.groq_model == "openai/gpt-oss-20b"
     assert cfg.system_prompt == "Always answer concisely with study tips."
 
-    # Saving with blank API key fields preserves both stored encrypted keys
+    # Saving with blank API key fields preserves both stored encrypted keys and accepts another slash-prefixed Groq ID
     save_blank = client.post(
         "/tutor/settings/ai-support",
         data={
@@ -115,7 +131,7 @@ def test_tutor_settings_key_masking_preservation_and_auth(
             "gemini_api_key": "",
             "gemini_model": "gemini-2.5-flash-lite",
             "groq_api_key": "   ",
-            "groq_model": "llama-3.1-8b-instant",
+            "groq_model": "meta-llama/llama-4-scout-17b-16e-instruct",
             "system_prompt": "",
         },
         follow_redirects=False,
@@ -127,6 +143,7 @@ def test_tutor_settings_key_masking_preservation_and_auth(
     assert cfg2.mode == "groq_with_gemini_fallback"
     assert cfg2.gemini_api_key == "AIzaSecretGeminiKey9988"
     assert cfg2.groq_api_key == "gsk_SecretGroqKey7766"
+    assert cfg2.groq_model == "meta-llama/llama-4-scout-17b-16e-instruct"
     assert cfg2.system_prompt == DEFAULT_SYSTEM_PROMPT
 
 
@@ -225,14 +242,14 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert gem_headers["x-goog-api-key"] == "AIzaPrimaryTestKey"
     assert gem_json["systemInstruction"]["parts"][0]["text"] == "Custom Valhalla FAQ prompt."
     assert len(gem_json["contents"]) == 7  # last 6 history turns + 1 current message
-    assert gem_json["generationConfig"]["maxOutputTokens"] == 350
+    assert gem_json["generationConfig"]["maxOutputTokens"] == 400
 
-    # 2. groq_only
+    # 2. groq_only with exact OpenAI-compatible Groq URL and default openai/gpt-oss-20b
     update_ai_support_settings(
         db_session,
         mode="groq_only",
         groq_api_key="gsk_OnlyTestKey",
-        groq_model="llama-3.1-8b-instant",
+        groq_model="openai/gpt-oss-20b",
         system_prompt="Groq FAQ prompt.",
     )
 
@@ -255,6 +272,12 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert res_groq.status_code == 200
     assert res_groq.json()["reply"] == "Groq reply OK"
     assert res_groq.json()["provider"] == "groq"
+    assert res_groq.json()["model"] == "openai/gpt-oss-20b"
+    assert calls[-1][1] == "https://api.groq.com/openai/v1/chat/completions"
+    assert calls[-1][2]["authorization"] == "Bearer gsk_OnlyTestKey"
+    assert calls[-1][3]["model"] == "openai/gpt-oss-20b"
+    assert calls[-1][3]["max_tokens"] == 400
+    assert calls[-1][3]["reasoning_effort"] == "low"
     assert calls[-1][3]["messages"][0] == {"role": "system", "content": "Groq FAQ prompt."}
 
     # 3. gemini_with_groq_fallback (429 on Gemini -> falls back to Groq with SAME system_prompt)
@@ -322,6 +345,90 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert res_fb2.json()["provider"] == "gemini"
     assert res_fb2.json()["fallback_used"] is True
     assert calls[-1][3]["systemInstruction"]["parts"][0]["text"] == "Shared system prompt reverse fallback."
+
+
+def test_groq_404_upstream_error_logging_and_fallback(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    monkeypatch,
+    caplog,
+):
+    stu_token, stu_sess = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, stu_token)
+    real_client = httpx.Client
+
+    def _mock_groq_404(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "message": "The model does not exist for key gsk_SecretLeakCheck123456",
+                    "type": "invalid_request_error",
+                    "code": "model_not_found",
+                }
+            },
+        )
+
+    def _make_client_404_only(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(_mock_groq_404)
+        return real_client(*args, **kwargs)
+
+    # 1. groq_only logs upstream 404 detail safely (redacting API keys) and returns 502
+    update_ai_support_settings(
+        db_session,
+        mode="groq_only",
+        groq_api_key="gsk_SecretLeakCheck123456",
+        groq_model="openai/gpt-oss-20b",
+    )
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _make_client_404_only)
+
+    # Alembic's logging.config.fileConfig disables existing loggers when running earlier in this file
+    logging.getLogger("app.services.ai_support_service").disabled = False
+    with caplog.at_level("WARNING", logger="app.services.ai_support_service"):
+        res_404 = client.post(
+            "/api/support-chat",
+            headers={"X-CSRF-Token": stu_sess.csrf_token},
+            json={"message": "Test 404 error logging"},
+        )
+    assert res_404.status_code == 502
+    assert "404" in caplog.text
+    assert "model_not_found" in caplog.text
+    assert "gsk_SecretLeakCheck123456" not in caplog.text
+    assert "[REDACTED]" in caplog.text
+
+    # 2. groq_with_gemini_fallback recovers automatically when Groq returns HTTP 404
+    def _mock_groq_404_then_gemini(request: httpx.Request) -> httpx.Response:
+        url_str = str(request.url)
+        if "api.groq.com" in url_str:
+            return _mock_groq_404(request)
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Recovered by Gemini after 404"}]}}]},
+        )
+
+    def _make_client_404_fallback(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(_mock_groq_404_then_gemini)
+        return real_client(*args, **kwargs)
+
+    update_ai_support_settings(
+        db_session,
+        mode="groq_with_gemini_fallback",
+        gemini_api_key="AIzaFallbackAfter404",
+        groq_api_key="gsk_SecretLeakCheck123456",
+        groq_model="openai/gpt-oss-20b",
+    )
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _make_client_404_fallback)
+
+    res_fb = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Fallback on 404"},
+    )
+    assert res_fb.status_code == 200
+    assert res_fb.json()["reply"] == "Recovered by Gemini after 404"
+    assert res_fb.json()["provider"] == "gemini"
+    assert res_fb.json()["fallback_used"] is True
 
 
 def test_support_chat_rate_limiting_minute_and_daily(

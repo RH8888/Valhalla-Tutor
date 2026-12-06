@@ -2017,7 +2017,7 @@
   "Groq Settings": "تنظیمات Groq",
   "Groq API Key": "کلید API گراک (Groq)",
   "Groq Model Name": "نام مدل Groq",
-  "e.g. llama-3.1-8b-instant": "مثلاً llama-3.1-8b-instant",
+  "e.g. openai/gpt-oss-20b": "مثلاً openai/gpt-oss-20b",
   "Clear saved Groq API key": "پاک کردن کلید ذخیره‌شده Groq",
   "Leave blank to keep the currently saved API key.": "برای حفظ کلید ذخیره‌شده فعلی، این فیلد را خالی بگذارید.",
   "System Prompt & FAQ Instructions": "پرامپت سیستمی و راهنمای سوالات متداول (System Prompt)",

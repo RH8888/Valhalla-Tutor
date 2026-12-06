@@ -2017,7 +2017,7 @@
   "Groq Settings": "Groq Settings",
   "Groq API Key": "Groq API Key",
   "Groq Model Name": "Groq Model Name",
-  "e.g. llama-3.1-8b-instant": "e.g. llama-3.1-8b-instant",
+  "e.g. openai/gpt-oss-20b": "e.g. openai/gpt-oss-20b",
   "Clear saved Groq API key": "Clear saved Groq API key",
   "Leave blank to keep the currently saved API key.": "Leave blank to keep the currently saved API key.",
   "System Prompt & FAQ Instructions": "System Prompt & FAQ Instructions",

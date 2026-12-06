@@ -22,7 +22,7 @@ AI_SUPPORT_MODES: Tuple[str, ...] = (
     "groq_with_gemini_fallback",
 )
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
-DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 DEFAULT_SYSTEM_PROMPT = (
     "You are Valhalla Tutor's helpful support assistant. "
     "Answer concisely, accurately, and politely in the user's language (Persian or English) "
@@ -34,10 +34,11 @@ GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
 AI_HTTP_TIMEOUT_SECONDS = 12.0
 MAX_USER_MESSAGE_CHARS = 1000
 MAX_HISTORY_TURNS = 6
-MAX_OUTPUT_TOKENS = 350
+MAX_OUTPUT_TOKENS = 400
 MAX_SYSTEM_PROMPT_CHARS = 4000
-_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,118}$")
-_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._:/-]{2,120}$")
+_SECRET_REDACT_RE = re.compile(r"(?:gsk_|AIza)[A-Za-z0-9_-]{6,}")
+_RETRYABLE_STATUS_CODES = {404, 429, 500, 502, 503, 504}
 
 
 class AiSupportValidationError(ValueError):
@@ -163,9 +164,44 @@ def _validate_model_name(raw_model: Optional[str], default_model: str, label: st
     cleaned = (raw_model or "").strip()
     if not cleaned:
         return default_model
-    if not _MODEL_NAME_RE.match(cleaned):
+    if (
+        not _MODEL_NAME_RE.match(cleaned)
+        or ".." in cleaned
+        or "//" in cleaned
+        or cleaned.startswith(("/", ".", ":", "-"))
+        or cleaned.endswith("/")
+    ):
         raise AiSupportValidationError(f"Invalid {label} model name.")
     return cleaned
+
+
+def _extract_upstream_error_detail(resp: httpx.Response) -> str:
+    """Safely extract and sanitize an upstream error message/code without leaking secrets."""
+    raw_msg = ""
+    try:
+        data = resp.json()
+        if isinstance(data, dict):
+            err = data.get("error")
+            if isinstance(err, dict):
+                code = str(err.get("code") or err.get("status") or "").strip()
+                msg = str(err.get("message") or "").strip()
+                raw_msg = f"{code}: {msg}".strip(": ") if code else msg
+            elif err is not None:
+                raw_msg = str(err)
+            elif "message" in data:
+                raw_msg = str(data.get("message") or "")
+    except (ValueError, TypeError):
+        raw_msg = ""
+
+    if not raw_msg:
+        try:
+            raw_msg = (resp.text or "").strip()
+        except Exception:
+            raw_msg = ""
+
+    sanitized = " ".join(raw_msg.split())
+    sanitized = _SECRET_REDACT_RE.sub("[REDACTED]", sanitized)
+    return sanitized[:280] if sanitized else "(no detail)"
 
 
 def update_ai_support_settings(
@@ -303,11 +339,13 @@ def _call_gemini(
         raise _ProviderRetryableError(type(exc).__name__) from exc
 
     if resp.status_code in _RETRYABLE_STATUS_CODES:
-        logger.warning("Gemini returned fallback-eligible HTTP %s.", resp.status_code)
+        detail = _extract_upstream_error_detail(resp)
+        logger.warning("Gemini returned fallback-eligible HTTP %s: %s", resp.status_code, detail)
         raise _ProviderRetryableError(f"HTTP {resp.status_code}")
 
     if resp.status_code != 200:
-        logger.warning("Gemini returned non-200 HTTP %s.", resp.status_code)
+        detail = _extract_upstream_error_detail(resp)
+        logger.warning("Gemini returned non-200 HTTP %s: %s", resp.status_code, detail)
         raise AiSupportProviderError(f"Gemini HTTP {resp.status_code}")
 
     try:
@@ -337,12 +375,14 @@ def _call_groq(
         messages.append({"role": turn["role"], "content": turn["content"]})
     messages.append({"role": "user", "content": message})
 
-    payload = {
+    payload: Dict[str, Any] = {
         "model": config.groq_model,
         "messages": messages,
         "max_tokens": MAX_OUTPUT_TOKENS,
         "temperature": 0.4,
     }
+    if "gpt-oss" in config.groq_model.lower():
+        payload["reasoning_effort"] = "low"
     headers = {
         "Authorization": f"Bearer {config.groq_api_key}",
         "Content-Type": "application/json",
@@ -355,11 +395,13 @@ def _call_groq(
         raise _ProviderRetryableError(type(exc).__name__) from exc
 
     if resp.status_code in _RETRYABLE_STATUS_CODES:
-        logger.warning("Groq returned fallback-eligible HTTP %s.", resp.status_code)
+        detail = _extract_upstream_error_detail(resp)
+        logger.warning("Groq returned fallback-eligible HTTP %s: %s", resp.status_code, detail)
         raise _ProviderRetryableError(f"HTTP {resp.status_code}")
 
     if resp.status_code != 200:
-        logger.warning("Groq returned non-200 HTTP %s.", resp.status_code)
+        detail = _extract_upstream_error_detail(resp)
+        logger.warning("Groq returned non-200 HTTP %s: %s", resp.status_code, detail)
         raise AiSupportProviderError(f"Groq HTTP {resp.status_code}")
 
     try:

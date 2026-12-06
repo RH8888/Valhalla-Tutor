@@ -137,8 +137,8 @@ class AiSupportSettings(Base):
     groq_model: Mapped[str] = mapped_column(
         String(120),
         nullable=False,
-        default="llama-3.1-8b-instant",
-        server_default="llama-3.1-8b-instant",
+        default="openai/gpt-oss-20b",
+        server_default="openai/gpt-oss-20b",
     )
     system_prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
