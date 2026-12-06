@@ -746,3 +746,59 @@ def test_answer_sheet_image_parser_rtl_multicolumn_and_import_flow(client: TestC
     assert save_q2.json()["item"]["note"] == "واحد نیرو را تبدیل نکردم"
 
 
+def test_portal_colored_multicolumn_decade_cards_parser():
+    """Verify multi-column portal UI sheets (green correct, red wrong + X, hollow circle unanswered, 10+8 cards)."""
+    import cv2
+    import numpy as np
+    from app.services.answer_sheet_parser import parse_answer_sheet_image
+
+    canvas = np.full((885, 1024, 3), 252, dtype=np.uint8)
+    col_x_starts = [20, 275, 528, 783]
+    # Exact card structure: 4 columns left-to-right with [10+8, 10+8, 10+8, 10] rows
+    expected_wrong = {5, 16, 38, 42, 65}
+    expected_unans = {4, 6, 8, 11, 12, 14, 15, 18, 26, 27, 28, 29, 30, 41, 63, 68}
+
+    cards_meta = [
+        (0, 1, 10, 22),
+        (0, 11, 8, 514),
+        (1, 21, 10, 22),
+        (1, 31, 8, 514),
+        (2, 41, 10, 22),
+        (2, 51, 8, 514),
+        (3, 61, 10, 22),
+    ]
+    for col_i, q_start, count, top_y in cards_meta:
+        cx = col_x_starts[col_i]
+        for r in range(count):
+            q = q_start + r
+            y = top_y + r * 46
+            # Left digit stub
+            cv2.putText(canvas, str(q), (cx + 2, y + 17), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (40, 40, 40), 1)
+            # 4 faint rounded option pills (BGR ~ 225)
+            for opt in range(4):
+                px1 = cx + 34 + opt * 38
+                cv2.rectangle(canvas, (px1, y), (px1 + 32, y + 22), (225, 225, 225), 1)
+            if q in expected_wrong:
+                # Red filled option + red circle status icon (BGR green-low, red-high)
+                cv2.rectangle(canvas, (cx + 72, y), (cx + 104, y + 22), (30, 30, 235), -1)
+                cv2.circle(canvas, (cx + 200, y + 11), 9, (180, 180, 245), -1)
+                cv2.line(canvas, (cx + 196, y + 7), (cx + 204, y + 15), (30, 30, 220), 2)
+                cv2.line(canvas, (cx + 204, y + 7), (cx + 196, y + 15), (30, 30, 220), 2)
+            elif q in expected_unans:
+                # Hollow faint right circle + thin green outline on 1 pill (no solid fill)
+                cv2.rectangle(canvas, (cx + 110, y), (cx + 142, y + 22), (80, 180, 70), 1)
+                cv2.circle(canvas, (cx + 200, y + 11), 9, (205, 205, 205), 1)
+            else:
+                # Solid green filled pill + green status badge
+                cv2.rectangle(canvas, (cx + 72, y), (cx + 104, y + 22), (70, 175, 45), -1)
+                cv2.circle(canvas, (cx + 200, y + 11), 9, (195, 235, 190), -1)
+
+    ok, encoded = cv2.imencode(".png", canvas)
+    assert ok
+    res = parse_answer_sheet_image(encoded.tobytes(), filename="portal.png", content_type="image/png")
+    assert res["detected_columns"] == 4
+    assert res["total_rows_scanned"] == 64
+    assert res["wrong_questions"] == sorted(expected_wrong)
+    assert res["unanswered_questions"] == sorted(expected_unans)
+
+

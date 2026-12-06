@@ -26,40 +26,9 @@ class AnswerSheetParseError(Exception):
 
 
 @dataclass
-class _CellBox:
-    x: int
-    y: int
-    w: int
-    h: int
-
-    @property
-    def x2(self) -> int:
-        return self.x + self.w
-
-    @property
-    def y2(self) -> int:
-        return self.y + self.h
-
-    @property
-    def cx(self) -> float:
-        return self.x + self.w / 2.0
-
-    @property
-    def cy(self) -> float:
-        return self.y + self.h / 2.0
-
-
-@dataclass
-class _RowCluster:
-    cells: List[_CellBox]
-    opts_x1: int
-    opts_x2: int
+class _RowBand:
     y1: int
     y2: int
-
-    @property
-    def opts_cx(self) -> float:
-        return (self.opts_x1 + self.opts_x2) / 2.0
 
     @property
     def cy(self) -> float:
@@ -68,6 +37,13 @@ class _RowCluster:
     @property
     def h(self) -> int:
         return max(1, self.y2 - self.y1)
+
+
+@dataclass
+class _ColumnRegion:
+    x1: int
+    x2: int
+    rows: List[_RowBand]
 
 
 def validate_and_decode_answer_sheet(
@@ -106,220 +82,256 @@ def validate_and_decode_answer_sheet(
 
 
 def _normalize_image_scale(bgr: np.ndarray) -> np.ndarray:
-    """Normalize sheet width into an ideal processing range for contour stability."""
+    """Normalize sheet width into a consistent scale range for thresholds & morphology."""
     h, w = bgr.shape[:2]
-    if w > 2000:
-        scale = 2000.0 / float(w)
+    if w > 1800:
+        scale = 1800.0 / float(w)
         return cv2.resize(bgr, (int(round(w * scale)), int(round(h * scale))), interpolation=cv2.INTER_AREA)
     if w < 900:
-        scale = min(2.0, 1100.0 / float(w))
+        scale = min(2.0, 1050.0 / float(w))
         return cv2.resize(bgr, (int(round(w * scale)), int(round(h * scale))), interpolation=cv2.INTER_CUBIC)
     return bgr
 
 
-def _deduplicate_cells(cells: List[_CellBox]) -> List[_CellBox]:
-    """Merge nearly identical nested/overlapping contours from box outlines vs fills."""
-    if not cells:
-        return []
-    ordered = sorted(cells, key=lambda c: c.w * c.h, reverse=True)
-    kept: List[_CellBox] = []
-    for cand in ordered:
-        duplicate = False
-        for existing in kept:
-            ix1 = max(cand.x, existing.x)
-            iy1 = max(cand.y, existing.y)
-            ix2 = min(cand.x2, existing.x2)
-            iy2 = min(cand.y2, existing.y2)
-            if ix2 > ix1 and iy2 > iy1:
-                inter = (ix2 - ix1) * (iy2 - iy1)
-                min_area = min(cand.w * cand.h, existing.w * existing.h)
-                if min_area > 0 and (inter / float(min_area)) >= 0.45:
-                    duplicate = True
-                    break
-        if not duplicate:
-            kept.append(cand)
-    return kept
-
-
-def _extract_option_cells(struct_bin: np.ndarray, img_w: int, img_h: int) -> List[_CellBox]:
-    """Detect candidate answer bubble / box contours across the sheet."""
-    contours, _ = cv2.findContours(struct_bin, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-    raw: List[_CellBox] = []
-    min_side = max(9, int(min(img_w, img_h) * 0.008))
-    max_w = int(img_w * 0.085)
-    max_h = int(img_h * 0.065)
-
-    for cnt in contours:
-        x, y, w, h = cv2.boundingRect(cnt)
-        if w < min_side or h < min_side or w > max_w or h > max_h:
-            continue
-        aspect = w / float(h)
-        if aspect < 0.65 or aspect > 2.6:
-            continue
-        area = cv2.contourArea(cnt)
-        rect_area = float(w * h)
-        if rect_area <= 0 or (area / rect_area) < 0.35:
-            continue
-        raw.append(_CellBox(x=x, y=y, w=w, h=h))
-
-    if len(raw) < 4:
+def _find_1d_segments(signal: np.ndarray, min_gap: int, min_len: int, threshold: int = 2) -> List[Tuple[int, int]]:
+    """Split a 1D projection into active [start, end] segments separated by gaps >= min_gap."""
+    active = np.where(signal >= threshold)[0]
+    if active.size == 0:
         return []
 
-    deduped = _deduplicate_cells(raw)
-    if len(deduped) < 4:
+    segments: List[Tuple[int, int]] = []
+    seg_start = int(active[0])
+    prev = int(active[0])
+    for idx in active[1:]:
+        idx_i = int(idx)
+        if (idx_i - prev) > min_gap:
+            if (prev - seg_start + 1) >= min_len:
+                segments.append((seg_start, prev))
+            seg_start = idx_i
+        prev = idx_i
+    if (prev - seg_start + 1) >= min_len:
+        segments.append((seg_start, prev))
+    return segments
+
+
+def _detect_columns(
+    gray: np.ndarray,
+    hsv_s: np.ndarray,
+    red_mask: np.ndarray,
+    green_mask: np.ndarray,
+) -> List[_ColumnRegion]:
+    """Detect vertical column blocks via ink projection, attaching adjacent digit/icon strips."""
+    img_h, img_w = gray.shape[:2]
+    # High-pass background subtraction captures faint pill/circle outlines even on light UI cards
+    local_bg = cv2.GaussianBlur(gray, (21, 21), 0)
+    high_pass = cv2.subtract(local_bg, gray) > 11
+    col_ink = (gray < 215) | (hsv_s > 35) | high_pass
+    col_proj = np.sum(col_ink, axis=0)
+
+    # Bridge intra-row bubble spacing (~<=2.6% of width) while keeping inter-column corridors split
+    min_col_gap = max(26, int(img_w * 0.026))
+    raw_segments = _find_1d_segments(col_proj, min_gap=min_col_gap, min_len=6, threshold=2)
+    if not raw_segments:
         return []
 
-    # Filter size outliers against median bubble height/width so stray borders are dropped
-    med_w = float(np.median([c.w for c in deduped]))
-    med_h = float(np.median([c.h for c in deduped]))
-    filtered = [
-        c
-        for c in deduped
-        if (0.55 * med_w <= c.w <= 1.75 * med_w) and (0.55 * med_h <= c.h <= 1.75 * med_h)
-    ]
-    return filtered
+    primary_min_w = max(85, int(img_w * 0.09))
+    primary_segs: List[List[int]] = [[s[0], s[1]] for s in raw_segments if (s[1] - s[0] + 1) >= primary_min_w]
+    narrow_segs: List[Tuple[int, int]] = [s for s in raw_segments if (s[1] - s[0] + 1) < primary_min_w]
 
-
-def _group_cells_into_rows(cells: List[_CellBox]) -> List[_RowCluster]:
-    """Cluster aligned option cells into per-question horizontal rows (3-4 bubbles each)."""
-    if not cells:
+    if not primary_segs:
         return []
 
-    med_w = float(np.median([c.w for c in cells]))
-    med_h = float(np.median([c.h for c in cells]))
-    y_tol = max(6.0, med_h * 0.65)
-    max_x_gap = max(14.0, med_w * 2.8)
-
-    # Sort top-to-bottom first, cluster into horizontal bands
-    by_y = sorted(cells, key=lambda c: c.cy)
-    y_bands: List[List[_CellBox]] = [[by_y[0]]]
-    band_anchor_y = by_y[0].cy
-    for cell in by_y[1:]:
-        if abs(cell.cy - band_anchor_y) <= y_tol:
-            y_bands[-1].append(cell)
-            band_anchor_y = float(np.mean([c.cy for c in y_bands[-1]]))
-        else:
-            y_bands.append([cell])
-            band_anchor_y = cell.cy
-
-    rows: List[_RowCluster] = []
-    for band in y_bands:
-        # Within a horizontal band, split separate RTL columns by horizontal gap
-        by_x = sorted(band, key=lambda c: c.x)
-        subgroups: List[List[_CellBox]] = [[by_x[0]]]
-        for cell in by_x[1:]:
-            prev = subgroups[-1][-1]
-            gap = cell.x - prev.x2
-            if gap <= max_x_gap:
-                subgroups[-1].append(cell)
+    # Attach narrow adjacent question-number or icon strips to their nearest primary block
+    attach_limit = max(65, int(img_w * 0.08))
+    for nx1, nx2 in narrow_segs:
+        best_idx = None
+        best_dist = attach_limit + 1
+        for idx, (px1, px2) in enumerate(primary_segs):
+            if nx2 < px1:
+                dist = px1 - nx2
+            elif nx1 > px2:
+                dist = nx1 - px2
             else:
-                subgroups.append([cell])
+                dist = 0
+            if dist <= attach_limit and dist < best_dist:
+                best_dist = dist
+                best_idx = idx
+        if best_idx is not None:
+            primary_segs[best_idx][0] = min(primary_segs[best_idx][0], nx1)
+            primary_segs[best_idx][1] = max(primary_segs[best_idx][1], nx2)
 
-        for grp in subgroups:
-            if not (3 <= len(grp) <= 5):
-                continue
-            # Sort right-to-left (Option 1 rightmost -> Option 4 leftmost)
-            rtl_cells = sorted(grp, key=lambda c: c.cx, reverse=True)
-            if len(rtl_cells) == 5:
-                # Drop far-right stray box (often enclosed question-number box) if 5 matched
-                rtl_cells = rtl_cells[1:]
-            rows.append(
-                _RowCluster(
-                    cells=rtl_cells,
-                    opts_x1=min(c.x for c in rtl_cells),
-                    opts_x2=max(c.x2 for c in rtl_cells),
-                    y1=min(c.y for c in rtl_cells),
-                    y2=max(c.y2 for c in rtl_cells),
-                )
-            )
-    return rows
-
-
-def _cluster_rows_into_rtl_columns(rows: List[_RowCluster]) -> List[List[_RowCluster]]:
-    """Group question rows into vertical columns ordered strictly Right-to-Left, top-to-bottom."""
-    if not rows:
-        return []
-
-    med_opts_w = float(np.median([r.opts_x2 - r.opts_x1 for r in rows]))
-    col_tol = max(20.0, med_opts_w * 0.55)
-
-    # Sort right-to-left by option-cluster center x descending
-    by_x_desc = sorted(rows, key=lambda r: r.opts_cx, reverse=True)
-    cols: List[List[_RowCluster]] = [[by_x_desc[0]]]
-    col_anchor_x = by_x_desc[0].opts_cx
-
-    for row in by_x_desc[1:]:
-        if abs(row.opts_cx - col_anchor_x) <= col_tol:
-            cols[-1].append(row)
-            col_anchor_x = float(np.mean([r.opts_cx for r in cols[-1]]))
+    # Sort left-to-right and merge any accidentally overlapping segments
+    primary_segs.sort(key=lambda s: s[0])
+    x_segments: List[Tuple[int, int]] = []
+    for px1, px2 in primary_segs:
+        if x_segments and px1 <= x_segments[-1][1] + 4:
+            x_segments[-1] = (x_segments[-1][0], max(x_segments[-1][1], px2))
         else:
-            cols.append([row])
-            col_anchor_x = row.opts_cx
+            x_segments.append((px1, px2))
 
-    # Sort columns strictly right-to-left, and each column top-to-bottom
-    cols.sort(key=lambda col: float(np.mean([r.opts_cx for r in col])), reverse=True)
-    for col in cols:
-        col.sort(key=lambda r: r.cy)
-    return cols
+    row_ink = (gray < 195) | (red_mask > 0) | (green_mask > 0)
+    columns: List[_ColumnRegion] = []
+
+    for x1, x2 in x_segments:
+        pad_x1 = max(0, x1 - 4)
+        pad_x2 = min(img_w, x2 + 5)
+        y_proj = np.sum(row_ink[:, pad_x1:pad_x2], axis=1)
+        y_segments = _find_1d_segments(y_proj, min_gap=10, min_len=6, threshold=2)
+        if not y_segments:
+            continue
+
+        # Merge split fragments belonging to the same row (e.g. tall red X + text)
+        heights = [y2 - y1 + 1 for y1, y2 in y_segments]
+        med_h = float(np.median(heights)) if heights else 16.0
+        merge_gap = max(8, int(med_h * 0.45))
+
+        merged_rows: List[_RowBand] = [_RowBand(y1=y_segments[0][0], y2=y_segments[0][1])]
+        for y1, y2 in y_segments[1:]:
+            if (y1 - merged_rows[-1].y2) <= merge_gap:
+                merged_rows[-1].y2 = y2
+            else:
+                merged_rows.append(_RowBand(y1=y1, y2=y2))
+
+        # Filter obvious hairline dividers or noise blobs
+        cleaned_rows = [r for r in merged_rows if r.h >= 5]
+        if cleaned_rows:
+            columns.append(_ColumnRegion(x1=pad_x1, x2=pad_x2, rows=cleaned_rows))
+
+    return columns
 
 
-def _has_hollow_circle_marker(
-    struct_roi: np.ndarray,
-    solid_dark_roi: np.ndarray,
+def _infer_column_order_ltr_or_rtl(
+    columns: List[_ColumnRegion],
+    gray: np.ndarray,
+    green_mask: np.ndarray,
+) -> str:
+    """
+    Determine whether columns flow left-to-right or right-to-left.
+    Checks column completion asymmetry first, then per-column digit/badge layout.
+    """
+    if len(columns) <= 1:
+        return "rtl"
+
+    left_count = len(columns[0].rows)
+    right_count = len(columns[-1].rows)
+    if left_count > right_count:
+        return "ltr"
+    if right_count > left_count:
+        return "rtl"
+
+    # Equal-height columns: check which edge inside a column holds question digits vs options
+    # If green status/answer pills exist and digits sit at the left edge of each column -> LTR;
+    # otherwise if digits sit at the right edge (traditional RTL bubble sheet) -> RTL.
+    left_edge_dark = 0
+    right_edge_dark = 0
+    for col in columns:
+        w = max(1, col.x2 - col.x1)
+        edge_w = max(8, int(w * 0.16))
+        for r in col.rows:
+            left_patch = gray[r.y1 : r.y2 + 1, col.x1 : col.x1 + edge_w]
+            right_patch = gray[r.y1 : r.y2 + 1, col.x2 - edge_w : col.x2]
+            left_edge_dark += int(np.count_nonzero(left_patch < 140))
+            right_edge_dark += int(np.count_nonzero(right_patch < 140))
+
+    has_green_pills = int(np.count_nonzero(green_mask)) > 150 * len(columns)
+    if has_green_pills and left_edge_dark > right_edge_dark * 1.1:
+        return "ltr"
+    return "rtl"
+
+
+def _split_column_into_cards(rows: List[_RowBand]) -> List[List[_RowBand]]:
+    """Split a column's rows into separate cards/blocks when vertical spacing jumps."""
+    if len(rows) <= 2:
+        return [rows]
+
+    dys = [rows[i].cy - rows[i - 1].cy for i in range(1, len(rows))]
+    # Use lower 60% of step deltas as normal intra-card row pitch so card breaks don't skew median
+    sorted_dys = sorted(dys)
+    base_slice = sorted_dys[: max(1, int(len(sorted_dys) * 0.65))]
+    base_dy = float(np.median(base_slice))
+    break_threshold = max(base_dy * 1.28, base_dy + 8.0)
+
+    cards: List[List[_RowBand]] = [[rows[0]]]
+    for i in range(1, len(rows)):
+        if (rows[i].cy - rows[i - 1].cy) > break_threshold:
+            cards.append([rows[i]])
+        else:
+            cards[-1].append(rows[i])
+    return cards
+
+
+def _has_filled_dark_option_bubble(
+    row_struct: np.ndarray,
+    row_solid_dark: np.ndarray,
     row_h: int,
 ) -> bool:
-    """Detect hollow circular markers around question numbers or in the margin zone."""
-    if struct_roi.size == 0:
+    """
+    For monochrome/B&W scanned answer sheets without colored pills:
+    detect whether at least one option bubble box in the row is dark-filled.
+    """
+    if row_struct.size == 0 or row_solid_dark.size == 0:
         return False
-    contours, _ = cv2.findContours(struct_roi, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-    min_dim = max(10, int(row_h * 0.72))
-    max_dim = int(row_h * 1.9)
+    contours, _ = cv2.findContours(row_struct, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    min_dim = max(8, int(row_h * 0.50))
+    max_dim = max(14, int(row_h * 1.85))
 
     for cnt in contours:
         x, y, w, h = cv2.boundingRect(cnt)
         if w < min_dim or h < min_dim or w > max_dim or h > max_dim:
             continue
         aspect = w / float(h)
-        if aspect < 0.70 or aspect > 1.42:
+        if aspect < 0.60 or aspect > 2.4:
             continue
-        perimeter = cv2.arcLength(cnt, True)
-        if perimeter <= 0:
+        pad_x = max(2, int(w * 0.20))
+        pad_y = max(2, int(h * 0.20))
+        ix1, iy1 = x + pad_x, y + pad_y
+        ix2, iy2 = x + w - pad_x, y + h - pad_y
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        patch = row_solid_dark[iy1:iy2, ix1:ix2]
+        if patch.size > 0 and (float(np.count_nonzero(patch)) / float(patch.size)) >= 0.42:
+            return True
+    return False
+
+
+def _has_hollow_unanswered_circle(
+    row_struct: np.ndarray,
+    row_solid_dark: np.ndarray,
+    row_h: int,
+) -> bool:
+    """Detect an enclosing hollow circular marker (around question number or margin badge)."""
+    if row_struct.size == 0:
+        return False
+    contours, _ = cv2.findContours(row_struct, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    min_dim = max(12, int(row_h * 0.78))
+    max_dim = max(18, int(row_h * 1.9))
+
+    for cnt in contours:
+        x, y, w, h = cv2.boundingRect(cnt)
+        if w < min_dim or h < min_dim or w > max_dim or h > max_dim:
+            continue
+        aspect = w / float(h)
+        if aspect < 0.78 or aspect > 1.28:
+            continue
+        perim = cv2.arcLength(cnt, True)
+        if perim <= 0:
             continue
         area = cv2.contourArea(cnt)
-        circularity = (4.0 * math.pi * area) / (perimeter * perimeter)
-        if circularity < 0.50:
+        circularity = (4.0 * math.pi * area) / (perim * perim)
+        extent = area / float(w * h)
+        # Distinguish genuine circles (pi/4 ~ 0.785 extent, high circularity) from rectangles (extent ~ 0.95+)
+        if circularity < 0.80 or extent > 0.86:
             continue
 
-        # Ensure it's a hollow ring/circle marker rather than a solid filled dot
         ix1 = x + max(2, int(w * 0.25))
         iy1 = y + max(2, int(h * 0.25))
         ix2 = x + w - max(2, int(w * 0.25))
         iy2 = y + h - max(2, int(h * 0.25))
         if ix2 > ix1 and iy2 > iy1:
-            inner_patch = solid_dark_roi[iy1:iy2, ix1:ix2]
-            inner_fill = float(np.count_nonzero(inner_patch)) / float(inner_patch.size)
-            if inner_fill < 0.35:
+            inner = row_solid_dark[iy1:iy2, ix1:ix2]
+            if inner.size > 0 and (float(np.count_nonzero(inner)) / float(inner.size)) < 0.30:
                 return True
     return False
-
-
-def _count_filled_options(cells: List[_CellBox], solid_dark_mask: np.ndarray) -> int:
-    """Count how many option cells in the row are dark-filled by the student."""
-    filled = 0
-    for cell in cells:
-        pad_x = max(2, int(cell.w * 0.18))
-        pad_y = max(2, int(cell.h * 0.18))
-        ix1 = cell.x + pad_x
-        iy1 = cell.y + pad_y
-        ix2 = cell.x2 - pad_x
-        iy2 = cell.y2 - pad_y
-        if ix2 <= ix1 or iy2 <= iy1:
-            continue
-        patch = solid_dark_mask[iy1:iy2, ix1:ix2]
-        fill_ratio = float(np.count_nonzero(patch)) / float(patch.size)
-        if fill_ratio >= 0.30:
-            filled += 1
-    return filled
 
 
 def parse_answer_sheet_image(
@@ -330,11 +342,12 @@ def parse_answer_sheet_image(
     locale: str = DEFAULT_LOCALE,
 ) -> Dict[str, Any]:
     """
-    Parse an RTL multi-column answer-sheet image using OpenCV + NumPy.
+    Parse a multi-column answer-sheet image using OpenCV + NumPy.
 
-    Detects right-aligned question rows (options 1-4 RTL), red error markings (wrong),
-    and hollow unanswered circle markers or empty bubble rows (unanswered).
-    Never stores image files or accesses the database.
+    Supports both digital portal sheets (colored filled options + right-side status icons +
+    card blocks) and traditional RTL bubble sheets (right-aligned numbers, options 1-4,
+    red error marks, and hollow unanswered circle markers / empty bubbles).
+    Never writes files to disk or accesses the database.
     """
     if start_question_number < 1 or start_question_number > 2000:
         raise AnswerSheetParseError(translate("ea_err_qnum_range", locale=locale, max_num=2000))
@@ -348,84 +361,120 @@ def parse_answer_sheet_image(
     bgr = _normalize_image_scale(raw_bgr)
     img_h, img_w = bgr.shape[:2]
 
-    # 1. Red error marks mask (dual HSV red band)
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    lower_red = cv2.inRange(hsv, np.array([0, 65, 50], dtype=np.uint8), np.array([12, 255, 255], dtype=np.uint8))
+    lower_red = cv2.inRange(hsv, np.array([0, 65, 50], dtype=np.uint8), np.array([15, 255, 255], dtype=np.uint8))
     upper_red = cv2.inRange(hsv, np.array([165, 65, 50], dtype=np.uint8), np.array([180, 255, 255], dtype=np.uint8))
     red_mask = cv2.bitwise_or(lower_red, upper_red)
     kernel = np.ones((3, 3), dtype=np.uint8)
     red_mask = cv2.morphologyEx(red_mask, cv2.MORPH_CLOSE, kernel)
 
-    # 2. Clean grayscale structural & dark-ink masks (neutralize red marks so red ink
-    # doesn't masquerade as a dark filled choice or hollow black unanswered circle)
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    gray_clean = gray.copy()
-    gray_clean[red_mask > 0] = 245
+    green_mask = cv2.inRange(hsv, np.array([35, 50, 50], dtype=np.uint8), np.array([92, 255, 255], dtype=np.uint8))
 
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    columns = _detect_columns(gray=gray, hsv_s=hsv[:, :, 1], red_mask=red_mask, green_mask=green_mask)
+
+    if not columns:
+        raise AnswerSheetParseError(translate("ea_parse_err_no_grid", locale=locale))
+
+    direction = _infer_column_order_ltr_or_rtl(columns=columns, gray=gray, green_mask=green_mask)
+    ordered_cols = columns if direction == "ltr" else list(reversed(columns))
+
+    # Split columns into logical decade/card blocks (e.g. 1..10, 11..18, 21..30, ...)
+    col_cards: List[List[_RowBand]] = []
+    for col in ordered_cols:
+        cards = _split_column_into_cards(col.rows)
+        for card in cards:
+            col_cards.append(card)
+
+    max_card_len = max((len(card) for card in col_cards), default=1)
+    # Standard decade card padding (e.g. 10-row cards with trailing 8-row subjects -> stride 10)
+    if len(col_cards) > 1 and 7 <= max_card_len <= 10 and any(len(c) != max_card_len for c in col_cards):
+        card_stride = 10
+    else:
+        card_stride = max_card_len
+
+    # Neutralize red ink before building monochrome B&W structural masks
+    gray_no_red = gray.copy()
+    gray_no_red[red_mask > 0] = 245
     struct_bin = cv2.adaptiveThreshold(
-        gray_clean,
+        gray_no_red,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY_INV,
         25,
         12,
     )
-    solid_dark_mask = ((gray_clean < 135).astype(np.uint8)) * 255
+    solid_dark_mask = ((gray_no_red < 135).astype(np.uint8)) * 255
 
-    # 3. Extract option cells -> row clusters -> RTL columns
-    cells = _extract_option_cells(struct_bin, img_w=img_w, img_h=img_h)
-    rows = _group_cells_into_rows(cells)
-    columns = _cluster_rows_into_rtl_columns(rows)
+    # Map each column's split cards back to its x bounds
+    card_entries: List[Tuple[_ColumnRegion, List[_RowBand]]] = []
+    for col in ordered_cols:
+        for card in _split_column_into_cards(col.rows):
+            card_entries.append((col, card))
 
-    if not columns:
-        raise AnswerSheetParseError(translate("ea_parse_err_no_grid", locale=locale))
-
-    # Precompute column right boundaries so right-aligned number zones stay isolated per column
-    col_means = [float(np.mean([r.opts_cx for r in col])) for col in columns]
-    col_opts_max_x = [max(r.opts_x2 for r in col) for col in columns]
-    col_opts_min_x = [min(r.opts_x1 for r in col) for col in columns]
+    is_color_portal_sheet = int(np.count_nonzero(green_mask)) > 150 * len(ordered_cols)
 
     wrong_questions: List[int] = []
     unanswered_questions: List[int] = []
-    q_num = start_question_number
+    total_rows_scanned = 0
 
-    for col_idx, col_rows in enumerate(columns):
-        # In RTL order: col_idx == 0 is rightmost; col_idx - 1 sits to its right
-        if col_idx == 0:
-            right_limit = img_w
+    for card_idx, (col, card_rows) in enumerate(card_entries):
+        # Compute uniform row window height inside this card
+        if len(card_rows) >= 2:
+            med_row_h = max(16, int(np.median([r.h for r in card_rows])))
         else:
-            # Stop strictly before the neighboring column's option cluster on the right
-            right_limit = max(col_opts_max_x[col_idx] + 10, col_opts_min_x[col_idx - 1] - 4)
-        _ = col_means[col_idx]
+            med_row_h = max(16, card_rows[0].h)
+        half_win = max(12, int(med_row_h * 0.62))
 
-        for row in col_rows:
-            pad_y = max(3, int(row.h * 0.22))
-            pad_x = max(4, int(row.h * 0.22))
-            y1 = max(0, row.y1 - pad_y)
-            y2 = min(img_h, row.y2 + pad_y)
-            x1 = max(0, row.opts_x1 - pad_x)
-            num_zone_max = min(right_limit, row.opts_x2 + max(24, int(row.h * 2.8)))
-
-            row_red_roi = red_mask[y1:y2, x1:num_zone_max]
-            red_pixels = int(np.count_nonzero(row_red_roi))
-            min_red_pixels = max(20, int(0.01 * max(1, row_red_roi.size)))
-
-            if red_pixels >= min_red_pixels:
-                wrong_questions.append(q_num)
+        for row_idx, row in enumerate(card_rows):
+            # When all cards are uniform size or single continuous column, sequential numbering matches card_stride
+            if len(col_cards) > 1 and any(len(c) != max_card_len for c in col_cards):
+                q_num = start_question_number + (card_idx * card_stride) + row_idx
             else:
-                filled_count = _count_filled_options(row.cells, solid_dark_mask)
-                num_x1 = min(num_zone_max, max(0, row.opts_x2 - 4))
-                has_circle = _has_hollow_circle_marker(
-                    struct_bin[y1:y2, num_x1:num_zone_max],
-                    solid_dark_mask[y1:y2, num_x1:num_zone_max],
-                    row_h=row.h,
+                q_num = start_question_number + total_rows_scanned
+            total_rows_scanned += 1
+
+            yc = int(round(row.cy))
+            y1 = max(0, min(row.y1 - 3, yc - half_win))
+            y2 = min(img_h, max(row.y2 + 3, yc + half_win))
+            x1, x2 = col.x1, col.x2
+
+            roi_area = max(1, (y2 - y1) * (x2 - x1))
+            red_px = int(np.count_nonzero(red_mask[y1:y2, x1:x2]))
+            green_px = int(np.count_nonzero(green_mask[y1:y2, x1:x2]))
+
+            min_red_px = max(20, int(roi_area * 0.012))
+            if red_px >= min_red_px:
+                wrong_questions.append(q_num)
+                continue
+
+            if is_color_portal_sheet:
+                # Portal answer sheets fill the correct option pill solidly in green (vs faint checkmarks)
+                min_green_filled_px = max(160, int(roi_area * 0.032))
+                if green_px < min_green_filled_px:
+                    unanswered_questions.append(q_num)
+            else:
+                # Monochrome/traditional RTL sheet: check dark-filled option box vs hollow circle/unfilled
+                row_struct = struct_bin[y1:y2, x1:x2]
+                row_dark = solid_dark_mask[y1:y2, x1:x2]
+                has_filled = _has_filled_dark_option_bubble(row_struct, row_dark, row_h=med_row_h)
+                col_w = max(1, x2 - x1)
+                margin_w = max(24, int(col_w * 0.26))
+                has_circle = (
+                    _has_hollow_unanswered_circle(
+                        struct_bin[y1:y2, x1 : min(x2, x1 + margin_w)],
+                        solid_dark_mask[y1:y2, x1 : min(x2, x1 + margin_w)],
+                        row_h=med_row_h,
+                    )
+                    or _has_hollow_unanswered_circle(
+                        struct_bin[y1:y2, max(x1, x2 - margin_w) : x2],
+                        solid_dark_mask[y1:y2, max(x1, x2 - margin_w) : x2],
+                        row_h=med_row_h,
+                    )
                 )
-                if filled_count == 0 or has_circle:
+                if (not has_filled) or has_circle:
                     unanswered_questions.append(q_num)
 
-            q_num += 1
-
-    total_rows_scanned = q_num - start_question_number
     warnings: List[str] = []
     if total_rows_scanned < 3:
         warnings.append(translate("ea_parse_warn_few_rows", locale=locale))
@@ -433,7 +482,7 @@ def parse_answer_sheet_image(
     return {
         "wrong_questions": wrong_questions,
         "unanswered_questions": unanswered_questions,
-        "detected_columns": len(columns),
+        "detected_columns": len(ordered_cols),
         "total_rows_scanned": total_rows_scanned,
         "start_question_number": start_question_number,
         "warnings": warnings,
