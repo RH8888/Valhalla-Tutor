@@ -381,7 +381,7 @@
 <div id="ea-toast" class="fixed bottom-5 start-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
 
 <script id="exam-analysis-data" type="application/json">{{ workspace | tojson }}</script>
-<script src="/static/js/exam_analysis.js?v=20261204b" defer></script>
+<script src="{{ static_url('/static/js/exam_analysis.js') }}" defer></script>
 {% endblock %}
 
 {% block modals %}

@@ -35,6 +35,12 @@
   </script>
 
   <style>
+    @view-transition { navigation: auto; }
+    html.vt-lang-switching body { opacity: 0.72; transition: opacity 140ms ease; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.001ms !important; }
+      html.vt-lang-switching body { transition: none; }
+    }
     :root {
       --font-fa: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
       --font-en: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -915,7 +921,7 @@
       </nav>
 
       <div class="nav-actions">
-        <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/" class="util-btn" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
+        <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/" data-lang-switch="{{ 'en' if rtl else 'fa' }}" class="util-btn" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
           <span>{{ '🇺🇸 EN' if rtl else '🇮🇷 فا' }}</span>
         </a>
         <button type="button" class="util-btn util-btn--icon" data-action="theme" aria-label="{{ 'تغییر حالت روشن و تاریک' if rtl else 'Toggle light/dark theme' }}">
@@ -1148,5 +1154,7 @@
     })();
   </script>
   {% include "partials/pwa_install_prompt.html" %}
+  <script src="{{ static_url('/static/js/i18n.js') }}" defer></script>
+  <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
 </body>
 </html>

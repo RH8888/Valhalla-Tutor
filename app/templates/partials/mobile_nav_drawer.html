@@ -46,11 +46,11 @@
             <span>{{ _('language') }}</span>
         </span>
         <div class="inline-flex rounded-lg p-0.5 bg-slate-200/80 border border-slate-200">
-            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}"
+            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en"
                 class="px-2.5 py-1 rounded-md font-bold text-xs transition {% if get_locale() == 'en' %}bg-white text-indigo-600 shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                 🇺🇸 English
             </a>
-            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}"
+            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa"
                 class="px-2.5 py-1 rounded-md font-bold text-xs transition {% if get_locale() == 'fa' %}bg-white text-indigo-600 shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                 🇮🇷 فارسی
             </a>
@@ -297,11 +297,11 @@
             <span>{{ _('language') }}</span>
         </span>
         <div class="inline-flex rounded-lg p-0.5 bg-slate-200/80 border border-slate-200">
-            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}"
+            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en"
                 class="px-2.5 py-1 rounded-md font-bold text-xs transition {% if get_locale() == 'en' %}bg-white text-indigo-600 shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                 🇺🇸 English
             </a>
-            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}"
+            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa"
                 class="px-2.5 py-1 rounded-md font-bold text-xs transition {% if get_locale() == 'fa' %}bg-white text-indigo-600 shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                 🇮🇷 فارسی
             </a>

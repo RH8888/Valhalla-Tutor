@@ -732,3 +732,33 @@ html[data-vt-locked-theme] main {
     user-select: none !important;
     -webkit-user-select: none !important;
 }
+
+/* ==========================================================================
+   Cross-Document Smooth Navigation & Crisp Language Switching Feedback
+   ========================================================================== */
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 160ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.vt-lang-switching body {
+    opacity: 0.72;
+    transition: opacity 140ms ease;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 0.001ms !important;
+    }
+
+    html.vt-lang-switching body {
+        transition: none;
+    }
+}

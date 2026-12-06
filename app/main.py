@@ -9,7 +9,7 @@ from urllib.parse import quote, urlparse
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette import status as http_status
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -615,9 +615,36 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
     return await call_next(request)
 
 
+def _apply_cache_control_headers(request: Request, response: Response) -> None:
+    """Enforce safe CDN/browser caching headers for static assets vs dynamic/authenticated routes."""
+    path = request.url.path
+    if "cache-control" not in response.headers:
+        is_safe_get = request.method in ("GET", "HEAD") and response.status_code < 400
+        if path.startswith("/static/") and is_safe_get:
+            if (request.query_params.get("v") or "").strip():
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+        elif (path.startswith("/icons/") or path == "/favicon.ico") and is_safe_get:
+            response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+        elif path == "/sw.js" and is_safe_get:
+            response.headers["Cache-Control"] = "no-cache"
+        else:
+            response.headers["Cache-Control"] = "private, no-store"
+
+    content_type = (response.headers.get("content-type") or "").lower()
+    if "text/html" in content_type or path == "/set-language":
+        existing_vary = response.headers.get("Vary", "")
+        vary_tokens = [tok.strip() for tok in existing_vary.split(",") if tok.strip()]
+        if not any(tok.lower() == "cookie" for tok in vary_tokens):
+            vary_tokens.append("Cookie")
+            response.headers["Vary"] = ", ".join(vary_tokens)
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
+    _apply_cache_control_headers(request, response)
 
     is_login_route = request.url.path == "/auth/login"
     captcha_provider = getattr(request.state, "captcha_provider", None) if is_login_route else None

@@ -99,9 +99,62 @@
         }
     };
 
+    function readLocaleCookie() {
+        try {
+            const parts = document.cookie ? document.cookie.split(";") : [];
+            for (let i = 0; i < parts.length; i += 1) {
+                const entry = parts[i].trim();
+                if (entry.indexOf("valhalla_locale=") === 0) {
+                    const val = decodeURIComponent(entry.slice("valhalla_locale=".length)).trim();
+                    if (val === "fa" || val === "en") return val;
+                }
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function clearSwitchingFeedback() {
+        document.documentElement.classList.remove("vt-lang-switching");
+        document.querySelectorAll("[data-lang-switch][aria-busy]").forEach(function (el) {
+            el.removeAttribute("aria-busy");
+        });
+    }
+
     window.vtSwitchLanguage = function (lang) {
-        const currentUrl = window.location.pathname + window.location.search;
-        const url = "/set-language?lang=" + encodeURIComponent(lang) + "&redirect_url=" + encodeURIComponent(currentUrl);
+        const targetLang = lang === "fa" ? "fa" : "en";
+        document.documentElement.classList.add("vt-lang-switching");
+        const currentUrl =
+            (window.location.pathname || "/") +
+            (window.location.search || "") +
+            (window.location.hash || "");
+        const url =
+            "/set-language?lang=" +
+            encodeURIComponent(targetLang) +
+            "&redirect_url=" +
+            encodeURIComponent(currentUrl);
         window.location.assign(url);
     };
+
+    document.addEventListener("click", function (evt) {
+        if (evt.defaultPrevented || evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) {
+            return;
+        }
+        const link = evt.target && evt.target.closest ? evt.target.closest("[data-lang-switch]") : null;
+        if (!link) return;
+        const targetLang = (link.getAttribute("data-lang-switch") || "").trim();
+        if (targetLang !== "fa" && targetLang !== "en") return;
+        evt.preventDefault();
+        link.setAttribute("aria-busy", "true");
+        window.vtSwitchLanguage(targetLang);
+    });
+
+    window.addEventListener("pageshow", function () {
+        clearSwitchingFeedback();
+        const cookieLocale = readLocaleCookie();
+        if (!cookieLocale) return;
+        const expectedDir = cookieLocale === "fa" ? "rtl" : "ltr";
+        if (cookieLocale !== window.vtLocale() || document.documentElement.dir !== expectedDir) {
+            window.location.reload();
+        }
+    });
 })();

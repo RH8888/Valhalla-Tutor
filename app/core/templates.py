@@ -1,7 +1,8 @@
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from starlette.responses import Response
@@ -32,6 +33,65 @@ from app.core.i18n import (
 )
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+ICONS_DIR = Path(__file__).resolve().parent.parent.parent / "icons"
+
+_ASSET_VERSION_CACHE: Dict[str, str] = {}
+
+
+def clear_static_url_cache() -> None:
+    """Clear the cached static asset content-hash table (primarily for tests)."""
+    _ASSET_VERSION_CACHE.clear()
+
+
+def _resolve_asset_disk_path(clean_path: str) -> tuple[str, Optional[Path]]:
+    """Map a URL path (/static/... or /icons/...) to its normalized URL and safe disk Path."""
+    if clean_path.startswith("/icons/"):
+        rel = clean_path[len("/icons/"):].lstrip("/")
+        base_dir = ICONS_DIR.resolve()
+        url_prefix = "/icons/"
+    else:
+        if clean_path.startswith("/static/"):
+            rel = clean_path[len("/static/"):].lstrip("/")
+        elif clean_path.startswith("static/"):
+            rel = clean_path[len("static/"):].lstrip("/")
+        else:
+            rel = clean_path.lstrip("/")
+        base_dir = STATIC_DIR.resolve()
+        url_prefix = "/static/"
+
+    if not rel:
+        return f"{url_prefix}", None
+
+    candidate = (base_dir / rel).resolve()
+    try:
+        candidate.relative_to(base_dir)
+    except ValueError:
+        return f"{url_prefix}{rel}", None
+    return f"{url_prefix}{rel}", candidate
+
+
+def static_url(asset_path: str) -> str:
+    """Return a versioned static asset URL (?v=<short_sha256>) cached for process lifetime."""
+    raw = (asset_path or "").strip()
+    if not raw:
+        return ""
+    clean_path = raw.split("?", 1)[0].split("#", 1)[0]
+    normalized_url, disk_path = _resolve_asset_disk_path(clean_path)
+
+    cached_hash = _ASSET_VERSION_CACHE.get(normalized_url)
+    if cached_hash is not None:
+        return f"{normalized_url}?v={cached_hash}" if cached_hash else normalized_url
+
+    digest = ""
+    if disk_path is not None and disk_path.is_file():
+        try:
+            digest = hashlib.sha256(disk_path.read_bytes()).hexdigest()[:10]
+        except OSError:
+            digest = ""
+
+    _ASSET_VERSION_CACHE[normalized_url] = digest
+    return f"{normalized_url}?v={digest}" if digest else normalized_url
 
 
 class ValhallaTemplates(Jinja2Templates):
@@ -190,5 +250,6 @@ templates.env.globals["is_ai_support_enabled"] = jinja_is_ai_support_enabled
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json
+templates.env.globals["static_url"] = static_url
 
 

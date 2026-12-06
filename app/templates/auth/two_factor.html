@@ -36,6 +36,12 @@
   </script>
 
   <style>
+    @view-transition { navigation: auto; }
+    html.vt-lang-switching body { opacity: 0.72; transition: opacity 140ms ease; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.001ms !important; }
+      html.vt-lang-switching body { transition: none; }
+    }
     :root {
       --font-fa: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
       --font-en: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -900,7 +906,7 @@
 
           <div class="showcase-actions">
             <div class="mobile-controls">
-              <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" class="glass-pill" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
+              <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" data-lang-switch="{{ 'en' if rtl else 'fa' }}" class="glass-pill" aria-label="{{ 'تغییر زبان' if rtl else 'Switch language' }}">
                 <span>{{ '🇺🇸 EN' if rtl else '🇮🇷 فا' }}</span>
               </a>
               <button type="button" class="glass-pill glass-pill--icon" data-action="theme" aria-label="{{ 'تغییر حالت روشن و تاریک' if rtl else 'Toggle dark mode' }}">
@@ -979,7 +985,7 @@
 
     <section class="form-pane" aria-label="{{ _('Two-Factor Verification') }}">
       <div class="utility-bar">
-        <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" class="util-btn" aria-label="{{ 'تغییر زبان به فارسی یا انگلیسی' if rtl else 'Switch language' }}">
+        <a href="/set-language?lang={{ 'en' if rtl else 'fa' }}&redirect_url=/auth/2fa" data-lang-switch="{{ 'en' if rtl else 'fa' }}" class="util-btn" aria-label="{{ 'تغییر زبان به فارسی یا انگلیسی' if rtl else 'Switch language' }}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span>{{ '🇺🇸 انگلیسی' if rtl else '🇮🇷 فارسی' }}</span>
         </a>
@@ -1459,5 +1465,7 @@
     })();
   </script>
   {% include "partials/pwa_install_prompt.html" %}
+  <script src="{{ static_url('/static/js/i18n.js') }}" defer></script>
+  <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
 </body>
 </html>
