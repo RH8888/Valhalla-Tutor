@@ -207,7 +207,6 @@ html[data-theme="dark"] body {
         radial-gradient(50% 30% at 88% 4%, rgba(16, 185, 129, 0.065), transparent 70%),
         radial-gradient(45% 28% at 54% 0%, rgba(245, 158, 11, 0.045), transparent 70%);
     color: var(--vt-text) !important;
-    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 html[data-theme="dark"] .vt-shell-bg {
@@ -734,7 +733,7 @@ html[data-vt-locked-theme] main {
 }
 
 /* ==========================================================================
-   Cross-Document Smooth Navigation & Crisp Language Switching Feedback
+   Cross-Document Smooth Navigation, Atomic Theme Switch & Language Feedback
    ========================================================================== */
 @view-transition {
     navigation: auto;
@@ -742,8 +741,15 @@ html[data-vt-locked-theme] main {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-    animation-duration: 160ms;
+    animation-duration: 180ms;
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.vt-theme-switching,
+html.vt-theme-switching *,
+html.vt-theme-switching *::before,
+html.vt-theme-switching *::after {
+    transition: none !important;
 }
 
 html.vt-lang-switching body {

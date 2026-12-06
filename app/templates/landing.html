@@ -36,6 +36,14 @@
 
   <style>
     @view-transition { navigation: auto; }
+    ::view-transition-old(root), ::view-transition-new(root) {
+      animation-duration: 180ms;
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html.vt-theme-switching,
+    html.vt-theme-switching *,
+    html.vt-theme-switching *::before,
+    html.vt-theme-switching *::after { transition: none !important; }
     html.vt-lang-switching body { opacity: 0.72; transition: opacity 140ms ease; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.001ms !important; }
@@ -117,7 +125,6 @@
       overflow-x: clip;
       display: flex;
       flex-direction: column;
-      transition: background-color 0.25s ease, color 0.25s ease;
     }
 
     [data-theme="dark"] body {
@@ -1142,19 +1149,9 @@
     {{ 'سامانه آموزش وال‌هالا © ۱۴۰۵ — پلتفرم هوشمند برنامه‌ریزی و پیگیری تحصیلی' if rtl else 'Valhalla Education © 2026 — Academic Planning & Tracking System' }}
   </footer>
 
-  <script>
-    (function () {
-      document.querySelectorAll('[data-action="theme"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-          document.documentElement.setAttribute('data-theme', next);
-          try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
-        });
-      });
-    })();
-  </script>
   {% include "partials/pwa_install_prompt.html" %}
   <script src="{{ static_url('/static/js/i18n.js') }}" defer></script>
+  <script src="{{ static_url('/static/js/theme.js') }}" defer></script>
   <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
 </body>
 </html>

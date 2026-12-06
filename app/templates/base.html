@@ -76,64 +76,8 @@
     </style>
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
     <script src="{{ static_url('/static/js/i18n.js') }}"></script>
+    <script src="{{ static_url('/static/js/theme.js') }}"></script>
     <script>
-        function syncValhallaThemeButtons(theme) {
-            var isDark = theme === 'dark';
-            document.querySelectorAll('.vt-theme-btn').forEach(function (btn) {
-                btn.setAttribute('aria-pressed', String(isDark));
-            });
-        }
-
-        function applyValhallaTheme(theme) {
-            var next = theme === 'dark' ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', next);
-            document.documentElement.classList.toggle('dark', next === 'dark');
-            document.documentElement.style.colorScheme = next;
-            syncValhallaThemeButtons(next);
-            try { localStorage.setItem('valhalla_theme', next); } catch (e) {}
-        }
-
-        function toggleValhallaTheme() {
-            var root = document.documentElement;
-            var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-            var next = current === 'dark' ? 'light' : 'dark';
-            var isCustom = root.hasAttribute('data-vt-locked-theme');
-            if (isCustom) {
-                root.setAttribute('data-vt-locked-theme', next);
-            }
-            applyValhallaTheme(next);
-            if (isCustom) {
-                try {
-                    var meta = document.querySelector('meta[name="csrf-token"]');
-                    var csrf = meta ? (meta.getAttribute('content') || '') : '';
-                    if (csrf) {
-                        fetch('/api/settings/appearance', {
-                            method: 'POST',
-                            keepalive: true,
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-CSRF-Token': csrf
-                            },
-                            body: JSON.stringify({ mode: next })
-                        }).catch(function () {});
-                    }
-                } catch (e) {}
-                window.dispatchEvent(new CustomEvent('vt:theme-mode-changed', { detail: { mode: next } }));
-            }
-        }
-
-        window.toggleValhallaTheme = toggleValhallaTheme;
-
-        window.addEventListener('storage', function (evt) {
-            if (evt.key === 'valhalla_theme' && (evt.newValue === 'dark' || evt.newValue === 'light')) {
-                if (document.documentElement.hasAttribute('data-vt-locked-theme')) {
-                    document.documentElement.setAttribute('data-vt-locked-theme', evt.newValue);
-                }
-                applyValhallaTheme(evt.newValue);
-                window.dispatchEvent(new CustomEvent('vt:theme-mode-changed', { detail: { mode: evt.newValue } }));
-            }
-        });
-
         function closeValhallaErrorPopup() {
             const modal = document.getElementById('vt-error-modal');
             if (!modal) return;
@@ -224,8 +168,6 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            syncValhallaThemeButtons(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
-
             const errModal = document.getElementById('vt-error-modal');
             const errCloseBtn = document.getElementById('vt-error-modal-close');
             if (errCloseBtn) errCloseBtn.addEventListener('click', closeValhallaErrorPopup);
@@ -518,7 +460,7 @@
             <!-- Desktop User Profile & Logout -->
             <div class="hidden lg:flex items-center gap-3">
                 <!-- Theme Toggle (Bright / Dark) -->
-                <button type="button" onclick="toggleValhallaTheme()" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
+                <button type="button" data-action="theme" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
                         class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
                     <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
                     <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -582,7 +524,7 @@
 
             <!-- Mobile Controls -->
             <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
-                <button type="button" onclick="toggleValhallaTheme()" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
+                <button type="button" data-action="theme" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
                         class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition shrink-0">
                     <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
                     <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>

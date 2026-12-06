@@ -145,6 +145,13 @@ def test_language_switch_navigation_and_rtl_widget_sync(
         assert bad_resp.status_code == 303
         assert bad_resp.headers["location"] == "/"
 
+    # Unauthenticated landing & login pages also load theme.js via static_url
+    login_html = client.get("/auth/login").text
+    assert static_url("/static/js/theme.js") in login_html
+
+    landing_html = client.get("/", headers={"Accept": "text/html"}).text
+    assert static_url("/static/js/theme.js") in landing_html
+
     # Authenticated Persian RTL page renders synced dir, switcher attributes, and bottom-left widget
     stu_token, _ = student_session
     client.cookies.set(SESSION_COOKIE_NAME, stu_token)
@@ -173,3 +180,20 @@ def test_language_switch_navigation_and_rtl_widget_sync(
     persian_css = Path("app/static/css/persian-ui.css").read_text(encoding="utf-8")
     assert "@view-transition" in persian_css
     assert "vt-lang-switching" in persian_css
+    assert "html.vt-theme-switching" in persian_css
+    assert "transition: none !important;" in persian_css
+
+    # CSP-safe unified theme controller (no inline onclick="toggleValhallaTheme()")
+    base_html = Path("app/templates/base.html").read_text(encoding="utf-8")
+    assert "toggleValhallaTheme" not in base_html
+    assert 'data-action="theme"' in base_html
+    assert static_url("/static/js/theme.js") in dash_fa.text
+
+    theme_js = Path("app/static/js/theme.js").read_text(encoding="utf-8")
+    assert "startViewTransition" in theme_js
+    assert "skipTransition" in theme_js
+    assert "vt-theme-switching" in theme_js
+    assert "pageshow" in theme_js
+    assert "pagehide" in theme_js
+    assert "window.applyValhallaTheme" in theme_js
+    assert "window.toggleValhallaTheme" in theme_js
