@@ -63,6 +63,15 @@ from app.services.captcha_service import (
     get_captcha_settings,
     update_captcha_settings,
 )
+from app.services.ai_support_service import (
+    AI_SUPPORT_MODES,
+    AiSupportValidationError,
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_GROQ_MODEL,
+    DEFAULT_SYSTEM_PROMPT,
+    get_ai_support_settings,
+    update_ai_support_settings,
+)
 from app.services.calendar_integration_service import (
     OAUTH_STATE_COOKIE_NAME,
     CalendarIntegrationValidationError,
@@ -1275,5 +1284,70 @@ def post_tutor_telegram_sync_webhook(
         )
     return RedirectResponse(
         url=f"{fallback}?err={quote('Could not register Telegram webhook. Ensure your site uses HTTPS and a valid bot token.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/ai-support", response_class=HTMLResponse)
+def get_ai_support_settings_page(
+    request: Request,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+):
+    ai_settings = get_ai_support_settings(db)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/settings/ai_support.html",
+        context={
+            "ai_settings": ai_settings,
+            "ai_modes": AI_SUPPORT_MODES,
+            "default_gemini_model": DEFAULT_GEMINI_MODEL,
+            "default_groq_model": DEFAULT_GROQ_MODEL,
+            "default_system_prompt": DEFAULT_SYSTEM_PROMPT,
+            "has_gemini_key": bool(ai_settings.gemini_api_key_encrypted),
+            "has_groq_key": bool(ai_settings.groq_api_key_encrypted),
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/ai-support")
+def post_save_ai_support_settings(
+    mode: str = Form("disabled"),
+    gemini_api_key: Optional[str] = Form(None),
+    clear_gemini_key: Optional[str] = Form(None),
+    gemini_model: Optional[str] = Form(DEFAULT_GEMINI_MODEL),
+    groq_api_key: Optional[str] = Form(None),
+    clear_groq_key: Optional[str] = Form(None),
+    groq_model: Optional[str] = Form(DEFAULT_GROQ_MODEL),
+    system_prompt: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        update_ai_support_settings(
+            db,
+            mode=mode,
+            gemini_api_key=gemini_api_key,
+            clear_gemini_key=_is_truthy_flag(clear_gemini_key),
+            gemini_model=gemini_model,
+            groq_api_key=groq_api_key,
+            clear_groq_key=_is_truthy_flag(clear_groq_key),
+            groq_model=groq_model,
+            system_prompt=system_prompt,
+        )
+    except AiSupportValidationError as exc:
+        return RedirectResponse(
+            url=f"/tutor/settings/ai-support?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    return RedirectResponse(
+        url=f"/tutor/settings/ai-support?msg={quote('AI Support Assistant settings saved.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )

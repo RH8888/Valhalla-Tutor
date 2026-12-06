@@ -49,7 +49,7 @@ from app.models.meeting import (
     WeeklyScheduleProposal,
     WeeklyScheduleItem,
 )
-from app.models.settings import CaptchaSettings, TelegramBackupSettings
+from app.models.settings import AiSupportSettings, CaptchaSettings, TelegramBackupSettings
 from app.models.telegram import TelegramNotificationLog, TelegramNotificationStatus
 from app.models.billing import (
     BillingMode,
@@ -127,6 +127,7 @@ __all__ = [
     "TelegramNotificationLog",
     "TelegramNotificationStatus",
     "CaptchaSettings",
+    "AiSupportSettings",
     "BillingMode",
     "BillingSettings",
     "Invoice",

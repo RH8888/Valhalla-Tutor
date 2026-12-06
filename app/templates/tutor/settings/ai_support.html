@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}{{ _('AI Support Settings') }} - {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+    {% with active_tab='ai_support' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    <div>
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('AI Support Assistant Configuration') }}</h2>
+        <p class="text-sm text-slate-500 mt-1">
+            {{ _('Configure the floating AI support widget using Google Gemini and/or Groq with automatic rate-limit fallback and custom system instructions.') }}
+        </p>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+        {{ err }}
+    </div>
+    {% endif %}
+
+    <form method="POST" action="/tutor/settings/ai-support" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <!-- Mode & Routing Selection -->
+        {% set ai_mode_labels = {
+            'disabled': _('ai_mode_disabled'),
+            'gemini_only': _('ai_mode_gemini_only'),
+            'groq_only': _('ai_mode_groq_only'),
+            'gemini_with_groq_fallback': _('ai_mode_gemini_with_groq_fallback'),
+            'groq_with_gemini_fallback': _('ai_mode_groq_with_gemini_fallback'),
+        } %}
+        <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <label for="ai-mode-select" class="block text-sm font-bold text-slate-800">
+                    {{ _('Assistant Routing Mode') }}
+                </label>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold {% if ai_settings.mode == 'disabled' %}bg-slate-100 text-slate-600{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                    {{ ai_mode_labels.get(ai_settings.mode, ai_settings.mode) }}
+                </span>
+            </div>
+            <select id="ai-mode-select" name="mode"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                {% for m in ai_modes %}
+                <option value="{{ m }}" {% if ai_settings.mode == m %}selected{% endif %}>{{ ai_mode_labels.get(m, m) }}</option>
+                {% endfor %}
+            </select>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                {{ _('Fallback modes automatically switch to the secondary provider on HTTP 429, 5xx errors, or network timeouts without holding database connections open.') }}
+            </p>
+        </div>
+
+        <!-- Google Gemini Settings -->
+        <div class="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-slate-900">{{ _('Google Gemini Settings') }}</h3>
+                {% if has_gemini_key %}
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 bidi-ltr" dir="ltr">
+                    {{ ai_settings.gemini_api_key_mask }}
+                </span>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="gemini_api_key" class="block text-xs font-bold text-slate-700 mb-1">
+                        {{ _('Gemini API Key') }}
+                    </label>
+                    <input type="password" id="gemini_api_key" name="gemini_api_key" autocomplete="new-password" dir="ltr"
+                           placeholder="{{ ai_settings.gemini_api_key_mask if has_gemini_key else 'AIza...' }}"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 text-start focus:ring-2 focus:ring-indigo-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        {{ _('Leave blank to keep the currently saved API key.') }}
+                    </p>
+                </div>
+                <div>
+                    <label for="gemini_model" class="block text-xs font-bold text-slate-700 mb-1">
+                        {{ _('Gemini Model Name') }}
+                    </label>
+                    <input type="text" id="gemini_model" name="gemini_model" dir="ltr"
+                           value="{{ ai_settings.gemini_model or default_gemini_model }}"
+                           placeholder="{{ default_gemini_model }}"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 text-start focus:ring-2 focus:ring-indigo-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        {{ _('e.g. gemini-2.5-flash-lite or gemini-flash-lite-latest') }}
+                    </p>
+                </div>
+            </div>
+
+            {% if has_gemini_key %}
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 cursor-pointer">
+                <input type="checkbox" name="clear_gemini_key" value="1" class="rounded border-slate-300 text-rose-600 focus:ring-rose-500">
+                <span>{{ _('Clear saved Gemini API key') }}</span>
+            </label>
+            {% endif %}
+        </div>
+
+        <!-- Groq Settings -->
+        <div class="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-slate-900">{{ _('Groq Settings') }}</h3>
+                {% if has_groq_key %}
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 bidi-ltr" dir="ltr">
+                    {{ ai_settings.groq_api_key_mask }}
+                </span>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="groq_api_key" class="block text-xs font-bold text-slate-700 mb-1">
+                        {{ _('Groq API Key') }}
+                    </label>
+                    <input type="password" id="groq_api_key" name="groq_api_key" autocomplete="new-password" dir="ltr"
+                           placeholder="{{ ai_settings.groq_api_key_mask if has_groq_key else 'gsk_...' }}"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 text-start focus:ring-2 focus:ring-indigo-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        {{ _('Leave blank to keep the currently saved API key.') }}
+                    </p>
+                </div>
+                <div>
+                    <label for="groq_model" class="block text-xs font-bold text-slate-700 mb-1">
+                        {{ _('Groq Model Name') }}
+                    </label>
+                    <input type="text" id="groq_model" name="groq_model" dir="ltr"
+                           value="{{ ai_settings.groq_model or default_groq_model }}"
+                           placeholder="{{ default_groq_model }}"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 text-start focus:ring-2 focus:ring-indigo-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        {{ _('e.g. llama-3.1-8b-instant') }}
+                    </p>
+                </div>
+            </div>
+
+            {% if has_groq_key %}
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 cursor-pointer">
+                <input type="checkbox" name="clear_groq_key" value="1" class="rounded border-slate-300 text-rose-600 focus:ring-rose-500">
+                <span>{{ _('Clear saved Groq API key') }}</span>
+            </label>
+            {% endif %}
+        </div>
+
+        <!-- System Prompt -->
+        <div class="space-y-2">
+            <label for="system_prompt" class="block text-sm font-bold text-slate-800">
+                {{ _('System Prompt & FAQ Instructions') }}
+            </label>
+            <textarea id="system_prompt" name="system_prompt" rows="5" maxlength="4000"
+                      placeholder="{{ default_system_prompt }}"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 leading-relaxed">{{ ai_settings.system_prompt or '' }}</textarea>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                {{ _('Sent as the system instruction on both Gemini and Groq calls (including automatic fallback). Leave empty to use the built-in default assistant prompt.') }}
+            </p>
+        </div>
+
+        <div class="flex items-center justify-end pt-2 border-t border-slate-100">
+            <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs transition cursor-pointer">
+                {{ _('Save AI Support Settings') }}
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}

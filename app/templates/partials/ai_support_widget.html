@@ -1,0 +1,42 @@
+<div id="vt-ai-support-root"
+     class="vt-ai-support-root"
+     data-user-id="{{ current_user.id }}"
+     data-position="{{ 'bottom-left' if is_rtl() else 'bottom-right' }}">
+    <div id="vt-ai-support-panel"
+         class="vt-ai-panel"
+         role="dialog"
+         aria-modal="false"
+         aria-labelledby="vt-ai-support-title">
+        <div class="vt-ai-panel-header">
+            <div id="vt-ai-support-title" class="vt-ai-panel-title">
+                <span aria-hidden="true">🤖</span>
+                <span>{{ _('AI Support Assistant') }}</span>
+            </div>
+            <div class="vt-ai-header-actions">
+                <button type="button" id="vt-ai-support-clear" class="vt-ai-icon-btn">{{ _('Clear') }}</button>
+                <button type="button" id="vt-ai-support-close" class="vt-ai-icon-btn" aria-label="{{ _('Close') }}">✕</button>
+            </div>
+        </div>
+        <div id="vt-ai-support-messages" class="vt-ai-messages"></div>
+        <div id="vt-ai-support-error" class="vt-ai-error" role="alert"></div>
+        <form id="vt-ai-support-form" class="vt-ai-form">
+            <input type="text"
+                   id="vt-ai-support-input"
+                   class="vt-ai-input"
+                   maxlength="1000"
+                   placeholder="{{ _('Ask a question...') }}"
+                   autocomplete="off"
+                   required>
+            <button type="submit" id="vt-ai-support-send" class="vt-ai-send-btn">{{ _('Send') }}</button>
+        </form>
+    </div>
+
+    <button type="button"
+            id="vt-ai-support-toggle"
+            class="vt-ai-trigger-btn"
+            aria-expanded="false"
+            aria-controls="vt-ai-support-panel">
+        <span aria-hidden="true">💬</span>
+        <span>{{ _('Support') }}</span>
+    </button>
+</div>

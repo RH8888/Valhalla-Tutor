@@ -145,6 +145,14 @@ def jinja_get_user_liquid_glass(context: Any) -> bool:
 
 
 @pass_context
+def jinja_is_ai_support_enabled(context: Any) -> bool:
+    request = context.get("request")
+    if request is not None and hasattr(request, "state"):
+        return bool(getattr(request.state, "ai_support_enabled", False))
+    return False
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -178,6 +186,7 @@ templates.env.globals["get_locale"] = jinja_get_locale
 templates.env.globals["render_user_theme_vars"] = jinja_render_user_theme_vars
 templates.env.globals["get_user_theme_mode"] = jinja_get_user_theme_mode
 templates.env.globals["get_user_liquid_glass"] = jinja_get_user_liquid_glass
+templates.env.globals["is_ai_support_enabled"] = jinja_is_ai_support_enabled
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json

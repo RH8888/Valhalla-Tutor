@@ -168,6 +168,18 @@ message_limiter = LoginRateLimiter(
     db_path=_DEFAULT_RATE_LIMIT_DB,
     namespace="message",
 )
+support_chat_minute_limiter = LoginRateLimiter(
+    max_requests=5,
+    window_seconds=60,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="support_chat_min",
+)
+support_chat_daily_limiter = LoginRateLimiter(
+    max_requests=25,
+    window_seconds=86400,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="support_chat_day",
+)
 
 
 def _clean_ip_str(raw: str) -> str:

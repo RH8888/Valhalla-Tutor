@@ -103,3 +103,47 @@ class SystemSettings(Base):
         default=now_utc,
         onupdate=now_utc,
     )
+
+
+class AiSupportSettings(Base):
+    """Singleton configuration for the floating AI Support Assistant widget."""
+
+    __tablename__ = "ai_support_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="singleton"),
+        CheckConstraint(
+            "mode IN ('disabled', 'gemini_only', 'groq_only', 'gemini_with_groq_fallback', 'groq_with_gemini_fallback')",
+            name="mode",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=1)
+    mode: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="disabled",
+        server_default="disabled",
+    )
+    gemini_api_key_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    gemini_api_key_mask: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    gemini_model: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+        default="gemini-2.5-flash-lite",
+        server_default="gemini-2.5-flash-lite",
+    )
+    groq_api_key_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    groq_api_key_mask: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    groq_model: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+        default="llama-3.1-8b-instant",
+        server_default="llama-3.1-8b-instant",
+    )
+    system_prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=now_utc,
+        onupdate=now_utc,
+    )

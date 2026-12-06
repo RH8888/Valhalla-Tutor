@@ -29,6 +29,7 @@ from app.routers import (
     student_exams,
     student_historical_exams,
     student_practice_exams,
+    support_chat,
     telegram_webhook,
     tutor,
     tutor_billing,
@@ -533,6 +534,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
         from app.core.dependencies import SESSION_COOKIE_NAME
         from app.models.user import UserRole
         from app.services.auth_service import get_user_and_session_by_token
+        from app.services.ai_support_service import is_ai_support_active
         from app.services.system_service import get_maintenance_state
 
         ensure_current_engine()
@@ -553,6 +555,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
             gen = override_get_db()
             mw_db = next(gen)
             try:
+                request.state.ai_support_enabled = is_ai_support_active(mw_db)
                 maintenance_enabled, maintenance_msg = get_maintenance_state(mw_db)
                 if maintenance_enabled:
                     request.state.maintenance_active = True
@@ -574,6 +577,7 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
                     pass
         else:
             with SessionLocal() as mw_db:
+                request.state.ai_support_enabled = is_ai_support_active(mw_db)
                 maintenance_enabled, maintenance_msg = get_maintenance_state(mw_db)
                 if maintenance_enabled:
                     request.state.maintenance_active = True
@@ -670,6 +674,7 @@ app.include_router(student_exams.router)
 app.include_router(student_practice_exams.router)
 app.include_router(student_historical_exams.router)
 app.include_router(student_exam_analysis.router)
+app.include_router(support_chat.router)
 
 # Mount static assets if the directory exists
 static_dir = os.path.join(os.path.dirname(__file__), "static")

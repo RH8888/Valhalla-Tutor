@@ -728,6 +728,9 @@ def get_client_translations(locale: str = DEFAULT_LOCALE) -> Dict[str, str]:
         "ea_img_parse_btn",
         "ea_general_other_subject",
         "ea_general_subject",
+        "js_ai_welcome",
+        "js_ai_thinking",
+        "js_ai_error",
     ]
     return {k: translate(k, locale=locale) for k in keys}
 
