@@ -100,7 +100,14 @@ def get_ai_support_settings(db: Session) -> AiSupportSettings:
 
 def is_ai_support_active(db: Session) -> bool:
     """Fast read-only check whether AI Support should be rendered and active."""
-    rec = _fetch_ai_support_row(db)
+    try:
+        rec = _fetch_ai_support_row(db)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return False
     if rec is None:
         return False
     mode = (rec.mode or "disabled").strip().lower()
