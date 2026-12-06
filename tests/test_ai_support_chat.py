@@ -523,6 +523,11 @@ def test_floating_widget_rtl_ltr_placement_and_csp_xss_hygiene(
     assert "left:" in css_src
     assert 'html[dir="ltr"] .vt-ai-support-root' in css_src
     assert "right:" in css_src
+    # In RTL column flexboxes, flex-start shifts the trigger button rightward on panel open;
+    # both RTL and LTR rules must align to flex-end (inline-end) so the button stays pinned.
+    rtl_block = css_src.split('html[dir="rtl"] .vt-ai-support-root')[1].split("}")[0]
+    assert "align-items: flex-end" in rtl_block
+    assert "align-items: flex-start" not in rtl_block
 
     js_src = Path("app/static/js/support_chat.js").read_text(encoding="utf-8")
     assert ".innerHTML" not in js_src

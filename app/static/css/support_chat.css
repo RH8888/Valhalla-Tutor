@@ -11,10 +11,12 @@
 }
 
 /* RTL (e.g. Persian): bottom-left corner */
+/* Note: in RTL column flexboxes, flex-end resolves to inline-end (physical left),
+   keeping the trigger button pinned to the left edge when the panel opens. */
 html[dir="rtl"] .vt-ai-support-root {
     left: max(1rem, env(safe-area-inset-left, 0px));
     right: auto;
-    align-items: flex-start;
+    align-items: flex-end;
 }
 
 /* LTR (e.g. English): bottom-right corner */
