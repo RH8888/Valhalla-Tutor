@@ -801,4 +801,12 @@ def test_portal_colored_multicolumn_decade_cards_parser():
     assert res["wrong_questions"] == sorted(expected_wrong)
     assert res["unanswered_questions"] == sorted(expected_unans)
 
+    # Also verify upscaled compact 577px-wide PNG with green checkmark strokes inside unanswered pills
+    small_canvas = cv2.resize(canvas, (577, 500), interpolation=cv2.INTER_AREA)
+    ok_small, encoded_small = cv2.imencode(".png", small_canvas)
+    assert ok_small
+    res_small = parse_answer_sheet_image(encoded_small.tobytes(), filename="portal_small.png", content_type="image/png")
+    assert res_small["wrong_questions"] == sorted(expected_wrong)
+    assert res_small["unanswered_questions"] == sorted(expected_unans)
+
 

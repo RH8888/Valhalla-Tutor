@@ -369,6 +369,8 @@ def parse_answer_sheet_image(
     red_mask = cv2.morphologyEx(red_mask, cv2.MORPH_CLOSE, kernel)
 
     green_mask = cv2.inRange(hsv, np.array([35, 50, 50], dtype=np.uint8), np.array([92, 255, 255], dtype=np.uint8))
+    # Eroding green with 5x5 cleanly removes thin 1-3px outline checkmarks while preserving solid green option pills
+    green_core_mask = cv2.erode(green_mask, np.ones((5, 5), dtype=np.uint8))
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     columns = _detect_columns(gray=gray, hsv_s=hsv[:, :, 1], red_mask=red_mask, green_mask=green_mask)
@@ -412,7 +414,7 @@ def parse_answer_sheet_image(
         for card in _split_column_into_cards(col.rows):
             card_entries.append((col, card))
 
-    is_color_portal_sheet = int(np.count_nonzero(green_mask)) > 150 * len(ordered_cols)
+    is_color_portal_sheet = int(np.count_nonzero(green_core_mask)) > 100 * len(ordered_cols)
 
     wrong_questions: List[int] = []
     unanswered_questions: List[int] = []
@@ -441,7 +443,7 @@ def parse_answer_sheet_image(
 
             roi_area = max(1, (y2 - y1) * (x2 - x1))
             red_px = int(np.count_nonzero(red_mask[y1:y2, x1:x2]))
-            green_px = int(np.count_nonzero(green_mask[y1:y2, x1:x2]))
+            green_core_px = int(np.count_nonzero(green_core_mask[y1:y2, x1:x2]))
 
             min_red_px = max(20, int(roi_area * 0.012))
             if red_px >= min_red_px:
@@ -449,9 +451,9 @@ def parse_answer_sheet_image(
                 continue
 
             if is_color_portal_sheet:
-                # Portal answer sheets fill the correct option pill solidly in green (vs faint checkmarks)
-                min_green_filled_px = max(160, int(roi_area * 0.032))
-                if green_px < min_green_filled_px:
+                # Solid green filled pill retains a dense interior core; outline checkmarks vanish under erosion
+                min_green_core_px = max(30, int(roi_area * 0.010))
+                if green_core_px < min_green_core_px:
                     unanswered_questions.append(q_num)
             else:
                 # Monochrome/traditional RTL sheet: check dark-filled option box vs hollow circle/unfilled
