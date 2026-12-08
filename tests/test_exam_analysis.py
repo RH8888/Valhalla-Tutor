@@ -810,3 +810,21 @@ def test_portal_colored_multicolumn_decade_cards_parser():
     assert res_small["unanswered_questions"] == sorted(expected_unans)
 
 
+def test_mistake_reason_chip_delegation_and_serialized_save():
+    js_src = Path("app/static/js/exam_analysis.js").read_text(encoding="utf-8")
+
+    # Single delegated listener on #mistake-tags-container using data-tag-id + closest()
+    assert 'tagsContainer.addEventListener("click"' in js_src
+    assert 'closest("button[data-tag-id]")' in js_src
+    assert 'setAttribute("data-tag-id", tag.id)' in js_src
+    assert 'setAttribute("aria-pressed"' in js_src
+    # In-place update avoids destroying the clicked button mid-event
+    assert "canUpdateInPlace" in js_src
+    # Per-item save serialization prevents stale response overwriting rapid clicks
+    assert "item._saveSeq" in js_src
+    assert "item._saving" in js_src
+    assert "item._pendingSave" in js_src
+    assert "if (wasActive && state.activeKey === prevKey)" in js_src
+
+
+

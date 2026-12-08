@@ -411,32 +411,50 @@
             }
         }
 
-        // Mistake Tags
+        // Mistake Tags (update in-place when buttons already exist so clicks never tear down DOM mid-event)
         var tagsContainer = document.getElementById("mistake-tags-container");
         if (tagsContainer) {
             var activeTags = Array.isArray(active.mistake_tags) ? active.mistake_tags : [];
-            var tagButtons = state.mistakeTags.map(function (tag) {
-                var selected = activeTags.indexOf(tag.id) !== -1;
-                var b = document.createElement("button");
-                b.type = "button";
-                b.textContent = (selected ? "✓ " : "") + tag.label;
-                b.className = "px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer " + (
-                    selected
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                );
-                b.addEventListener("click", function () {
-                    var currentTags = Array.isArray(active.mistake_tags) ? active.mistake_tags.slice() : [];
-                    var idx = currentTags.indexOf(tag.id);
-                    if (idx === -1) currentTags.push(tag.id);
-                    else currentTags.splice(idx, 1);
-                    active.mistake_tags = currentTags;
-                    renderAll();
-                    persistQuestion(active, true);
+            var existingButtons = tagsContainer.querySelectorAll("button[data-tag-id]");
+            var canUpdateInPlace = existingButtons.length === state.mistakeTags.length;
+            if (canUpdateInPlace) {
+                for (var ti = 0; ti < state.mistakeTags.length; ti++) {
+                    if (existingButtons[ti].getAttribute("data-tag-id") !== state.mistakeTags[ti].id) {
+                        canUpdateInPlace = false;
+                        break;
+                    }
+                }
+            }
+
+            if (canUpdateInPlace) {
+                state.mistakeTags.forEach(function (tag, idx) {
+                    var b = existingButtons[idx];
+                    var selected = activeTags.indexOf(tag.id) !== -1;
+                    b.setAttribute("aria-pressed", selected ? "true" : "false");
+                    b.textContent = (selected ? "✓ " : "") + tag.label;
+                    b.className = "px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer " + (
+                        selected
+                            ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    );
                 });
-                return b;
-            });
-            tagsContainer.replaceChildren.apply(tagsContainer, tagButtons);
+            } else {
+                var tagButtons = state.mistakeTags.map(function (tag) {
+                    var selected = activeTags.indexOf(tag.id) !== -1;
+                    var b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-tag-id", tag.id);
+                    b.setAttribute("aria-pressed", selected ? "true" : "false");
+                    b.textContent = (selected ? "✓ " : "") + tag.label;
+                    b.className = "px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer " + (
+                        selected
+                            ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    );
+                    return b;
+                });
+                tagsContainer.replaceChildren.apply(tagsContainer, tagButtons);
+            }
         }
 
         // Personal Note
@@ -477,13 +495,26 @@
 
     function persistQuestion(item, silentToast) {
         if (!item) return Promise.resolve();
+        item._saveSeq = (item._saveSeq || 0) + 1;
         setSyncIndicator(t("js_ea_saving"), "pending");
         var noteInput = document.getElementById("question-note-input");
         if (noteInput && getActiveItem(getFilteredItems()) === item) {
             item.note = noteInput.value;
         }
 
-        return fetch(baseUrl() + "/questions/save", {
+        if (item._saving) {
+            var wasPending = Boolean(item._pendingSave);
+            item._pendingSave = true;
+            item._pendingSilent = wasPending ? Boolean(item._pendingSilent && silentToast) : Boolean(silentToast);
+            return item._inFlightPromise || Promise.resolve();
+        }
+
+        item._saving = true;
+        var reqSeq = item._saveSeq;
+        var prevKey = itemKey(item);
+        var wasActive = state.activeKey === prevKey;
+
+        var reqPromise = fetch(baseUrl() + "/questions/save", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -511,14 +542,22 @@
             })
             .then(function (data) {
                 if (data && data.item) {
-                    item.id = data.item.id;
-                    item.mistake_tags = data.item.mistake_tags;
-                    item.note = data.item.note;
-                    item.is_mastered = data.item.is_mastered;
-                    item.status = data.item.status;
-                    state.activeKey = itemKey(item);
+                    if (data.item.id) {
+                        item.id = data.item.id;
+                    }
+                    if (wasActive && state.activeKey === prevKey) {
+                        state.activeKey = itemKey(item);
+                    }
+                    if (reqSeq === item._saveSeq && !item._pendingSave) {
+                        item.mistake_tags = data.item.mistake_tags;
+                        item.note = data.item.note;
+                        item.is_mastered = data.item.is_mastered;
+                        item.status = data.item.status;
+                    }
                 }
-                setSyncIndicator(t("js_ea_saved"), "saved");
+                if (reqSeq === item._saveSeq && !item._pendingSave) {
+                    setSyncIndicator(t("js_ea_saved"), "saved");
+                }
                 if (!silentToast) {
                     showToast(t("js_ea_toast_saved"), false);
                 }
@@ -526,7 +565,19 @@
             .catch(function (err) {
                 setSyncIndicator(t("js_ea_save_error"), "error");
                 showToast(err.message || t("js_ea_toast_save_err"), true);
+            })
+            .finally(function () {
+                item._saving = false;
+                if (item._pendingSave) {
+                    var nextSilent = item._pendingSilent;
+                    item._pendingSave = false;
+                    item._pendingSilent = true;
+                    persistQuestion(item, nextSilent);
+                }
             });
+
+        item._inFlightPromise = reqPromise;
+        return reqPromise;
     }
 
     function openSummaryModal() {
@@ -652,6 +703,25 @@
     }
 
     function wireEvents() {
+        var tagsContainer = document.getElementById("mistake-tags-container");
+        if (tagsContainer) {
+            tagsContainer.addEventListener("click", function (ev) {
+                var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-tag-id]") : null;
+                if (!btn || !tagsContainer.contains(btn)) return;
+                var tagId = btn.getAttribute("data-tag-id");
+                if (!tagId) return;
+                var active = getActiveItem(getFilteredItems());
+                if (!active) return;
+                var currentTags = Array.isArray(active.mistake_tags) ? active.mistake_tags.slice() : [];
+                var idx = currentTags.indexOf(tagId);
+                if (idx === -1) currentTags.push(tagId);
+                else currentTags.splice(idx, 1);
+                active.mistake_tags = currentTags;
+                renderAll();
+                persistQuestion(active, true);
+            });
+        }
+
         var revBtn = document.getElementById("btn-review-mode");
         if (revBtn) {
             revBtn.addEventListener("click", function () {
