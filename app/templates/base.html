@@ -226,6 +226,8 @@
             const close = document.getElementById('close-icon');
             if (!menu) return;
             const isHidden = menu.classList.toggle('hidden');
+            document.documentElement.classList.toggle('overflow-hidden', !isHidden);
+            document.body.classList.toggle('overflow-hidden', !isHidden);
             if (burger && close) {
                 if (isHidden) {
                     burger.classList.remove('hidden');
