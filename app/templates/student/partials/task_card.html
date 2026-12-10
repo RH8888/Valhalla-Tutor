@@ -37,6 +37,9 @@
                 {% if assignment.actual_duration_minutes %}
                 <span class="text-[10px] font-semibold text-emerald-800 mt-0.5">{{ _('reported_study_time_prefix') }} {{ assignment.actual_duration_minutes | fa_duration }}</span>
                 {% endif %}
+                {% if assignment.task_type == 'TEST' and assignment.actual_test_count is not none %}
+                <span class="text-[10px] font-semibold text-emerald-800 mt-0.5 tnum">{{ _('Tests Completed') }}: {{ assignment.actual_test_count | fa_digits }}{% if assignment.test_count %} / {{ assignment.test_count | fa_digits }}{% endif %}</span>
+                {% endif %}
             </div>
             {% if not is_archived and not (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
             <button type="button"
@@ -69,6 +72,14 @@
             hx-target="#task-card-{{ assignment.id }}"
             hx-swap="outerHTML"
             class="space-y-2">
+            {% if assignment.task_type == 'TEST' and assignment.test_count %}
+            <div>
+                <label class="block text-[11px] font-bold text-slate-800 mb-1">{{ _('Tests Completed') }} ({{ assignment.test_count | fa_digits }})</label>
+                <input type="number" name="actual_test_count" min="0" required dir="ltr"
+                    value="{{ assignment.test_count }}"
+                    class="w-24 px-2 py-1.5 text-base sm:text-xs font-bold border border-amber-400 rounded-lg text-slate-900 bg-white focus:ring-amber-500 min-h-[36px] text-center">
+            </div>
+            {% endif %}
             <label class="block text-[11px] font-bold text-slate-800">{{ _('study_time_mins_label') }}</label>
             <div class="flex items-center gap-1.5">
                 <input type="number" name="actual_duration_minutes" min="1" required dir="ltr"

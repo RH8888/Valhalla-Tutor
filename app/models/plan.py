@@ -223,6 +223,10 @@ class PlanAssignment(Base):
         Integer,
         nullable=True,
     )
+    actual_test_count: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -297,6 +301,10 @@ class CompletionAuditLog(Base):
         nullable=True,
     )
     actual_duration_minutes: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    actual_test_count: Mapped[Optional[int]] = mapped_column(
         Integer,
         nullable=True,
     )

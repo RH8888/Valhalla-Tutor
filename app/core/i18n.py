@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional, Union
 from jinja2 import pass_context
 
 LOCALE_COOKIE_NAME = "valhalla_locale"
-DEFAULT_LOCALE = "en"
+DEFAULT_LOCALE = "fa"
 SUPPORTED_LOCALES = ("en", "fa")
 
 _LOCALES_DIR = Path(__file__).resolve().parent.parent / "locales"

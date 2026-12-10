@@ -33,6 +33,9 @@
                 {% if assignment.is_completed and assignment.actual_duration_minutes %}
                 <span class="text-emerald-800 font-bold bg-emerald-100/60 px-2 py-0.5 rounded-md">{{ _('reported_prefix') }} {{ assignment.actual_duration_minutes | fa_duration }}</span>
                 {% endif %}
+                {% if assignment.is_completed and assignment.task_type == 'TEST' and assignment.actual_test_count is not none %}
+                <span class="text-emerald-800 font-bold bg-emerald-100/60 px-2 py-0.5 rounded-md tnum">{{ _('Tests Completed') }}: {{ assignment.actual_test_count | fa_digits }}{% if assignment.test_count %} / {{ assignment.test_count | fa_digits }}{% endif %}</span>
+                {% endif %}
                 {% if assignment.is_completed and assignment.completed_at %}
                 <span class="text-emerald-700 font-bold">✓ {{ assignment.completed_at | chat_time }}</span>
                 {% endif %}
@@ -65,6 +68,14 @@
                         hx-target="#dash-task-item-{{ assignment.id }}"
                         hx-swap="outerHTML"
                         class="flex flex-col gap-2">
+                        {% if assignment.task_type == 'TEST' and assignment.test_count %}
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-bold text-slate-700">{{ _('Tests Completed') }} ({{ assignment.test_count | fa_digits }})</span>
+                            <input type="number" name="actual_test_count" min="0" required dir="ltr"
+                                value="{{ assignment.test_count }}"
+                                class="w-20 px-2.5 py-1 text-base sm:text-xs font-bold border border-amber-400 rounded-lg text-slate-900 focus:ring-amber-500 text-center">
+                        </div>
+                        {% endif %}
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-xs font-bold text-slate-700">{{ _('actual_mins_label') }}</span>
                             <input type="number" name="actual_duration_minutes" min="1" required dir="ltr"

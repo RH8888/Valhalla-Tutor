@@ -314,6 +314,7 @@ def post_complete_assignment(
     assignment_id: uuid.UUID,
     request: Request,
     actual_duration_minutes: Optional[int] = Form(None),
+    actual_test_count: Optional[int] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
@@ -341,6 +342,7 @@ def post_complete_assignment(
             assignment_id=assignment_id,
             student_id=current_user.id,
             actual_duration_minutes=final_actual,
+            actual_test_count=actual_test_count,
         )
     except AssignmentNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")

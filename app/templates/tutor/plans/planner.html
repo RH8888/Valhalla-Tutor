@@ -386,16 +386,42 @@
 
         function recalcTestEstimate() {
             const bookId = document.getElementById('book-select').value;
-            const startNum = parseInt(document.getElementById('test-start-num').value) || 1;
-            const endNum = parseInt(document.getElementById('test-end-num').value) || 1;
+            const chapterId = document.getElementById('book-chapter-select').value;
+            const testCount = parseInt(document.getElementById('test-count-input').value) || 0;
+            const confirmInput = document.getElementById('test-confirm-exceed-input');
+            if (confirmInput) confirmInput.value = 'false';
 
-            if (!bookId || endNum < startNum) return;
-            fetch(`/tutor/plans/${currentPlanId}/estimate-test?book_id=${bookId}&test_start=${startNum}&test_end=${endNum}`)
+            if (!bookId || testCount < 1) return;
+            const qs = new URLSearchParams({
+                book_id: bookId,
+                test_count: String(testCount),
+            });
+            if (chapterId) qs.set('book_chapter_id', chapterId);
+            fetch(`/tutor/plans/${currentPlanId}/estimate-test?${qs.toString()}`)
                 .then(r => r.text())
                 .then(html => {
                     setSafeEstimate('test-estimate-container', html);
                 });
         }
+
+        function confirmExceedRemainingTests() {
+            const confirmInput = document.getElementById('test-confirm-exceed-input');
+            const testForm = document.getElementById('form-test');
+            if (confirmInput) confirmInput.value = 'true';
+            if (testForm) testForm.submit();
+        }
+
+        document.addEventListener('submit', (e) => {
+            if (e.target && e.target.id === 'form-test') {
+                const confirmBtn = document.getElementById('btn-confirm-exceed-tests');
+                const confirmInput = document.getElementById('test-confirm-exceed-input');
+                if (confirmBtn && (!confirmInput || confirmInput.value !== 'true')) {
+                    e.preventDefault();
+                    confirmBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    confirmBtn.focus();
+                }
+            }
+        });
 
         document.addEventListener('click', (e) => {
             const addTaskBtn = e.target.closest('.add-task-btn');
@@ -518,6 +544,7 @@
                 <input type="hidden" name="subject_id" id="test-subject-id">
                 <input type="hidden" name="is_estimated" id="test-is-estimated-input" value="false">
                 <input type="hidden" name="estimated_duration_minutes" id="test-estimated-duration-input" value="">
+                <input type="hidden" name="confirm_exceed_remaining" id="test-confirm-exceed-input" value="false">
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Book') }}</label>
@@ -537,19 +564,11 @@
                     </select>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_test_num') }}</label>
-                        <input type="number" name="test_start_num" id="test-start-num" min="1" value="1" required dir="ltr"
-                            oninput="recalcTestEstimate()"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_test_num') }}</label>
-                        <input type="number" name="test_end_num" id="test-end-num" min="1" value="1" required dir="ltr"
-                            oninput="recalcTestEstimate()"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                    </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Test Count') }}</label>
+                    <input type="number" name="test_count" id="test-count-input" min="1" value="10" required dir="ltr"
+                        oninput="recalcTestEstimate()"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
                 </div>
 
                 <div id="test-estimate-container"></div>

@@ -33,6 +33,7 @@ from app.services.plan_service import (
     create_study_plan,
     delete_assignment,
     delete_study_plan,
+    get_remaining_tests_for_chapter,
     estimate_test_duration,
     estimate_video_duration,
     format_duration_minutes,
@@ -337,6 +338,8 @@ def get_test_estimate_badge(
     plan_id: uuid.UUID,
     request: Request,
     book_id: Optional[uuid.UUID] = Query(None),
+    book_chapter_id: Optional[uuid.UUID] = Query(None),
+    test_count: Optional[int] = Query(None),
     test_start: int = Query(1),
     test_end: int = Query(1),
     db: Session = Depends(get_db),
@@ -348,17 +351,42 @@ def get_test_estimate_badge(
     if not plan or not book_id:
         return HTMLResponse("")
 
-    test_count = test_end - test_start + 1
-    if test_count <= 0:
-        err_txt = "بازه تست نامعتبر است: شماره پایان باید بزرگتر یا مساوی شماره شروع باشد." if is_fa else "Invalid test range: end test must be >= start test."
+    resolved_count = test_count if test_count is not None else (test_end - test_start + 1)
+    if resolved_count <= 0:
+        err_txt = "تعداد تست باید حداقل ۱ باشد." if is_fa else "Test count must be at least 1."
         return HTMLResponse(f'<div class="mt-2 p-2 rounded bg-amber-50 text-xs text-amber-700">{err_txt}</div>')
 
-    est = estimate_test_duration(db, plan.student_id, book_id, test_count, tutor_id=current_user.id)
+    remaining_html = ""
+    if book_chapter_id:
+        pool_total, completed_sum, remaining = get_remaining_tests_for_chapter(db, plan.student_id, book_chapter_id)
+        rem_txt = (
+            f"تست باقیمانده این فصل: {to_persian_digits(remaining)} از {to_persian_digits(pool_total)} (انجام‌شده: {to_persian_digits(completed_sum)})"
+            if is_fa
+            else f"Remaining in chapter: {remaining} / {pool_total} (completed: {completed_sum})"
+        )
+        remaining_html = f'<div class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">{rem_txt}</div>'
+        if resolved_count > remaining:
+            warn_txt = (
+                f"⚠️ هشدار: تعداد انتخاب‌شده ({to_persian_digits(resolved_count)}) بیشتر از تست‌های باقیمانده ({to_persian_digits(remaining)}) است."
+                if is_fa
+                else f"⚠️ Warning: Requested {resolved_count} tests, but only {remaining} remain in this chapter."
+            )
+            btn_txt = "تأیید و ثبت با وجود بیشتر بودن از باقیمانده" if is_fa else "Confirm & Assign Anyway"
+            remaining_html += (
+                f'<div class="mt-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">'
+                f'<p class="font-bold">{warn_txt}</p>'
+                f'<button type="button" id="btn-confirm-exceed-tests" onclick="confirmExceedRemainingTests()" '
+                f'class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition cursor-pointer">'
+                f'{btn_txt}</button></div>'
+            )
+
+    est = estimate_test_duration(db, plan.student_id, book_id, resolved_count, tutor_id=current_user.id)
     if est.is_historical and est.suggested_duration_minutes:
         lbl = "تخمین هوشمند سوابق:" if is_fa else "Historical Estimate:"
-        mins_txt = f"{to_persian_digits(est.suggested_duration_minutes)} دقیقه ({to_persian_digits(test_count)} تست)" if is_fa else f"{est.suggested_duration_minutes} minutes ({test_count} tests)"
+        mins_txt = f"{to_persian_digits(est.suggested_duration_minutes)} دقیقه ({to_persian_digits(resolved_count)} تست)" if is_fa else f"{est.suggested_duration_minutes} minutes ({resolved_count} tests)"
         return HTMLResponse(
             f"""
+            {remaining_html}
             <div class="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
                 <span class="text-amber-600 font-bold">📊</span>
                 <div>
@@ -374,9 +402,10 @@ def get_test_estimate_badge(
             </script>
             """
         )
-    no_hist_txt = f"ℹ️ {to_persian_digits(test_count)} تست انتخاب شده است. هنوز سابقه‌ای برای این کتاب ثبت نشده؛ زمان را دستی وارد کنید." if is_fa else f"ℹ️ {test_count} test(s) assigned. No completed history for this book yet; enter duration manually."
+    no_hist_txt = f"ℹ️ {to_persian_digits(resolved_count)} تست انتخاب شده است. هنوز سابقه‌ای برای این کتاب ثبت نشده؛ زمان را دستی وارد کنید." if is_fa else f"ℹ️ {resolved_count} test(s) assigned. No completed history for this book yet; enter duration manually."
     return HTMLResponse(
         f"""
+        {remaining_html}
         <div class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
             <span>{no_hist_txt}</span>
         </div>
@@ -466,6 +495,8 @@ def post_create_assignment(
     book_chapter_id: Optional[uuid.UUID] = Form(None),
     test_start_num: Optional[int] = Form(None),
     test_end_num: Optional[int] = Form(None),
+    test_count: Optional[int] = Form(None),
+    confirm_exceed_remaining: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -498,6 +529,8 @@ def post_create_assignment(
             book_chapter_id=book_chapter_id,
             test_start_num=test_start_num,
             test_end_num=test_end_num,
+            test_count=test_count,
+            confirm_exceed_remaining=confirm_exceed_remaining,
             tutor_id=current_user.id,
         )
     except PlanNotFoundError:

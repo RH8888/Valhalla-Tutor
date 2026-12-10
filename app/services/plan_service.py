@@ -499,6 +499,8 @@ def create_assignment(
     book_chapter_id: Optional[uuid.UUID] = None,
     test_start_num: Optional[int] = None,
     test_end_num: Optional[int] = None,
+    test_count: Optional[int] = None,
+    confirm_exceed_remaining: bool = False,
     tutor_id: Optional[uuid.UUID] = None,
 ) -> PlanAssignment:
     if not _lock_study_plan_row(db, plan_id, share=True):
@@ -584,20 +586,37 @@ def create_assignment(
         if book.subject_id != subject_id:
             raise PlanValidationError(f"Book '{book.title}' does not belong to subject '{subject.name}'.")
 
-        if test_start_num is None or test_end_num is None:
-            raise PlanValidationError("Starting and ending test numbers are required.")
-        if test_start_num < 1 or test_end_num < test_start_num:
-            raise PlanValidationError("Starting test number must be >= 1 and <= ending test number.")
-        if test_end_num > bchapter.test_count:
+        if test_count is not None:
+            if test_count < 1:
+                raise PlanValidationError("Test count must be at least 1.")
+            resolved_test_count = int(test_count)
+            test_start_num = None
+            test_end_num = None
+        else:
+            if test_start_num is None or test_end_num is None:
+                raise PlanValidationError("Test count is required.")
+            if test_start_num < 1 or test_end_num < test_start_num:
+                raise PlanValidationError("Starting test number must be >= 1 and <= ending test number.")
+            if test_end_num > bchapter.test_count:
+                raise PlanValidationError(
+                    f"Ending test number ({test_end_num}) exceeds available tests ({bchapter.test_count}) in chapter '{bchapter.title}'."
+                )
+            resolved_test_count = test_end_num - test_start_num + 1
+
+        test_count = resolved_test_count
+        _, _, remaining_tests = get_remaining_tests_for_chapter(db, plan.student_id, bchapter.id)
+        if test_count > remaining_tests and not confirm_exceed_remaining:
             raise PlanValidationError(
-                f"Ending test number ({test_end_num}) exceeds available tests ({bchapter.test_count}) in chapter '{bchapter.title}'."
+                f"Assigned test count ({test_count}) exceeds remaining tests ({remaining_tests}) in chapter '{bchapter.title}'."
             )
 
-        test_count = test_end_num - test_start_num + 1
         book_snapshot = book.title
         book_chapter_snapshot = bchapter.title
         if not final_title:
-            final_title = f"{book.title}: {bchapter.title} (Tests {test_start_num}-{test_end_num})"
+            if test_start_num is not None and test_end_num is not None:
+                final_title = f"{book.title}: {bchapter.title} (Tests {test_start_num}-{test_end_num})"
+            else:
+                final_title = f"{book.title}: {bchapter.title} ({test_count} tests)"
 
     elif task_type == TaskType.CUSTOM:
         if not final_title:
@@ -789,11 +808,42 @@ def reorder_assignment(
     return assignment
 
 
+def get_remaining_tests_for_chapter(
+    db: Session,
+    student_id: uuid.UUID,
+    book_chapter_id: uuid.UUID,
+) -> tuple[int, int, int]:
+    """Return (pool_total, actually_completed, remaining) tests for a student & book chapter."""
+    bchapter = db.query(BookChapter).filter(BookChapter.id == book_chapter_id).first()
+    if not bchapter:
+        return 0, 0, 0
+    pool_total = int(bchapter.test_count or 0)
+    completed_sum = (
+        db.query(
+            func.coalesce(
+                func.sum(func.coalesce(PlanAssignment.actual_test_count, PlanAssignment.test_count, 0)),
+                0,
+            )
+        )
+        .filter(
+            PlanAssignment.student_id == student_id,
+            PlanAssignment.book_chapter_id == book_chapter_id,
+            PlanAssignment.task_type == TaskType.TEST,
+            PlanAssignment.is_completed == True,
+        )
+        .scalar()
+    ) or 0
+    completed_int = max(0, int(completed_sum))
+    remaining = max(0, pool_total - completed_int)
+    return pool_total, completed_int, remaining
+
+
 def complete_assignment(
     db: Session,
     assignment_id: uuid.UUID,
     student_id: uuid.UUID,
     actual_duration_minutes: Optional[int] = None,
+    actual_test_count: Optional[int] = None,
     performed_by_id: Optional[uuid.UUID] = None,
 ) -> PlanAssignment:
     """Mark an assignment completed with fresh server timestamp and audit record."""
@@ -810,6 +860,9 @@ def complete_assignment(
     if actual_duration_minutes is not None and actual_duration_minutes <= 0:
         raise PlanValidationError("Actual duration must be a positive number of minutes.")
 
+    if actual_test_count is not None and actual_test_count < 0:
+        raise PlanValidationError("Completed test count cannot be negative.")
+
     # Idempotent completion: if already completed, preserve original completed_at, duration, and audit history
     if assignment.is_completed:
         return assignment
@@ -819,9 +872,17 @@ def complete_assignment(
     else:
         final_actual = assignment.recommended_duration_minutes if assignment.recommended_duration_minutes > 0 else 30
 
+    final_actual_tests: Optional[int] = None
+    if assignment.task_type == TaskType.TEST:
+        if actual_test_count is not None:
+            final_actual_tests = int(actual_test_count)
+        elif assignment.test_count is not None:
+            final_actual_tests = int(assignment.test_count)
+
     assignment.is_completed = True
     assignment.completed_at = now_utc()
     assignment.actual_duration_minutes = final_actual
+    assignment.actual_test_count = final_actual_tests
 
     audit = CompletionAuditLog(
         assignment_id=assignment.id,
@@ -830,6 +891,7 @@ def complete_assignment(
         action=CompletionAuditAction.COMPLETED,
         recorded_completed_at=assignment.completed_at,
         actual_duration_minutes=final_actual,
+        actual_test_count=final_actual_tests,
     )
     db.add(audit)
     db.commit()
@@ -858,10 +920,12 @@ def undo_assignment_completion(
 
     prev_completed_at = assignment.completed_at
     prev_actual = assignment.actual_duration_minutes
+    prev_actual_tests = assignment.actual_test_count
 
     assignment.is_completed = False
     assignment.completed_at = None
     assignment.actual_duration_minutes = None
+    assignment.actual_test_count = None
 
     audit = CompletionAuditLog(
         assignment_id=assignment.id,
@@ -870,6 +934,7 @@ def undo_assignment_completion(
         action=CompletionAuditAction.STUDENT_UNDO,
         recorded_completed_at=prev_completed_at,
         actual_duration_minutes=prev_actual,
+        actual_test_count=prev_actual_tests,
         note="Completion undone by student",
     )
     db.add(audit)
