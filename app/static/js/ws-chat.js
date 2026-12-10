@@ -222,6 +222,7 @@
     function startHeartbeat() {
         stopHeartbeat();
         heartbeatTimer = setInterval(function () {
+            if (document.hidden) return;
             sendWsFrame({ type: 'ping' });
         }, HEARTBEAT_MS);
     }
@@ -333,18 +334,34 @@
         connectWebSocket();
     });
 
-    document.addEventListener('visibilitychange', function () {
-        sendPresence();
-        if (document.visibilityState === 'visible') {
+    var wakeSyncTimer = null;
+    function scheduleWakeSync() {
+        clearTimeout(wakeSyncTimer);
+        wakeSyncTimer = setTimeout(function () {
+            if (document.hidden) return;
+            if (!ws || ws.readyState > 1) {
+                reconnectAttempt = 0;
+                connectWebSocket();
+                return;
+            }
+            sendPresence();
             var cfg = getActiveConfig();
             if (cfg.threadId) sendMarkRead(cfg.threadId);
+        }, 180);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+            scheduleWakeSync();
+        } else {
+            sendPresence();
         }
     });
 
     window.addEventListener('focus', function () {
-        sendPresence();
-        var cfg = getActiveConfig();
-        if (cfg.threadId) sendMarkRead(cfg.threadId);
+        if (!document.hidden) {
+            scheduleWakeSync();
+        }
     });
 
     document.addEventListener('htmx:beforeSwap', function (evt) {

@@ -1,5 +1,8 @@
-{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}<!DOCTYPE html>
-<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"{% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}"{% endif %}{% if _vt_liquid_glass %} data-vt-liquid-glass="on"{% endif %}>
+{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}
+<!DOCTYPE html>
+<html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"
+    {% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}" {% endif %}{% if _vt_liquid_glass %}
+    data-vt-liquid-glass="on" {% endif %}>
 
 <head>
     <meta charset="UTF-8">
@@ -28,7 +31,7 @@
                 document.documentElement.setAttribute('data-theme', theme);
                 document.documentElement.classList.toggle('dark', dark);
                 document.documentElement.style.colorScheme = theme;
-            } catch (e) {}
+            } catch (e) { }
         })();
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
@@ -45,29 +48,46 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/glisse-theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
     <style>
-        .vt-icon-sun { display: none; }
-        .vt-icon-moon { display: block; }
-        html[data-theme="dark"] .vt-icon-sun { display: block; color: #fbbf24; }
-        html[data-theme="dark"] .vt-icon-moon { display: none; }
+        .vt-icon-sun {
+            display: none;
+        }
+
+        .vt-icon-moon {
+            display: block;
+        }
+
+        html[data-theme="dark"] .vt-icon-sun {
+            display: block;
+            color: #fbbf24;
+        }
+
+        html[data-theme="dark"] .vt-icon-moon {
+            display: none;
+        }
+
         html[data-theme="dark"],
         html[data-theme="dark"] body,
         html[data-theme="dark"] .vt-shell-bg {
             background-color: var(--bg-canvas, #070b14) !important;
             color: var(--text-primary, #f8fafc) !important;
         }
+
         html[data-theme="dark"] #messages-container,
         html[data-theme="dark"] .vt-messages-bg {
             background-color: var(--bg-canvas, #070b14) !important;
         }
+
         html[data-theme="dark"] .vt-chat-card,
         html[data-theme="dark"] .vt-composer-wrap,
         html[data-theme="dark"] #conversation-pane {
             background-color: var(--bg-surface, #0f172a) !important;
         }
+
         html[data-theme="dark"] .vt-composer-bar {
             background-color: var(--bg-surface-elevated, #0b1220) !important;
             border-color: var(--border-subtle, #334155) !important;
         }
+
         html[data-theme="dark"] .vt-msg-in {
             background-color: var(--bg-surface-elevated, #1e293b) !important;
             border-color: var(--border-subtle, #334155) !important;
@@ -113,7 +133,7 @@
                         return first.msg;
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
             if (text.startsWith('<')) return fallback;
             return text.length > 400 ? (text.slice(0, 397) + '...') : text;
         };
@@ -164,7 +184,7 @@
                         isAuthError: Number(payload.status) === 401
                     });
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -182,6 +202,27 @@
 
             consumeValhallaPopupErrorCookie();
 
+            function isBackgroundPollElement(elt) {
+                if (!elt || !elt.matches) return false;
+                if (elt.matches('#tutor-unread-badge, #student-unread-badge, #tutor-reminders-container, #tutor-reminders-mobile, [hx-trigger*="every"]')) {
+                    return true;
+                }
+                const hxGet = (elt.getAttribute('hx-get') || '').split('?')[0];
+                return hxGet.endsWith('/unread-count') || hxGet.endsWith('/poll') || hxGet.endsWith('/reminders/unread');
+            }
+
+            let vtUnloading = false;
+            window.addEventListener('pagehide', () => { vtUnloading = true; });
+            window.addEventListener('beforeunload', () => { vtUnloading = true; });
+            window.addEventListener('pageshow', () => { vtUnloading = false; });
+
+            document.body.addEventListener('htmx:beforeRequest', (evt) => {
+                const elt = evt.detail && evt.detail.elt;
+                if (isBackgroundPollElement(elt) && (document.hidden || (navigator && navigator.onLine === false))) {
+                    evt.preventDefault();
+                }
+            });
+
             document.body.addEventListener('htmx:configRequest', (evt) => {
                 const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                 if (token) {
@@ -193,8 +234,11 @@
                 if (elt && elt.closest && elt.closest('#chat-form, #tutor-chat-form')) {
                     return;
                 }
+                if (isBackgroundPollElement(elt) || document.hidden || vtUnloading) {
+                    return;
+                }
                 const xhr = evt.detail && evt.detail.xhr;
-                if (!xhr) return;
+                if (!xhr || xhr.status === 0) return;
                 const msg = window.vtExtractErrorMessage(xhr.responseText, xhr.status);
                 window.vtShowErrorPopup(msg, {
                     status: xhr.status,
@@ -206,7 +250,23 @@
                 if (elt && elt.closest && elt.closest('#chat-form, #tutor-chat-form')) {
                     return;
                 }
+                if (isBackgroundPollElement(elt) || document.hidden || vtUnloading) {
+                    return;
+                }
                 window.vtShowErrorPopup(vt('network_error'));
+            });
+
+            let vtWakeSyncTimer = null;
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden || !window.htmx) return;
+                clearTimeout(vtWakeSyncTimer);
+                vtWakeSyncTimer = setTimeout(() => {
+                    if (document.hidden) return;
+                    const badge = document.getElementById('tutor-unread-badge') || document.getElementById('student-unread-badge');
+                    if (badge && badge.getAttribute('hx-get')) {
+                        window.htmx.trigger(badge, 'load');
+                    }
+                }, 250);
             });
             document.body.addEventListener('htmx:afterSwap', (evt) => {
                 const target = evt.target;
@@ -241,228 +301,305 @@
     </script>
 </head>
 
-{% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
+{% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
+%}
+
 <body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg">
     <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></div>
-    <nav class="bg-white/95 backdrop-blur-md border-t-[3px] border-t-indigo-600 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-xs sticky top-0 z-40">
+    <nav
+        class="bg-white/95 backdrop-blur-md border-t-[3px] border-t-indigo-600 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-xs sticky top-0 z-40">
         <div class="flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-3 lg:gap-6 min-w-0">
-                <a href="/" class="text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
-                    <img src="/icons/favicon-96x96.png" alt="" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
+                <a href="/"
+                    class="text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <img src="/icons/favicon-96x96.png" alt=""
+                        class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
                     <span class="truncate">{{ _('app_name') }}</span>
                 </a>
                 <div class="hidden lg:flex items-center gap-5">
-            {% if current_user and current_user.role == "TUTOR" %}
-            <a href="/tutor/students"
-                class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('students') }}</a>
-            <div class="relative group inline-block text-start">
-                <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
-                    <span>{{ _('schedule') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </button>
-                <div class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
-                    <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                        <a href="/tutor/calendar" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📅</span>
-                            <div>
-                                <div class="font-bold">{{ _('calendar_and_meetings') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_calendar') }}</div>
+                    {% if current_user and current_user.role == "TUTOR" %}
+                    <a href="/tutor/students"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('students')
+                        }}</a>
+                    <div class="relative group inline-block text-start">
+                        <button type="button"
+                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                            <span>{{ _('schedule') }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div
+                            class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                <a href="/tutor/calendar"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📅</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('calendar_and_meetings') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_calendar') }}
+                                        </div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/scheduler"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">⏰</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('weekly_availability') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_scheduler') }}
+                                        </div>
+                                    </div>
+                                </a>
                             </div>
-                        </a>
-                        <a href="/tutor/scheduler" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">⏰</span>
-                            <div>
-                                <div class="font-bold">{{ _('weekly_availability') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_scheduler') }}</div>
-                            </div>
-                        </a>
+                        </div>
                     </div>
-                </div>
-            </div>
-            <div class="relative group inline-block text-start">
-                <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
-                    <span>{{ _('assessments') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </button>
-                <div class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                    <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                        <a href="/tutor/exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📝</span>
-                            <div>
-                                <div class="font-bold">{{ _('external_exams') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_external_exams') }}</div>
+                    <div class="relative group inline-block text-start">
+                        <button type="button"
+                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                            <span>{{ _('assessments') }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div
+                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                <a href="/tutor/exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📝</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('external_exams') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_external_exams') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/practice-exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">✍️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('practice_exams') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_practice_exams') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/historical-exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📊</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('historical_results') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_historical_exams') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/analytics"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
+                                    <span class="me-2.5 text-base">📈</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Progress & Cohort Analytics') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('At-risk alerts & topic
+                                            mastery') }}</div>
+                                    </div>
+                                </a>
                             </div>
-                        </a>
-                        <a href="/tutor/practice-exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">✍️</span>
-                            <div>
-                                <div class="font-bold">{{ _('practice_exams') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_practice_exams') }}</div>
-                            </div>
-                        </a>
-                        <a href="/tutor/historical-exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📊</span>
-                            <div>
-                                <div class="font-bold">{{ _('historical_results') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_historical_exams') }}</div>
-                            </div>
-                        </a>
-                        <a href="/tutor/analytics" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
-                            <span class="me-2.5 text-base">📈</span>
-                            <div>
-                                <div class="font-bold">{{ _('Progress & Cohort Analytics') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('At-risk alerts & topic mastery') }}</div>
-                            </div>
-                        </a>
+                        </div>
                     </div>
-                </div>
-            </div>
-            <div class="relative group inline-block text-start">
-                <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
-                    <span>{{ _('curriculum') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </button>
-                <div class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
-                    <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                        <a href="/tutor/tracks" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">🧭</span>
-                            <div>
-                                <div class="font-bold">{{ _('academic_tracks') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_tracks') }}</div>
+                    <div class="relative group inline-block text-start">
+                        <button type="button"
+                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                            <span>{{ _('curriculum') }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div
+                            class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                <a href="/tutor/tracks"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">🧭</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('academic_tracks') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_tracks') }}
+                                        </div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/subjects"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📚</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('subjects') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_subjects') }}
+                                        </div>
+                                    </div>
+                                </a>
+                                <a href="/tutor/books"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📖</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('textbooks') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_books') }}
+                                        </div>
+                                    </div>
+                                </a>
                             </div>
-                        </a>
-                        <a href="/tutor/subjects" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📚</span>
-                            <div>
-                                <div class="font-bold">{{ _('subjects') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_subjects') }}</div>
-                            </div>
-                        </a>
-                        <a href="/tutor/books" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📖</span>
-                            <div>
-                                <div class="font-bold">{{ _('textbooks') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_books') }}</div>
-                            </div>
-                        </a>
+                        </div>
                     </div>
-                </div>
-            </div>
-            <a href="/tutor/messages"
-                class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
-                <span>{{ _('messages') }}</span>
-                <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
-            </a>
-            <a href="/tutor/billing"
-                class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
-                {{ 'شهریه' if is_rtl() else 'Tuition' }}
-            </a>
-            <a href="/tutor/settings"
-                class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('Settings') }}</a>
-            {% elif current_user and current_user.role == "STUDENT" %}
-            <a href="/student/dashboard"
-                class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('dashboard') }}</a>
-            <div class="relative group inline-block text-start">
-                <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
-                    <span>{{ _('study_plans') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </button>
-                <div class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                    <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                        <a href="/student/plan" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">🎯</span>
-                            <div>
-                                <div class="font-bold">{{ _('current_study_plan') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_current_plan') }}</div>
+                    <a href="/tutor/messages"
+                        class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                        <span>{{ _('messages') }}</span>
+                        <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
+                            hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                    </a>
+                    <a href="/tutor/billing"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                        {{ 'شهریه' if is_rtl() else 'Tuition' }}
+                    </a>
+                    <a href="/tutor/settings"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('Settings')
+                        }}</a>
+                    {% elif current_user and current_user.role == "STUDENT" %}
+                    <a href="/student/dashboard"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('dashboard')
+                        }}</a>
+                    <div class="relative group inline-block text-start">
+                        <button type="button"
+                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                            <span>{{ _('study_plans') }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div
+                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                <a href="/student/plan"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">🎯</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('current_study_plan') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_current_plan')
+                                            }}</div>
+                                    </div>
+                                </a>
+                                <a href="/student/plans/history"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">🗂️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('plan_archives') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_plan_archives') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/student/history"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📜</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('task_completion_log') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_completion_log') }}</div>
+                                    </div>
+                                </a>
                             </div>
-                        </a>
-                        <a href="/student/plans/history" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">🗂️</span>
-                            <div>
-                                <div class="font-bold">{{ _('plan_archives') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_plan_archives') }}</div>
-                            </div>
-                        </a>
-                        <a href="/student/history" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📜</span>
-                            <div>
-                                <div class="font-bold">{{ _('task_completion_log') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_completion_log') }}</div>
-                            </div>
-                        </a>
+                        </div>
                     </div>
-                </div>
-            </div>
-            <div class="relative group inline-block text-start">
-                <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
-                    <span>{{ _('assessments') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </button>
-                <div class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                    <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                        <a href="/student/practice-exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">✍️</span>
-                            <div>
-                                <div class="font-bold">{{ _('practice_exams') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_student_practice') }}</div>
+                    <div class="relative group inline-block text-start">
+                        <button type="button"
+                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                            <span>{{ _('assessments') }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div
+                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                <a href="/student/practice-exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">✍️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('practice_exams') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_student_practice') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/student/exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📝</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('external_exams') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_student_external') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/student/historical-exams"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">📊</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('historical_results') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{
+                                            _('nav_sub_student_historical') }}</div>
+                                    </div>
+                                </a>
+                                <a href="/student/progress"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
+                                    <span class="me-2.5 text-base">📈</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Progress & Topic Analysis') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('Visual trend curve &
+                                            weak topics') }}</div>
+                                    </div>
+                                </a>
                             </div>
-                        </a>
-                        <a href="/student/exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📝</span>
-                            <div>
-                                <div class="font-bold">{{ _('external_exams') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_student_external') }}</div>
-                            </div>
-                        </a>
-                        <a href="/student/historical-exams" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                            <span class="me-2.5 text-base">📊</span>
-                            <div>
-                                <div class="font-bold">{{ _('historical_results') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_student_historical') }}</div>
-                            </div>
-                        </a>
-                        <a href="/student/progress" class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
-                            <span class="me-2.5 text-base">📈</span>
-                            <div>
-                                <div class="font-bold">{{ _('Progress & Topic Analysis') }}</div>
-                                <div class="text-[10px] text-slate-400 font-normal">{{ _('Visual trend curve & weak topics') }}</div>
-                            </div>
-                        </a>
+                        </div>
                     </div>
-                </div>
-            </div>
-            <a href="/student/curriculum" class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('curriculum') }}</a>
-            <a href="/student/billing" class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ 'شهریه' if is_rtl() else 'Tuition' }}</a>
-            <a href="/student/chat"
-                class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
-                <span>{{ _('messages') }}</span>
-                <span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
-            </a>
-            {% endif %}
+                    <a href="/student/curriculum"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('curriculum')
+                        }}</a>
+                    <a href="/student/billing"
+                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ 'شهریه' if
+                        is_rtl() else 'Tuition' }}</a>
+                    <a href="/student/chat"
+                        class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                        <span>{{ _('messages') }}</span>
+                        <span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count"
+                            hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 
             <!-- Desktop User Profile & Logout -->
             <div class="hidden lg:flex items-center gap-3">
                 <!-- Theme Toggle (Bright / Dark) -->
-                <button type="button" data-action="theme" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                        class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
-                    <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-                    <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                <button type="button" data-action="theme"
+                    title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
+                    class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                    <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                    </svg>
+                    <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        stroke-width="2">
+                        <circle cx="12" cy="12" r="4" />
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                    </svg>
                 </button>
                 <!-- Language Selector -->
                 <div class="relative group inline-block text-start">
-                    <button type="button" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-200 transition">
+                    <button type="button"
+                        class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-200 transition">
                         {% if get_locale() == 'fa' %}
                         <span>🇮🇷</span>
                         <span>فارسی</span>
@@ -470,17 +607,23 @@
                         <span>🇺🇸</span>
                         <span>EN</span>
                         {% endif %}
-                        <svg class="w-3 h-3 text-slate-400 group-hover:text-slate-600 transition-transform group-hover:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-3 h-3 text-slate-400 group-hover:text-slate-600 transition-transform group-hover:rotate-180"
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                         </svg>
                     </button>
-                    <div class="absolute end-0 top-full pt-1.5 w-36 z-50 hidden group-hover:block group-focus-within:block">
+                    <div
+                        class="absolute end-0 top-full pt-1.5 w-36 z-50 hidden group-hover:block group-focus-within:block">
                         <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1 overflow-hidden text-xs">
-                            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en" class="flex items-center justify-between px-3 py-1.5 hover:bg-indigo-50 font-medium {% if get_locale() == 'en' %}text-indigo-600 font-bold bg-indigo-50/60{% else %}text-slate-700{% endif %}">
+                            <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}"
+                                data-lang-switch="en"
+                                class="flex items-center justify-between px-3 py-1.5 hover:bg-indigo-50 font-medium {% if get_locale() == 'en' %}text-indigo-600 font-bold bg-indigo-50/60{% else %}text-slate-700{% endif %}">
                                 <span>🇺🇸 English</span>
                                 {% if get_locale() == 'en' %}<span>✓</span>{% endif %}
                             </a>
-                            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa" class="flex items-center justify-between px-3 py-1.5 hover:bg-indigo-50 font-medium {% if get_locale() == 'fa' %}text-indigo-600 font-bold bg-indigo-50/60{% else %}text-slate-700{% endif %}">
+                            <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}"
+                                data-lang-switch="fa"
+                                class="flex items-center justify-between px-3 py-1.5 hover:bg-indigo-50 font-medium {% if get_locale() == 'fa' %}text-indigo-600 font-bold bg-indigo-50/60{% else %}text-slate-700{% endif %}">
                                 <span>🇮🇷 فارسی</span>
                                 {% if get_locale() == 'fa' %}<span>✓</span>{% endif %}
                             </a>
@@ -489,12 +632,13 @@
                 </div>
 
                 {% if current_user and current_user.role == "TUTOR" %}
-                <div id="tutor-reminders-container" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML"></div>
+                <div id="tutor-reminders-container" hx-get="/tutor/reminders/unread" hx-trigger="load"
+                    hx-swap="innerHTML"></div>
                 {% endif %}
                 {% if current_user %}
                 {% if current_user.role == "STUDENT" %}
                 <a href="/student/sessions" title="{{ _('Account Security & 2FA') }}"
-                   class="text-sm font-medium text-slate-700 hover:text-indigo-600 transition">
+                    class="text-sm font-medium text-slate-700 hover:text-indigo-600 transition">
                     {{ current_user.full_name }}
                 </a>
                 {% else %}
@@ -513,43 +657,64 @@
                     </button>
                 </form>
                 {% else %}
-                <a href="/auth/login" class="text-sm font-medium text-indigo-600 hover:text-indigo-700">{{ _('sign_in') }}</a>
+                <a href="/auth/login" class="text-sm font-medium text-indigo-600 hover:text-indigo-700">{{ _('sign_in')
+                    }}</a>
                 {% endif %}
             </div>
 
             <!-- Mobile Controls -->
             <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
-                <button type="button" data-action="theme" title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                        class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition shrink-0">
-                    <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-                    <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                <button type="button" data-action="theme"
+                    title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
+                    class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition shrink-0">
+                    <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                    </svg>
+                    <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        stroke-width="2">
+                        <circle cx="12" cy="12" r="4" />
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                    </svg>
                 </button>
                 <!-- Mobile Quick Language Switcher -->
                 {% if get_locale() == 'fa' %}
-                <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en" class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_english') }}">
+                <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en"
+                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
+                    title="{{ _('switch_to_english') }}">
                     <span>🇺🇸</span><span>EN</span>
                 </a>
                 {% else %}
-                <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa" class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200" title="{{ _('switch_to_persian') }}">
+                <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa"
+                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
+                    title="{{ _('switch_to_persian') }}">
                     <span>🇮🇷</span><span>FA</span>
                 </a>
                 {% endif %}
                 {% if current_user and current_user.role == "TUTOR" %}
-                <div id="tutor-reminders-mobile" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML"></div>
+                <div id="tutor-reminders-mobile" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML">
+                </div>
                 {% endif %}
                 {% if current_user and current_user.role == "STUDENT" %}
-                <a href="/student/chat" class="relative p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition" title="{{ _('chat') }}">
+                <a href="/student/chat"
+                    class="relative p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition"
+                    title="{{ _('chat') }}">
                     <span class="text-base">💬</span>
                     <span id="student-unread-badge-mobile" data-sync-badge="student-unread-badge"></span>
                 </a>
                 {% endif %}
-                <button id="mobile-menu-btn" type="button" onclick="toggleMobileMenu()" aria-label="{{ _('toggle_menu') }}"
-                        class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition focus:outline-hidden min-h-[44px] min-w-[44px] flex items-center justify-center">
+                <button id="mobile-menu-btn" type="button" onclick="toggleMobileMenu()"
+                    aria-label="{{ _('toggle_menu') }}"
+                    class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition focus:outline-hidden min-h-[44px] min-w-[44px] flex items-center justify-center">
                     <svg id="hamburger-icon" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16" />
                     </svg>
                     <svg id="close-icon" class="w-6 h-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </button>
             </div>
@@ -560,8 +725,10 @@
     </nav>
     <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6 overflow-x-hidden">
         {% if current_user and current_user.role == "TUTOR" and request and request.state.maintenance_active %}
-        <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-            <span class="font-bold">🛠️ {{ _('Maintenance Mode is currently active — students see an HTTP 503 maintenance notice.') }}</span>
+        <div
+            class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <span class="font-bold">🛠️ {{ _('Maintenance Mode is currently active — students see an HTTP 503
+                maintenance notice.') }}</span>
             <a href="/tutor/settings/system" class="font-bold underline hover:text-amber-700">{{ _('Manage') }}</a>
         </div>
         {% endif %}
@@ -571,27 +738,38 @@
     <div id="modal-container"></div>
 
     <!-- Global Error Popup Dialog -->
-    <div id="vt-error-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="alertdialog" aria-modal="true" aria-labelledby="vt-error-modal-title" aria-describedby="vt-error-modal-message">
+    <div id="vt-error-modal"
+        class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        role="alertdialog" aria-modal="true" aria-labelledby="vt-error-modal-title"
+        aria-describedby="vt-error-modal-message">
         <div class="w-full max-w-md rounded-2xl bg-white border border-rose-200 shadow-2xl p-5 sm:p-6 space-y-4">
             <div class="flex items-start gap-3">
-                <div class="shrink-0 w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600" aria-hidden="true">
+                <div class="shrink-0 w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600"
+                    aria-hidden="true">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                        <circle cx="12" cy="12" r="10"/>
-                        <line x1="12" y1="8" x2="12" y2="12"/>
-                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
                     </svg>
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2">
                         <h3 id="vt-error-modal-title" class="text-base font-extrabold text-slate-900"></h3>
-                        <span id="vt-error-modal-badge" class="hidden text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800" dir="ltr"></span>
+                        <span id="vt-error-modal-badge"
+                            class="hidden text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800"
+                            dir="ltr"></span>
                     </div>
-                    <p id="vt-error-modal-message" class="mt-1.5 text-sm text-slate-600 leading-relaxed break-words"></p>
+                    <p id="vt-error-modal-message" class="mt-1.5 text-sm text-slate-600 leading-relaxed break-words">
+                    </p>
                 </div>
             </div>
             <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-                <a id="vt-error-modal-login" href="/auth/login" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition">{{ _('sign_in') }}</a>
-                <button type="button" id="vt-error-modal-close" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">{{ _('Close') }}</button>
+                <a id="vt-error-modal-login" href="/auth/login"
+                    class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition">{{
+                    _('sign_in') }}</a>
+                <button type="button" id="vt-error-modal-close"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">{{
+                    _('Close') }}</button>
             </div>
         </div>
     </div>

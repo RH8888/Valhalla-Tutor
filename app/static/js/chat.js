@@ -265,6 +265,7 @@
     };
 
     async function syncChatState() {
+        if (document.hidden || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
         const syncCfg = document.getElementById("chat-sync-config");
         if (!syncCfg) return;
         const syncUrl = syncCfg.getAttribute("data-sync-url");

@@ -413,7 +413,12 @@ async def localized_validation_exception_handler(request: Request, exc: RequestV
 
 @app.exception_handler(Exception)
 async def localized_unhandled_exception_handler(request: Request, exc: Exception):
+    from starlette.requests import ClientDisconnect
     from app.core.i18n import get_locale_from_request
+
+    if isinstance(exc, ClientDisconnect):
+        _logger.debug("Client disconnected early on %s %s", request.method, request.url.path)
+        return Response(status_code=499)
 
     _logger.exception("Unhandled application error on %s %s", request.method, request.url.path, exc_info=exc)
     locale = get_locale_from_request(request)
