@@ -1,7 +1,7 @@
 import uuid
-from typing import List, Optional
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from typing import Dict, List, Optional
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, object_session
 
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack, track_subjects, student_custom_subjects
@@ -278,7 +278,35 @@ def update_track(
     return track
 
 
-def add_subject_to_track(db: Session, track_id: uuid.UUID, subject_id: uuid.UUID) -> AcademicTrack:
+def get_track_subject_weights(db: Session, track_id: uuid.UUID) -> Dict[uuid.UUID, float]:
+    rows = db.execute(
+        select(track_subjects.c.subject_id, track_subjects.c.weight).where(
+            track_subjects.c.track_id == track_id
+        )
+    ).all()
+    return {row.subject_id: float(row.weight or 0.0) for row in rows}
+
+
+def update_track_subject_weight(
+    db: Session, track_id: uuid.UUID, subject_id: uuid.UUID, weight: float
+) -> None:
+    track = get_track_by_id(db, track_id)
+    if not track:
+        raise TrackNotFoundError(f"Academic track with id {track_id} not found.")
+    db.execute(
+        update(track_subjects)
+        .where(
+            track_subjects.c.track_id == track_id,
+            track_subjects.c.subject_id == subject_id,
+        )
+        .values(weight=float(weight or 0.0))
+    )
+    db.commit()
+
+
+def add_subject_to_track(
+    db: Session, track_id: uuid.UUID, subject_id: uuid.UUID, weight: float = 0.0
+) -> AcademicTrack:
     track = get_track_by_id(db, track_id)
     if not track:
         raise TrackNotFoundError(f"Academic track with id {track_id} not found.")
@@ -288,6 +316,15 @@ def add_subject_to_track(db: Session, track_id: uuid.UUID, subject_id: uuid.UUID
 
     if subject not in track.subjects:
         track.subjects.append(subject)
+        db.flush()
+        db.execute(
+            update(track_subjects)
+            .where(
+                track_subjects.c.track_id == track_id,
+                track_subjects.c.subject_id == subject_id,
+            )
+            .values(weight=float(weight or 0.0))
+        )
         db.commit()
         db.refresh(track)
     return track
@@ -392,11 +429,16 @@ def reset_student_subjects_to_track(db: Session, student_id: uuid.UUID) -> User:
     return student
 
 
-def get_student_effective_subjects(student: User) -> List[Subject]:
+def get_student_effective_subjects(student: User, db: Optional[Session] = None) -> List[Subject]:
     if student.is_subjects_customized:
         return list(student.custom_subjects)
     if student.academic_track:
-        return list(student.academic_track.subjects)
+        subjects = list(student.academic_track.subjects)
+        session = db or object_session(student)
+        if session is not None and student.academic_track_id:
+            weights = get_track_subject_weights(session, student.academic_track_id)
+            subjects.sort(key=lambda s: (-weights.get(s.id, 0.0), (s.name or "").lower(), str(s.id)))
+        return subjects
     return []
 
 

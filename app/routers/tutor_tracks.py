@@ -22,10 +22,12 @@ from app.services.academic_service import (
     create_track,
     delete_track,
     get_track_by_id,
+    get_track_subject_weights,
     list_subjects,
     list_tracks,
     remove_subject_from_track,
     update_track,
+    update_track_subject_weight,
 )
 
 router = APIRouter(
@@ -127,6 +129,7 @@ def get_track_detail(
     all_subjects = list_subjects(db)
     track_subject_ids = {s.id for s in track.subjects}
     available_subjects = [s for s in all_subjects if s.id not in track_subject_ids]
+    subject_weights = get_track_subject_weights(db, track.id)
 
     return templates.TemplateResponse(
         request=request,
@@ -134,6 +137,7 @@ def get_track_detail(
         context={
             "track": track,
             "available_subjects": available_subjects,
+            "subject_weights": subject_weights,
             "message": msg,
             "error": err,
             "current_user": current_user,
@@ -166,12 +170,33 @@ def post_edit_track(
 def post_add_subject_to_track(
     track_id: uuid.UUID,
     subject_id: uuid.UUID = Form(...),
+    weight: float = Form(0.0),
     db: Session = Depends(get_db),
 ):
     try:
-        add_subject_to_track(db, track_id=track_id, subject_id=subject_id)
+        add_subject_to_track(db, track_id=track_id, subject_id=subject_id, weight=weight)
         return RedirectResponse(
             url=f"/tutor/tracks/{track_id}?msg=Subject added to track",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except Exception as exc:
+        return RedirectResponse(
+            url=f"/tutor/tracks/{track_id}?err={str(exc)}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+
+@router.post("/{track_id}/subjects/{subject_id}/weight")
+def post_update_track_subject_weight(
+    track_id: uuid.UUID,
+    subject_id: uuid.UUID,
+    weight: float = Form(0.0),
+    db: Session = Depends(get_db),
+):
+    try:
+        update_track_subject_weight(db, track_id=track_id, subject_id=subject_id, weight=weight)
+        return RedirectResponse(
+            url=f"/tutor/tracks/{track_id}?msg=Subject weight updated",
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:

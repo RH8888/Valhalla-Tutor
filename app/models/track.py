@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table, Uuid
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, String, Table, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.timezone import now_utc
@@ -12,6 +12,7 @@ track_subjects = Table(
     Base.metadata,
     Column("track_id", Uuid, ForeignKey("academic_tracks.id", ondelete="CASCADE"), primary_key=True),
     Column("subject_id", Uuid, ForeignKey("subjects.id", ondelete="RESTRICT"), primary_key=True),
+    Column("weight", Float, default=0.0, server_default="0", nullable=False),
     Column("created_at", DateTime(timezone=True), default=now_utc, nullable=False),
 )
 
