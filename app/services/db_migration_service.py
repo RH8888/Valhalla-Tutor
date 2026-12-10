@@ -39,6 +39,53 @@ logger = logging.getLogger(__name__)
 MIN_POSTGRES_VERSION_NUM = MIN_POSTGRES_MAJOR * 10000  # PostgreSQL 15+
 MAX_POSTGRES_VERSION_NUM = (MAX_SUPPORTED_POSTGRES_MAJOR + 1) * 10000 - 1  # Up through PG 19.x
 _TX_TIMEOUT_SET_RE = re.compile(r"^\s*SET\s+transaction_timeout\s*=.*;\s*$", re.IGNORECASE)
+_DOWNGRADE_DDL_START_RE = re.compile(r"^\s*(?:DROP\s+|ALTER\s+TABLE\b)", re.IGNORECASE)
+_DOWNGRADE_FK_PRECLEAN_SQL = """\
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN
+        SELECT n.nspname AS schema_name,
+               c.relname AS table_name,
+               con.conname AS constraint_name
+        FROM pg_catalog.pg_constraint con
+        JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE con.contype = 'f'
+          AND n.nspname = 'public'
+    LOOP
+        EXECUTE pg_catalog.format(
+            'ALTER TABLE %I.%I DROP CONSTRAINT IF EXISTS %I',
+            r.schema_name,
+            r.table_name,
+            r.constraint_name
+        );
+    END LOOP;
+END
+$$;
+"""
+
+
+def _prepare_downgrade_sql(raw_sql_path: Path, clean_sql_path: Path) -> None:
+    """
+    Prepare pg_restore SQL for PG 17-19 -> PG 16 downgrade:
+    1. Strip PG 17+ `SET transaction_timeout` statements unsupported on PG 16.
+    2. Drop existing public-schema foreign keys (without CASCADE) before pg_restore's
+       DROP statements so stale/reordered target FKs cannot block PK/table drops.
+    """
+    preclean_injected = False
+    with (
+        open(raw_sql_path, "r", encoding="utf-8", errors="replace") as src_f,
+        open(clean_sql_path, "w", encoding="utf-8") as dst_f,
+    ):
+        for line in src_f:
+            if _TX_TIMEOUT_SET_RE.match(line):
+                continue
+            if not preclean_injected and _DOWNGRADE_DDL_START_RE.match(line):
+                dst_f.write(_DOWNGRADE_FK_PRECLEAN_SQL)
+                preclean_injected = True
+            dst_f.write(line)
 CONNECT_TIMEOUT_SECONDS = 8
 CORE_VERIFICATION_TABLES: Tuple[str, ...] = (
     "users",
@@ -1054,13 +1101,7 @@ def rollback_to_local_database(override_target: Optional[TargetDbConfig] = None)
                     tool_name="pg_restore",
                     other_secrets=(source_info.password, target.password),
                 )
-                with (
-                    open(raw_sql_path, "r", encoding="utf-8", errors="replace") as src_f,
-                    open(clean_sql_path, "w", encoding="utf-8") as dst_f,
-                ):
-                    for line in src_f:
-                        if not _TX_TIMEOUT_SET_RE.match(line):
-                            dst_f.write(line)
+                _prepare_downgrade_sql(raw_sql_path, clean_sql_path)
 
                 _run_pg_tool(
                     [

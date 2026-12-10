@@ -1214,3 +1214,134 @@ def test_source_pg_version_detection_uses_timeout_and_fails_safely_without_fallb
     with pytest.raises(mig.DbMigrationError, match="older than PostgreSQL 20"):
         mig.rollback_to_local_database()
     assert subprocess_called == []
+
+
+def test_downgrade_sql_drops_dependent_foreign_keys_before_primary_keys(tmp_path: Path, monkeypatch):
+    """Downgrade SQL must drop public FKs (without CASCADE) before pg_restore drops pk_subjects, while preserving constraints."""
+    raw_sql = tmp_path / "raw.sql"
+    clean_sql = tmp_path / "clean.sql"
+    raw_sql.write_text(
+        "\n".join(
+            [
+                "\\restrict token123",
+                "SET statement_timeout = 0;",
+                "SET transaction_timeout = 0;",
+                "SELECT pg_catalog.set_config('search_path', '', false);",
+                "ALTER TABLE ONLY public.subjects DROP CONSTRAINT IF EXISTS pk_subjects;",
+                "DROP TABLE IF EXISTS public.subjects;",
+                "CREATE TABLE public.subjects (id uuid NOT NULL, name text NOT NULL);",
+                "CREATE TABLE public.courses (id uuid NOT NULL, subject_id uuid NOT NULL);",
+                "ALTER TABLE ONLY public.subjects ADD CONSTRAINT pk_subjects PRIMARY KEY (id);",
+                "ALTER TABLE ONLY public.courses ADD CONSTRAINT fk_courses_subject_id_subjects FOREIGN KEY (subject_id) REFERENCES public.subjects(id);",
+                "\\unrestrict token123",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    mig._prepare_downgrade_sql(raw_sql, clean_sql)
+    out = clean_sql.read_text(encoding="utf-8")
+
+    # 1. PG 17+ transaction_timeout is stripped; restrict/search_path preserved
+    assert "SET transaction_timeout" not in out
+    assert "\\restrict token123" in out
+    assert "\\unrestrict token123" in out
+
+    # 2. Pre-cleanup drops only contype = 'f' in public without CASCADE, after search_path and before DROP CONSTRAINT pk_subjects
+    search_path_idx = out.index("set_config('search_path', '', false)")
+    preclean_idx = out.index("con.contype = 'f'")
+    drop_pk_idx = out.index("ALTER TABLE ONLY public.subjects DROP CONSTRAINT IF EXISTS pk_subjects;")
+    assert search_path_idx < preclean_idx < drop_pk_idx
+    assert "DROP CONSTRAINT IF EXISTS %I'" in out
+    assert "CASCADE" not in out.upper()
+
+    # 3. Both pk_subjects and fk_courses_subject_id_subjects are recreated in the restored SQL
+    assert "ALTER TABLE ONLY public.subjects ADD CONSTRAINT pk_subjects PRIMARY KEY (id);" in out
+    assert "ALTER TABLE ONLY public.courses ADD CONSTRAINT fk_courses_subject_id_subjects FOREIGN KEY (subject_id) REFERENCES public.subjects(id);" in out
+
+    # 4. Also verify rollback_to_local_database invokes psql with --single-transaction and ON_ERROR_STOP=1
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://postgres:local_pw_16@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    pgdg_dir = tmp_path / "pgdg"
+    for ver in ("16", "19"):
+        bdir = pgdg_dir / ver / "bin"
+        bdir.mkdir(parents=True)
+        for tool in ("pg_dump", "pg_restore", "psql"):
+            (bdir / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(db_runtime, "_PGDG_BIN_ROOT", pgdg_dir)
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+    db_runtime.save_runtime_db_config(
+        host="aiven-pg18.example.com",
+        port=25060,
+        dbname="defaultdb",
+        user="avnadmin",
+        password="ext_pw_18",
+        sslmode="require",
+    )
+
+    class _SourceVersionCursor(_FakeCursor):
+        def execute(self, sql, params=None):
+            if sql.strip() == "SELECT current_setting('server_version_num')::int":
+                self._last = (self.version_num,)
+            else:
+                super().execute(sql, params)
+
+    monkeypatch.setattr(
+        mig,
+        "_connect_pg",
+        lambda **kw: _FakeConn(
+            _SourceVersionCursor(
+                version_num=180007 if kw["host"] == "aiven-pg18.example.com" else 160016,
+                version_str="PostgreSQL 18.7" if kw["host"] == "aiven-pg18.example.com" else "PostgreSQL 16.16",
+                create_priv=True,
+                table_count=5,
+            )
+        ),
+    )
+    monkeypatch.setattr(mig, "_verify_source_and_target_integrity", lambda **kw: ("head18", {"subjects": 2}))
+    monkeypatch.setattr(mig, "reload_database_engine", lambda force=False: 0)
+    monkeypatch.setattr(mig, "check_db_connectivity", lambda: (True, None))
+
+    class _DummyScalar:
+        def scalar(self):
+            return 2
+
+    class _DummySession:
+        def execute(self, stmt):
+            return _DummyScalar()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: _DummySession())
+
+    seen_psql_cmds = []
+    seen_psql_sql = []
+
+    def _fake_run(cmd, env=None, capture_output=False, timeout=None, check=False):
+        tool = Path(cmd[0]).name
+        if tool == "pg_dump":
+            Path(cmd[cmd.index("-f") + 1]).write_bytes(b"PGDMP_18")
+        elif tool == "pg_restore":
+            Path(cmd[cmd.index("-f") + 1]).write_text(raw_sql.read_text(encoding="utf-8"), encoding="utf-8")
+        elif tool == "psql":
+            seen_psql_cmds.append(list(cmd))
+            seen_psql_sql.append(Path(cmd[cmd.index("-f") + 1]).read_text(encoding="utf-8"))
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_run)
+    res = mig.rollback_to_local_database()
+    assert res.ok is True
+    assert "--single-transaction" in seen_psql_cmds[0]
+    assert "ON_ERROR_STOP=1" in seen_psql_cmds[0]
+    assert "con.contype = 'f'" in seen_psql_sql[0]
+    assert "ADD CONSTRAINT pk_subjects PRIMARY KEY" in seen_psql_sql[0]
+    assert "ADD CONSTRAINT fk_courses_subject_id_subjects FOREIGN KEY" in seen_psql_sql[0]
