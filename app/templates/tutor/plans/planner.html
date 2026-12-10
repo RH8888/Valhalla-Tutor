@@ -264,17 +264,21 @@
             const scripts = doc.querySelectorAll('script');
             scripts.forEach(s => {
                 const text = s.textContent || '';
-                const match = text.match(/value\s*=\s*'(\d+)'/);
-                if (match) {
-                    const val = match[1];
+                const durMatch = text.match(/(?:video|test)-duration-input'\)\.value\s*=\s*'([0-9]+(?:\.[0-9]+)?)'/);
+                const estMatch = text.match(/estimated-duration-input'\)\.value\s*=\s*'(\d+)'/);
+                if (durMatch || estMatch) {
                     const isVideo = containerId === 'video-estimate-container';
                     const prefix = isVideo ? 'video' : 'test';
                     const dur = document.getElementById(`${prefix}-duration-input`);
                     const isEst = document.getElementById(`${prefix}-is-estimated-input`);
                     const estDur = document.getElementById(`${prefix}-estimated-duration-input`);
-                    if (dur) dur.value = val;
+                    if (dur) {
+                        dur.value = durMatch
+                            ? durMatch[1]
+                            : String(Math.round((Number(estMatch[1]) / 60) * 100) / 100);
+                    }
                     if (isEst) isEst.value = 'true';
-                    if (estDur) estDur.value = val;
+                    if (estDur && estMatch) estDur.value = estMatch[1];
                 }
             });
 
