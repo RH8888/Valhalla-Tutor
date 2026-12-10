@@ -1025,6 +1025,19 @@ def run_billing_due_reminders_tick(
             if res == "sent":
                 due_48h_sent += 1
 
+        delay_days = max(0, int(getattr(billing_settings, "overdue_after_days", 5) or 0)) if billing_settings else 5
+        linked_tutors = list(
+            db.execute(
+                select(User).where(
+                    User.role == UserRole.TUTOR,
+                    User.is_active.is_(True),
+                    User.telegram_chat_id.is_not(None),
+                )
+            ).scalars().all()
+        )
+        tutor_billing_url = build_public_url("/tutor/billing?tab=invoices&status=overdue")
+        tutor_overdue_sent = 0
+
         for inv in overdue_invoices:
             student = inv.student or db.get(User, inv.student_id)
             if not student:
@@ -1050,7 +1063,34 @@ def run_billing_due_reminders_tick(
             if res == "sent":
                 overdue_sent += 1
 
-        return {"due_48h_sent": due_48h_sent, "overdue_sent": overdue_sent}
+            days_overdue = (today - inv.due_date).days
+            if linked_tutors and days_overdue >= delay_days:
+                tutor_msg = (
+                    f"⚠️ <b>تاخیر در پرداخت شهریه دانش‌آموز</b>\n\n"
+                    f"• دانش‌آموز: <b>{html.escape(student.full_name)}</b>\n"
+                    f"• عنوان: <b>{html.escape(inv.title)}</b>\n"
+                    f"• مبلغ: <b>{amount_text}</b>\n"
+                    f"• تاریخ سررسید: <b>{due_jalali}</b>\n"
+                    f"• میزان تاخیر: <b>{days_overdue} روز</b>\n\n"
+                    f"🔗 مشاهده معوقه‌ها: {html.escape(tutor_billing_url)}"
+                )
+                for tutor_obj in linked_tutors:
+                    t_res = send_idempotent_telegram_notification(
+                        db,
+                        user=tutor_obj,
+                        event_type="tutor_invoice_overdue",
+                        idempotency_key=f"tutor_invoice_overdue:{inv.id}:{tutor_obj.id}",
+                        text=tutor_msg,
+                        preference_attr="tg_notify_billing",
+                    )
+                    if t_res == "sent":
+                        tutor_overdue_sent += 1
+
+        return {
+            "due_48h_sent": due_48h_sent,
+            "overdue_sent": overdue_sent,
+            "tutor_overdue_sent": tutor_overdue_sent,
+        }
     finally:
         if is_postgres and lock_acquired:
             db.info.pop("_advisory_lock_held", None)

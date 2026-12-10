@@ -516,12 +516,12 @@ def test_idempotency_due_reminders_opt_out_and_api_403_fail_safe(
 
     # First hourly tick delivers 48h reminder and transitions/notifies overdue invoice
     res1 = run_billing_due_reminders_tick(db_session)
-    assert res1 == {"due_48h_sent": 1, "overdue_sent": 1}
+    assert res1 == {"due_48h_sent": 1, "overdue_sent": 1, "tutor_overdue_sent": 0}
     assert len(calls) == 2
 
     # Second hourly tick sends zero duplicates
     res2 = run_billing_due_reminders_tick(db_session)
-    assert res2 == {"due_48h_sent": 0, "overdue_sent": 0}
+    assert res2 == {"due_48h_sent": 0, "overdue_sent": 0, "tutor_overdue_sent": 0}
     assert len(calls) == 2
 
     # Opt-out test via student preferences endpoint
@@ -873,3 +873,94 @@ def test_tutor_telegram_connect_webhook_and_notifications(
     assert disc_resp.status_code == 303
     db_session.expire_all()
     assert db_session.get(User, tutor_user.id).telegram_chat_id is None
+
+
+def test_tutor_overdue_delay_alert_panel_and_telegram(
+    client, db_session, tutor_user, tutor_session, student_user, monkeypatch
+):
+    """Overdue delay threshold (default 5d, configurable) triggers tutor panel alert and idempotent Telegram alert."""
+    from app.services.billing_service import get_tutor_billing_workspace, update_billing_settings
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "555444:REM_BOT")
+    calls = _install_mock_telegram_httpx(monkeypatch)
+
+    tutor_user.telegram_chat_id = 88887777
+    tutor_user.tg_notify_billing = True
+    db_session.commit()
+
+    tutor_token, tutor_rec = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+
+    # Save configurable overdue_after_days=5 distinct from default_due_days=14
+    save_resp = client.post(
+        "/tutor/billing/settings",
+        data={
+            "csrf_token": tutor_rec.csrf_token,
+            "default_tuition_amount": "500000",
+            "default_due_days": "14",
+            "overdue_after_days": "5",
+            "payment_provider": "zibal",
+            "zibal_merchant": "zibal",
+        },
+        follow_redirects=False,
+    )
+    assert save_resp.status_code == 303
+
+    today = today_local()
+    # 3 days overdue (< 5d threshold): should NOT alert tutor
+    under_threshold_inv = Invoice(
+        student_id=student_user.id,
+        title="شهریه ۳ روز معوقه",
+        base_amount=500000,
+        unique_offset=0,
+        payable_amount=500000,
+        start_date=today - timedelta(days=17),
+        due_date=today - timedelta(days=3),
+        status=InvoiceStatus.OVERDUE.value,
+    )
+    # 6 days overdue (>= 5d threshold): SHOULD alert tutor
+    over_threshold_inv = Invoice(
+        student_id=student_user.id,
+        title="شهریه ۶ روز معوقه",
+        base_amount=500000,
+        unique_offset=0,
+        payable_amount=500000,
+        start_date=today - timedelta(days=20),
+        due_date=today - timedelta(days=6),
+        status=InvoiceStatus.OVERDUE.value,
+    )
+    db_session.add_all([under_threshold_inv, over_threshold_inv])
+    db_session.commit()
+
+    ws = get_tutor_billing_workspace(db_session)
+    assert ws["overdue_after_days"] == 5
+    delayed_ids = [item["invoice"].id for item in ws["delayed_overdue_invoices"]]
+    assert over_threshold_inv.id in delayed_ids
+    assert under_threshold_inv.id not in delayed_ids
+
+    panel_resp = client.get("/tutor/billing")
+    assert panel_resp.status_code == 200
+    assert "هشدار تاخیر پرداخت شهریه" in panel_resp.text
+    assert "شهریه ۶ روز معوقه" in panel_resp.text
+
+    res1 = run_billing_due_reminders_tick(db_session)
+    assert res1["tutor_overdue_sent"] == 1
+    assert any(
+        "تاخیر در پرداخت شهریه دانش‌آموز" in str(c.get("json", {}).get("text", ""))
+        and c.get("json", {}).get("chat_id") == 88887777
+        for c in calls
+    )
+
+    # Re-running tick must not duplicate tutor Telegram alert
+    res2 = run_billing_due_reminders_tick(db_session)
+    assert res2["tutor_overdue_sent"] == 0
+
+    # Lowering threshold to 2 days picks up the 3-day overdue invoice as well
+    update_billing_settings(
+        db_session,
+        default_tuition_amount=500000,
+        default_due_days=14,
+        overdue_after_days=2,
+    )
+    res3 = run_billing_due_reminders_tick(db_session)
+    assert res3["tutor_overdue_sent"] == 1

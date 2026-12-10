@@ -88,6 +88,48 @@
         </div>
     </div>
 
+    {% if delayed_overdue_invoices %}
+    <div class="border p-4 sm:p-5 space-y-3"
+         style="background-color: var(--bg-surface, #ffffff); border-color: rgba(225, 29, 72, 0.35); border-radius: var(--radius-card, 16px);">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-500/15 text-rose-600 text-sm font-black shrink-0">!</span>
+                <div>
+                    <h2 class="text-sm sm:text-base font-black text-rose-600">
+                        هشدار تاخیر پرداخت شهریه ({{ delayed_overdue_invoices | length | fa_digits }} مورد)
+                    </h2>
+                    <p class="text-xs" style="color: var(--text-secondary, #475569);">
+                        صورتحساب‌های زیر بیش از {{ overdue_after_days | fa_digits }} روز از تاریخ سررسید گذشته و هنوز تسویه نشده‌اند.
+                    </p>
+                </div>
+            </div>
+            <a href="/tutor/billing?tab=invoices&status=overdue"
+               class="px-3 py-1.5 text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition self-start sm:self-center shrink-0"
+               style="border-radius: var(--radius-btn, 12px);">
+                مشاهده معوقه‌ها
+            </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {% for item in delayed_overdue_invoices[:6] %}
+            <div class="border px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                 style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-btn, 12px);">
+                <div class="min-w-0">
+                    <div class="font-bold truncate" style="color: var(--text-primary, #0f172a);">
+                        {{ item.invoice.student.full_name if item.invoice.student else '—' }}
+                    </div>
+                    <div class="text-[11px] truncate" style="color: var(--text-muted, #64748b);">
+                        {{ item.invoice.title }} · {{ item.formatted_full }}
+                    </div>
+                </div>
+                <span class="px-2 py-0.5 text-[11px] font-black bg-rose-500/15 text-rose-600 rounded-full tnum shrink-0">
+                    {{ item.abs_days_overdue | fa_digits }} روز تاخیر
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Navigation Tabs -->
     <div id="billing-tabs-nav"
          data-active-tab="{{ active_tab }}"
@@ -644,7 +686,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="space-y-1">
                         <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
                             مبلغ شهریه پیش‌فرض (تومان)
@@ -662,6 +704,18 @@
                                value="{{ settings.default_due_days }}"
                                class="w-full px-3 py-2 border text-sm rounded-xl tnum bidi-ltr"
                                style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-xs font-bold" style="color: var(--text-secondary, #475569);">
+                            تاخیر هشدار معوقه مدرس (روز پس از سررسید)
+                        </label>
+                        <input type="number" name="overdue_after_days" min="0" max="365" required
+                               value="{{ settings.overdue_after_days if settings.overdue_after_days is not none else 5 }}"
+                               class="w-full px-3 py-2 border text-sm rounded-xl tnum bidi-ltr"
+                               style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a);">
+                        <p class="text-[11px]" style="color: var(--text-muted, #64748b);">
+                            جدا از تاریخ سررسید دوره؛ پیش‌فرض ۵ روز پس از پایان مهلت.
+                        </p>
                     </div>
                 </div>
 

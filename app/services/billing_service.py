@@ -86,6 +86,7 @@ def get_or_create_billing_settings(db: Session) -> BillingSettings:
             id=1,
             default_tuition_amount=500000,
             default_due_days=14,
+            overdue_after_days=5,
             payment_provider=PaymentProvider.FORAPP.value,
             zibal_merchant=None,
             card_number=None,
@@ -111,6 +112,7 @@ def update_billing_settings(
     *,
     default_tuition_amount: int,
     default_due_days: int,
+    overdue_after_days: Optional[int] = None,
     card_number: Optional[str] = None,
     card_holder_name: Optional[str] = None,
     sms_amount_in_rials: Optional[bool] = None,
@@ -122,6 +124,8 @@ def update_billing_settings(
         raise BillingValidationError("مبلغ شهریه پیش‌فرض باید بین ۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان باشد.")
     if default_due_days < 1 or default_due_days > 365:
         raise BillingValidationError("مهلت پیش‌فرض پرداخت باید بین ۱ تا ۳۶۵ روز باشد.")
+    if overdue_after_days is not None and (overdue_after_days < 0 or overdue_after_days > 365):
+        raise BillingValidationError("تعداد روز تاخیر هشدار معوقه باید بین ۰ تا ۳۶۵ روز باشد.")
 
     rec = get_or_create_billing_settings(db)
     valid_providers = {p.value for p in PaymentProvider}
@@ -135,6 +139,8 @@ def update_billing_settings(
 
     rec.default_tuition_amount = int(default_tuition_amount)
     rec.default_due_days = int(default_due_days)
+    if overdue_after_days is not None:
+        rec.overdue_after_days = int(overdue_after_days)
     rec.payment_provider = target_provider
 
     # Preserve ForApp card credentials unless explicitly edited/cleared in ForApp mode
@@ -1139,8 +1145,25 @@ def get_tutor_billing_workspace(
         or 0
     )
 
+    delay_days = max(0, int(getattr(settings, "overdue_after_days", 5) or 0))
+    delay_cutoff = today - timedelta(days=delay_days)
+    delayed_overdue_raw = list(
+        db.execute(
+            select(Invoice)
+            .options(joinedload(Invoice.student))
+            .where(
+                Invoice.status == InvoiceStatus.OVERDUE.value,
+                Invoice.due_date <= delay_cutoff,
+            )
+            .order_by(Invoice.due_date.asc(), Invoice.created_at.asc())
+        ).scalars().unique().all()
+    )
+    delayed_overdue_invoices = [_enrich_invoice_display(inv, today) for inv in delayed_overdue_raw]
+
     return {
         "settings": settings,
+        "overdue_after_days": delay_days,
+        "delayed_overdue_invoices": delayed_overdue_invoices,
         "formatted_card_number": format_card_number(settings.card_number),
         "default_title": default_invoice_title(today),
         "today": today,

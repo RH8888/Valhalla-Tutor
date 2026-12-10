@@ -76,6 +76,10 @@ class BillingSettings(Base):
             name="ck_billing_settings_due_days",
         ),
         CheckConstraint(
+            "overdue_after_days >= 0 AND overdue_after_days <= 365",
+            name="ck_billing_settings_overdue_after_days",
+        ),
+        CheckConstraint(
             "payment_provider IN ('zibal', 'forapp', 'none')",
             name="ck_billing_settings_payment_provider",
         ),
@@ -93,6 +97,12 @@ class BillingSettings(Base):
         nullable=False,
         default=14,
         server_default="14",
+    )
+    overdue_after_days: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=5,
+        server_default="5",
     )
     payment_provider: Mapped[str] = mapped_column(
         String(20),

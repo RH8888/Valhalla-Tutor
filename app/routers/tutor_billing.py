@@ -139,6 +139,7 @@ def get_tutor_billing_page(
 def post_save_billing_settings(
     default_tuition_amount: str = Form(...),
     default_due_days: str = Form("14"),
+    overdue_after_days: Optional[str] = Form(None),
     payment_provider: Optional[str] = Form(None),
     zibal_merchant: Optional[str] = Form(None),
     card_number: Optional[str] = Form(None),
@@ -149,6 +150,7 @@ def post_save_billing_settings(
     try:
         parsed_amount = _parse_int_field(default_tuition_amount)
         parsed_due_days = _parse_int_field(default_due_days)
+        parsed_overdue_after_days = _parse_int_field(overdue_after_days)
         if parsed_amount is None or parsed_due_days is None:
             return _billing_redirect("settings", err="مبلغ پیش‌فرض و مهلت پرداخت الزامی هستند.")
         is_rials: Optional[bool]
@@ -162,6 +164,7 @@ def post_save_billing_settings(
             db,
             default_tuition_amount=parsed_amount,
             default_due_days=parsed_due_days,
+            overdue_after_days=parsed_overdue_after_days,
             card_number=card_number,
             card_holder_name=card_holder_name,
             sms_amount_in_rials=is_rials,
