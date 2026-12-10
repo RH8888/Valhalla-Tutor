@@ -17,16 +17,20 @@
         <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div data-student-filter-bar="1" class="space-y-1.5">
                 <label for="student_id" class="block text-sm font-semibold text-slate-700">{{ _("Student *") }}</label>
                 <input type="search"
                        data-student-select-filter="#student_id"
                        placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
-                       class="mt-1 block w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                <select id="student_id" name="student_id" required class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                       class="block w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div data-grade-filter class="flex flex-wrap items-center gap-1"></div>
+                    <div data-track-filter class="flex flex-wrap items-center gap-1"></div>
+                </div>
+                <select id="student_id" name="student_id" required class="block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500">
                     <option value="">{{ _("Select Student...") }}</option>
                     {% for st in students %}
-                        <option value="{{ st.id }}" {% if selected_student_id and selected_student_id|string == st.id|string %}selected{% endif %}>{{ st.full_name }}</option>
+                        <option value="{{ st.id }}" data-student-grade="{{ st.grade or '' }}" data-student-track="{{ st.academic_track.name if st.academic_track else '' }}" {% if selected_student_id and selected_student_id|string == st.id|string %}selected{% endif %}>{{ st.full_name }}</option>
                     {% endfor %}
                 </select>
             </div>

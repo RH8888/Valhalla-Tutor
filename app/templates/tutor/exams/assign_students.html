@@ -20,16 +20,27 @@
 
         <!-- Eligible Students -->
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="px-6 py-4 border-b border-slate-200 bg-emerald-50/40 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-base font-bold text-slate-900">{{ _("Eligible Students ({count})", count=(eligible|length | fa_digits)) }}</h2>
-                    <p class="text-xs text-slate-500">{% if is_rtl() %}{{ _("Students matching this series' configured grade/track combinations.") }}{% else %}Students matching this series' configured grade/track combinations.{% endif %}</p>
+            <div data-student-filter-bar="1" class="px-6 py-4 border-b border-slate-200 bg-emerald-50/40 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">{{ _("Eligible Students ({count})", count=(eligible|length | fa_digits)) }}</h2>
+                        <p class="text-xs text-slate-500">{% if is_rtl() %}{{ _("Students matching this series' configured grade/track combinations.") }}{% else %}Students matching this series' configured grade/track combinations.{% endif %}</p>
+                    </div>
+                    {% if eligible %}
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <input type="search"
+                               data-student-search="#exam-assign-students-list"
+                               placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
+                               class="w-full sm:w-64 px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+                        <span data-student-count class="text-xs font-bold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200 tnum shrink-0"></span>
+                    </div>
+                    {% endif %}
                 </div>
                 {% if eligible %}
-                <input type="search"
-                       data-student-search="#exam-assign-students-list"
-                       placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
-                       class="w-full sm:w-64 px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div data-grade-filter class="flex flex-wrap items-center gap-1"></div>
+                    <div data-track-filter class="flex flex-wrap items-center gap-1"></div>
+                </div>
                 {% endif %}
             </div>
             {% if eligible %}
@@ -37,7 +48,7 @@
                     {% for item in eligible %}
                         {% set st = item.student %}
                         {% set cfg = item.config %}
-                        <label data-student-item="1" data-student-search-text="{{ st.full_name }} {{ st.username }}" class="p-4 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer transition block">
+                        <label data-student-item="1" data-student-search-text="{{ st.full_name }} {{ st.username }}" data-student-grade="{{ st.grade or '' }}" data-student-track="{{ st.academic_track.name if st.academic_track else '' }}" class="p-4 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer transition block">
                             <div class="flex items-center gap-3">
                                 <input type="checkbox" name="student_ids" value="{{ st.id }}" {% if st.id in currently_assigned_ids %}checked{% endif %}
                                        class="h-4 w-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">

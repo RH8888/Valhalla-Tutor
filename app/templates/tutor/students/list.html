@@ -160,11 +160,18 @@
     </div>
 
     <div class="bg-white shadow-sm rounded-xl border border-slate-200 overflow-x-auto">
-        <div class="p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-            <input type="search"
-                   data-student-search="#tutor-students-tbody"
-                   placeholder="{{ 'جستجوی دانش‌آموز (نام یا نام کاربری)...' if is_rtl() else 'Search students by name or username...' }}"
-                   class="w-full sm:max-w-sm px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+        <div data-student-filter-bar="1" class="p-3 sm:p-4 border-b border-slate-100 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <input type="search"
+                       data-student-search="#tutor-students-tbody"
+                       placeholder="{{ 'جستجوی دانش‌آموز (نام یا نام کاربری)...' if is_rtl() else 'Search students by name or username...' }}"
+                       class="w-full sm:max-w-sm px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <span data-student-count class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 tnum"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <div data-grade-filter class="flex flex-wrap items-center gap-1.5"></div>
+                <div data-track-filter class="flex flex-wrap items-center gap-1.5"></div>
+            </div>
         </div>
         <table class="min-w-full divide-y divide-slate-200">
             <thead class="bg-slate-50">
@@ -188,7 +195,7 @@
             </thead>
             <tbody id="tutor-students-tbody" class="bg-white divide-y divide-slate-100">
                 {% for s in students %}
-                <tr data-student-item="1" data-student-search-text="{{ s.full_name }} @{{ s.username }}" class="hover:bg-slate-50 transition">
+                <tr data-student-item="1" data-student-search-text="{{ s.full_name }} @{{ s.username }}" data-student-grade="{{ s.grade or '' }}" data-student-track="{{ s.academic_track.name if s.academic_track else '' }}" class="hover:bg-slate-50 transition">
                     <td class="px-6 py-4 whitespace-nowrap">
                         <div class="flex items-center gap-2">
                             {% if online_student_ids is defined and s.id in online_student_ids %}

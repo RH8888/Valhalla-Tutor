@@ -177,20 +177,29 @@
         <!-- Student Tuition Overrides Table -->
         <div class="border shadow-xs overflow-hidden"
              style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
-            <div class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-3"
+            <div data-student-filter-bar="1" class="p-4 sm:p-5 border-b space-y-3"
                  style="border-color: var(--border-subtle, #e2e8f0);">
-                <div>
-                    <h2 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
-                        تعرفه و صدور تکی دانش‌آموزان
-                    </h2>
-                    <span class="text-xs" style="color: var(--text-muted, #64748b);">
-                        برای هر دانش‌آموز می‌توانید مبلغ پیش‌فرض، مبلغ اختصاصی یا معافیت کامل تعیین کنید.
-                    </span>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
+                            تعرفه و صدور تکی دانش‌آموزان
+                        </h2>
+                        <span class="text-xs" style="color: var(--text-muted, #64748b);">
+                            برای هر دانش‌آموز می‌توانید مبلغ پیش‌فرض، مبلغ اختصاصی یا معافیت کامل تعیین کنید.
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <input type="search"
+                               data-student-search="#billing-students-tbody"
+                               placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search students...' }}"
+                               class="w-full sm:w-64 px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+                        <span data-student-count class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 tnum shrink-0"></span>
+                    </div>
                 </div>
-                <input type="search"
-                       data-student-search="#billing-students-tbody"
-                       placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search students...' }}"
-                       class="w-full sm:w-64 px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div data-grade-filter class="flex flex-wrap items-center gap-1.5"></div>
+                    <div data-track-filter class="flex flex-wrap items-center gap-1.5"></div>
+                </div>
             </div>
 
             <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
@@ -210,7 +219,7 @@
                         {% for row in student_rows %}
                         {% set st = row.student %}
                         {% set form_id = 'override-form-' ~ st.id %}
-                        <tr data-student-item="1" data-student-search-text="{{ st.full_name }} @{{ st.username }}" class="hover:bg-slate-50/50 transition">
+                        <tr data-student-item="1" data-student-search-text="{{ st.full_name }} @{{ st.username }}" data-student-grade="{{ st.grade or '' }}" data-student-track="{{ st.academic_track.name if st.academic_track else '' }}" class="hover:bg-slate-50/50 transition">
                             <td class="px-4 py-3">
                                 <div class="font-bold" style="color: var(--text-primary, #0f172a);">{{ st.full_name }}</div>
                                 <div class="text-[11px] flex items-center gap-2" style="color: var(--text-muted, #64748b);">

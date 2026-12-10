@@ -29,18 +29,24 @@
                         {{ meeting.student.full_name }} (<span class="bidi-ltr" dir="ltr">@{{ meeting.student.username }}</span>)
                     </div>
                 {% else %}
-                    <input type="search"
-                           data-student-select-filter="#student_id"
-                           placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
-                           class="w-full border border-slate-300 rounded-lg px-3 py-1.5 mb-1.5 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
-                    <select name="student_id" id="student_id" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
-                        <option value="">{{ _('select_enrolled_student') }}</option>
-                        {% for s in students %}
-                            <option value="{{ s.id }}" {% if (selected_student_id and selected_student_id|string == s.id|string) %}selected{% endif %}>
-                                {{ s.full_name }} (@{{ s.username }}){% if s.grade %} - {{ _('grade_n', grade=(s.grade | fa_digits)) }}{% endif %}
-                            </option>
-                        {% endfor %}
-                    </select>
+                    <div data-student-filter-bar="1" class="space-y-1.5">
+                        <input type="search"
+                               data-student-select-filter="#student_id"
+                               placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <div data-grade-filter class="flex flex-wrap items-center gap-1"></div>
+                            <div data-track-filter class="flex flex-wrap items-center gap-1"></div>
+                        </div>
+                        <select name="student_id" id="student_id" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
+                            <option value="">{{ _('select_enrolled_student') }}</option>
+                            {% for s in students %}
+                                <option value="{{ s.id }}" data-student-grade="{{ s.grade or '' }}" data-student-track="{{ s.academic_track.name if s.academic_track else '' }}" {% if (selected_student_id and selected_student_id|string == s.id|string) %}selected{% endif %}>
+                                    {{ s.full_name }} (@{{ s.username }}){% if s.grade %} - {{ _('grade_n', grade=(s.grade | fa_digits)) }}{% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 {% endif %}
             </div>
 
