@@ -83,8 +83,10 @@ def create_practice_exam(
         raise PracticeExamValidationError("Practice exam title cannot be empty.")
 
     clean_grade = (grade or "").strip()
-    if clean_grade not in ["10", "11", "12"]:
-        raise PracticeExamValidationError("Valid academic grade (10, 11, or 12) is required.")
+    if clean_grade.lower() in ("konkur", "graduate") or clean_grade in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
+        clean_grade = "Konkur"
+    if clean_grade not in ["10", "11", "12", "Konkur"]:
+        raise PracticeExamValidationError("Valid academic grade (10, 11, 12, or Konkur) is required.")
 
     track = get_track_by_id(db, academic_track_id)
     if not track:

@@ -30,8 +30,10 @@ class BookChapterNotFoundError(Exception):
 
 
 GRADE_NORMALIZATION = {
-    "10": "10", "11": "11", "12": "12",
+    "10": "10", "11": "11", "12": "12", "Konkur": "Konkur",
     "دهم": "10", "یازدهم": "11", "دوازدهم": "12",
+    "konkur": "Konkur", "Graduate": "Konkur", "graduate": "Konkur",
+    "فارغ‌التحصیل": "Konkur", "فارغ التحصیل": "Konkur", "پشت کنکور": "Konkur",
 }
 
 

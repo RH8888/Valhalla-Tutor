@@ -57,6 +57,7 @@
                     <option value="10" {% if grade == '10' %}selected{% endif %}>{{ _('grade_n', grade=(10 | fa_digits)) }}</option>
                     <option value="11" {% if grade == '11' %}selected{% endif %}>{{ _('grade_n', grade=(11 | fa_digits)) }}</option>
                     <option value="12" {% if grade == '12' %}selected{% endif %}>{{ _('grade_n', grade=(12 | fa_digits)) }}</option>
+                    <option value="Konkur" {% if grade == 'Konkur' %}selected{% endif %}>{{ _('Graduate') }}</option>
                 </select>
                 <p class="text-xs text-slate-500 mt-1">{{ _('Used to filter courses, books, and study plan assignments.') }}</p>
             </div>

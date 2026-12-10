@@ -77,8 +77,10 @@ def update_student_grade(db: Session, student_id: uuid.UUID, grade: str) -> User
     if not student:
         raise UserNotFoundError("Student not found.")
     clean_grade = str(grade).strip()
-    if clean_grade not in ["10", "11", "12"]:
-        raise ValueError(f"Invalid grade '{clean_grade}'. Supported grades: 10, 11, 12.")
+    if clean_grade.lower() in ("konkur", "graduate") or clean_grade in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
+        clean_grade = "Konkur"
+    if clean_grade not in ["10", "11", "12", "Konkur"]:
+        raise ValueError(f"Invalid grade '{clean_grade}'. Supported grades: 10, 11, 12, Konkur.")
     student.grade = clean_grade
     db.commit()
     db.refresh(student)

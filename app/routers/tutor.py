@@ -94,7 +94,7 @@ def get_create_student_page(
         name="tutor/students/create.html",
         context={
             "error": None,
-            "supported_grades": ["10", "11", "12"],
+            "supported_grades": ["10", "11", "12", "Konkur"],
             "current_user": current_user,
             "current_session": current_session,
         },
@@ -115,18 +115,20 @@ def post_create_student(
     current_session: UserSession = Depends(get_current_session),
 ):
     clean_grade = (grade or "12").strip()
-    if clean_grade not in ["10", "11", "12"]:
+    if clean_grade.lower() in ("konkur", "graduate") or clean_grade in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
+        clean_grade = "Konkur"
+    if clean_grade not in ["10", "11", "12", "Konkur"]:
         return templates.TemplateResponse(
             request=request,
             name="tutor/students/create.html",
             context={
-                "error": "A valid academic grade (10, 11, or 12) is required.",
+                "error": "A valid academic grade (10, 11, 12, or Konkur) is required.",
                 "full_name": full_name,
                 "username": username,
                 "email": email,
                 "grade": grade,
                 "timezone": timezone,
-                "supported_grades": ["10", "11", "12"],
+                "supported_grades": ["10", "11", "12", "Konkur"],
                 "current_user": current_user,
                 "current_session": current_session,
             },
@@ -158,7 +160,7 @@ def post_create_student(
                 "email": email,
                 "grade": grade,
                 "timezone": timezone,
-                "supported_grades": ["10", "11", "12"],
+                "supported_grades": ["10", "11", "12", "Konkur"],
                 "current_user": current_user,
                 "current_session": current_session,
             },
@@ -203,7 +205,7 @@ def get_student_detail(
             "student_upcoming_meetings": student_upcoming,
             "student_previous_meetings": student_previous,
             "student_sessions": student_sessions,
-            "supported_grades": ["10", "11", "12"],
+            "supported_grades": ["10", "11", "12", "Konkur"],
             "message": msg,
             "error": err,
             "current_user": current_user,

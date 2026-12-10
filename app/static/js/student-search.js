@@ -51,7 +51,7 @@
         if (norm === "دهم" || norm === "10") return "10";
         if (norm === "یازدهم" || norm === "11") return "11";
         if (norm === "دوازدهم" || norm === "12") return "12";
-        if (norm.indexOf("konkur") !== -1 || norm.indexOf("کنکور") !== -1) return "konkur";
+        if (norm.indexOf("konkur") !== -1 || norm.indexOf("کنکور") !== -1 || norm.indexOf("graduate") !== -1 || norm.indexOf("فارغ") !== -1) return "konkur";
         return norm;
     }
 
@@ -60,7 +60,7 @@
         if (gradeCode === "10") return fa ? "پایه دهم" : "Grade 10";
         if (gradeCode === "11") return fa ? "پایه یازدهم" : "Grade 11";
         if (gradeCode === "12") return fa ? "پایه دوازدهم" : "Grade 12";
-        if (gradeCode === "konkur") return fa ? "کنکور" : "Konkur";
+        if (gradeCode === "konkur") return fa ? "فارغ‌التحصیل" : "Graduate";
         return gradeCode;
     }
 

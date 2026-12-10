@@ -63,6 +63,13 @@ _GRADE_CANONICAL_MAP: Dict[str, str] = {
     "یازدهم": "11",
     "12": "12",
     "دوازدهم": "12",
+    "Konkur": "Konkur",
+    "konkur": "Konkur",
+    "Graduate": "Konkur",
+    "graduate": "Konkur",
+    "فارغ‌التحصیل": "Konkur",
+    "فارغ التحصیل": "Konkur",
+    "پشت کنکور": "Konkur",
 }
 
 _GRADE_VARIANTS_MAP: Dict[str, List[str]] = {
@@ -72,6 +79,7 @@ _GRADE_VARIANTS_MAP: Dict[str, List[str]] = {
     "یازدهم": ["11", "یازدهم"],
     "12": ["12", "دوازدهم"],
     "دوازدهم": ["12", "دوازدهم"],
+    "Konkur": ["Konkur", "konkur", "Graduate", "فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"],
 }
 
 
@@ -96,6 +104,7 @@ def _sql_normalize_grade(col):
         (trimmed.in_(["10", "۱۰", "دهم"]), "10"),
         (trimmed.in_(["11", "۱۱", "یازدهم"]), "11"),
         (trimmed.in_(["12", "۱۲", "دوازدهم"]), "12"),
+        (trimmed.in_(["Konkur", "konkur", "Graduate", "graduate", "فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"]), "Konkur"),
         else_=trimmed,
     )
 

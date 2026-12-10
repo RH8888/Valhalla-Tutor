@@ -48,7 +48,7 @@ def get_subjects_list(
         name="tutor/subjects/list.html",
         context={
             "subjects": subjects,
-            "supported_grades": ["10", "11", "12"],
+            "supported_grades": ["10", "11", "12", "Konkur"],
             "message": msg,
             "error": err,
             "current_user": current_user,
@@ -80,7 +80,7 @@ def post_create_subject(
             name="tutor/subjects/list.html",
             context={
                 "subjects": subjects,
-                "supported_grades": ["10", "11", "12"],
+                "supported_grades": ["10", "11", "12", "Konkur"],
                 "error": str(exc),
                 "name": name,
                 "description": description,
@@ -108,7 +108,7 @@ def get_edit_subject_page(
         name="tutor/subjects/edit.html",
         context={
             "subject": sub,
-            "supported_grades": ["10", "11", "12"],
+            "supported_grades": ["10", "11", "12", "Konkur"],
             "current_user": current_user,
             "current_session": current_session,
         },
@@ -139,7 +139,7 @@ def post_edit_subject(
             name="tutor/subjects/edit.html",
             context={
                 "subject": sub,
-                "supported_grades": ["10", "11", "12"],
+                "supported_grades": ["10", "11", "12", "Konkur"],
                 "error": str(exc),
                 "current_user": current_user,
                 "current_session": current_session,

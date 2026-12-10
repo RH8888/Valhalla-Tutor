@@ -10,7 +10,7 @@ from app.models.exam import ExamGradeTrackConfig, ExamTrackConfiguration
 from app.models.practice_exam import PracticeExam
 from app.models.user import User
 
-SUPPORTED_GRADES = ["10", "11", "12"]
+SUPPORTED_GRADES = ["10", "11", "12", "Konkur"]
 
 
 class SubjectAlreadyExistsError(Exception):
