@@ -316,7 +316,7 @@ def get_video_estimate_badge(
                 </div>
             </div>
             <script>
-                document.getElementById('video-duration-input').value = '{est.suggested_duration_minutes}';
+                document.getElementById('video-duration-input').value = '{round(est.suggested_duration_minutes / 60, 2)}';
                 document.getElementById('video-is-estimated-input').value = 'true';
                 document.getElementById('video-estimated-duration-input').value = '{est.suggested_duration_minutes}';
             </script>
@@ -368,7 +368,7 @@ def get_test_estimate_badge(
                 </div>
             </div>
             <script>
-                document.getElementById('test-duration-input').value = '{est.suggested_duration_minutes}';
+                document.getElementById('test-duration-input').value = '{round(est.suggested_duration_minutes / 60, 2)}';
                 document.getElementById('test-is-estimated-input').value = 'true';
                 document.getElementById('test-estimated-duration-input').value = '{est.suggested_duration_minutes}';
             </script>
@@ -449,7 +449,8 @@ def post_create_assignment(
     scheduled_date: str = Form(...),
     subject_id: uuid.UUID = Form(...),
     task_type: TaskType = Form(...),
-    recommended_duration_minutes: int = Form(...),
+    recommended_duration_hours: Optional[float] = Form(None),
+    recommended_duration_minutes: Optional[int] = Form(None),
     title: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     is_estimated: bool = Form(False),
@@ -479,7 +480,11 @@ def post_create_assignment(
             scheduled_date=parsed_date,
             subject_id=subject_id,
             task_type=task_type,
-            recommended_duration_minutes=recommended_duration_minutes,
+            recommended_duration_minutes=(
+                max(1, int(round(recommended_duration_hours * 60)))
+                if recommended_duration_hours is not None
+                else (recommended_duration_minutes or 0)
+            ),
             title=title,
             description=description,
             is_estimated=is_estimated,
@@ -539,7 +544,8 @@ def get_edit_assignment_modal(
 def post_edit_assignment(
     assignment_id: uuid.UUID,
     title: str = Form(...),
-    recommended_duration_minutes: int = Form(...),
+    recommended_duration_hours: Optional[float] = Form(None),
+    recommended_duration_minutes: Optional[int] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -554,7 +560,11 @@ def post_edit_assignment(
             db=db,
             assignment_id=assignment_id,
             title=title,
-            recommended_duration_minutes=recommended_duration_minutes,
+            recommended_duration_minutes=(
+                max(1, int(round(recommended_duration_hours * 60)))
+                if recommended_duration_hours is not None
+                else (recommended_duration_minutes or 0)
+            ),
             description=description,
             tutor_id=current_user.id,
         )

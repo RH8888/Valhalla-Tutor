@@ -498,9 +498,9 @@
                 <div id="video-estimate-container"></div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                    <input type="number" name="recommended_duration_minutes" id="video-duration-input" min="1" required dir="ltr"
-                        placeholder="60"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
+                    <input type="number" name="recommended_duration_hours" id="video-duration-input" min="0.05" step="any" required dir="ltr"
+                        placeholder="1"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
                 </div>
 
@@ -555,9 +555,9 @@
                 <div id="test-estimate-container"></div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                    <input type="number" name="recommended_duration_minutes" id="test-duration-input" min="1" required dir="ltr"
-                        placeholder="90"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
+                    <input type="number" name="recommended_duration_hours" id="test-duration-input" min="0.05" step="any" required dir="ltr"
+                        placeholder="1.5"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
                 </div>
 
@@ -582,9 +582,9 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Minutes)') }}</label>
-                    <input type="number" name="recommended_duration_minutes" min="1" required dir="ltr"
-                        placeholder="45"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
+                    <input type="number" name="recommended_duration_hours" min="0.05" step="any" required dir="ltr"
+                        placeholder="0.75"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-purple-500 focus:border-purple-500 text-start">
                     <p class="text-[11px] text-slate-500 mt-1">{{ _('Manual duration required for custom tasks.') }}</p>
                 </div>
