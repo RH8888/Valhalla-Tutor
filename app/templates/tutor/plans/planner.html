@@ -303,12 +303,11 @@
             document.getElementById('custom-scheduled-date').value = isoDate;
             document.getElementById('custom-subject-id').value = subjectId;
 
-            // Load courses and books for this subject via fetch
+            // Load books for this subject via fetch
             fetch(`/tutor/plans/${currentPlanId}/options/resources/${subjectId}`)
                 .then(r => r.text())
                 .then(html => {
                     const doc = new DOMParser().parseFromString(html, 'text/html');
-                    populateSelectOptions(document.getElementById('course-select'), doc.querySelector('#course-options-container'));
                     populateSelectOptions(document.getElementById('book-select'), doc.querySelector('#book-options-container'));
                 });
 
@@ -494,35 +493,16 @@
                 <input type="hidden" name="estimated_duration_minutes" id="video-estimated-duration-input" value="">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('course_teacher_label') }}</label>
-                    <select name="course_id" id="course-select" required
-                        onchange="fetchCourseChapters(this.value)"
-                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
-                        <option value="">{{ _('js_select_course_opt') }}</option>
-                    </select>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task Title') }}</label>
+                    <input type="text" name="title"
+                        placeholder="{{ _('custom_task_example') }}"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-indigo-500 focus:border-indigo-500">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
-                    <select name="course_chapter_id" id="course-chapter-select" required
-                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-white">
-                        <option value="">{{ _('js_select_chapter_opt') }}</option>
-                    </select>
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('start_video_num') }}</label>
-                        <input type="number" name="video_start_num" id="video-start-num" min="1" value="1" dir="ltr"
-                            oninput="recalcVideoEstimate()"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('end_video_num') }}</label>
-                        <input type="number" name="video_end_num" id="video-end-num" min="1" value="1" dir="ltr"
-                            oninput="recalcVideoEstimate()"
-                            class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-center">
-                    </div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ 'تعداد ویدیو' if is_rtl() else 'Video Count' }}</label>
+                    <input type="number" name="video_count" id="video-count-input" min="1" value="1" required dir="ltr"
+                        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
                 </div>
 
                 <div id="video-estimate-container"></div>

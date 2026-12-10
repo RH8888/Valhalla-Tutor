@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.timezone import now_utc, today_local
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.plan import CompletionAuditAction, CompletionAuditLog, PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.subject import Subject
 from app.models.user import User, UserRole
@@ -193,79 +192,15 @@ def estimate_video_duration(
             plans_count=0,
         )
 
-    # Find distinct study plans containing completed video assignments for this student and course
-    plan_query = (
-        db.query(PlanAssignment.study_plan_id)
-        .join(StudyPlan, PlanAssignment.study_plan_id == StudyPlan.id)
-        .filter(
-            PlanAssignment.student_id == student_id,
-            PlanAssignment.course_id == course_id,
-            PlanAssignment.task_type == TaskType.VIDEO,
-            PlanAssignment.is_completed.is_(True),
-            PlanAssignment.video_count.isnot(None),
-            PlanAssignment.video_count > 0,
-            PlanAssignment.recommended_duration_minutes > 0,
-        )
-    )
-    if tutor_id is not None:
-        plan_query = plan_query.filter(StudyPlan.tutor_id == tutor_id)
-
-    plan_subq = (
-        plan_query
-        .group_by(StudyPlan.id, StudyPlan.end_date, PlanAssignment.study_plan_id)
-        .order_by(desc(StudyPlan.end_date))
-        .limit(3)
-        .subquery()
-    )
-
-    recent_plan_ids = [r[0] for r in db.query(plan_subq.c.study_plan_id).all()]
-    if not recent_plan_ids:
-        return DurationEstimate(
-            suggested_duration_minutes=None,
-            average_unit_minutes=None,
-            unit_label="video",
-            is_historical=False,
-            basis_text="No completed videos found for this course; enter duration manually.",
-            sample_count=0,
-            plans_count=0,
-        )
-
-    query = db.query(
-        func.sum(PlanAssignment.video_count),
-        func.sum(PlanAssignment.recommended_duration_minutes),
-        func.count(func.distinct(PlanAssignment.study_plan_id)),
-    ).filter(
-        PlanAssignment.student_id == student_id,
-        PlanAssignment.course_id == course_id,
-        PlanAssignment.study_plan_id.in_(recent_plan_ids),
-        PlanAssignment.is_completed.is_(True),
-        PlanAssignment.video_count.isnot(None),
-        PlanAssignment.video_count > 0,
-        PlanAssignment.recommended_duration_minutes > 0,
-    )
-    total_videos, total_minutes, plans_count = query.first()
-
-    if not total_videos or total_videos <= 0 or not total_minutes:
-        return DurationEstimate(
-            suggested_duration_minutes=None,
-            average_unit_minutes=None,
-            unit_label="video",
-            is_historical=False,
-            basis_text="Insufficient completed history; enter duration manually.",
-            sample_count=0,
-            plans_count=0,
-        )
-
-    avg_unit_min = float(total_minutes) / float(total_videos)
-    suggested = max(1, round(video_count * avg_unit_min))
+    # Video catalog removed: return manual duration estimate
     return DurationEstimate(
-        suggested_duration_minutes=suggested,
-        average_unit_minutes=round(avg_unit_min, 2),
+        suggested_duration_minutes=None,
+        average_unit_minutes=None,
         unit_label="video",
-        is_historical=True,
-        basis_text=f"Estimated based on historical average of {avg_unit_min:.1f} min/video ({total_videos} videos across {plans_count} plan(s)).",
-        sample_count=int(total_videos),
-        plans_count=int(plans_count),
+        is_historical=False,
+        basis_text="Enter duration manually.",
+        sample_count=0,
+        plans_count=0,
     )
 
 
@@ -538,40 +473,22 @@ def create_assignment(
     final_title = (title or "").strip()
 
     if task_type == TaskType.VIDEO:
-        if not course_id or not course_chapter_id:
-            raise PlanValidationError("Course and chapter are required for video assignments.")
-        course = db.query(Course).filter(Course.id == course_id).first()
-        chapter = db.query(CourseChapter).filter(CourseChapter.id == course_chapter_id).first()
-        if not course or not chapter:
-            raise PlanValidationError("Selected course or chapter not found.")
-        if chapter.course_id != course.id:
-            raise PlanValidationError("Selected chapter does not belong to the chosen course.")
-
-        if course.subject_id != subject_id:
-            raise PlanValidationError(f"Course '{course.name}' does not belong to subject '{subject.name}'.")
-
-        course_snapshot = f"{course.teacher_name} - {course.name}"
-        course_chapter_snapshot = chapter.name
-
         calc_count = video_count
-        if video_start_num is not None or video_end_num is not None:
+        if calc_count is None and (video_start_num is not None or video_end_num is not None):
             if video_start_num is None or video_end_num is None:
                 raise PlanValidationError("Both starting and ending video numbers are required when specifying a range.")
             if video_start_num < 1 or video_end_num < video_start_num:
                 raise PlanValidationError("Invalid video number range.")
-            if video_end_num > chapter.video_count:
-                raise PlanValidationError(
-                    f"Ending video number ({video_end_num}) exceeds available videos ({chapter.video_count}) in chapter '{chapter.name}'."
-                )
             calc_count = video_end_num - video_start_num + 1
 
-        if not calc_count or calc_count <= 0:
-            calc_count = 1
+        if not calc_count or calc_count < 1:
+            raise PlanValidationError("Video count must be at least 1.")
 
-        video_count = calc_count
+        video_count = int(calc_count)
+        video_start_num = None
+        video_end_num = None
         if not final_title:
-            range_info = f"Videos {video_start_num}-{video_end_num}" if video_start_num and video_end_num else f"{video_count} video(s)"
-            final_title = f"{course.teacher_name}: {chapter.name} ({range_info})"
+            final_title = f"{subject.name} ({video_count} videos)"
 
     elif task_type == TaskType.TEST:
         if not book_id or not book_chapter_id:
@@ -647,13 +564,9 @@ def create_assignment(
         recommended_duration_minutes=recommended_duration_minutes,
         estimated_duration_minutes=estimated_duration_minutes,
         is_estimated=is_estimated,
-        course_id=course_id,
-        course_chapter_id=course_chapter_id,
         video_start_num=video_start_num,
         video_end_num=video_end_num,
         video_count=video_count,
-        course_name_snapshot=course_snapshot,
-        course_chapter_name_snapshot=course_chapter_snapshot,
         book_id=book_id,
         book_chapter_id=book_chapter_id,
         test_start_num=test_start_num,

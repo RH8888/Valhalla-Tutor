@@ -10,7 +10,6 @@ from app.models.base import Base
 
 if TYPE_CHECKING:
     from app.models.book import Book, BookChapter
-    from app.models.course import Course, CourseChapter
     from app.models.subject import Subject
     from app.models.user import User
 
@@ -174,22 +173,9 @@ class PlanAssignment(Base):
     )
 
     # Video assignment fields
-    course_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        Uuid,
-        ForeignKey("courses.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
-    course_chapter_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        Uuid,
-        ForeignKey("course_chapters.id", ondelete="SET NULL"),
-        nullable=True,
-    )
     video_start_num: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     video_end_num: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     video_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    course_name_snapshot: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    course_chapter_name_snapshot: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     # Book assignment fields
     book_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -246,8 +232,6 @@ class PlanAssignment(Base):
     )
     student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
     subject: Mapped["Subject"] = relationship("Subject", foreign_keys=[subject_id])
-    course: Mapped[Optional["Course"]] = relationship("Course", foreign_keys=[course_id])
-    course_chapter: Mapped[Optional["CourseChapter"]] = relationship("CourseChapter", foreign_keys=[course_chapter_id])
     book: Mapped[Optional["Book"]] = relationship("Book", foreign_keys=[book_id])
     book_chapter: Mapped[Optional["BookChapter"]] = relationship("BookChapter", foreign_keys=[book_chapter_id])
     completion_audits: Mapped[List["CompletionAuditLog"]] = relationship(

@@ -55,28 +55,8 @@
                             <span class="text-xs text-slate-400">{{ sub.description or '' }}</span>
                         </div>
 
-                        <!-- Video Courses under this subject -->
-                        <div class="space-y-2">
-                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">🎬 {{ _('video_courses') }}</h4>
-                            {% if courses_by_subject.get(sub.id) %}
-                                <ul class="space-y-1.5 text-xs text-slate-700">
-                                    {% for c in courses_by_subject.get(sub.id) %}
-                                        <li class="p-2 bg-slate-50 rounded-lg flex items-center justify-between gap-2">
-                                            <div>
-                                                <span class="font-semibold text-slate-900">{{ c.name }}</span>
-                                                <span class="text-slate-500">({{ c.teacher_name }} &bull; {{ _('grade_n', grade=(c.grade | fa_digits)) }}{% if c.academic_track %} &bull; {{ c.academic_track.name }}{% endif %})</span>
-                                            </div>
-                                            <span class="text-indigo-600 font-semibold shrink-0">{{ _('chapters_and_videos', ch=(c.chapters|length | fa_digits), vids=(c.chapters|map(attribute='video_count')|sum | fa_digits)) }}</span>
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <p class="text-xs text-slate-400 italic">{{ _('no_videos_for_grade') }}</p>
-                            {% endif %}
-                        </div>
-
                         <!-- Test Books under this subject -->
-                        <div class="space-y-2 pt-2 border-t border-slate-100">
+                        <div class="space-y-2 pt-2">
                             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">📑 {{ _('Test Books') }}</h4>
                             {% if books_by_subject.get(sub.id) %}
                                 <ul class="space-y-1.5 text-xs text-slate-700">

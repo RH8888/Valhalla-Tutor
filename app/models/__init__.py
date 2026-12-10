@@ -4,7 +4,6 @@ from app.models.user import User, UserRole
 from app.models.session import UserSession
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack, track_subjects, student_custom_subjects
-from app.models.course import Course, CourseChapter
 from app.models.book import Book, BookChapter
 from app.models.plan import StudyPlan, PlanAssignment, PlanStatus, TaskType, CompletionAuditLog, CompletionAuditAction
 from app.models.exam import (
@@ -79,8 +78,6 @@ __all__ = [
     "AcademicTrack",
     "track_subjects",
     "student_custom_subjects",
-    "Course",
-    "CourseChapter",
     "Book",
     "BookChapter",
     "StudyPlan",

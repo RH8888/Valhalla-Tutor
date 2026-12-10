@@ -44,7 +44,6 @@ from app.routers import (
     tutor_settings,
     tutor_subjects,
     tutor_tracks,
-    tutor_videos,
     student_chat,
     ws,
 )
@@ -685,7 +684,6 @@ app.include_router(tutor_historical_exams.router)
 app.include_router(tutor_plans.router)
 app.include_router(tutor_subjects.router)
 app.include_router(tutor_tracks.router)
-app.include_router(tutor_videos.router)
 app.include_router(tutor_books.router)
 app.include_router(tutor_messages.router)
 app.include_router(tutor_billing.router)

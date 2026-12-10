@@ -34,7 +34,7 @@ from app.services.plan_service import (
     PlanValidationError,
 )
 from app.services.exam_service import get_student_external_exams_in_date_range
-from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
+from app.services.resource_service import list_books, sort_resources_for_student_grade
 from app.services.user_service import change_user_password
 from app.services.two_factor_service import (
     clear_flash_recovery_codes,
@@ -99,13 +99,8 @@ def get_student_curriculum(
     current_session: UserSession = Depends(get_current_session),
 ):
     effective_subjects = get_student_effective_subjects(current_user)
-    courses_by_subject = {}
     books_by_subject = {}
     for sub in effective_subjects:
-        courses_by_subject[sub.id] = sort_resources_for_student_grade(
-            list_courses(db, subject_id=sub.id, track_id=current_user.academic_track_id),
-            current_user.grade,
-        )
         books_by_subject[sub.id] = sort_resources_for_student_grade(
             list_books(db, subject_id=sub.id, track_id=current_user.academic_track_id),
             current_user.grade,
@@ -119,7 +114,6 @@ def get_student_curriculum(
             "track": current_user.academic_track,
             "is_customized": current_user.is_subjects_customized,
             "effective_subjects": effective_subjects,
-            "courses_by_subject": courses_by_subject,
             "books_by_subject": books_by_subject,
             "current_user": current_user,
             "current_session": current_session,

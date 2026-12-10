@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session, object_session
 
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack, track_subjects, student_custom_subjects
-from app.models.course import Course
 from app.models.book import Book
 from app.models.exam import ExamGradeTrackConfig, ExamTrackConfiguration
 from app.models.practice_exam import PracticeExam
@@ -123,11 +122,6 @@ def delete_subject(db: Session, subject_id: uuid.UUID) -> None:
     subject = get_subject_by_id(db, subject_id)
     if not subject:
         raise SubjectNotFoundError(f"Subject with id {subject_id} not found.")
-
-    # Check references in courses
-    course_count = db.query(Course).filter(Course.subject_id == subject_id).count()
-    if course_count > 0:
-        raise SubjectInUseError(f"Subject '{subject.name}' is referenced by {course_count} video course(s).")
 
     # Check references in books
     book_count = db.query(Book).filter(Book.subject_id == subject_id).count()

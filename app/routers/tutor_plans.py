@@ -18,7 +18,6 @@ from app.core.dependencies import (
 from app.core.templates import templates
 from app.core.i18n import get_locale_from_request, to_persian_digits
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.plan import PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.session import UserSession
 from app.models.subject import Subject
@@ -35,7 +34,6 @@ from app.services.plan_service import (
     delete_study_plan,
     get_remaining_tests_for_chapter,
     estimate_test_duration,
-    estimate_video_duration,
     format_duration_minutes,
     get_active_student_plan,
     get_assignment,
@@ -46,7 +44,7 @@ from app.services.plan_service import (
     reorder_assignment,
     update_assignment,
 )
-from app.services.resource_service import list_books, list_courses, sort_resources_for_student_grade
+from app.services.resource_service import list_books, sort_resources_for_student_grade
 from app.services.user_service import get_student_by_id
 
 router = APIRouter(
@@ -179,7 +177,7 @@ def get_resources_for_subject(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return HTML snippet of courses and books for a subject across all grades (matching student grade first)."""
+    """Return HTML snippet of books for a subject across all grades (matching student grade first)."""
     locale = get_locale_from_request(request)
     is_fa = locale == "fa"
     plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
@@ -187,29 +185,12 @@ def get_resources_for_subject(
     student_grade = student.grade if student else None
     student_track_id = student.academic_track_id if student else None
 
-    courses = sort_resources_for_student_grade(
-        list_courses(db, subject_id=subject_id, track_id=student_track_id),
-        student_grade,
-    )
     books = sort_resources_for_student_grade(
         list_books(db, subject_id=subject_id, track_id=student_track_id),
         student_grade,
     )
 
     grade_lbl = lambda g: f"پایه {to_persian_digits(g)}" if is_fa else f"Grade {g}"
-    if courses:
-        course_options = "".join([
-            f'<option value="{html.escape(str(c.id), quote=True)}">{html.escape(c.teacher_name or "")} - {html.escape(c.name or "")}'
-            + (f' ({grade_lbl(html.escape(str(c.grade)))})' if c.grade else '')
-            + '</option>'
-            for c in courses
-        ])
-        sel_course_txt = "-- انتخاب دوره / مدرس --" if is_fa else "-- Select Course / Teacher --"
-        course_select = f'<option value="">{sel_course_txt}</option>{course_options}'
-    else:
-        no_course_txt = "-- دوره‌ای برای این درس موجود نیست --" if is_fa else "-- No courses available for this subject --"
-        course_select = f'<option value="">{no_course_txt}</option>'
-
     if books:
         book_options = "".join([
             f'<option value="{html.escape(str(b.id), quote=True)}">{html.escape(b.title or "")}'
@@ -225,38 +206,9 @@ def get_resources_for_subject(
 
     return HTMLResponse(
         f"""
-        <div id="course-options-container" hx-swap-oob="innerHTML:#course-select">{course_select}</div>
         <div id="book-options-container" hx-swap-oob="innerHTML:#book-select">{book_select}</div>
         """
     )
-
-
-@router.get("/plans/{plan_id}/options/course-chapters/{course_id}", response_class=HTMLResponse)
-def get_chapters_for_course(
-    plan_id: uuid.UUID,
-    course_id: uuid.UUID,
-    request: Request,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    locale = get_locale_from_request(request)
-    is_fa = locale == "fa"
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
-    if not plan:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-
-    course = db.query(Course).filter(Course.id == course_id).first()
-    if not course:
-        return HTMLResponse(f'<option value="">{"-- فصلی وجود ندارد --" if is_fa else "-- No chapters --"}</option>')
-
-    options = [f'<option value="">{"-- انتخاب فصل --" if is_fa else "-- Select Chapter --"}</option>']
-    for ch in course.chapters:
-        ch_id = html.escape(str(ch.id), quote=True)
-        v_count = html.escape(str(ch.video_count), quote=True)
-        ch_name = html.escape(ch.name or "")
-        vid_label = f"{to_persian_digits(ch.video_count)} ویدیو" if is_fa else f"{ch.video_count} videos"
-        options.append(f'<option value="{ch_id}" data-videos="{v_count}">{ch_name} ({vid_label})</option>')
-    return HTMLResponse("".join(options))
 
 
 @router.get("/plans/{plan_id}/options/book-chapters/{book_id}", response_class=HTMLResponse)
@@ -285,52 +237,6 @@ def get_chapters_for_book(
         test_label = f"{to_persian_digits(ch.test_count)} تست" if is_fa else f"{ch.test_count} tests"
         options.append(f'<option value="{ch_id}" data-tests="{t_count}">{ch_title} ({test_label})</option>')
     return HTMLResponse("".join(options))
-
-
-@router.get("/plans/{plan_id}/estimate-video", response_class=HTMLResponse)
-def get_video_estimate_badge(
-    plan_id: uuid.UUID,
-    request: Request,
-    course_id: Optional[uuid.UUID] = Query(None),
-    video_count: int = Query(1),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    locale = get_locale_from_request(request)
-    is_fa = locale == "fa"
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
-    if not plan or not course_id:
-        return HTMLResponse("")
-
-    est = estimate_video_duration(db, plan.student_id, course_id, video_count, tutor_id=current_user.id)
-    if est.is_historical and est.suggested_duration_minutes:
-        lbl = "تخمین هوشمند سوابق:" if is_fa else "Historical Estimate:"
-        mins_txt = f"{to_persian_digits(est.suggested_duration_minutes)} دقیقه" if is_fa else f"{est.suggested_duration_minutes} minutes"
-        return HTMLResponse(
-            f"""
-            <div class="mt-2 p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 flex items-start gap-2">
-                <span class="text-indigo-600 font-bold">📊</span>
-                <div>
-                    <span class="font-semibold text-indigo-800">{lbl}</span>
-                    <span>{mins_txt}</span>
-                    <p class="text-indigo-600 mt-0.5">{to_persian_digits(est.basis_text) if is_fa else est.basis_text}</p>
-                </div>
-            </div>
-            <script>
-                document.getElementById('video-duration-input').value = '{round(est.suggested_duration_minutes / 60, 2)}';
-                document.getElementById('video-is-estimated-input').value = 'true';
-                document.getElementById('video-estimated-duration-input').value = '{est.suggested_duration_minutes}';
-            </script>
-            """
-        )
-    no_hist_txt = "ℹ️ هنوز سابقه‌ای از ویدیوهای تکمیل‌شده این دوره ثبت نشده است. زمان را دستی وارد کنید." if is_fa else "ℹ️ No completed video history for this course yet. Enter duration manually."
-    return HTMLResponse(
-        f"""
-        <div class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            <span>{no_hist_txt}</span>
-        </div>
-        """
-    )
 
 
 @router.get("/plans/{plan_id}/estimate-test", response_class=HTMLResponse)
