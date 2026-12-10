@@ -277,8 +277,8 @@ def get_active_database_status() -> Dict[str, Any]:
     }
 
 
-def _get_source_pg_major(source_info: Any) -> Optional[int]:
-    """Best-effort lookup of active source PostgreSQL major version."""
+def _get_source_pg_major(source_info: Any) -> int:
+    """Detect active source PostgreSQL major version; raise sanitized DbMigrationError on failure."""
     conn = None
     try:
         conn = _connect_pg(
@@ -288,22 +288,35 @@ def _get_source_pg_major(source_info: Any) -> Optional[int]:
             user=source_info.user,
             password=source_info.password or "",
             sslmode=source_info.sslmode,
-            connect_timeout=3,
+            timeout=3,
         )
         with conn.cursor() as cur:
             cur.execute("SELECT current_setting('server_version_num')::int")
             row = cur.fetchone()
             if row and row[0] is not None:
-                return int(row[0]) // 10000
-    except Exception:
-        return None
+                major = int(row[0]) // 10000
+                if major > 0:
+                    return major
+        raise DbMigrationError("Source PostgreSQL server returned an empty or invalid server_version_num.")
+    except DbMigrationError:
+        raise
+    except Exception as exc:
+        safe_err = sanitize_db_error(exc, getattr(source_info, "password", None))
+        logger.warning(
+            "Failed to detect source PostgreSQL version (%s:%s/%s, sslmode=%s): %s",
+            getattr(source_info, "host", "?"),
+            getattr(source_info, "port", "?"),
+            getattr(source_info, "dbname", "?"),
+            getattr(source_info, "sslmode", "?"),
+            safe_err,
+        )
+        raise DbMigrationError(f"Unable to detect source PostgreSQL version: {safe_err}") from exc
     finally:
         if conn is not None:
             try:
                 conn.close()
             except Exception:
                 pass
-    return None
 
 
 def _run_preflight_checks(
@@ -889,7 +902,7 @@ def get_local_rollback_status() -> Dict[str, Any]:
             user=user,
             password=env_info.password or "",
             sslmode=sslmode,
-            connect_timeout=2,
+            timeout=2,
         )
         with conn.cursor() as cur:
             cur.execute("SELECT version()")
@@ -918,6 +931,8 @@ def create_active_db_snapshot() -> Tuple[Path, str]:
         raise DbMigrationError("Database snapshot export is only supported when running on PostgreSQL.")
 
     source_major = _get_source_pg_major(source_info)
+    if source_major is None:
+        raise DbMigrationError("Unable to detect source PostgreSQL version before selecting pg_dump.")
     pg_dump_bin, _, tool_err = select_pg_tool_for_server(
         "pg_dump",
         source_major,
@@ -984,17 +999,14 @@ def rollback_to_local_database(override_target: Optional[TargetDbConfig] = None)
                 )
 
             source_major = _get_source_pg_major(source_info)
+            if source_major is None:
+                raise DbMigrationError("Unable to detect source PostgreSQL version before selecting pg_dump.")
             target_major = (preflight.pg_version_num // 10000) if preflight.pg_version_num else None
 
-            is_downgrade = (
-                source_major is not None
-                and target_major is not None
-                and source_major > target_major
-            )
-            dump_target_major = source_major if is_downgrade else target_major
+            is_downgrade = target_major is not None and source_major > target_major
             pg_dump_bin, _, dump_err = select_pg_tool_for_server(
                 "pg_dump",
-                dump_target_major,
+                source_major,
                 which_fn=shutil.which,
             )
             if dump_err or not pg_dump_bin:

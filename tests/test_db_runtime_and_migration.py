@@ -1085,3 +1085,132 @@ def test_rollback_guards_and_snapshot_export(tmp_path: Path, monkeypatch):
     finally:
         if snap_path.exists():
             snap_path.unlink()
+
+
+def test_source_pg_version_detection_uses_timeout_and_fails_safely_without_fallback(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "unit-test-secret-key-at-least-32-chars-long")
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://postgres:local_pw_16@db:5432/valhalla_db")
+    db_runtime._stat_cache = None
+
+    pgdg_dir = tmp_path / "pgdg"
+    for ver in ("16", "19"):
+        bdir = pgdg_dir / ver / "bin"
+        bdir.mkdir(parents=True)
+        for tool in ("pg_dump", "pg_restore", "psql"):
+            (bdir / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(db_runtime, "_PGDG_BIN_ROOT", pgdg_dir)
+    monkeypatch.setattr(mig.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    db_runtime.save_runtime_db_config(
+        host="aiven-pg18.example.com",
+        port=25060,
+        dbname="defaultdb",
+        user="avnadmin",
+        password="super_secret_aiven_pw",
+        sslmode="require",
+    )
+    source_info = db_runtime.get_effective_db_info(include_secrets=True)
+
+    # 1. _get_source_pg_major passes `timeout=3` (not `connect_timeout`) and returns 18 for 180007
+    connect_kwargs_seen = []
+
+    class _StrictConn(_FakeConn):
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    class _SourceVersionCursor(_FakeCursor):
+        def execute(self, sql, params=None):
+            if sql.strip() == "SELECT current_setting('server_version_num')::int":
+                self._last = (self.version_num,)
+            else:
+                super().execute(sql, params)
+
+    def _strict_connect_pg(*, host, port, dbname, user, password, sslmode, timeout=10):
+        connect_kwargs_seen.append({"host": host, "port": port, "sslmode": sslmode, "timeout": timeout})
+        if host == "aiven-pg18.example.com":
+            return _StrictConn(_SourceVersionCursor(version_num=180007, version_str="PostgreSQL 18.7", create_priv=True, table_count=5))
+        return _StrictConn(_SourceVersionCursor(version_num=160016, version_str="PostgreSQL 16.16", create_priv=True, table_count=5))
+
+    monkeypatch.setattr(mig, "_connect_pg", _strict_connect_pg)
+    assert mig._get_source_pg_major(source_info) == 18
+    assert connect_kwargs_seen[-1]["timeout"] == 3
+    assert connect_kwargs_seen[-1]["sslmode"] == "require"
+
+    # 2. Full rollback from PG 18.7 -> Local PG 16.16 selects v19 pg_dump, v19 pg_restore, v19 psql
+    monkeypatch.setattr(mig, "_verify_source_and_target_integrity", lambda **kw: ("head18", {"users": 3}))
+    monkeypatch.setattr(mig, "reload_database_engine", lambda force=False: 0)
+    monkeypatch.setattr(mig, "check_db_connectivity", lambda: (True, None))
+
+    class _DummyScalar:
+        def scalar(self):
+            return 3
+
+    class _DummySession:
+        def execute(self, stmt):
+            return _DummyScalar()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: _DummySession())
+
+    cmds_pg18 = []
+
+    def _fake_run_pg18(cmd, env=None, capture_output=False, timeout=None, check=False):
+        cmds_pg18.append(list(cmd))
+        tool = Path(cmd[0]).name
+        if tool == "pg_dump":
+            Path(cmd[cmd.index("-f") + 1]).write_bytes(b"PGDMP_18")
+        elif tool == "pg_restore":
+            Path(cmd[cmd.index("-f") + 1]).write_text("SET transaction_timeout = 0;\nSELECT 1;\n", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(mig.subprocess, "run", _fake_run_pg18)
+    res_18 = mig.rollback_to_local_database()
+    assert res_18.ok is True
+    assert str(pgdg_dir / "19" / "bin" / "pg_dump") == cmds_pg18[0][0]
+    assert str(pgdg_dir / "19" / "bin" / "pg_restore") == cmds_pg18[1][0]
+    assert str(pgdg_dir / "19" / "bin" / "psql") == cmds_pg18[2][0]
+
+    # 3. Source version detection failure aborts rollback BEFORE pg_dump and never leaks password
+    db_runtime.save_runtime_db_config(
+        host="aiven-pg18.example.com",
+        port=25060,
+        dbname="defaultdb",
+        user="avnadmin",
+        password="super_secret_aiven_pw",
+        sslmode="require",
+    )
+
+    def _failing_source_connect(*, host, port, dbname, user, password, sslmode, timeout=10):
+        if host == "aiven-pg18.example.com":
+            raise RuntimeError(f"auth failed for password={password}")
+        return _StrictConn(_FakeCursor(version_num=160016, version_str="PostgreSQL 16.16", create_priv=True, table_count=5))
+
+    monkeypatch.setattr(mig, "_connect_pg", _failing_source_connect)
+    subprocess_called = []
+    monkeypatch.setattr(mig.subprocess, "run", lambda *a, **kw: subprocess_called.append(a))
+
+    with pytest.raises(mig.DbMigrationError, match="Unable to detect source PostgreSQL version") as exc_info:
+        mig.rollback_to_local_database()
+    assert "super_secret_aiven_pw" not in str(exc_info.value)
+    assert subprocess_called == []
+    assert db_runtime.load_runtime_db_config() is not None
+
+    # 4. Source PG 20 (newer than installed v19) fails BEFORE running pg_dump (no fallback to v16)
+    def _pg20_connect(*, host, port, dbname, user, password, sslmode, timeout=10):
+        if host == "aiven-pg18.example.com":
+            return _StrictConn(_SourceVersionCursor(version_num=200001, version_str="PostgreSQL 20.1", create_priv=True, table_count=5))
+        return _StrictConn(_SourceVersionCursor(version_num=160016, version_str="PostgreSQL 16.16", create_priv=True, table_count=5))
+
+    monkeypatch.setattr(mig, "_connect_pg", _pg20_connect)
+    with pytest.raises(mig.DbMigrationError, match="older than PostgreSQL 20"):
+        mig.rollback_to_local_database()
+    assert subprocess_called == []
