@@ -29,6 +29,10 @@
     <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-4">
         <label for="student_filter" class="text-sm font-semibold text-slate-700">{{ _("Filter by Student:") }}</label>
         <form method="GET" action="/tutor/historical-exams" class="flex flex-wrap items-center gap-2">
+            <input type="search"
+                   data-student-select-filter="#student_filter"
+                   placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
+                   class="border border-slate-300 rounded-lg text-xs px-3 py-1.5 focus:ring-indigo-500 focus:border-indigo-500">
             <select id="student_filter" name="student_id" onchange="this.form.submit()" class="border border-slate-300 rounded-lg text-sm px-3 py-1.5 focus:ring-indigo-500 focus:border-indigo-500">
                 <option value="">{{ _("All Students") }}</option>
                 {% for st in students %}

@@ -217,13 +217,17 @@
 
                 <form method="POST" action="/tutor/practice-exams/{{ exam.id }}/assign" class="space-y-3">
                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <div class="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 rounded p-2 bg-slate-50">
+                    <input type="search"
+                           data-student-search="#practice-assign-students"
+                           placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
+                           class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
+                    <div id="practice-assign-students" class="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 rounded p-2 bg-slate-50">
                         {% for st in all_students %}
                             {% set is_assigned = false %}
                             {% for a in exam.assignments %}
                                 {% if a.student_id == st.id %}{% set is_assigned = true %}{% endif %}
                             {% endfor %}
-                            <label class="flex items-center gap-2 text-xs text-slate-700 hover:bg-white p-1 rounded cursor-pointer">
+                            <label data-student-item="1" data-student-search-text="{{ st.full_name }} {{ st.username }}" class="flex items-center gap-2 text-xs text-slate-700 hover:bg-white p-1 rounded cursor-pointer">
                                 <input type="checkbox" name="student_ids" value="{{ st.id }}" {% if is_assigned %}checked{% endif %} class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                                 <span class="tnum">{{ st.full_name }} ({{ _("Grade {g}", g=((st.grade | fa_digits) if st.grade else '—')) }} &bull; {{ st.academic_track.name if st.academic_track else _("No Track") }})</span>
                             </label>

@@ -29,6 +29,10 @@
                         {{ meeting.student.full_name }} (<span class="bidi-ltr" dir="ltr">@{{ meeting.student.username }}</span>)
                     </div>
                 {% else %}
+                    <input type="search"
+                           data-student-select-filter="#student_id"
+                           placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search student...' }}"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-1.5 mb-1.5 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
                     <select name="student_id" id="student_id" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs focus:ring-2 focus:ring-indigo-500">
                         <option value="">{{ _('select_enrolled_student') }}</option>
                         {% for s in students %}

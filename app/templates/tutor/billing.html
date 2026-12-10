@@ -177,14 +177,20 @@
         <!-- Student Tuition Overrides Table -->
         <div class="border shadow-xs overflow-hidden"
              style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
-            <div class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-2"
+            <div class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-3"
                  style="border-color: var(--border-subtle, #e2e8f0);">
-                <h2 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
-                    تعرفه و صدور تکی دانش‌آموزان
-                </h2>
-                <span class="text-xs" style="color: var(--text-muted, #64748b);">
-                    برای هر دانش‌آموز می‌توانید مبلغ پیش‌فرض، مبلغ اختصاصی یا معافیت کامل تعیین کنید.
-                </span>
+                <div>
+                    <h2 class="text-base font-black" style="color: var(--text-primary, #0f172a);">
+                        تعرفه و صدور تکی دانش‌آموزان
+                    </h2>
+                    <span class="text-xs" style="color: var(--text-muted, #64748b);">
+                        برای هر دانش‌آموز می‌توانید مبلغ پیش‌فرض، مبلغ اختصاصی یا معافیت کامل تعیین کنید.
+                    </span>
+                </div>
+                <input type="search"
+                       data-student-search="#billing-students-tbody"
+                       placeholder="{{ 'جستجوی دانش‌آموز...' if is_rtl() else 'Search students...' }}"
+                       class="w-full sm:w-64 px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500">
             </div>
 
             <div class="overflow-x-auto drag-scroll" data-drag-scroll="1">
@@ -200,11 +206,11 @@
                             <th class="px-4 py-3 text-center">صدور سریع</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
+                    <tbody id="billing-students-tbody" class="divide-y" style="border-color: var(--border-subtle, #e2e8f0);">
                         {% for row in student_rows %}
                         {% set st = row.student %}
                         {% set form_id = 'override-form-' ~ st.id %}
-                        <tr class="hover:bg-slate-50/50 transition">
+                        <tr data-student-item="1" data-student-search-text="{{ st.full_name }} @{{ st.username }}" class="hover:bg-slate-50/50 transition">
                             <td class="px-4 py-3">
                                 <div class="font-bold" style="color: var(--text-primary, #0f172a);">{{ st.full_name }}</div>
                                 <div class="text-[11px] flex items-center gap-2" style="color: var(--text-muted, #64748b);">
