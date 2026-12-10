@@ -121,7 +121,7 @@ def post_create_historical_exam(
     exam_date: str = Form(...),
     grade: Optional[str] = Form(None),
     academic_track_id: Optional[uuid.UUID] = Form(None),
-    overall_rank: Optional[str] = Form(None),
+    taraz: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
     report_card_file: Optional[UploadFile] = File(None),
     form_data=Depends(get_form_data),
@@ -146,7 +146,7 @@ def post_create_historical_exam(
                         "percentage": float(val),
                     })
 
-        rank_val = int(overall_rank) if overall_rank and str(overall_rank).strip() else None
+        taraz_val = int(taraz) if taraz and str(taraz).strip() else None
 
         if report_card_file and report_card_file.filename:
             file_path, file_name = save_uploaded_file(
@@ -165,7 +165,7 @@ def post_create_historical_exam(
             subject_scores=subject_scores,
             grade=grade,
             academic_track_id=academic_track_id,
-            overall_rank=rank_val,
+            taraz=taraz_val,
             notes=notes,
             report_card_file_path=file_path,
             report_card_file_name=file_name,
@@ -188,7 +188,7 @@ def post_create_historical_exam(
         if isinstance(exc, HTTPException):
             detail_msg = str(exc.detail)
         elif isinstance(exc, ValueError):
-            detail_msg = "Please provide a valid date, numeric percentages, and rank."
+            detail_msg = "Please provide a valid date, numeric percentages, and taraz."
         else:
             detail_msg = str(exc)
         return templates.TemplateResponse(

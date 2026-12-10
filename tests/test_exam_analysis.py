@@ -267,7 +267,7 @@ def test_external_exam_manual_question_analysis_flow(client: TestClient, db_sess
     result = StudentExamResult(
         student_id=student_a.id,
         exam_session_id=session_obj.id,
-        overall_rank=120,
+        taraz=120,
         notes="سوالات شیمی وقت‌گیر بود",
     )
     db_session.add(result)
@@ -394,7 +394,7 @@ def test_historical_exam_analysis_and_security_hygiene(client: TestClient, db_se
         exam_name="سنجش جامع سال قبل",
         exam_date=date(2026, 6, 15),
         grade="11",
-        overall_rank=450,
+        taraz=450,
     )
     db_session.add(hist)
     db_session.flush()

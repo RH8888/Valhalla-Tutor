@@ -112,8 +112,8 @@
                 {% if workspace.exam_meta.overall_percentage is defined and workspace.exam_meta.overall_percentage is not none %}
                 <span>{{ _('ea_overall_score_label') }} <strong class="text-indigo-700">{{ workspace.exam_meta.overall_percentage | fa_percent(1) }}</strong></span>
                 {% endif %}
-                {% if workspace.exam_meta.overall_rank %}
-                <span>{{ _('ea_overall_rank_label') }} <strong class="text-slate-900">{{ workspace.exam_meta.overall_rank | fa_digits }}</strong></span>
+                {% if workspace.exam_meta.taraz %}
+                <span>{{ _('ea_taraz_label') }} <strong class="text-slate-900">{{ workspace.exam_meta.taraz | fa_digits }}</strong></span>
                 {% endif %}
             </div>
         </div>

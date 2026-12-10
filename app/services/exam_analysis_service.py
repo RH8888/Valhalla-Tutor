@@ -422,7 +422,7 @@ def build_analysis_workspace_payload(
                 "subject_summary": details["individual_subjects"],
                 "group_summary": details["reporting_groups"],
                 "report_card_url": None,
-                "overall_rank": None,
+                "taraz": None,
                 "exam_notes": None,
             },
             "subject_options": [],
@@ -469,7 +469,7 @@ def build_analysis_workspace_payload(
                 "back_url": "/student/exams",
                 "back_label": translate("ea_back_to_exams", locale=locale),
                 "date_label": _format_exam_date(session.date if session else None, locale=locale),
-                "overall_rank": result.overall_rank,
+                "taraz": result.taraz,
                 "exam_notes": result.notes,
                 "report_card_url": (
                     f"/student/exams/results/{result.id}/report-card"
@@ -508,7 +508,7 @@ def build_analysis_workspace_payload(
             "back_url": "/student/historical-exams",
             "back_label": translate("ea_back_to_historical", locale=locale),
             "date_label": _format_exam_date(hist.exam_date, locale=locale),
-            "overall_rank": hist.overall_rank,
+            "taraz": hist.taraz,
             "exam_notes": hist.notes,
             "report_card_url": (
                 f"/student/historical-exams/{hist.id}/download-report-card"

@@ -201,12 +201,12 @@ def test_student_result_submission_and_exact_percentage(db_session: Session, exa
         student=s["st_tajrobi"],
         exam_session_id=session.id,
         subject_data=subject_data,
-        overall_rank=125,
+        taraz=125,
         notes="خوب بود",
     )
 
     assert res.id is not None
-    assert res.overall_rank == 125
+    assert res.taraz == 125
     assert len(res.subject_results) == 2
 
     bio_res = next(sr for sr in res.subject_results if sr.subject_id == s["sub_bio"].id)
@@ -234,9 +234,9 @@ def test_student_result_submission_and_exact_percentage(db_session: Session, exa
         student=s["st_tajrobi"],
         result_id=res.id,
         subject_data=updated_data,
-        overall_rank=110,
+        taraz=110,
     )
-    assert updated_res.overall_rank == 110
+    assert updated_res.taraz == 110
     bio_updated = next(sr for sr in updated_res.subject_results if sr.subject_id == s["sub_bio"].id)
     assert bio_updated.percentage == 75.0
 

@@ -95,8 +95,8 @@
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
                                             {{ 'SUBMITTED' | fa_status }}
                                         </span>
-                                        {% if item.result.overall_rank %}
-                                            <span class="text-xs text-slate-500 block mt-0.5">{{ _('rank_badge', rank=(item.result.overall_rank | fa_digits)) }}</span>
+                                        {% if item.result.taraz %}
+                                            <span class="text-xs text-slate-500 block mt-0.5">{{ _('taraz_badge', taraz=(item.result.taraz | fa_digits)) }}</span>
                                         {% endif %}
                                     </div>
                                     <a href="/student/exam-analysis/exam_result/{{ item.result.id }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition">

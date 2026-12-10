@@ -197,7 +197,7 @@ def test_exam_lifecycle_deadlines_and_review(db: Session, workflow_setup):
         exam_session_id=sess.id,
         student_id=s1.id,
         group_percentages={grp_math.id: 85.0, grp_phys.id: 70.0},
-        overall_rank=42,
+        taraz=42,
     )
     assert res.is_late is True
     assert res.is_reviewed is False
@@ -218,11 +218,11 @@ def test_exam_lifecycle_deadlines_and_review(db: Session, workflow_setup):
         res.id,
         tutor_id=tutor.id,
         group_percentages={grp_math.id: 90.0, grp_phys.id: 75.0},
-        overall_rank=35,
+        taraz=35,
         reason="Verified against official paper key",
     )
     assert corrected_res.is_tutor_corrected is True
-    assert corrected_res.overall_rank == 35
+    assert corrected_res.taraz == 35
 
 
 def test_bulk_student_assignment_and_removal(db: Session, workflow_setup):
@@ -434,7 +434,7 @@ def test_audit_history_and_student_group_comparison(db: Session, workflow_setup)
         exam_session_id=sess.id,
         student_id=s1.id,
         group_percentages={grp_id: 80.0},
-        overall_rank=100,
+        taraz=100,
     )
     # Tutor corrects s1's score to 85
     tutor_correct_exam_result(
@@ -442,7 +442,7 @@ def test_audit_history_and_student_group_comparison(db: Session, workflow_setup)
         r1.id,
         tutor_id=tutor.id,
         group_percentages={grp_id: 85.0},
-        overall_rank=90,
+        taraz=90,
         reason="Key error adjusted",
     )
 
@@ -506,7 +506,7 @@ def test_student_comprehensive_analytics_trends_and_progression(db: Session, wor
         exam_session_id=sessions[0].id,
         student_id=s1.id,
         group_percentages={grp_id: 60.0},
-        overall_rank=200,
+        taraz=200,
     )
     analytics_1 = get_student_comprehensive_analytics(db, s1.id, exam_id=exam.id)
     assert analytics_1["group_stats"]["حسابان"]["trend"] == "Insufficient data"
@@ -518,14 +518,14 @@ def test_student_comprehensive_analytics_trends_and_progression(db: Session, wor
         exam_session_id=sessions[1].id,
         student_id=s1.id,
         group_percentages={grp_id: 70.0},
-        overall_rank=150,
+        taraz=150,
     )
     submit_student_exam_result(
         db,
         exam_session_id=sessions[2].id,
         student_id=s1.id,
         group_percentages={grp_id: 80.0},
-        overall_rank=100,
+        taraz=100,
     )
 
     analytics_3 = get_student_comprehensive_analytics(db, s1.id, exam_id=exam.id)

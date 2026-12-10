@@ -33,9 +33,10 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-200">
             <div>
-                <label for="overall_rank" class="block text-sm font-semibold text-slate-700">{{ _('Overall Rank (Optional)') }}</label>
-                <input type="number" id="overall_rank" name="overall_rank" min="1" dir="ltr" placeholder="150"
+                <label for="taraz" class="block text-sm font-semibold text-slate-700">{{ _('Taraz (Optional)') }}</label>
+                <input type="number" id="taraz" name="taraz" min="1" dir="ltr" placeholder="6500"
                        class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-base sm:text-sm text-start">
+                <p class="mt-1 text-xs text-slate-500">{{ _('Higher taraz indicates better performance.') }}</p>
             </div>
             <div>
                 <label for="notes" class="block text-sm font-semibold text-slate-700">{{ _('Notes / Impressions (Optional)') }}</label>

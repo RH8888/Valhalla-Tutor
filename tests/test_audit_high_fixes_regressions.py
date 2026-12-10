@@ -255,7 +255,7 @@ def test_high04_subject_results_fallback_and_grade_filter_normalization(
             {"subject_id": sub_phys.id, "correct_answers": 16, "incorrect_answers": 4, "percentage": 80.0},
             {"subject_id": sub_chem.id, "correct_answers": 18, "incorrect_answers": 2, "percentage": 90.0},
         ],
-        overall_rank=50,
+        taraz=50,
     )
     submit_student_exam_result(
         db_session,
@@ -265,7 +265,7 @@ def test_high04_subject_results_fallback_and_grade_filter_normalization(
             {"subject_id": sub_phys.id, "correct_answers": 14, "incorrect_answers": 6, "percentage": 60.0},
             {"subject_id": sub_chem.id, "correct_answers": 16, "incorrect_answers": 4, "percentage": 70.0},
         ],
-        overall_rank=70,
+        taraz=70,
     )
 
     # Persian UI grade string matches UI-stored "11" and normalizes filter_grade to "11"

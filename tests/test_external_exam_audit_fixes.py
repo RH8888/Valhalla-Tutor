@@ -102,7 +102,7 @@ def test_reporting_group_analytics_and_session_table(
         student=st12,
         exam_session_id=session.id,
         group_data=[{"reporting_group_id": rg.id, "group_title": rg.title, "percentage": 76.5}],
-        overall_rank=120,
+        taraz=120,
     )
 
     st_analytics = get_student_exam_analytics(db_session, st12.id)
@@ -176,7 +176,7 @@ def test_tutor_score_correction_subjects_and_rg_ownership(
             {"subject_id": sub_bio.id, "correct_answers": 10, "incorrect_answers": 2, "percentage": 50.0},
             {"subject_id": sub_chem.id, "correct_answers": 12, "incorrect_answers": 3, "percentage": 60.0},
         ],
-        overall_rank=200,
+        taraz=200,
     )
 
     form = FormData(
@@ -187,7 +187,7 @@ def test_tutor_score_correction_subjects_and_rg_ownership(
             (f"subject_{sub_chem.id}_correct", "15"),
             (f"subject_{sub_chem.id}_incorrect", "0"),
             (f"subject_{sub_chem.id}_percentage", "75.0"),
-            ("overall_rank", "85"),
+            ("taraz", "85"),
             ("correction_reason", "Verified against official sheet"),
         ]
     )
@@ -202,7 +202,7 @@ def test_tutor_score_correction_subjects_and_rg_ownership(
 
     updated = get_student_exam_result_by_id(db_session, result.id, populate_existing=True)
     assert updated.is_tutor_corrected is True
-    assert updated.overall_rank == 85
+    assert updated.taraz == 85
     by_sub = {sr.subject_id: sr for sr in updated.subject_results}
     assert by_sub[sub_bio.id].correct_answers == 20
     assert by_sub[sub_bio.id].percentage == 82.5
@@ -431,7 +431,7 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
         headers=Headers({"content-type": "application/pdf"}),
     )
     submit_form = FormData([
-        ("overall_rank", "42"),
+        ("taraz", "42"),
         (f"group_{rg.id}_percentage", "82.5"),
         ("report_card_file", upload_1),
     ])
@@ -492,7 +492,7 @@ def test_student_report_card_pdf_upload_saved_and_shown_to_tutor(
         headers=Headers({"content-type": "application/pdf"}),
     )
     edit_form = FormData([
-        ("overall_rank", "30"),
+        ("taraz", "30"),
         (f"group_{rg.id}_percentage", "88.0"),
         ("report_card_file", upload_2),
     ])

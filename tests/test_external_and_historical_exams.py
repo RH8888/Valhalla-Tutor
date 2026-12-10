@@ -73,7 +73,7 @@ def test_external_exam_report_card_persistence(db_session: Session, ext_hist_set
             {"subject_id": setup["sub_bio"].id, "correct_answers": 25, "incorrect_answers": 5, "percentage": 75.0},
             {"subject_id": setup["sub_chem"].id, "correct_answers": 20, "incorrect_answers": 4, "percentage": 62.5},
         ],
-        overall_rank=340,
+        taraz=340,
         notes="کارنامه رسمی پیوست گردید",
         report_card_file_path="report_cards/karnameh_123.pdf",
         report_card_file_name="karnameh_official.pdf",
@@ -82,7 +82,7 @@ def test_external_exam_report_card_persistence(db_session: Session, ext_hist_set
     assert result.id is not None
     assert result.report_card_file_path == "report_cards/karnameh_123.pdf"
     assert result.report_card_file_name == "karnameh_official.pdf"
-    assert result.overall_rank == 340
+    assert result.taraz == 340
 
     # Retrieve and verify persistence
     loaded = get_student_exam_result_by_id(db_session, result.id)
@@ -103,7 +103,7 @@ def test_historical_exam_creation_and_separation(db_session: Session, ext_hist_s
         exam_date=past_date,
         grade="11",
         academic_track_id=setup["track"].id,
-        overall_rank=890,
+        taraz=890,
         notes="ورود آزمایشی سال گذشته",
         subject_scores=[
             {"subject_name": "زیست‌شناسی", "percentage": 78.0},

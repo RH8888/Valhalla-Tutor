@@ -444,7 +444,7 @@ def test_external_exam_eligibility_validation_nan_update_and_archived(db_session
         student=elig,
         exam_session_id=session.id,
         subject_data=[{"subject_id": sub_math.id, "correct_answers": 10, "incorrect_answers": 2, "percentage": 80.0}],
-        overall_rank=5,
+        taraz=5,
     )
 
     # update_student_exam_result validation
@@ -475,7 +475,7 @@ def test_external_exam_eligibility_validation_nan_update_and_archived(db_session
 
     # tutor_correct_exam_result validation
     with pytest.raises(ExamValidationError):
-        tutor_correct_exam_result(db_session, result_id=res.id, actor_id=tutor_user.id, overall_rank=0)
+        tutor_correct_exam_result(db_session, result_id=res.id, actor_id=tutor_user.id, taraz=0)
     with pytest.raises(ExamValidationError):
         tutor_correct_exam_result(
             db_session,
@@ -508,7 +508,7 @@ def test_external_exam_eligibility_validation_nan_update_and_archived(db_session
     assert any(item["session"].id == session.id for item in avail["past"])
 
     with pytest.raises(ExamValidationError):
-        update_student_exam_result(db_session, student=elig, result_id=res.id, overall_rank=3)
+        update_student_exam_result(db_session, student=elig, result_id=res.id, taraz=3)
 
 
 def test_exam_series_analytics_submission_rate_capped(db_session: Session):

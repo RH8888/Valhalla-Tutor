@@ -95,7 +95,7 @@
                     <thead class="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200">
                         <tr>
                             <th class="px-6 py-3 text-start">{{ _("Student") }}</th>
-                            <th class="px-4 py-3 text-center">{{ _("Rank") }}</th>
+                            <th class="px-4 py-3 text-center">{{ _("Taraz") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Correct / Incorrect") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Average %") }}</th>
                             {% for sub_name in analytics.all_subjects %}
@@ -110,7 +110,7 @@
                         {% for row in analytics.students %}
                             <tr class="hover:bg-slate-50 transition">
                                 <td class="px-6 py-4 font-semibold text-slate-900 whitespace-nowrap">{{ row.student_name }}</td>
-                                <td class="px-4 py-4 text-center tnum">{{ (row.overall_rank | fa_digits) if row.overall_rank else '—' }}</td>
+                                <td class="px-4 py-4 text-center tnum">{{ (row.taraz | fa_digits) if row.taraz else '—' }}</td>
                                 <td class="px-4 py-4 text-center whitespace-nowrap tnum">
                                     <span class="text-emerald-600 font-semibold">{{ row.total_correct | fa_digits }}</span> / <span class="text-red-500 font-semibold">{{ row.total_incorrect | fa_digits }}</span>
                                 </td>

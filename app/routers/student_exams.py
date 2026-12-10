@@ -163,7 +163,7 @@ def post_submit_result(
     if not session:
         raise HTTPException(status_code=404, detail="Exam session not found")
 
-    overall_rank_raw = form_data.get("overall_rank")
+    taraz_raw = form_data.get("taraz")
     notes = form_data.get("notes")
 
     track_config = next(
@@ -220,7 +220,7 @@ def post_submit_result(
                         "percentage": pct_val,
                     })
 
-        rank_val = int(overall_rank_raw) if overall_rank_raw and str(overall_rank_raw).strip() else None
+        taraz_val = int(taraz_raw) if taraz_raw and str(taraz_raw).strip() else None
 
         report_card_file = form_data.get("report_card_file")
         if isinstance(report_card_file, (UploadFile, StarletteUploadFile)) and report_card_file.filename:
@@ -238,7 +238,7 @@ def post_submit_result(
             exam_session_id=session_id,
             subject_data=subject_data if subject_data else None,
             group_data=group_data if group_data else None,
-            overall_rank=rank_val,
+            taraz=taraz_val,
             notes=str(notes) if notes else None,
             report_card_file_path=rc_path,
             report_card_file_name=rc_name,
@@ -251,7 +251,7 @@ def post_submit_result(
         _cleanup_uploaded_file(rc_path)
         detail_msg = exc.detail if isinstance(exc, HTTPException) else str(exc)
         if isinstance(exc, ValueError):
-            detail_msg = "Please enter valid numeric scores and rank values."
+            detail_msg = "Please enter valid numeric scores and taraz values."
         effective_subjects = get_student_effective_subjects(current_user)
         effective_ids = {s.id for s in effective_subjects}
         subjects = [sc.subject for sc in track_config.subject_configs if sc.subject_id in effective_ids] if track_config else []
@@ -365,7 +365,7 @@ def post_edit_result(
                     detail="Submission deadline has passed for this exam occurrence.",
                 )
 
-    overall_rank_raw = form_data.get("overall_rank")
+    taraz_raw = form_data.get("taraz")
     notes = form_data.get("notes")
 
     track_config = next(
@@ -411,7 +411,7 @@ def post_edit_result(
                         "percentage": pct_val,
                     })
 
-        rank_val = int(overall_rank_raw) if overall_rank_raw and str(overall_rank_raw).strip() else None
+        taraz_val = int(taraz_raw) if taraz_raw and str(taraz_raw).strip() else None
 
         report_card_file = form_data.get("report_card_file")
         if isinstance(report_card_file, (UploadFile, StarletteUploadFile)) and report_card_file.filename:
@@ -429,7 +429,7 @@ def post_edit_result(
             result_id=result_id,
             subject_data=subject_data if subject_data else None,
             group_data=group_data if group_data else None,
-            overall_rank=rank_val,
+            taraz=taraz_val,
             notes=str(notes) if notes else None,
             report_card_file_path=rc_path,
             report_card_file_name=rc_name,
@@ -444,7 +444,7 @@ def post_edit_result(
         _cleanup_uploaded_file(rc_path)
         detail_msg = exc.detail if isinstance(exc, HTTPException) else str(exc)
         if isinstance(exc, ValueError):
-            detail_msg = "Please enter valid numeric scores and rank values."
+            detail_msg = "Please enter valid numeric scores and taraz values."
         sub_res_map = {sr.subject_id: sr for sr in result.subject_results}
         subjects = [sc.subject for sc in track_config.subject_configs] if track_config else []
         return templates.TemplateResponse(

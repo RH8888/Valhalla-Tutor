@@ -101,7 +101,7 @@ def test_student_exam_workflow_and_analytics(client: TestClient, db_session: Ses
             f"correct_{sub_math.id}": "25",
             f"incorrect_{sub_math.id}": "5",
             f"percentage_{sub_math.id}": "76.5",
-            "overall_rank": "42",
+            "taraz": "42",
             "notes": "آزمون خوبی بود",
             "csrf_token": session_rec.csrf_token,
         },

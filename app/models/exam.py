@@ -283,7 +283,7 @@ class StudentExamResult(Base):
         nullable=False,
         index=True,
     )
-    overall_rank: Mapped[Optional[int]] = mapped_column(
+    taraz: Mapped[Optional[int]] = mapped_column(
         Integer,
         nullable=True,
     )
@@ -773,7 +773,7 @@ class HistoricalExamResult(Base):
         ForeignKey("academic_tracks.id", ondelete="SET NULL"),
         nullable=True,
     )
-    overall_rank: Mapped[Optional[int]] = mapped_column(
+    taraz: Mapped[Optional[int]] = mapped_column(
         Integer,
         nullable=True,
     )

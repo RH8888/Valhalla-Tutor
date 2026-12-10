@@ -111,8 +111,8 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-bold text-slate-900">{{ h.exam_title }}</span>
                                 <span class="text-xs text-slate-500 tnum">{{ _("Date:") }} {{ h.date | smart_date if is_rtl() else h.date }}</span>
-                                {% if h.overall_rank %}
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 tnum">{{ _("Rank {rank}", rank=(h.overall_rank | fa_digits)) }}</span>
+                                {% if h.taraz %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 tnum">{{ _("Taraz {taraz}", taraz=(h.taraz | fa_digits)) }}</span>
                                 {% endif %}
                             </div>
                             <div class="flex flex-wrap items-center gap-3 text-sm font-semibold text-indigo-600 tnum">

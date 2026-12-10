@@ -117,8 +117,8 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-bold text-slate-900 text-base">{{ h.exam_title }}</span>
                                 <span class="text-xs text-slate-500">{{ _('date_with_val', val=(h.date | fa_digits)) }}</span>
-                                {% if h.overall_rank %}
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700">{{ _('rank_badge', rank=(h.overall_rank | fa_digits)) }}</span>
+                                {% if h.taraz %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700">{{ _('taraz_badge', taraz=(h.taraz | fa_digits)) }}</span>
                                 {% endif %}
                             </div>
                             <div class="flex items-center gap-3">

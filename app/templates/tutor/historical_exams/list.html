@@ -67,7 +67,7 @@
                         <th class="px-6 py-3 text-start">{{ _("Student") }}</th>
                         <th class="px-6 py-3 text-start">{{ _("Exam Name") }}</th>
                         <th class="px-4 py-3 text-center">{{ _("Grade & Track") }}</th>
-                        <th class="px-4 py-3 text-center">{{ _("Rank") }}</th>
+                        <th class="px-4 py-3 text-center">{{ _("Taraz") }}</th>
                         <th class="px-6 py-3 text-start">{{ _("Subject Percentages") }}</th>
                         <th class="px-4 py-3 text-center">{{ _("Report Card") }}</th>
                     </tr>
@@ -84,8 +84,8 @@
                             {{ _("Grade {g}", g=((r.grade | fa_digits) if r.grade else '—')) }}{% if r.track %} &bull;
                             {{ r.track.name }}{% endif %}
                         </td>
-                        <td class="px-4 py-4 text-center font-bold text-slate-800 tnum">{{ (r.overall_rank | fa_digits)
-                            if r.overall_rank else '—' }}</td>
+                        <td class="px-4 py-4 text-center font-bold text-slate-800 tnum">{{ (r.taraz | fa_digits)
+                            if r.taraz else '—' }}</td>
                         <td class="px-6 py-4">
                             <div class="flex flex-wrap gap-1.5">
                                 {% for sr in r.subject_results %}

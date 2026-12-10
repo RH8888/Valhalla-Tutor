@@ -1562,7 +1562,7 @@ def submit_student_exam_result(
     subject_data: Optional[List[Dict[str, Any]]] = None,
     group_data: Optional[List[Dict[str, Any]]] = None,
     group_percentages: Optional[Dict[Any, float]] = None,
-    overall_rank: Optional[int] = None,
+    taraz: Optional[int] = None,
     notes: Optional[str] = None,
     report_card_file_path: Optional[str] = None,
     report_card_file_name: Optional[str] = None,
@@ -1642,14 +1642,14 @@ def submit_student_exam_result(
     if not group_data and not subject_data:
         raise ExamValidationError("At least one subject or group result must be submitted.")
 
-    clean_rank = None
-    if overall_rank is not None:
+    clean_taraz = None
+    if taraz is not None:
         try:
-            clean_rank = int(overall_rank)
-            if clean_rank <= 0:
+            clean_taraz = int(taraz)
+            if clean_taraz <= 0:
                 raise ValueError()
         except (ValueError, TypeError):
-            raise ExamValidationError("Overall rank must be a positive integer if provided.")
+            raise ExamValidationError("Taraz must be a positive integer if provided.")
 
     snapshot_data = None
     if grade_track_cfg:
@@ -1723,7 +1723,7 @@ def submit_student_exam_result(
     result = StudentExamResult(
         student_id=student.id,
         exam_session_id=session.id,
-        overall_rank=clean_rank,
+        taraz=clean_taraz,
         notes=notes.strip() if notes and notes.strip() else None,
         report_card_file_path=report_card_file_path,
         report_card_file_name=report_card_file_name,
@@ -1886,7 +1886,7 @@ def tutor_correct_exam_result(
     group_data: Optional[List[Dict[str, Any]]] = None,
     group_percentages: Optional[Dict[Any, float]] = None,
     subject_data: Optional[List[Dict[str, Any]]] = None,
-    overall_rank: Optional[int] = None,
+    taraz: Optional[int] = None,
     notes: Optional[str] = None,
     reason: Optional[str] = None,
 ) -> StudentExamResult:
@@ -1898,20 +1898,20 @@ def tutor_correct_exam_result(
         raise ExamResultNotFoundError(f"Result {result_id} not found.")
 
     prev_state = {
-        "overall_rank": result.overall_rank,
+        "taraz": result.taraz,
         "notes": result.notes,
         "groups": [{"title": gr.group_title, "pct": gr.percentage} for gr in result.group_results],
     }
 
     result.is_tutor_corrected = True
-    if overall_rank is not None:
+    if taraz is not None:
         try:
-            clean_rank = int(overall_rank)
-            if clean_rank <= 0:
+            clean_taraz = int(taraz)
+            if clean_taraz <= 0:
                 raise ValueError()
         except (ValueError, TypeError):
-            raise ExamValidationError("Overall rank must be a positive integer if provided.")
-        result.overall_rank = clean_rank
+            raise ExamValidationError("Taraz must be a positive integer if provided.")
+        result.taraz = clean_taraz
     if notes is not None:
         result.notes = notes
 
@@ -1996,7 +1996,7 @@ def tutor_correct_exam_result(
     db.expire(result, ["group_results", "subject_results"])
 
     new_state = {
-        "overall_rank": result.overall_rank,
+        "taraz": result.taraz,
         "notes": result.notes,
         "groups": [{"title": gr.group_title, "pct": gr.percentage} for gr in result.group_results],
         "subjects": [
@@ -2049,7 +2049,7 @@ def update_student_exam_result(
     result_id: uuid.UUID,
     subject_data: Optional[List[Dict[str, Any]]] = None,
     group_data: Optional[List[Dict[str, Any]]] = None,
-    overall_rank: Optional[int] = None,
+    taraz: Optional[int] = None,
     notes: Optional[str] = None,
     report_card_file_path: Optional[str] = None,
     report_card_file_name: Optional[str] = None,
@@ -2088,17 +2088,17 @@ def update_student_exam_result(
                 raise ExamValidationError("Submission deadline has passed for this exam occurrence.")
             result.is_late = True
 
-    clean_rank = None
-    if overall_rank is not None:
+    clean_taraz = None
+    if taraz is not None:
         try:
-            clean_rank = int(overall_rank)
-            if clean_rank <= 0:
+            clean_taraz = int(taraz)
+            if clean_taraz <= 0:
                 raise ValueError()
         except (ValueError, TypeError):
-            raise ExamValidationError("Overall rank must be a positive integer if provided.")
+            raise ExamValidationError("Taraz must be a positive integer if provided.")
 
     prev_state = {
-        "overall_rank": result.overall_rank,
+        "taraz": result.taraz,
         "notes": result.notes,
         "report_card_file_name": result.report_card_file_name,
         "is_late": result.is_late,
@@ -2114,7 +2114,7 @@ def update_student_exam_result(
         ],
     }
 
-    result.overall_rank = clean_rank
+    result.taraz = clean_taraz
     result.notes = notes.strip() if notes and notes.strip() else None
     if report_card_file_path:
         result.report_card_file_path = report_card_file_path
@@ -2217,7 +2217,7 @@ def update_student_exam_result(
     db.expire(result, ["group_results", "subject_results"])
 
     new_state = {
-        "overall_rank": result.overall_rank,
+        "taraz": result.taraz,
         "notes": result.notes,
         "report_card_file_name": result.report_card_file_name,
         "is_late": result.is_late,
@@ -2351,7 +2351,7 @@ def get_student_exam_analytics(db: Session, student_id: uuid.UUID) -> Dict[str, 
             "average_percentage": avg_pct,
             "total_correct": total_correct,
             "total_incorrect": total_incorrect,
-            "overall_rank": r.overall_rank,
+            "taraz": r.taraz,
         })
 
         history.append({
@@ -2359,7 +2359,7 @@ def get_student_exam_analytics(db: Session, student_id: uuid.UUID) -> Dict[str, 
             "session_id": str(sess.id),
             "exam_title": exam_title,
             "date": date_str,
-            "overall_rank": r.overall_rank,
+            "taraz": r.taraz,
             "notes": r.notes,
             "average_percentage": avg_pct,
             "total_correct": total_correct,
@@ -2460,7 +2460,7 @@ def get_tutor_session_analytics(db: Session, session_id: uuid.UUID) -> Dict[str,
             "result_id": str(r.id),
             "student_id": str(r.student.id),
             "student_name": r.student.full_name,
-            "overall_rank": r.overall_rank,
+            "taraz": r.taraz,
             "average_percentage": avg_pct,
             "total_correct": total_correct,
             "total_incorrect": total_incorrect,
@@ -3004,7 +3004,7 @@ def create_historical_exam_result(
     subject_scores: List[Dict[str, Any]],
     grade: Optional[str] = None,
     academic_track_id: Optional[uuid.UUID] = None,
-    overall_rank: Optional[int] = None,
+    taraz: Optional[int] = None,
     notes: Optional[str] = None,
     report_card_file_path: Optional[str] = None,
     report_card_file_name: Optional[str] = None,
@@ -3020,14 +3020,14 @@ def create_historical_exam_result(
     if not subject_scores:
         raise ExamValidationError("At least one subject percentage must be recorded.")
 
-    clean_rank = None
-    if overall_rank is not None:
+    clean_taraz = None
+    if taraz is not None:
         try:
-            clean_rank = int(overall_rank)
-            if clean_rank <= 0:
+            clean_taraz = int(taraz)
+            if clean_taraz <= 0:
                 raise ValueError()
         except (ValueError, TypeError):
-            raise ExamValidationError("Overall rank must be a positive integer if provided.")
+            raise ExamValidationError("Taraz must be a positive integer if provided.")
 
     hist_result = HistoricalExamResult(
         student_id=student.id,
@@ -3035,7 +3035,7 @@ def create_historical_exam_result(
         exam_date=exam_date,
         grade=grade.strip() if grade else student.grade,
         academic_track_id=academic_track_id or student.academic_track_id,
-        overall_rank=clean_rank,
+        taraz=clean_taraz,
         notes=notes.strip() if notes and notes.strip() else None,
         report_card_file_path=report_card_file_path,
         report_card_file_name=report_card_file_name,
@@ -3212,7 +3212,7 @@ def compare_students_on_session(
     results_map = {r.student_id: r for r in session.results}
     rows = []
     group_scores_agg: Dict[str, List[float]] = {}
-    valid_ranks = []
+    valid_taraz_values = []
 
     for a in assignments:
         st = a.student
@@ -3227,8 +3227,8 @@ def compare_students_on_session(
                 group_scores_agg[title].append(pct)
 
             avg_pct = round(sum(group_scores.values()) / len(group_scores), 2) if group_scores else None
-            if res.overall_rank is not None:
-                valid_ranks.append(res.overall_rank)
+            if res.taraz is not None:
+                valid_taraz_values.append(res.taraz)
 
             rows.append({
                 "result_id": str(res.id),
@@ -3239,7 +3239,7 @@ def compare_students_on_session(
                 "submission_status": "Submitted",
                 "result_type": res_type,
                 "review_state": review_state,
-                "overall_rank": res.overall_rank,
+                "taraz": res.taraz,
                 "average_percentage": avg_pct,
                 "group_scores": group_scores,
                 "is_late": res.is_late,
@@ -3257,7 +3257,7 @@ def compare_students_on_session(
                 "submission_status": "Missing",
                 "result_type": "N/A",
                 "review_state": "N/A",
-                "overall_rank": None,
+                "taraz": None,
                 "average_percentage": None,
                 "group_scores": {},
                 "is_late": False,
@@ -3270,7 +3270,7 @@ def compare_students_on_session(
         for title, scores in group_scores_agg.items()
         if scores
     }
-    avg_rank = round(sum(valid_ranks) / len(valid_ranks), 1) if valid_ranks else None
+    avg_taraz = round(sum(valid_taraz_values) / len(valid_taraz_values), 1) if valid_taraz_values else None
 
     return {
         "session": session,
@@ -3278,7 +3278,7 @@ def compare_students_on_session(
         "filter_track_id": track_id,
         "rows": rows,
         "group_averages": group_averages,
-        "average_rank": avg_rank,
+        "average_taraz": avg_taraz,
         "total_assigned": len(assignments),
         "submitted_count": len([r for r in rows if r["submission_status"] == "Submitted"]),
         "missing_count": len([r for r in rows if r["submission_status"] == "Missing"]),
@@ -3350,8 +3350,8 @@ def get_exam_series_analytics(db: Session, exam_id: uuid.UUID) -> Dict[str, Any]
             })
 
     for r in all_results:
-        if r.overall_rank is not None:
-            ranks.append(r.overall_rank)
+        if r.taraz is not None:
+            ranks.append(r.taraz)
         for title, pct in _extract_result_breakdown(r).items():
             group_percentages.setdefault(title, []).append(pct)
 
@@ -3360,7 +3360,7 @@ def get_exam_series_analytics(db: Session, exam_id: uuid.UUID) -> Dict[str, Any]
         for title, scores in group_percentages.items()
         if scores
     }
-    avg_rank = round(sum(ranks) / len(ranks), 1) if ranks else None
+    avg_taraz = round(sum(ranks) / len(ranks), 1) if ranks else None
 
     return {
         "exam_title": exam.title,
@@ -3370,7 +3370,7 @@ def get_exam_series_analytics(db: Session, exam_id: uuid.UUID) -> Dict[str, Any]
         "missing_submissions": missing_count,
         "submission_rate": submission_rate,
         "reporting_group_averages": reporting_group_averages,
-        "average_rank": avg_rank,
+        "average_taraz": avg_taraz,
         "consecutive_comparisons": consecutive_comparisons,
     }
 
@@ -3413,8 +3413,8 @@ def get_student_comprehensive_analytics(
         pcts = list(breakdown.values())
         overall_avg = round(sum(pcts) / len(pcts), 2) if pcts else None
 
-        if r.overall_rank is not None:
-            rank_progression.append({"date": date_str, "exam_title": exam_title, "rank": r.overall_rank})
+        if r.taraz is not None:
+            rank_progression.append({"date": date_str, "exam_title": exam_title, "taraz": r.taraz})
 
         for title, pct in breakdown.items():
             group_history.setdefault(title, []).append(pct)
@@ -3425,7 +3425,7 @@ def get_student_comprehensive_analytics(
             "exam_title": exam_title,
             "average_percentage": overall_avg,
             "change_from_previous": diff,
-            "overall_rank": r.overall_rank,
+            "taraz": r.taraz,
         })
         if overall_avg is not None:
             prev_overall_avg = overall_avg

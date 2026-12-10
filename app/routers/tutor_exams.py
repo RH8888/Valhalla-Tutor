@@ -843,7 +843,7 @@ def post_correct_result(
     if not result:
         raise HTTPException(status_code=404, detail="Result not found.")
 
-    rank_raw = form_data.get("overall_rank")
+    taraz_raw = form_data.get("taraz")
     notes = form_data.get("notes")
     reason = form_data.get("correction_reason")
 
@@ -896,14 +896,14 @@ def post_correct_result(
                             "percentage": float(pct_val),
                         })
 
-        clean_rank = int(rank_raw) if rank_raw and str(rank_raw).strip() else None
+        clean_taraz = int(taraz_raw) if taraz_raw and str(taraz_raw).strip() else None
         res = tutor_correct_exam_result(
             db,
             result_id=result.id,
             actor_id=current_user.id,
             subject_data=subject_data if subject_data else None,
             group_data=group_data if group_data else None,
-            overall_rank=clean_rank,
+            taraz=clean_taraz,
             notes=str(notes) if notes else None,
             reason=str(reason) if reason else "Tutor correction",
         )
@@ -912,7 +912,7 @@ def post_correct_result(
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except (ValueError, ExamValidationError) as exc:
-        err_msg = "Please provide valid numeric percentage and rank values." if isinstance(exc, ValueError) else str(exc)
+        err_msg = "Please provide valid numeric percentage and taraz values." if isinstance(exc, ValueError) else str(exc)
         return RedirectResponse(
             url=f"/tutor/exams/sessions/{result.exam_session_id}?err={quote(err_msg, safe='')}",
             status_code=status.HTTP_303_SEE_OTHER,

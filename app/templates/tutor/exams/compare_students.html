@@ -58,8 +58,8 @@
             <span class="text-xs text-slate-400 mt-0.5 block">{{ _("Excluded from averages") }}</span>
         </div>
         <div class="bg-white p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 shadow-sm">
-            <span class="text-xs font-semibold uppercase text-indigo-700">{{ _("Average Rank") }}</span>
-            <p class="text-2xl font-bold text-indigo-700 mt-1 tnum">{{ (comparison.average_rank | fa_digits) if comparison.average_rank else '-' }}</p>
+            <span class="text-xs font-semibold uppercase text-indigo-700">{{ _("Average Taraz") }}</span>
+            <p class="text-2xl font-bold text-indigo-700 mt-1 tnum">{{ (comparison.average_taraz | fa_digits) if comparison.average_taraz else '-' }}</p>
         </div>
     </div>
 
@@ -94,7 +94,7 @@
                             <th class="px-4 py-3 text-start">{{ _("Status") }}</th>
                             <th class="px-4 py-3 text-start">{{ _("Data Source") }}</th>
                             <th class="px-4 py-3 text-start">{{ _("Review") }}</th>
-                            <th class="px-4 py-3 text-center">{{ _("Rank") }}</th>
+                            <th class="px-4 py-3 text-center">{{ _("Taraz") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Average %") }}</th>
                             <th class="px-4 py-3 text-center">{{ _("Report Card") }}</th>
                             <th class="px-6 py-3 text-start">{{ _("Reporting Groups Breakdown") }}</th>
@@ -138,7 +138,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-4 py-4 text-center font-bold text-slate-800 tnum">
-                                    {{ (r.overall_rank | fa_digits) if r.overall_rank is not none else '-' }}
+                                    {{ (r.taraz | fa_digits) if r.taraz is not none else '-' }}
                                 </td>
                                 <td class="px-4 py-4 text-center font-bold text-slate-900 tnum">
                                     {{ (r.average_percentage | fa_percent if is_rtl() else (r.average_percentage|string ~ '%')) if r.average_percentage is not none else '-' }}

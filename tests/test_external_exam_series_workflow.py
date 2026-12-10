@@ -425,7 +425,7 @@ def test_workflow_11_edit_future_recurrence_preserves_past_results(db: Session, 
         student=stu_math,
         exam_session_id=past_session.id,
         group_data=[{"group_title": "ریاضی", "percentage": 88.5}],
-        overall_rank=12,
+        taraz=12,
         notes="First exam taken",
     )
 
@@ -445,7 +445,7 @@ def test_workflow_11_edit_future_recurrence_preserves_past_results(db: Session, 
     assert past_session.status == "SCHEDULED"
     result = db.query(StudentExamResult).filter(StudentExamResult.exam_session_id == past_session.id).first()
     assert result is not None
-    assert result.overall_rank == 12
+    assert result.taraz == 12
     assert result.group_results[0].percentage == 88.5
 
 
@@ -631,13 +631,13 @@ def test_workflow_17_result_submission_with_snapshot_and_groups(db: Session, tes
         student=stu_math,
         exam_session_id=sess.id,
         group_data=group_data,
-        overall_rank=45,
+        taraz=45,
         notes="Math was challenging, physics was good",
         report_card_file_path="report_cards/sample_card.pdf",
         report_card_file_name="sample_card.pdf",
     )
     assert res.id is not None
-    assert res.overall_rank == 45
+    assert res.taraz == 45
     assert res.notes == "Math was challenging, physics was good"
     assert res.report_card_file_name == "sample_card.pdf"
     assert res.config_snapshot is not None
@@ -658,10 +658,10 @@ def test_workflow_17_result_submission_with_snapshot_and_groups(db: Session, tes
         student=stu_math,
         result_id=res.id,
         group_data=updated_groups,
-        overall_rank=40,
+        taraz=40,
         notes="Corrected review score",
     )
-    assert updated.overall_rank == 40
+    assert updated.taraz == 40
     assert updated.notes == "Corrected review score"
     g1_updated = next(g for g in updated.group_results if g.group_title == "ریاضیات پایه و گسسته")
     assert g1_updated.percentage == 78.0
@@ -681,14 +681,14 @@ def test_workflow_18_and_19_historical_results_and_isolation(db: Session, test_s
         exam_name="قلم‌چی تابستانه ۱۴۰۴",
         exam_date=date(2025, 8, 20),
         subject_scores=[{"subject_name": "حسابان", "percentage": 90.0}],
-        overall_rank=15,
+        taraz=15,
         notes="Pre-entry diagnostic exam",
         report_card_file_path="report_cards/hist_card.pdf",
         report_card_file_name="hist_card.pdf",
     )
     assert hist.id is not None
     assert hist.exam_name == "قلم‌چی تابستانه ۱۴۰۴"
-    assert hist.overall_rank == 15
+    assert hist.taraz == 15
     assert len(hist.subject_results) == 1
     assert hist.subject_results[0].percentage == 90.0
 
