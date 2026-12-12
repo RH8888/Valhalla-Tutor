@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_session, get_current_user, require_student, verify_csrf_token
+from app.core.i18n import get_locale_from_request
 from app.core.security import resolve_safe_prefixed_redirect
 from app.core.templates import templates
+from app.services.plan_export_service import build_plan_export_sheet_data
 from app.models.plan import PlanAssignment, PlanStatus
 from app.models.session import UserSession
 from app.models.user import User
@@ -187,6 +189,34 @@ def get_student_active_plan(
     )
 
 
+@router.get("/plan/export", response_class=HTMLResponse)
+def export_student_active_plan_sheet(
+    request: Request,
+    format: str = "sheet",
+    mode: Optional[str] = None,
+    preset: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_student),
+):
+    locale = get_locale_from_request(request)
+    sheet = build_plan_export_sheet_data(
+        db,
+        viewer_user=current_user,
+        plan_id=None,
+        locale=locale,
+        mode_override=mode,
+        preset_override=preset,
+    )
+    if not sheet:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active study plan not found")
+    clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
+    return templates.TemplateResponse(
+        request=request,
+        name="export/study_plan_sheet.html",
+        context={"sheet": sheet, "export_format": clean_fmt},
+    )
+
+
 @router.get("/plans/history", response_class=HTMLResponse)
 def get_student_plans_history(
     request: Request,
@@ -280,6 +310,35 @@ def get_student_plan_detail(
             "current_user": current_user,
             "current_session": current_session,
         },
+    )
+
+
+@router.get("/plans/{plan_id}/export", response_class=HTMLResponse)
+def export_student_plan_detail_sheet(
+    request: Request,
+    plan_id: uuid.UUID,
+    format: str = "sheet",
+    mode: Optional[str] = None,
+    preset: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_student),
+):
+    locale = get_locale_from_request(request)
+    sheet = build_plan_export_sheet_data(
+        db,
+        viewer_user=current_user,
+        plan_id=plan_id,
+        locale=locale,
+        mode_override=mode,
+        preset_override=preset,
+    )
+    if not sheet:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
+    clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
+    return templates.TemplateResponse(
+        request=request,
+        name="export/study_plan_sheet.html",
+        context={"sheet": sheet, "export_format": clean_fmt},
     )
 
 

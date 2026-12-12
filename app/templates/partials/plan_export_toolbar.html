@@ -1,41 +1,20 @@
-<div class="vt-plan-export-toolbar vt-plan-export-hide">
-    <div class="flex flex-wrap items-center gap-2.5">
-        <span class="text-xs font-extrabold text-slate-600">{{ _('export_theme_label') }}</span>
-        <div class="vt-plan-theme-pills" role="group" aria-label="{{ _('export_theme_label') }}">
-            <button type="button" class="vt-plan-theme-btn" data-export-theme-choice="light" aria-pressed="true">
-                <span class="vt-plan-theme-swatch vt-plan-theme-swatch--light"></span>
-                <span>{{ _('export_theme_light') }}</span>
-            </button>
-            <button type="button" class="vt-plan-theme-btn" data-export-theme-choice="dark" aria-pressed="false">
-                <span class="vt-plan-theme-swatch vt-plan-theme-swatch--dark"></span>
-                <span>{{ _('export_theme_dark') }}</span>
-            </button>
-            <button type="button" class="vt-plan-theme-btn" data-export-theme-choice="emerald" aria-pressed="false">
-                <span class="vt-plan-theme-swatch vt-plan-theme-swatch--emerald"></span>
-                <span>{{ _('export_theme_emerald') }}</span>
-            </button>
-            <button type="button" class="vt-plan-theme-btn" data-export-theme-choice="amber" aria-pressed="false">
-                <span class="vt-plan-theme-swatch vt-plan-theme-swatch--amber"></span>
-                <span>{{ _('export_theme_amber') }}</span>
-            </button>
-        </div>
-    </div>
-
-    <div class="flex flex-wrap items-center gap-2">
-        <span id="vt-plan-export-status" class="text-xs font-semibold text-indigo-600"></span>
-        <button type="button"
-                id="vt-export-plan-png"
-                data-busy-label="{{ _('export_png_generating') }}"
-                data-error-label="{{ _('export_png_error') }}"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
-            <span>🖼️</span>
-            <span>{{ _('export_plan_png_btn') }}</span>
-        </button>
-        <button type="button"
-                id="vt-export-plan-pdf"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition cursor-pointer">
-            <span>📄</span>
-            <span>{{ _('export_plan_pdf_btn') }}</span>
-        </button>
-    </div>
+<div class="flex flex-wrap items-center justify-end gap-2">
+    <a href="{{ plan_export_base_url }}?format=png"
+       target="_blank"
+       rel="noopener"
+       data-plan-export-link="png"
+       data-base-url="{{ plan_export_base_url }}"
+       class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
+        <span>🖼️</span>
+        <span>{{ _('export_plan_png_btn') }}</span>
+    </a>
+    <a href="{{ plan_export_base_url }}?format=pdf"
+       target="_blank"
+       rel="noopener"
+       data-plan-export-link="pdf"
+       data-base-url="{{ plan_export_base_url }}"
+       class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition">
+        <span>📄</span>
+        <span>{{ _('export_plan_pdf_btn') }}</span>
+    </a>
 </div>

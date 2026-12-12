@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="{{ sheet.locale }}" dir="{{ 'rtl' if sheet.is_rtl else 'ltr' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ sheet.plan.title }} — {{ sheet.student.full_name }}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+    <style>
+        :root {
+            --sheet-bg: {{ sheet.palette.sheet_bg }};
+            --card-bg: {{ sheet.palette.card_bg }};
+            --header-bg: {{ sheet.palette.header_bg }};
+            --header-text: {{ sheet.palette.header_text }};
+            --row-even-bg: {{ sheet.palette.row_even_bg }};
+            --row-odd-bg: {{ sheet.palette.row_odd_bg }};
+            --day-col-bg: {{ sheet.palette.day_col_bg }};
+            --total-col-bg: {{ sheet.palette.total_col_bg }};
+            --total-col-text: {{ sheet.palette.total_col_text }};
+            --border: {{ sheet.palette.border }};
+            --border-strong: {{ sheet.palette.border_strong }};
+            --text-primary: {{ sheet.palette.text_primary }};
+            --text-secondary: {{ sheet.palette.text_secondary }};
+            --text-muted: {{ sheet.palette.text_muted }};
+            --accent: {{ sheet.palette.accent }};
+            --accent-soft: {{ sheet.palette.accent_soft }};
+            --badge-video-bg: {{ sheet.palette.badge_video_bg }};
+            --badge-video-text: {{ sheet.palette.badge_video_text }};
+            --badge-test-bg: {{ sheet.palette.badge_test_bg }};
+            --badge-test-text: {{ sheet.palette.badge_test_text }};
+            --badge-custom-bg: {{ sheet.palette.badge_custom_bg }};
+            --badge-custom-text: {{ sheet.palette.badge_custom_text }};
+            --badge-done-bg: {{ sheet.palette.badge_done_bg }};
+            --badge-done-text: {{ sheet.palette.badge_done_text }};
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: var(--sheet-bg);
+            color: var(--text-primary);
+            font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .sheet-action-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.75rem 1.25rem;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .sheet-action-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .sheet-btn {
+            border: 1px solid var(--border-strong);
+            background: var(--accent);
+            color: {{ sheet.palette.accent_contrast }};
+            border-radius: 0.6rem;
+            padding: 0.45rem 0.9rem;
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .sheet-btn--secondary {
+            background: var(--day-col-bg);
+            color: var(--text-primary);
+        }
+
+        .sheet-status {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .sheet-wrap {
+            padding: 1rem;
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        #vt-sheet-root {
+            background: var(--sheet-bg);
+            color: var(--text-primary);
+            border: 1.5px solid var(--border-strong);
+            border-radius: 1rem;
+            padding: 1rem;
+            min-width: 980px;
+        }
+
+        .sheet-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.85rem 1rem;
+            margin-bottom: 0.85rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 0.8rem;
+        }
+
+        .sheet-title {
+            margin: 0;
+            font-size: 1.15rem;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+
+        .sheet-subtitle {
+            margin: 0.25rem 0 0;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .sheet-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .sheet-stat-pill {
+            background: var(--accent-soft);
+            border: 1px solid var(--border);
+            border-radius: 0.65rem;
+            padding: 0.4rem 0.75rem;
+            text-align: center;
+        }
+
+        .sheet-stat-label {
+            display: block;
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .sheet-stat-val {
+            font-size: 0.9rem;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+
+        table.sheet-matrix {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            background: var(--card-bg);
+            border: 1px solid var(--border-strong);
+        }
+
+        table.sheet-matrix th,
+        table.sheet-matrix td {
+            border: 1px solid var(--border);
+            vertical-align: top;
+            padding: 0.45rem;
+            text-align: start;
+        }
+
+        table.sheet-matrix thead th {
+            background: var(--header-bg);
+            color: var(--header-text);
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 0.55rem 0.5rem;
+        }
+
+        .subj-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.35rem;
+        }
+
+        .subj-total {
+            font-size: 0.68rem;
+            padding: 0.1rem 0.4rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.18);
+            white-space: nowrap;
+        }
+
+        table.sheet-matrix tbody tr:nth-child(even) td {
+            background: var(--row-even-bg);
+        }
+
+        table.sheet-matrix tbody tr:nth-child(odd) td {
+            background: var(--row-odd-bg);
+        }
+
+        table.sheet-matrix tbody td.day-cell {
+            background: var(--day-col-bg) !important;
+            width: 120px;
+        }
+
+        table.sheet-matrix tbody td.total-cell,
+        table.sheet-matrix thead th.total-head {
+            width: 92px;
+            text-align: center;
+        }
+
+        table.sheet-matrix tbody td.total-cell {
+            background: var(--total-col-bg) !important;
+            color: var(--total-col-text);
+            font-weight: 800;
+            font-size: 0.78rem;
+            vertical-align: middle;
+        }
+
+        .day-title {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .day-date {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 0.15rem;
+        }
+
+        .exam-tag {
+            margin-top: 0.3rem;
+            padding: 0.2rem 0.35rem;
+            border-radius: 0.35rem;
+            background: var(--badge-custom-bg);
+            color: var(--badge-custom-text);
+            font-size: 0.65rem;
+            font-weight: 700;
+        }
+
+        .task-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+
+        .task-item {
+            border-radius: 0.45rem;
+            padding: 0.32rem 0.45rem;
+            border: 1px solid var(--border);
+            background: var(--badge-custom-bg);
+            color: var(--badge-custom-text);
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .task-item--VIDEO {
+            background: var(--badge-video-bg);
+            color: var(--badge-video-text);
+        }
+
+        .task-item--TEST {
+            background: var(--badge-test-bg);
+            color: var(--badge-test-text);
+        }
+
+        .task-item--DONE {
+            background: var(--badge-done-bg);
+            color: var(--badge-done-text);
+        }
+
+        .task-title {
+            font-size: 0.72rem;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+
+        .task-meta {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 0.25rem;
+            margin-top: 0.18rem;
+            font-size: 0.64rem;
+            font-weight: 700;
+            opacity: 0.92;
+        }
+
+        .task-desc {
+            font-size: 0.63rem;
+            margin-top: 0.12rem;
+            opacity: 0.85;
+        }
+
+        .empty-cell {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.72rem;
+            padding: 0.5rem 0;
+        }
+
+        @page {
+            size: A4 landscape;
+            margin: 8mm;
+        }
+
+        @media print {
+            .sheet-action-bar {
+                display: none !important;
+            }
+            .sheet-wrap {
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            #vt-sheet-root {
+                min-width: 0 !important;
+                width: 100% !important;
+                border: none !important;
+                padding: 0 !important;
+            }
+            table.sheet-matrix thead {
+                display: table-header-group !important;
+            }
+            table.sheet-matrix tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+        }
+    </style>
+</head>
+<body data-export-format="{{ export_format or 'sheet' }}">
+    <div class="sheet-action-bar">
+        <div class="sheet-action-group">
+            <button type="button" id="vt-sheet-download-png" class="sheet-btn"
+                    data-busy-label="{{ _('export_png_generating') }}"
+                    data-error-label="{{ _('export_png_error') }}">
+                🖼️ {{ _('export_plan_png_btn') }}
+            </button>
+            <button type="button" id="vt-sheet-download-pdf" class="sheet-btn sheet-btn--secondary">
+                📄 {{ _('export_plan_pdf_btn') }}
+            </button>
+            <span id="vt-sheet-status" class="sheet-status"></span>
+        </div>
+        <span class="sheet-status">
+            {{ _('export_theme_label') }} {{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}
+        </span>
+    </div>
+
+    <div class="sheet-wrap">
+        <div id="vt-sheet-root"
+             data-sheet-theme="{{ sheet.palette.preset }}-{{ sheet.palette.mode }}"
+             data-sheet-filename="{{ sheet.student.full_name }}-{{ sheet.plan.title }}">
+            <div class="sheet-header">
+                <div>
+                    <h1 class="sheet-title">{{ sheet.plan.title }}</h1>
+                    <p class="sheet-subtitle">
+                        {{ sheet.student.full_name }}
+                        {% if sheet.student.grade %} &bull; {{ _('grade_n', grade=(sheet.student.grade | fa_digits)) }}{% endif %}
+                        {% if sheet.student.track_name %} &bull; {{ sheet.student.track_name }}{% endif %}
+                        &bull; {{ sheet.plan.start_label }} &mdash; {{ sheet.plan.end_label }}
+                    </p>
+                </div>
+                <div class="sheet-stats">
+                    <div class="sheet-stat-pill">
+                        <span class="sheet-stat-label">{{ _('Completed Tasks') }}</span>
+                        <span class="sheet-stat-val">{{ sheet.plan.completed_count | fa_digits if sheet.is_rtl else sheet.plan.completed_count }} / {{ sheet.plan.total_assignments_count | fa_digits if sheet.is_rtl else sheet.plan.total_assignments_count }}</span>
+                    </div>
+                    <div class="sheet-stat-pill">
+                        <span class="sheet-stat-label">{{ _('Total Study Hours') }}</span>
+                        <span class="sheet-stat-val">{{ sheet.plan.total_label }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <table class="sheet-matrix">
+                <thead>
+                    <tr>
+                        <th style="width: 120px;">{{ _('Date & Weekday') }}</th>
+                        {% for col in sheet.subject_columns %}
+                        <th>
+                            <div class="subj-head">
+                                <span>{{ col.name }}</span>
+                                <span class="subj-total">{{ col.total_label }}</span>
+                            </div>
+                        </th>
+                        {% endfor %}
+                        <th class="total-head">{{ _('Total Study Hours') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in sheet.day_rows %}
+                    <tr>
+                        <td class="day-cell">
+                            <div class="day-title">{{ _('day_label') }} {{ row.index | fa_digits if sheet.is_rtl else row.index }}</div>
+                            <div class="day-date">{{ row.weekday }} &bull; {{ row.date_label }}</div>
+                            {% for ex in row.external_exams %}
+                            <div class="exam-tag">📝 {{ ex }}</div>
+                            {% endfor %}
+                        </td>
+                        {% for cell in row.cells %}
+                        <td>
+                            {% if cell %}
+                            <div class="task-stack">
+                                {% for task in cell %}
+                                <div class="task-item {% if task.is_completed %}task-item--DONE{% else %}task-item--{{ task.task_type }}{% endif %}">
+                                    <div class="task-title">
+                                        {% if task.is_completed %}✓ {% endif %}{{ task.title }}
+                                    </div>
+                                    {% if task.description %}
+                                    <div class="task-desc">{{ task.description }}</div>
+                                    {% endif %}
+                                    <div class="task-meta">
+                                        <span>⏱ {{ task.duration_label }}</span>
+                                        {% if task.meta_label %}<span>{{ task.meta_label }}</span>{% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div class="empty-cell">—</div>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="total-cell">{{ row.total_label }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" defer></script>
+</body>
+</html>

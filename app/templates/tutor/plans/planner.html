@@ -3,136 +3,159 @@
 {% block title %}{{ plan.title }} &mdash; {{ _('14-Day Visual Planner') }}{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{{ static_url('/static/css/plan-export.css') }}">
 <div class="space-y-6 max-w-[1440px] mx-auto pb-16">
+    {% set plan_export_base_url = '/tutor/plans/' ~ plan.id ~ '/export' %}
     {% include "partials/plan_export_toolbar.html" %}
-    <div id="vt-plan-export-root" class="space-y-6" data-export-theme="light" data-plan-title="{{ student.full_name }} - {{ plan.title }}">
-    <!-- Top Action Bar -->
-    <div class="vt-plan-export-header bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-3 flex-wrap">
-                <a href="/tutor/students/{{ student.id }}/plans" class="vt-plan-export-hide inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800">
-                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-                    <span>{{ _('plans_link') }}</span>
-                </a>
-                <span class="vt-plan-export-hide text-slate-300">/</span>
-                <h1 class="text-2xl font-black tracking-tight text-slate-900">{{ student.full_name }}</h1>
-                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 bidi-ltr" dir="ltr">@{{ student.username }}</span>
-                {% if student.grade %}
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">{{ _('grade_n', grade=(student.grade | fa_digits)) }}</span>
-                {% else %}
-                    <a href="/tutor/students/{{ student.id }}" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200" title="{{ _('click_assign_grade_title') }}">⚠️ {{ _('assign_grade_badge') }}</a>
-                {% endif %}
-                {% if plan.status == "PUBLISHED" %}
-                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+        <!-- Top Action Bar -->
+        <div
+            class="vt-plan-export-header bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-3 flex-wrap">
+                    <a href="/tutor/students/{{ student.id }}/plans"
+                        class="vt-plan-export-hide inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800">
+                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        <span>{{ _('plans_link') }}</span>
+                    </a>
+                    <span class="vt-plan-export-hide text-slate-300">/</span>
+                    <h1 class="text-2xl font-black tracking-tight text-slate-900">{{ student.full_name }}</h1>
+                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 bidi-ltr"
+                        dir="ltr">@{{ student.username }}</span>
+                    {% if student.grade %}
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">{{
+                        _('grade_n', grade=(student.grade | fa_digits)) }}</span>
+                    {% else %}
+                    <a href="/tutor/students/{{ student.id }}"
+                        class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200"
+                        title="{{ _('click_assign_grade_title') }}">⚠️ {{ _('assign_grade_badge') }}</a>
+                    {% endif %}
+                    {% if plan.status == "PUBLISHED" %}
+                    <span
+                        class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                         ● {{ _('Active Published Plan') }}
                     </span>
-                {% elif plan.status == "DRAFT" %}
-                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    {% elif plan.status == "DRAFT" %}
+                    <span
+                        class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                         ✎ {{ _('Draft Plan') }}
                     </span>
-                {% else %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    {% else %}
+                    <span
+                        class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                         {{ _('Archived Plan') }}
                     </span>
-                {% endif %}
-            </div>
-            <p class="text-sm text-slate-500 mt-1">
-                <strong>{{ plan.title }}</strong> &bull; {{ plan.start_date | smart_date_short }} &mdash; {{ plan.end_date | smart_date }} {{ _('plan_14_days_suffix') }}
-            </p>
-        </div>
-
-        <div class="flex items-center gap-3 flex-wrap">
-            <!-- Total Recommended Time Badge -->
-            <div class="px-4 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-center">
-                <span class="block text-[11px] font-bold text-indigo-600 uppercase tracking-wider">{{ _('Plan Total Study Time') }}</span>
-                <span class="text-base font-black text-indigo-950 tnum">{{ (plan_total | fa_duration) if is_rtl() else plan_total_formatted }}</span>
+                    {% endif %}
+                </div>
+                <p class="text-sm text-slate-500 mt-1">
+                    <strong>{{ plan.title }}</strong> &bull; {{ plan.start_date | smart_date_short }} &mdash; {{
+                    plan.end_date | smart_date }} {{ _('plan_14_days_suffix') }}
+                </p>
             </div>
 
-            {% if plan.status == "DRAFT" %}
+            <div class="flex items-center gap-3 flex-wrap">
+                <!-- Total Recommended Time Badge -->
+                <div class="px-4 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-center">
+                    <span class="block text-[11px] font-bold text-indigo-600 uppercase tracking-wider">{{ _('Plan Total
+                        Study Time') }}</span>
+                    <span class="text-base font-black text-indigo-950 tnum">{{ (plan_total | fa_duration) if is_rtl()
+                        else plan_total_formatted }}</span>
+                </div>
+
+                {% if plan.status == "DRAFT" %}
                 <form method="POST" action="/tutor/plans/{{ plan.id }}/publish" class="vt-plan-export-hide inline">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="hidden" name="csrf_token"
+                        value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit" data-confirm="{{ _('publish_plan_confirm', name=student.full_name) }}"
                         class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
                         <span>🚀 {{ _('Publish Plan') }}</span>
                     </button>
                 </form>
-            {% elif plan.status == "PUBLISHED" %}
+                {% elif plan.status == "PUBLISHED" %}
                 <form method="POST" action="/tutor/plans/{{ plan.id }}/archive" class="vt-plan-export-hide inline">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="hidden" name="csrf_token"
+                        value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit" data-confirm="{{ _('archive_plan_confirm') }}"
                         class="px-4 py-2.5 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-sm font-bold shadow-sm transition">
                         {{ _('Archive Plan') }}
                     </button>
                 </form>
-            {% endif %}
+                {% endif %}
 
-            {% if plan.status == "DRAFT" %}
+                {% if plan.status == "DRAFT" %}
                 <form method="POST" action="/tutor/plans/{{ plan.id }}/delete" class="vt-plan-export-hide inline">
-                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="hidden" name="csrf_token"
+                        value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit" data-confirm="{{ _('delete_draft_confirm') }}"
                         class="px-3.5 py-2.5 border border-red-300 text-red-600 hover:bg-red-50 rounded-xl text-sm font-semibold transition">
                         {{ _('Delete Draft') }}
                     </button>
                 </form>
-            {% endif %}
+                {% endif %}
+            </div>
         </div>
-    </div>
 
-    <!-- 14-Day Visual Planning Grid (iPad & Desktop optimized) -->
-    <div class="vt-plan-export-grid-wrap bg-white shadow-sm rounded-2xl border border-slate-200 overflow-x-auto">
-        <table class="w-full table-fixed divide-y divide-slate-200 text-start border-collapse">
-            <thead class="bg-slate-50 sticky top-0 z-10 shadow-xs">
-                <tr>
-                    <!-- Date Column Header -->
-                    <th scope="col" class="py-3 px-3 w-32 sm:w-36 text-xs font-bold text-slate-700 uppercase tracking-wider border-e border-slate-200 bg-slate-100 text-start">
-                        {{ _('Date & Weekday') }}
-                    </th>
-                    <!-- Subject Column Headers -->
-                    {% for subj in effective_subjects %}
-                    <th scope="col" class="py-3 px-3 w-44 sm:w-48 text-xs font-bold text-slate-800 uppercase tracking-wider border-e border-slate-200 last:border-e-0 text-start">
-                        <div class="flex items-center justify-between gap-1.5 min-w-0">
-                            <span class="text-xs sm:text-sm font-black text-slate-900 truncate" title="{{ subj.name }}">{{ subj.name }}</span>
-                            <span class="text-[10px] sm:text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 tnum shrink-0">
-                                {{ (subject_totals[subj.id] | fa_duration) if is_rtl() else subject_totals_formatted[subj.id] }}
-                            </span>
-                        </div>
-                    </th>
-                    {% else %}
-                    <th class="py-4 px-4 text-xs font-semibold text-slate-400 text-start">
-                        {{ _('No active subjects configured for this student.') }}
-                    </th>
-                    {% endfor %}
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200 bg-white">
-                {% for d in days %}
-                <tr class="hover:bg-slate-50/60 transition group">
-                    <!-- Date Column -->
-                    <td class="py-3 px-3 align-top border-e border-slate-200 bg-slate-50/50">
-                        <div class="font-extrabold text-xs sm:text-sm text-slate-900">
-                            {{ _('day_label') }} {{ loop.index | fa_digits }}
-                        </div>
-                        <div class="text-[11px] font-medium text-slate-600 mt-0.5">
-                            {{ d | smart_weekday }} &bull; {{ d | smart_date_short }}
-                        </div>
-                        <div class="mt-2">
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold tnum {% if daily_totals[d] > 0 %}bg-indigo-100 text-indigo-800 border border-indigo-200{% else %}bg-slate-100 text-slate-400{% endif %}">
-                                ⏱️ {{ (daily_totals[d] | fa_duration) if is_rtl() else daily_totals_formatted[d] }}
-                            </span>
-                        </div>
-                    </td>
+        <!-- 14-Day Visual Planning Grid (iPad & Desktop optimized) -->
+        <div class="vt-plan-export-grid-wrap bg-white shadow-sm rounded-2xl border border-slate-200 overflow-x-auto">
+            <table class="w-full table-fixed divide-y divide-slate-200 text-start border-collapse">
+                <thead class="bg-slate-50 sticky top-0 z-10 shadow-xs">
+                    <tr>
+                        <!-- Date Column Header -->
+                        <th scope="col"
+                            class="py-3 px-3 w-32 sm:w-36 text-xs font-bold text-slate-700 uppercase tracking-wider border-e border-slate-200 bg-slate-100 text-start">
+                            {{ _('Date & Weekday') }}
+                        </th>
+                        <!-- Subject Column Headers -->
+                        {% for subj in effective_subjects %}
+                        <th scope="col"
+                            class="py-3 px-3 w-44 sm:w-48 text-xs font-bold text-slate-800 uppercase tracking-wider border-e border-slate-200 last:border-e-0 text-start">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-xs sm:text-sm font-black text-slate-900 truncate"
+                                    title="{{ subj.name }}">{{ subj.name }}</span>
+                                <span
+                                    class="text-[10px] sm:text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 tnum shrink-0">
+                                    {{ (subject_totals[subj.id] | fa_duration) if is_rtl() else
+                                    subject_totals_formatted[subj.id] }}
+                                </span>
+                            </div>
+                        </th>
+                        {% else %}
+                        <th class="py-4 px-4 text-xs font-semibold text-slate-400 text-start">
+                            {{ _('No active subjects configured for this student.') }}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 bg-white">
+                    {% for d in days %}
+                    <tr class="hover:bg-slate-50/60 transition group">
+                        <!-- Date Column -->
+                        <td class="py-3 px-3 align-top border-e border-slate-200 bg-slate-50/50">
+                            <div class="font-extrabold text-xs sm:text-sm text-slate-900">
+                                {{ _('day_label') }} {{ loop.index | fa_digits }}
+                            </div>
+                            <div class="text-[11px] font-medium text-slate-600 mt-0.5">
+                                {{ d | smart_weekday }} &bull; {{ d | smart_date_short }}
+                            </div>
+                            <div class="mt-2">
+                                <span
+                                    class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold tnum {% if daily_totals[d] > 0 %}bg-indigo-100 text-indigo-800 border border-indigo-200{% else %}bg-slate-100 text-slate-400{% endif %}">
+                                    ⏱️ {{ (daily_totals[d] | fa_duration) if is_rtl() else daily_totals_formatted[d] }}
+                                </span>
+                            </div>
+                        </td>
 
-                    <!-- Subject Cells -->
-                    {% for subj in effective_subjects %}
-                    {% set cell_tasks = assignments_by_cell.get((d, subj.id), []) %}
-                    <td class="p-2 sm:p-2.5 align-top border-e border-slate-200 last:border-e-0 min-h-[100px] overflow-hidden">
-                        <div class="space-y-2 min-w-0">
-                            <!-- Tasks inside this cell -->
-                            {% for task in cell_tasks %}
-                            <div data-task-type="{{ task.task_type }}"
-                                 data-task-completed="{{ '1' if task.is_completed else '0' }}"
-                                 class="vt-plan-task-card p-2.5 rounded-xl border transition shadow-xs select-none
+                        <!-- Subject Cells -->
+                        {% for subj in effective_subjects %}
+                        {% set cell_tasks = assignments_by_cell.get((d, subj.id), []) %}
+                        <td
+                            class="p-2 sm:p-2.5 align-top border-e border-slate-200 last:border-e-0 min-h-[100px] overflow-hidden">
+                            <div class="space-y-2 min-w-0">
+                                <!-- Tasks inside this cell -->
+                                {% for task in cell_tasks %}
+                                <div data-task-type="{{ task.task_type }}"
+                                    data-task-completed="{{ '1' if task.is_completed else '0' }}" class="vt-plan-task-card p-2.5 rounded-xl border transition shadow-xs select-none
                                 {% if task.task_type == 'VIDEO' %}
                                     bg-blue-50/70 border-blue-200 hover:border-blue-300
                                 {% elif task.task_type == 'TEST' %}
@@ -140,331 +163,353 @@
                                 {% else %}
                                     bg-purple-50/70 border-purple-200 hover:border-purple-300
                                 {% endif %}">
-                                
-                                <div class="flex items-start justify-between gap-1">
-                                    <button type="button" data-vt-expand-task class="flex items-center gap-1.5 flex-1 min-w-0 text-start cursor-pointer" title="{{ task.title }}">
-                                        <span class="text-xs shrink-0">
-                                            {% if task.task_type == 'VIDEO' %}🎥{% elif task.task_type == 'TEST' %}📝{% else %}📌{% endif %}
-                                        </span>
-                                        <h4 data-vt-task-title class="font-bold text-xs text-slate-900 leading-tight truncate flex-1 min-w-0">
-                                            {{ task.title }}
-                                        </h4>
-                                    </button>
-                                    <!-- Reorder arrows -->
-                                    <div class="vt-plan-export-hide flex items-center gap-0.5 shrink-0">
-                                        {% if not loop.first %}
-                                        <form method="POST" action="/tutor/plans/assignments/{{ task.id }}/reorder" class="inline">
-                                            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                                            <input type="hidden" name="direction" value="up">
-                                            <button type="submit" class="p-1 text-slate-400 hover:text-slate-700 text-xs rounded" title="{{ _('move_up_title') }}">▲</button>
-                                        </form>
-                                        {% endif %}
-                                        {% if not loop.last %}
-                                        <form method="POST" action="/tutor/plans/assignments/{{ task.id }}/reorder" class="inline">
-                                            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                                            <input type="hidden" name="direction" value="down">
-                                            <button type="submit" class="p-1 text-slate-400 hover:text-slate-700 text-xs rounded" title="{{ _('move_down_title') }}">▼</button>
-                                        </form>
-                                        {% endif %}
+
+                                    <div class="flex items-start justify-between gap-1">
+                                        <button type="button" data-vt-expand-task
+                                            class="flex items-center gap-1.5 flex-1 min-w-0 text-start cursor-pointer"
+                                            title="{{ task.title }}">
+                                            <span class="text-xs shrink-0">
+                                                {% if task.task_type == 'VIDEO' %}🎥{% elif task.task_type == 'TEST'
+                                                %}📝{% else %}📌{% endif %}
+                                            </span>
+                                            <h4 data-vt-task-title
+                                                class="font-bold text-xs text-slate-900 leading-tight truncate flex-1 min-w-0">
+                                                {{ task.title }}
+                                            </h4>
+                                        </button>
+                                        <!-- Reorder arrows -->
+                                        <div class="vt-plan-export-hide flex items-center gap-0.5 shrink-0">
+                                            {% if not loop.first %}
+                                            <form method="POST" action="/tutor/plans/assignments/{{ task.id }}/reorder"
+                                                class="inline">
+                                                <input type="hidden" name="csrf_token"
+                                                    value="{{ current_session.csrf_token if current_session else '' }}">
+                                                <input type="hidden" name="direction" value="up">
+                                                <button type="submit"
+                                                    class="p-1 text-slate-400 hover:text-slate-700 text-xs rounded"
+                                                    title="{{ _('move_up_title') }}">▲</button>
+                                            </form>
+                                            {% endif %}
+                                            {% if not loop.last %}
+                                            <form method="POST" action="/tutor/plans/assignments/{{ task.id }}/reorder"
+                                                class="inline">
+                                                <input type="hidden" name="csrf_token"
+                                                    value="{{ current_session.csrf_token if current_session else '' }}">
+                                                <input type="hidden" name="direction" value="down">
+                                                <button type="submit"
+                                                    class="p-1 text-slate-400 hover:text-slate-700 text-xs rounded"
+                                                    title="{{ _('move_down_title') }}">▼</button>
+                                            </form>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+
+                                    {% if task.description %}
+                                    <p data-vt-task-desc class="text-[11px] text-slate-500 mt-1 line-clamp-1">{{
+                                        task.description }}</p>
+                                    {% endif %}
+
+                                    <div
+                                        class="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-bold text-slate-800 tnum">⏱️ {{
+                                                task.recommended_duration_minutes | fa_duration }}</span>
+                                            {% if task.is_estimated %}
+                                            <span
+                                                class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700"
+                                                title="{{ _('estimated_from_history_title') }}">
+                                                📊 {{ _('est_badge') }}
+                                            </span>
+                                            {% endif %}
+                                            {% if task.is_completed %}
+                                            <span
+                                                class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                ✓ {{ _('done_short') }}
+                                            </span>
+                                            {% endif %}
+                                        </div>
+                                        <button type="button" hx-get="/tutor/plans/assignments/{{ task.id }}/edit"
+                                            hx-target="#edit-modal-content" onclick="openEditModal()"
+                                            class="vt-plan-export-hide inline-flex items-center gap-0.5 text-indigo-600 hover:text-indigo-800 font-bold px-1.5 py-0.5 rounded hover:bg-white/80 transition shrink-0">
+                                            <span>{{ _('edit') }}</span>
+                                            <svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
+                                                stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 </div>
+                                {% endfor %}
 
-                                {% if task.description %}
-                                <p data-vt-task-desc class="text-[11px] text-slate-500 mt-1 line-clamp-1">{{ task.description }}</p>
-                                {% endif %}
-
-                                <div class="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        <span class="font-bold text-slate-800 tnum">⏱️ {{ task.recommended_duration_minutes | fa_duration }}</span>
-                                        {% if task.is_estimated %}
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700" title="{{ _('estimated_from_history_title') }}">
-                                            📊 {{ _('est_badge') }}
-                                        </span>
-                                        {% endif %}
-                                        {% if task.is_completed %}
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                            ✓ {{ _('done_short') }}
-                                        </span>
-                                        {% endif %}
-                                    </div>
-                                    <button type="button"
-                                        hx-get="/tutor/plans/assignments/{{ task.id }}/edit"
-                                        hx-target="#edit-modal-content"
-                                        onclick="openEditModal()"
-                                        class="vt-plan-export-hide inline-flex items-center gap-0.5 text-indigo-600 hover:text-indigo-800 font-bold px-1.5 py-0.5 rounded hover:bg-white/80 transition shrink-0">
-                                        <span>{{ _('edit') }}</span>
-                                        <svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                                    </button>
-                                </div>
+                                <!-- Add Task Target Button (Large tap target for Apple Pencil / Touch) -->
+                                <button type="button"
+                                    class="vt-plan-export-hide add-task-btn w-full min-h-[44px] py-2 px-3 border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl text-xs font-semibold text-slate-500 hover:text-indigo-600 hover:bg-indigo-50/50 flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+                                    data-iso-date="{{ d.isoformat() }}" data-subject-id="{{ subj.id }}"
+                                    data-subject-name="{{ subj.name }}"
+                                    data-date-formatted="{{ _('day_n_bullet_date', n=(loop.index | fa_digits), date=((d | smart_weekday) ~ ' ' ~ (d | smart_date_short))) }}">
+                                    <span>+</span>
+                                    <span>{{ _('Add Task') }}</span>
+                                </button>
                             </div>
-                            {% endfor %}
-
-                            <!-- Add Task Target Button (Large tap target for Apple Pencil / Touch) -->
-                            <button type="button"
-                                class="vt-plan-export-hide add-task-btn w-full min-h-[44px] py-2 px-3 border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl text-xs font-semibold text-slate-500 hover:text-indigo-600 hover:bg-indigo-50/50 flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
-                                data-iso-date="{{ d.isoformat() }}"
-                                data-subject-id="{{ subj.id }}"
-                                data-subject-name="{{ subj.name }}"
-                                data-date-formatted="{{ _('day_n_bullet_date', n=(loop.index | fa_digits), date=((d | smart_weekday) ~ ' ' ~ (d | smart_date_short))) }}">
-                                <span>+</span>
-                                <span>{{ _('Add Task') }}</span>
-                            </button>
-                        </div>
-                    </td>
+                        </td>
+                        {% endfor %}
+                    </tr>
                     {% endfor %}
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    </div>
+                </tbody>
+            </table>
+        </div>
 </div>
 <script src="{{ static_url('/static/js/plan-export.js') }}" defer></script>
 
-    <!-- Modal & Dynamic Estimation Scripts (iPad touch & Apple Pencil friendly) -->
-    <script>
-        let currentPlanId = '{{ plan.id }}';
-        let currentSubjectId = '';
+<!-- Modal & Dynamic Estimation Scripts (iPad touch & Apple Pencil friendly) -->
+<script>
+    let currentPlanId = '{{ plan.id }}';
+    let currentSubjectId = '';
 
-        function populateSelectOptions(selectEl, source, defaultLabel) {
-            selectEl.replaceChildren();
-            if (!source) {
-                if (defaultLabel) {
-                    const defaultOpt = document.createElement('option');
-                    defaultOpt.value = '';
-                    defaultOpt.textContent = defaultLabel;
-                    selectEl.appendChild(defaultOpt);
-                }
-                return;
+    function populateSelectOptions(selectEl, source, defaultLabel) {
+        selectEl.replaceChildren();
+        if (!source) {
+            if (defaultLabel) {
+                const defaultOpt = document.createElement('option');
+                defaultOpt.value = '';
+                defaultOpt.textContent = defaultLabel;
+                selectEl.appendChild(defaultOpt);
             }
-            let options;
-            if (typeof source === 'string') {
-                const doc = new DOMParser().parseFromString(source, 'text/html');
-                options = doc.querySelectorAll('option');
-            } else if (source.querySelectorAll) {
-                options = source.querySelectorAll('option');
+            return;
+        }
+        let options;
+        if (typeof source === 'string') {
+            const doc = new DOMParser().parseFromString(source, 'text/html');
+            options = doc.querySelectorAll('option');
+        } else if (source.querySelectorAll) {
+            options = source.querySelectorAll('option');
+        } else {
+            return;
+        }
+        options.forEach(opt => {
+            const newOpt = document.createElement('option');
+            newOpt.value = opt.value;
+            newOpt.textContent = opt.textContent;
+            if (opt.hasAttribute('data-videos')) {
+                newOpt.setAttribute('data-videos', opt.getAttribute('data-videos'));
+            }
+            if (opt.hasAttribute('data-tests')) {
+                newOpt.setAttribute('data-tests', opt.getAttribute('data-tests'));
+            }
+            if (opt.selected) newOpt.selected = true;
+            selectEl.appendChild(newOpt);
+        });
+    }
+
+    function setSafeEstimate(containerId, htmlString) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.replaceChildren();
+        if (!htmlString) return;
+
+        const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+        const scripts = doc.querySelectorAll('script');
+        scripts.forEach(s => {
+            const text = s.textContent || '';
+            const durMatch = text.match(/(?:video|test)-duration-input'\)\.value\s*=\s*'([0-9]+(?:\.[0-9]+)?)'/);
+            const estMatch = text.match(/estimated-duration-input'\)\.value\s*=\s*'(\d+)'/);
+            if (durMatch || estMatch) {
+                const isVideo = containerId === 'video-estimate-container';
+                const prefix = isVideo ? 'video' : 'test';
+                const dur = document.getElementById(`${prefix}-duration-input`);
+                const isEst = document.getElementById(`${prefix}-is-estimated-input`);
+                const estDur = document.getElementById(`${prefix}-estimated-duration-input`);
+                if (dur) {
+                    dur.value = durMatch
+                        ? durMatch[1]
+                        : String(Math.round((Number(estMatch[1]) / 60) * 100) / 100);
+                }
+                if (isEst) isEst.value = 'true';
+                if (estDur && estMatch) estDur.value = estMatch[1];
+            }
+        });
+
+        Array.from(doc.body.children).forEach(child => {
+            if (child.tagName.toLowerCase() !== 'script') {
+                container.appendChild(document.importNode(child, true));
+            }
+        });
+    }
+
+    function openAddTaskModal(isoDate, subjectId, subjectName, dateFormatted) {
+        currentSubjectId = subjectId;
+        document.getElementById('modal-title').textContent = vt('js_add_task_prefix') + subjectName;
+        document.getElementById('modal-subtitle').textContent = (dateFormatted || '').replace(/&bull;/g, '•');
+
+        document.getElementById('video-scheduled-date').value = isoDate;
+        document.getElementById('video-subject-id').value = subjectId;
+
+        document.getElementById('test-scheduled-date').value = isoDate;
+        document.getElementById('test-subject-id').value = subjectId;
+
+        document.getElementById('custom-scheduled-date').value = isoDate;
+        document.getElementById('custom-subject-id').value = subjectId;
+
+        // Load books for this subject via fetch
+        fetch(`/tutor/plans/${currentPlanId}/options/resources/${subjectId}`)
+            .then(r => r.text())
+            .then(html => {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                populateSelectOptions(document.getElementById('book-select'), doc.querySelector('#book-options-container'));
+            });
+
+        // Reset estimate containers and duration inputs
+        document.getElementById('video-estimate-container').replaceChildren();
+        document.getElementById('test-estimate-container').replaceChildren();
+        document.getElementById('video-duration-input').value = '';
+        document.getElementById('test-duration-input').value = '';
+
+        document.getElementById('add-task-modal').classList.remove('hidden');
+    }
+
+    function closeAddTaskModal() {
+        document.getElementById('add-task-modal').classList.add('hidden');
+    }
+
+    function openEditModal() {
+        document.getElementById('edit-task-modal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+        document.getElementById('edit-task-modal').classList.add('hidden');
+    }
+
+    function switchTaskTab(tab) {
+        const tabs = ['video', 'test', 'custom'];
+        tabs.forEach(t => {
+            const form = document.getElementById('form-' + t);
+            const btn = document.getElementById('tab-btn-' + t);
+            if (t === tab.toLowerCase()) {
+                form.classList.remove('hidden');
+                btn.className = 'flex-1 min-h-[40px] py-2 rounded-lg text-center transition bg-white text-indigo-700 shadow-xs flex items-center justify-center gap-1 font-bold';
             } else {
-                return;
-            }
-            options.forEach(opt => {
-                const newOpt = document.createElement('option');
-                newOpt.value = opt.value;
-                newOpt.textContent = opt.textContent;
-                if (opt.hasAttribute('data-videos')) {
-                    newOpt.setAttribute('data-videos', opt.getAttribute('data-videos'));
-                }
-                if (opt.hasAttribute('data-tests')) {
-                    newOpt.setAttribute('data-tests', opt.getAttribute('data-tests'));
-                }
-                if (opt.selected) newOpt.selected = true;
-                selectEl.appendChild(newOpt);
-            });
-        }
-
-        function setSafeEstimate(containerId, htmlString) {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            container.replaceChildren();
-            if (!htmlString) return;
-
-            const doc = new DOMParser().parseFromString(htmlString, 'text/html');
-            const scripts = doc.querySelectorAll('script');
-            scripts.forEach(s => {
-                const text = s.textContent || '';
-                const durMatch = text.match(/(?:video|test)-duration-input'\)\.value\s*=\s*'([0-9]+(?:\.[0-9]+)?)'/);
-                const estMatch = text.match(/estimated-duration-input'\)\.value\s*=\s*'(\d+)'/);
-                if (durMatch || estMatch) {
-                    const isVideo = containerId === 'video-estimate-container';
-                    const prefix = isVideo ? 'video' : 'test';
-                    const dur = document.getElementById(`${prefix}-duration-input`);
-                    const isEst = document.getElementById(`${prefix}-is-estimated-input`);
-                    const estDur = document.getElementById(`${prefix}-estimated-duration-input`);
-                    if (dur) {
-                        dur.value = durMatch
-                            ? durMatch[1]
-                            : String(Math.round((Number(estMatch[1]) / 60) * 100) / 100);
-                    }
-                    if (isEst) isEst.value = 'true';
-                    if (estDur && estMatch) estDur.value = estMatch[1];
-                }
-            });
-
-            Array.from(doc.body.children).forEach(child => {
-                if (child.tagName.toLowerCase() !== 'script') {
-                    container.appendChild(document.importNode(child, true));
-                }
-            });
-        }
-
-        function openAddTaskModal(isoDate, subjectId, subjectName, dateFormatted) {
-            currentSubjectId = subjectId;
-            document.getElementById('modal-title').textContent = vt('js_add_task_prefix') + subjectName;
-            document.getElementById('modal-subtitle').textContent = (dateFormatted || '').replace(/&bull;/g, '•');
-
-            document.getElementById('video-scheduled-date').value = isoDate;
-            document.getElementById('video-subject-id').value = subjectId;
-
-            document.getElementById('test-scheduled-date').value = isoDate;
-            document.getElementById('test-subject-id').value = subjectId;
-
-            document.getElementById('custom-scheduled-date').value = isoDate;
-            document.getElementById('custom-subject-id').value = subjectId;
-
-            // Load books for this subject via fetch
-            fetch(`/tutor/plans/${currentPlanId}/options/resources/${subjectId}`)
-                .then(r => r.text())
-                .then(html => {
-                    const doc = new DOMParser().parseFromString(html, 'text/html');
-                    populateSelectOptions(document.getElementById('book-select'), doc.querySelector('#book-options-container'));
-                });
-
-            // Reset estimate containers and duration inputs
-            document.getElementById('video-estimate-container').replaceChildren();
-            document.getElementById('test-estimate-container').replaceChildren();
-            document.getElementById('video-duration-input').value = '';
-            document.getElementById('test-duration-input').value = '';
-
-            document.getElementById('add-task-modal').classList.remove('hidden');
-        }
-
-        function closeAddTaskModal() {
-            document.getElementById('add-task-modal').classList.add('hidden');
-        }
-
-        function openEditModal() {
-            document.getElementById('edit-task-modal').classList.remove('hidden');
-        }
-
-        function closeEditModal() {
-            document.getElementById('edit-task-modal').classList.add('hidden');
-        }
-
-        function switchTaskTab(tab) {
-            const tabs = ['video', 'test', 'custom'];
-            tabs.forEach(t => {
-                const form = document.getElementById('form-' + t);
-                const btn = document.getElementById('tab-btn-' + t);
-                if (t === tab.toLowerCase()) {
-                    form.classList.remove('hidden');
-                    btn.className = 'flex-1 min-h-[40px] py-2 rounded-lg text-center transition bg-white text-indigo-700 shadow-xs flex items-center justify-center gap-1 font-bold';
-                } else {
-                    form.classList.add('hidden');
-                    btn.className = 'flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1 font-bold';
-                }
-            });
-        }
-
-        function fetchCourseChapters(courseId) {
-            if (!courseId) {
-                populateSelectOptions(document.getElementById('course-chapter-select'), null, vt('js_select_chapter_opt'));
-                return;
-            }
-            fetch(`/tutor/plans/${currentPlanId}/options/course-chapters/${courseId}`)
-                .then(r => r.text())
-                .then(html => {
-                    populateSelectOptions(document.getElementById('course-chapter-select'), html);
-                    recalcVideoEstimate();
-                });
-        }
-
-        function fetchBookChapters(bookId) {
-            if (!bookId) {
-                populateSelectOptions(document.getElementById('book-chapter-select'), null, vt('js_select_chapter_opt'));
-                return;
-            }
-            fetch(`/tutor/plans/${currentPlanId}/options/book-chapters/${bookId}`)
-                .then(r => r.text())
-                .then(html => {
-                    populateSelectOptions(document.getElementById('book-chapter-select'), html);
-                    recalcTestEstimate();
-                });
-        }
-
-        function recalcVideoEstimate() {
-            const courseId = document.getElementById('course-select').value;
-            const startNum = parseInt(document.getElementById('video-start-num').value) || 1;
-            const endNum = parseInt(document.getElementById('video-end-num').value) || 1;
-            const videoCount = Math.max(1, endNum - startNum + 1);
-
-            if (!courseId) return;
-            fetch(`/tutor/plans/${currentPlanId}/estimate-video?course_id=${courseId}&video_count=${videoCount}`)
-                .then(r => r.text())
-                .then(html => {
-                    setSafeEstimate('video-estimate-container', html);
-                });
-        }
-
-        function recalcTestEstimate() {
-            const bookId = document.getElementById('book-select').value;
-            const chapterId = document.getElementById('book-chapter-select').value;
-            const testCount = parseInt(document.getElementById('test-count-input').value) || 0;
-            const confirmInput = document.getElementById('test-confirm-exceed-input');
-            if (confirmInput) confirmInput.value = 'false';
-
-            if (!bookId || testCount < 1) return;
-            const qs = new URLSearchParams({
-                book_id: bookId,
-                test_count: String(testCount),
-            });
-            if (chapterId) qs.set('book_chapter_id', chapterId);
-            fetch(`/tutor/plans/${currentPlanId}/estimate-test?${qs.toString()}`)
-                .then(r => r.text())
-                .then(html => {
-                    setSafeEstimate('test-estimate-container', html);
-                });
-        }
-
-        function confirmExceedRemainingTests() {
-            const confirmInput = document.getElementById('test-confirm-exceed-input');
-            const testForm = document.getElementById('form-test');
-            if (confirmInput) confirmInput.value = 'true';
-            if (testForm) testForm.submit();
-        }
-
-        document.addEventListener('submit', (e) => {
-            if (e.target && e.target.id === 'form-test') {
-                const confirmBtn = document.getElementById('btn-confirm-exceed-tests');
-                const confirmInput = document.getElementById('test-confirm-exceed-input');
-                if (confirmBtn && (!confirmInput || confirmInput.value !== 'true')) {
-                    e.preventDefault();
-                    confirmBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    confirmBtn.focus();
-                }
+                form.classList.add('hidden');
+                btn.className = 'flex-1 min-h-[40px] py-2 rounded-lg text-center transition hover:text-slate-900 flex items-center justify-center gap-1 font-bold';
             }
         });
+    }
 
-        document.addEventListener('click', (e) => {
-            const addTaskBtn = e.target.closest('.add-task-btn');
-            if (addTaskBtn) {
-                openAddTaskModal(
-                    addTaskBtn.dataset.isoDate,
-                    addTaskBtn.dataset.subjectId,
-                    addTaskBtn.dataset.subjectName,
-                    addTaskBtn.dataset.dateFormatted
-                );
-                return;
-            }
-            const confirmBtn = e.target.closest('button[data-confirm]');
-            if (confirmBtn && confirmBtn.type === 'submit') {
-                if (!confirm(confirmBtn.dataset.confirm)) {
-                    e.preventDefault();
-                }
-                return;
-            }
+    function fetchCourseChapters(courseId) {
+        if (!courseId) {
+            populateSelectOptions(document.getElementById('course-chapter-select'), null, vt('js_select_chapter_opt'));
+            return;
+        }
+        fetch(`/tutor/plans/${currentPlanId}/options/course-chapters/${courseId}`)
+            .then(r => r.text())
+            .then(html => {
+                populateSelectOptions(document.getElementById('course-chapter-select'), html);
+                recalcVideoEstimate();
+            });
+    }
+
+    function fetchBookChapters(bookId) {
+        if (!bookId) {
+            populateSelectOptions(document.getElementById('book-chapter-select'), null, vt('js_select_chapter_opt'));
+            return;
+        }
+        fetch(`/tutor/plans/${currentPlanId}/options/book-chapters/${bookId}`)
+            .then(r => r.text())
+            .then(html => {
+                populateSelectOptions(document.getElementById('book-chapter-select'), html);
+                recalcTestEstimate();
+            });
+    }
+
+    function recalcVideoEstimate() {
+        const courseId = document.getElementById('course-select').value;
+        const startNum = parseInt(document.getElementById('video-start-num').value) || 1;
+        const endNum = parseInt(document.getElementById('video-end-num').value) || 1;
+        const videoCount = Math.max(1, endNum - startNum + 1);
+
+        if (!courseId) return;
+        fetch(`/tutor/plans/${currentPlanId}/estimate-video?course_id=${courseId}&video_count=${videoCount}`)
+            .then(r => r.text())
+            .then(html => {
+                setSafeEstimate('video-estimate-container', html);
+            });
+    }
+
+    function recalcTestEstimate() {
+        const bookId = document.getElementById('book-select').value;
+        const chapterId = document.getElementById('book-chapter-select').value;
+        const testCount = parseInt(document.getElementById('test-count-input').value) || 0;
+        const confirmInput = document.getElementById('test-confirm-exceed-input');
+        if (confirmInput) confirmInput.value = 'false';
+
+        if (!bookId || testCount < 1) return;
+        const qs = new URLSearchParams({
+            book_id: bookId,
+            test_count: String(testCount),
         });
-    </script>
+        if (chapterId) qs.set('book_chapter_id', chapterId);
+        fetch(`/tutor/plans/${currentPlanId}/estimate-test?${qs.toString()}`)
+            .then(r => r.text())
+            .then(html => {
+                setSafeEstimate('test-estimate-container', html);
+            });
+    }
+
+    function confirmExceedRemainingTests() {
+        const confirmInput = document.getElementById('test-confirm-exceed-input');
+        const testForm = document.getElementById('form-test');
+        if (confirmInput) confirmInput.value = 'true';
+        if (testForm) testForm.submit();
+    }
+
+    document.addEventListener('submit', (e) => {
+        if (e.target && e.target.id === 'form-test') {
+            const confirmBtn = document.getElementById('btn-confirm-exceed-tests');
+            const confirmInput = document.getElementById('test-confirm-exceed-input');
+            if (confirmBtn && (!confirmInput || confirmInput.value !== 'true')) {
+                e.preventDefault();
+                confirmBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                confirmBtn.focus();
+            }
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        const addTaskBtn = e.target.closest('.add-task-btn');
+        if (addTaskBtn) {
+            openAddTaskModal(
+                addTaskBtn.dataset.isoDate,
+                addTaskBtn.dataset.subjectId,
+                addTaskBtn.dataset.subjectName,
+                addTaskBtn.dataset.dateFormatted
+            );
+            return;
+        }
+        const confirmBtn = e.target.closest('button[data-confirm]');
+        if (confirmBtn && confirmBtn.type === 'submit') {
+            if (!confirm(confirmBtn.dataset.confirm)) {
+                e.preventDefault();
+            }
+            return;
+        }
+    });
+</script>
 {% endblock %}
 
 {% block modals %}
 <!-- Add Task Modal (Optimized for Mobile & iPad) -->
-<div id="add-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4">
+<div id="add-task-modal"
+    class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4">
     <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
-        <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div
+            class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
             <div>
-                <h3 class="text-base sm:text-lg font-black text-slate-900" id="modal-title">{{ _('add_study_task_title') }}</h3>
+                <h3 class="text-base sm:text-lg font-black text-slate-900" id="modal-title">{{ _('add_study_task_title')
+                    }}</h3>
                 <p class="text-xs text-slate-500 mt-0.5" id="modal-subtitle">{{ _('add_study_task_subtitle') }}</p>
             </div>
-            <button type="button" onclick="closeAddTaskModal()" class="text-slate-400 hover:text-slate-600 text-2xl p-1 rounded-lg leading-none min-h-[44px] min-w-[44px] flex items-center justify-center">&times;</button>
+            <button type="button" onclick="closeAddTaskModal()"
+                class="text-slate-400 hover:text-slate-600 text-2xl p-1 rounded-lg leading-none min-h-[44px] min-w-[44px] flex items-center justify-center">&times;</button>
         </div>
 
         <!-- Task Type Tabs -->
@@ -492,7 +537,8 @@
         <div class="p-4 sm:p-6">
             <!-- FORM 1: VIDEO ASSIGNMENT -->
             <form id="form-video" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4">
-                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="csrf_token"
+                    value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="task_type" value="VIDEO">
                 <input type="hidden" name="scheduled_date" id="video-scheduled-date">
                 <input type="hidden" name="subject_id" id="video-subject-id">
@@ -500,14 +546,15 @@
                 <input type="hidden" name="estimated_duration_minutes" id="video-estimated-duration-input" value="">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task Title') }}</label>
-                    <input type="text" name="title"
-                        placeholder="{{ _('custom_task_example') }}"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task
+                        Title') }}</label>
+                    <input type="text" name="title" placeholder="{{ _('custom_task_example') }}"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-indigo-500 focus:border-indigo-500">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ 'تعداد ویدیو' if is_rtl() else 'Video Count' }}</label>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ 'تعداد ویدیو'
+                        if is_rtl() else 'Video Count' }}</label>
                     <input type="number" name="video_count" id="video-count-input" min="1" value="1" required dir="ltr"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
                 </div>
@@ -515,9 +562,10 @@
                 <div id="video-estimate-container"></div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
-                    <input type="number" name="recommended_duration_hours" id="video-duration-input" min="0.05" step="any" required dir="ltr"
-                        placeholder="1"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{
+                        _('Recommended Duration (Hours)') }}</label>
+                    <input type="number" name="recommended_duration_hours" id="video-duration-input" min="0.05"
+                        step="any" required dir="ltr" placeholder="1"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 text-start">
                 </div>
 
@@ -529,7 +577,8 @@
 
             <!-- FORM 2: BOOK / TEST ASSIGNMENT -->
             <form id="form-test" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
-                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="csrf_token"
+                    value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="task_type" value="TEST">
                 <input type="hidden" name="scheduled_date" id="test-scheduled-date">
                 <input type="hidden" name="subject_id" id="test-subject-id">
@@ -538,25 +587,26 @@
                 <input type="hidden" name="confirm_exceed_remaining" id="test-confirm-exceed-input" value="false">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Book') }}</label>
-                    <select name="book_id" id="book-select" required
-                        onchange="fetchBookChapters(this.value)"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Book')
+                        }}</label>
+                    <select name="book_id" id="book-select" required onchange="fetchBookChapters(this.value)"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
                         <option value="">{{ _('js_select_book_opt') }}</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter') }}</label>
-                    <select name="book_chapter_id" id="book-chapter-select" required
-                        onchange="recalcTestEstimate()"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Chapter')
+                        }}</label>
+                    <select name="book_chapter_id" id="book-chapter-select" required onchange="recalcTestEstimate()"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-amber-500 focus:border-amber-500 font-medium bg-white">
                         <option value="">{{ _('js_select_chapter_opt') }}</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Test Count') }}</label>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Test
+                        Count') }}</label>
                     <input type="number" name="test_count" id="test-count-input" min="1" value="10" required dir="ltr"
                         oninput="recalcTestEstimate()"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
@@ -565,9 +615,10 @@
                 <div id="test-estimate-container"></div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
-                    <input type="number" name="recommended_duration_hours" id="test-duration-input" min="0.05" step="any" required dir="ltr"
-                        placeholder="1.5"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{
+                        _('Recommended Duration (Hours)') }}</label>
+                    <input type="number" name="recommended_duration_hours" id="test-duration-input" min="0.05"
+                        step="any" required dir="ltr" placeholder="1.5"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-amber-500 focus:border-amber-500 text-start">
                 </div>
 
@@ -578,21 +629,24 @@
             </form>
 
             <!-- FORM 3: CUSTOM ASSIGNMENT -->
-            <form id="form-custom" method="POST" action="/tutor/plans/{{ plan.id }}/assignments" class="space-y-4 hidden">
-                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <form id="form-custom" method="POST" action="/tutor/plans/{{ plan.id }}/assignments"
+                class="space-y-4 hidden">
+                <input type="hidden" name="csrf_token"
+                    value="{{ current_session.csrf_token if current_session else '' }}">
                 <input type="hidden" name="task_type" value="CUSTOM">
                 <input type="hidden" name="scheduled_date" id="custom-scheduled-date">
                 <input type="hidden" name="subject_id" id="custom-subject-id">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task Title') }}</label>
-                    <input type="text" name="title" required
-                        placeholder="{{ _('custom_task_example') }}"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Task
+                        Title') }}</label>
+                    <input type="text" name="title" required placeholder="{{ _('custom_task_example') }}"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-purple-500 focus:border-purple-500">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Recommended Duration (Hours)') }}</label>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{
+                        _('Recommended Duration (Hours)') }}</label>
                     <input type="number" name="recommended_duration_hours" min="0.05" step="any" required dir="ltr"
                         placeholder="0.75"
                         class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:ring-purple-500 focus:border-purple-500 text-start">
@@ -600,9 +654,9 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{ _('Description / Notes (Optional)') }}</label>
-                    <textarea name="description" rows="2"
-                        placeholder="{{ _('custom_notes_example') }}"
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">{{
+                        _('Description / Notes (Optional)') }}</label>
+                    <textarea name="description" rows="2" placeholder="{{ _('custom_notes_example') }}"
                         class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-purple-500 focus:border-purple-500 bidi-auto"></textarea>
                 </div>
 
@@ -616,8 +670,10 @@
 </div>
 
 <!-- Edit Task Modal Container -->
-<div id="edit-task-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
-    <div id="edit-modal-content" class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+<div id="edit-task-modal"
+    class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div id="edit-modal-content"
+        class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
         <!-- Loaded dynamically via HTMX -->
     </div>
 </div>
