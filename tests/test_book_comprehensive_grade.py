@@ -96,6 +96,7 @@ def test_comprehensive_book_assignable_to_10_11_12_and_renders_label_only(
     resp_create = client.get("/tutor/books/create")
     assert resp_create.status_code == 200
     assert 'value="جامع"' in resp_create.text
+    assert 'value="Konkur"' not in resp_create.text
 
     resp_list = client.get("/tutor/books")
     assert resp_list.status_code == 200
