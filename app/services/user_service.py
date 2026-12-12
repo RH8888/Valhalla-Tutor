@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import List, Optional
 from sqlalchemy.orm import Session
@@ -34,6 +35,20 @@ def get_student_by_id(db: Session, student_id: uuid.UUID) -> Optional[User]:
     )
 
 
+def validate_password_strength(password: str) -> None:
+    """Enforce minimum password security requirements across user creation and resets."""
+    if not password or len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if len(password) > 128:
+        raise ValueError("Password must be at most 128 characters long.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must contain at least one uppercase letter.")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must contain at least one lowercase letter.")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        raise ValueError("Password must contain at least one symbol.")
+
+
 def create_student(
     db: Session,
     username: str,
@@ -44,6 +59,7 @@ def create_student(
     grade: Optional[str] = None,
 ) -> User:
     """Create a new student account with Argon2id hashed password."""
+    validate_password_strength(password)
     clean_username = username.strip().lower()
     clean_email = email.strip().lower() if email and email.strip() else None
     clean_grade = str(grade).strip() if grade else None
@@ -91,6 +107,7 @@ def reset_student_password(
     db: Session, student_id: uuid.UUID, new_password: str
 ) -> User:
     """Reset student password and revoke all existing sessions."""
+    validate_password_strength(new_password)
     student = get_student_by_id(db, student_id)
     if not student:
         raise UserNotFoundError("Student not found.")
@@ -132,10 +149,7 @@ def change_user_password(
     """Verify current password, validate and update to new password, and revoke other sessions."""
     if not current_password or not verify_password(current_password, user.hashed_password):
         raise ValueError("Current password is incorrect.")
-    if not new_password or len(new_password) < 8:
-        raise ValueError("New password must be at least 8 characters long.")
-    if len(new_password) > 128:
-        raise ValueError("New password must be at most 128 characters long.")
+    validate_password_strength(new_password)
     if new_password != confirm_password:
         raise ValueError("New password and confirmation do not match.")
 
