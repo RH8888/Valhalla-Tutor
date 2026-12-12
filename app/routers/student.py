@@ -2,7 +2,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from urllib.parse import quote
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.core.i18n import get_locale_from_request
 from app.core.security import resolve_safe_prefixed_redirect
 from app.core.templates import templates
 from app.services.plan_export_service import build_plan_export_sheet_data
+from app.services.plan_png_renderer import render_study_plan_png_bytes
 from app.models.plan import PlanAssignment, PlanStatus
 from app.models.session import UserSession
 from app.models.user import User
@@ -210,10 +211,19 @@ def export_student_active_plan_sheet(
     if not sheet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active study plan not found")
     clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
-    tpl_name = "export/study_plan_png.html" if clean_fmt == "png" else "export/study_plan_sheet.html"
+    if clean_fmt == "png":
+        png_bytes = render_study_plan_png_bytes(sheet)
+        raw_name = f"{sheet['student']['full_name']}-{sheet['plan']['title']}.png"
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"study_plan.png\"; filename*=UTF-8''{quote(raw_name)}"
+            },
+        )
     return templates.TemplateResponse(
         request=request,
-        name=tpl_name,
+        name="export/study_plan_sheet.html",
         context={"sheet": sheet, "export_format": clean_fmt},
     )
 
@@ -336,10 +346,19 @@ def export_student_plan_detail_sheet(
     if not sheet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
     clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
-    tpl_name = "export/study_plan_png.html" if clean_fmt == "png" else "export/study_plan_sheet.html"
+    if clean_fmt == "png":
+        png_bytes = render_study_plan_png_bytes(sheet)
+        raw_name = f"{sheet['student']['full_name']}-{sheet['plan']['title']}.png"
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"study_plan.png\"; filename*=UTF-8''{quote(raw_name)}"
+            },
+        )
     return templates.TemplateResponse(
         request=request,
-        name=tpl_name,
+        name="export/study_plan_sheet.html",
         context={"sheet": sheet, "export_format": clean_fmt},
     )
 

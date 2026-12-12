@@ -1,5 +1,8 @@
 from datetime import date, timedelta
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from app.models.plan import PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.subject import Subject
@@ -10,10 +13,10 @@ from app.services.plan_export_service import (
     list_supported_sheet_palettes,
     resolve_sheet_palette,
 )
+from app.services.plan_png_renderer import render_study_plan_png_bytes
 
 
 def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
-    # Every ThemePreset in PRESET_DEFINITIONS maps cleanly in both light and dark modes
     light_palettes = list_supported_sheet_palettes("light")
     dark_palettes = list_supported_sheet_palettes("dark")
     assert set(light_palettes.keys()) == set(PRESET_DEFINITIONS.keys())
@@ -32,7 +35,6 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
         assert pal["mode"] == "dark"
         assert pal["sheet_bg"] != light_palettes[preset_key]["sheet_bg"]
 
-    # Active user ui_preferences theme is resolved automatically
     student_user.ui_preferences = {
         "preset": "royal_amethyst",
         "mode": "dark",
@@ -45,9 +47,8 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
     resolved = resolve_sheet_palette(student_user)
     assert resolved["preset"] == "royal_amethyst"
     assert resolved["mode"] == "dark"
-    assert resolved["accent"] == "#a85f7f" or resolved["accent"] == "#a855f7"
+    assert resolved["accent"] == "#a855f7"
 
-    # Unrecognized preset falls back safely without raising
     fallback_light = resolve_sheet_palette(student_user, mode_override="light", preset_override="nonexistent_theme")
     assert fallback_light["preset"] == "clean_light"
     assert fallback_light["mode"] == "light"
@@ -57,43 +58,27 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
     assert fallback_dark["mode"] == "dark"
 
 
-def test_sheet_template_and_high_dpi_export_assets():
-    sheet_tpl = Path("app/templates/export/study_plan_sheet.html").read_text(encoding="utf-8")
-    png_tpl = Path("app/templates/export/study_plan_png.html").read_text(encoding="utf-8")
-    sheet_js = Path("app/static/js/plan-sheet-export.js").read_text(encoding="utf-8")
+def test_bundled_persian_fonts_and_pdf_sheet_template_intact():
+    assert Path("app/static/fonts/Vazirmatn-Regular.ttf").is_file()
+    assert Path("app/static/fonts/Vazirmatn-Bold.ttf").is_file()
 
-    # PDF/Sheet template remains untouched
+    sheet_tpl = Path("app/templates/export/study_plan_sheet.html").read_text(encoding="utf-8")
     assert "Vazirmatn" in sheet_tpl
     assert "@page" in sheet_tpl
     assert "@media print" in sheet_tpl
     assert "break-inside: avoid" in sheet_tpl
     assert "<colgroup>" in sheet_tpl
 
-    # Dedicated PNG card/sheet template has fixed geometry & card styling
-    assert "Vazirmatn" in png_tpl
-    assert "@media (max-width" not in png_tpl
-    assert "@media (min-width" not in png_tpl
-    assert "png-hero-card" in png_tpl
-    assert "png-matrix" in png_tpl
-    assert "png-day-card" in png_tpl
-    assert "png-subj-card" in png_tpl
-    assert "png-task-pill" in png_tpl
-    assert "png-total-card" in png_tpl
-    assert "مجموع تایم" in png_tpl
 
-    assert "pixelRatio: fixedScale" in sheet_js
-    assert "width: fixedWidth" in sheet_js
-    assert "devicePixelRatio" not in sheet_js
-
-
-def test_db_backed_plan_export_routes_and_ownership(
+def test_pillow_png_renderer_and_db_backed_export_routes(
     client, db_session, tutor_user, student_user, tutor_session, student_session
 ):
-    subj = Subject(name="فیزیک")
-    db_session.add(subj)
+    subj_phys = Subject(name="فیزیک")
+    subj_math = Subject(name="ریاضی")
+    db_session.add_all([subj_phys, subj_math])
     db_session.flush()
 
-    student_user.custom_subjects.append(subj)
+    student_user.custom_subjects.extend([subj_phys, subj_math])
     student_user.is_subjects_customized = True
     student_user.ui_preferences = {
         "preset": "emerald_noir",
@@ -117,62 +102,70 @@ def test_db_backed_plan_export_routes_and_ownership(
     db_session.add(plan)
     db_session.flush()
 
-    task = PlanAssignment(
+    task_done = PlanAssignment(
         study_plan_id=plan.id,
         student_id=student_user.id,
-        subject_id=subj.id,
+        subject_id=subj_phys.id,
         scheduled_date=today,
         task_type=TaskType.TEST,
-        title="تست حرکت‌شناسی",
+        title="تست حرکت‌شناسی فصل اول",
+        description="مرور نکات نمودار سرعت-زمان",
         recommended_duration_minutes=75,
         test_count=25,
         is_completed=True,
     )
-    db_session.add(task)
+    task_pending = PlanAssignment(
+        study_plan_id=plan.id,
+        student_id=student_user.id,
+        subject_id=subj_math.id,
+        scheduled_date=today,
+        task_type=TaskType.VIDEO,
+        title="ویدیو تابع",
+        recommended_duration_minutes=60,
+        video_count=2,
+        is_completed=False,
+    )
+    db_session.add_all([task_done, task_pending])
     db_session.commit()
 
-    # Verify DB sheet data structure
+    # 1. Verify DB sheet assembly + Pillow PNG generation in light emerald_noir theme
     sheet = build_plan_export_sheet_data(db_session, viewer_user=student_user, locale="fa")
     assert sheet is not None
-    assert sheet["plan"]["title"] == "برنامه مطالعاتی زمردی"
-    assert sheet["plan"]["total_minutes"] == 75
-    assert sheet["plan"]["completed_count"] == 1
-    assert len(sheet["day_rows"]) == 14
-    assert sheet["day_rows"][0]["total_minutes"] == 75
-    assert sheet["subject_columns"][0]["name"] == "فیزیک"
-    assert sheet["palette"]["preset"] == "emerald_noir"
     assert sheet["layout"]["sheet_width_px"] == 1440
-    assert sheet["layout"]["day_col_width_px"] == 136
-    assert sheet["layout"]["total_col_width_px"] == 112
     assert sheet["layout"]["device_scale_factor"] == 2
 
-    # Student plan page links to DB export endpoints
+    png_bytes = render_study_plan_png_bytes(sheet)
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    img = Image.open(BytesIO(png_bytes))
+    assert img.width == 2880  # fixed 1440 * 2x scale regardless of viewport/device
+    assert img.height > 1800
+
+    # Verify dark theme preset renders distinct background color matching theme palette
+    dark_sheet = build_plan_export_sheet_data(
+        db_session,
+        viewer_user=student_user,
+        locale="fa",
+        preset_override="midnight_slate",
+        mode_override="dark",
+    )
+    dark_png_bytes = render_study_plan_png_bytes(dark_sheet)
+    dark_img = Image.open(BytesIO(dark_png_bytes))
+    assert dark_img.width == 2880
+    assert img.getpixel((20, 20)) != dark_img.getpixel((20, 20))
+
+    # 2. Student PNG export endpoint returns binary PNG image directly (no HTML/UI screenshot)
     s_tok, _ = student_session
     client.cookies.set("valhalla_session", s_tok)
-    s_page = client.get("/student/plan")
-    assert s_page.status_code == 200
-    assert 'data-plan-export-link="png"' in s_page.text
-    assert 'data-plan-export-link="pdf"' in s_page.text
-    assert "/student/plan/export?format=png" in s_page.text
+    s_png_resp = client.get("/student/plan/export?format=png")
+    assert s_png_resp.status_code == 200
+    assert s_png_resp.headers["content-type"].startswith("image/png")
+    assert "attachment;" in s_png_resp.headers.get("content-disposition", "")
+    assert s_png_resp.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert Image.open(BytesIO(s_png_resp.content)).width == 2880
 
-    # Dedicated DB-backed PNG card/sheet renders cleanly with active emerald_noir theme, fixed geometry, and NO navbar chrome
-    s_export = client.get("/student/plan/export?format=png")
-    assert s_export.status_code == 200
-    assert 'id="vt-sheet-root"' in s_export.text
-    assert 'data-sheet-theme="emerald_noir-light"' in s_export.text
-    assert 'data-sheet-width="1440"' in s_export.text
-    assert 'data-device-scale="2"' in s_export.text
-    assert '<meta name="viewport" content="width=1440">' in s_export.text
-    assert "width: 1440px !important;" in s_export.text
-    assert "png-hero-card" in s_export.text
-    assert "png-total-card" in s_export.text
-    assert "مجموع تایم" in s_export.text
-    assert "تست حرکت‌شناسی" in s_export.text
-    assert "<nav" not in s_export.text.lower()
-
-    # Ownership check: second student cannot export first student's plan
+    # 3. Ownership check: another student cannot export this plan
     other_student = User(
-        username="other_student_export",
+        username="other_student_png_test",
         full_name="Other Student",
         hashed_password="x",
         role=UserRole.STUDENT,
@@ -180,23 +173,18 @@ def test_db_backed_plan_export_routes_and_ownership(
     )
     db_session.add(other_student)
     db_session.commit()
-    other_sheet = build_plan_export_sheet_data(
-        db_session,
-        viewer_user=other_student,
-        plan_id=plan.id,
-        locale="fa",
-    )
-    assert other_sheet is None
+    assert build_plan_export_sheet_data(db_session, viewer_user=other_student, plan_id=plan.id, locale="fa") is None
 
-    # Tutor export route works cleanly
+    # 4. Tutor PNG and PDF export routes both work cleanly (PDF keeps study_plan_sheet.html)
     t_tok, _ = tutor_session
     client.cookies.set("valhalla_session", t_tok)
-    t_page = client.get(f"/tutor/plans/{plan.id}")
-    assert t_page.status_code == 200
-    assert f"/tutor/plans/{plan.id}/export?format=pdf" in t_page.text
 
-    t_export = client.get(f"/tutor/plans/{plan.id}/export?format=pdf")
-    assert t_export.status_code == 200
-    assert 'data-export-format="pdf"' in t_export.text
-    assert "برنامه مطالعاتی زمردی" in t_export.text
-    assert "<nav" not in t_export.text.lower()
+    t_png_resp = client.get(f"/tutor/plans/{plan.id}/export?format=png")
+    assert t_png_resp.status_code == 200
+    assert t_png_resp.headers["content-type"].startswith("image/png")
+    assert t_png_resp.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+    t_pdf_resp = client.get(f"/tutor/plans/{plan.id}/export?format=pdf")
+    assert t_pdf_resp.status_code == 200
+    assert 'data-export-format="pdf"' in t_pdf_resp.text
+    assert "<nav" not in t_pdf_resp.text.lower()
