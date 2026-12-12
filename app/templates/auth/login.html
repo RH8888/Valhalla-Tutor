@@ -7,7 +7,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ current_session.csrf_token if current_session else '' }}">
   <meta name="color-scheme" content="light dark">
-  <title>{{ 'ورود به سامانه آموزش وال‌هالا | Valhalla Education' if rtl else 'Sign In — Valhalla Education System' }}</title>
+  <title>{{ 'والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Sign In — Valhalla Tutor' }}</title>
+  <meta name="description" content="{{ 'والهالا توتور (Valhalla Tutor) — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون، مشاوره کنکور و پیگیری پیشرفت تحصیلی دانش‌آموزان.' if rtl else 'Valhalla Tutor — Smart study planning, exam analysis, and academic progress tracking platform.' }}">
+  <meta name="keywords" content="{{ 'والهالا توتور, وال‌هالا توتور, سامانه وال‌هالا, Valhalla Tutor, برنامه‌ریزی درسی, تحلیل آزمون, مشاوره کنکور' if rtl else 'Valhalla Tutor, study planner, exam analysis, academic tracking' }}">
+  <link rel="canonical" href="{{ request.url_for('get_login_page') }}">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="{{ 'fa_IR' if rtl else 'en_US' }}">
+  <meta property="og:site_name" content="{{ 'والهالا توتور | Valhalla Tutor' if rtl else 'Valhalla Tutor' }}">
+  <meta property="og:title" content="{{ 'والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Valhalla Tutor' }}">
+  <meta property="og:description" content="{{ 'والهالا توتور — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون و پیگیری پیشرفت تحصیلی' if rtl else 'Smart study planning, exam analysis, and academic progress tracking.' }}">
+  <meta property="og:url" content="{{ request.url_for('get_login_page') }}">
 
   <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
   <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />

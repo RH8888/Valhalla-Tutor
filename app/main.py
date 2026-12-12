@@ -724,6 +724,47 @@ def pwa_service_worker():
     return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request):
+    base = str(request.base_url).rstrip("/")
+    body = (
+        "User-agent: *\n"
+        "Allow: /auth/login\n"
+        "Disallow: /student/\n"
+        "Disallow: /tutor/\n"
+        "Disallow: /api/\n"
+        "Disallow: /auth/2fa\n"
+        "Disallow: /auth/logout\n"
+        "Disallow: /health\n"
+        f"Sitemap: {base}/sitemap.xml\n"
+    )
+    return Response(
+        content=body,
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml(request: Request):
+    base = str(request.base_url).rstrip("/")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        "  <url>\n"
+        f"    <loc>{base}/auth/login</loc>\n"
+        "    <changefreq>weekly</changefreq>\n"
+        "    <priority>1.0</priority>\n"
+        "  </url>\n"
+        "</urlset>\n"
+    )
+    return Response(
+        content=xml,
+        media_type="application/xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 # Mount project-root icons/ directory and expose /favicon.ico
 icons_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "icons"))
 if os.path.exists(icons_dir):
@@ -735,6 +776,47 @@ if os.path.exists(icons_dir):
         if os.path.exists(ico_path):
             return FileResponse(ico_path, media_type="image/x-icon")
         return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request):
+    base = str(request.base_url).rstrip("/")
+    body = (
+        "User-agent: *\n"
+        "Allow: /auth/login\n"
+        "Disallow: /student/\n"
+        "Disallow: /tutor/\n"
+        "Disallow: /api/\n"
+        "Disallow: /auth/2fa\n"
+        "Disallow: /auth/logout\n"
+        "Disallow: /health\n"
+        f"Sitemap: {base}/sitemap.xml\n"
+    )
+    return Response(
+        content=body,
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml(request: Request):
+    base = str(request.base_url).rstrip("/")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        "  <url>\n"
+        f"    <loc>{base}/auth/login</loc>\n"
+        "    <changefreq>weekly</changefreq>\n"
+        "    <priority>1.0</priority>\n"
+        "  </url>\n"
+        "</urlset>\n"
+    )
+    return Response(
+        content=xml,
+        media_type="application/xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/set-language", summary="Switch interface language")
