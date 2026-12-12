@@ -108,9 +108,10 @@ def export_tutor_plan_sheet(
     if not sheet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
     clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
+    tpl_name = "export/study_plan_png.html" if clean_fmt == "png" else "export/study_plan_sheet.html"
     return templates.TemplateResponse(
         request=request,
-        name="export/study_plan_sheet.html",
+        name=tpl_name,
         context={"sheet": sheet, "export_format": clean_fmt},
     )
 
@@ -221,9 +222,10 @@ def export_tutor_plan_sheet(
     if not sheet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
     clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
+    tpl_name = "export/study_plan_png.html" if clean_fmt == "png" else "export/study_plan_sheet.html"
     return templates.TemplateResponse(
         request=request,
-        name="export/study_plan_sheet.html",
+        name=tpl_name,
         context={"sheet": sheet, "export_format": clean_fmt},
     )
 

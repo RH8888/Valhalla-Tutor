@@ -59,18 +59,28 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
 
 def test_sheet_template_and_high_dpi_export_assets():
     sheet_tpl = Path("app/templates/export/study_plan_sheet.html").read_text(encoding="utf-8")
+    png_tpl = Path("app/templates/export/study_plan_png.html").read_text(encoding="utf-8")
     sheet_js = Path("app/static/js/plan-sheet-export.js").read_text(encoding="utf-8")
 
+    # PDF/Sheet template remains untouched
     assert "Vazirmatn" in sheet_tpl
     assert "@page" in sheet_tpl
     assert "@media print" in sheet_tpl
-    assert "@media (max-width" not in sheet_tpl
-    assert "@media (min-width" not in sheet_tpl
     assert "break-inside: avoid" in sheet_tpl
     assert "<colgroup>" in sheet_tpl
-    assert "total-head" in sheet_tpl
-    assert "total-cell" in sheet_tpl
-    assert "مجموع تایم" in sheet_tpl
+
+    # Dedicated PNG card/sheet template has fixed geometry & card styling
+    assert "Vazirmatn" in png_tpl
+    assert "@media (max-width" not in png_tpl
+    assert "@media (min-width" not in png_tpl
+    assert "png-hero-card" in png_tpl
+    assert "png-matrix" in png_tpl
+    assert "png-day-card" in png_tpl
+    assert "png-subj-card" in png_tpl
+    assert "png-task-pill" in png_tpl
+    assert "png-total-card" in png_tpl
+    assert "مجموع تایم" in png_tpl
+
     assert "pixelRatio: fixedScale" in sheet_js
     assert "width: fixedWidth" in sheet_js
     assert "devicePixelRatio" not in sheet_js
@@ -145,7 +155,7 @@ def test_db_backed_plan_export_routes_and_ownership(
     assert 'data-plan-export-link="pdf"' in s_page.text
     assert "/student/plan/export?format=png" in s_page.text
 
-    # Dedicated DB-backed export sheet renders cleanly with active emerald_noir theme, fixed geometry, and NO navbar chrome
+    # Dedicated DB-backed PNG card/sheet renders cleanly with active emerald_noir theme, fixed geometry, and NO navbar chrome
     s_export = client.get("/student/plan/export?format=png")
     assert s_export.status_code == 200
     assert 'id="vt-sheet-root"' in s_export.text
@@ -154,6 +164,8 @@ def test_db_backed_plan_export_routes_and_ownership(
     assert 'data-device-scale="2"' in s_export.text
     assert '<meta name="viewport" content="width=1440">' in s_export.text
     assert "width: 1440px !important;" in s_export.text
+    assert "png-hero-card" in s_export.text
+    assert "png-total-card" in s_export.text
     assert "مجموع تایم" in s_export.text
     assert "تست حرکت‌شناسی" in s_export.text
     assert "<nav" not in s_export.text.lower()

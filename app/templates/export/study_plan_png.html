@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="{{ sheet.locale }}" dir="{{ 'rtl' if sheet.is_rtl else 'ltr' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width={{ sheet.layout.sheet_width_px }}">
+    <title>{{ sheet.plan.title }} — {{ sheet.student.full_name }}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+    <style>
+        :root {
+            --sheet-bg: {{ sheet.palette.sheet_bg }};
+            --card-bg: {{ sheet.palette.card_bg }};
+            --header-bg: {{ sheet.palette.header_bg }};
+            --header-text: {{ sheet.palette.header_text }};
+            --row-even-bg: {{ sheet.palette.row_even_bg }};
+            --row-odd-bg: {{ sheet.palette.row_odd_bg }};
+            --day-col-bg: {{ sheet.palette.day_col_bg }};
+            --total-col-bg: {{ sheet.palette.total_col_bg }};
+            --total-col-text: {{ sheet.palette.total_col_text }};
+            --border: {{ sheet.palette.border }};
+            --border-strong: {{ sheet.palette.border_strong }};
+            --text-primary: {{ sheet.palette.text_primary }};
+            --text-secondary: {{ sheet.palette.text_secondary }};
+            --text-muted: {{ sheet.palette.text_muted }};
+            --accent: {{ sheet.palette.accent }};
+            --accent-contrast: {{ sheet.palette.accent_contrast }};
+            --accent-soft: {{ sheet.palette.accent_soft }};
+            --badge-video-bg: {{ sheet.palette.badge_video_bg }};
+            --badge-video-text: {{ sheet.palette.badge_video_text }};
+            --badge-test-bg: {{ sheet.palette.badge_test_bg }};
+            --badge-test-text: {{ sheet.palette.badge_test_text }};
+            --badge-custom-bg: {{ sheet.palette.badge_custom_bg }};
+            --badge-custom-text: {{ sheet.palette.badge_custom_text }};
+            --badge-done-bg: {{ sheet.palette.badge_done_bg }};
+            --badge-done-text: {{ sheet.palette.badge_done_text }};
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: var(--sheet-bg);
+            color: var(--text-primary);
+            font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        .png-action-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 20px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            width: 100%;
+            min-width: {{ sheet.layout.sheet_width_px + 32 }}px;
+        }
+
+        .png-action-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .png-btn {
+            border: 1px solid var(--border-strong);
+            background: var(--accent);
+            color: var(--accent-contrast);
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .png-status {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .png-stage {
+            padding: 16px;
+            width: {{ sheet.layout.sheet_width_px + 32 }}px;
+            margin: 0 auto;
+        }
+
+        #vt-sheet-root {
+            width: {{ sheet.layout.sheet_width_px }}px !important;
+            min-width: {{ sheet.layout.sheet_width_px }}px !important;
+            max-width: {{ sheet.layout.sheet_width_px }}px !important;
+            background: var(--sheet-bg);
+            color: var(--text-primary);
+            border: 2px solid var(--border-strong);
+            border-radius: 24px;
+            padding: {{ sheet.layout.sheet_padding_px }}px;
+            overflow: hidden;
+        }
+
+        .png-hero-card {
+            position: relative;
+            background: var(--card-bg);
+            border: 1.5px solid var(--border);
+            border-radius: 18px;
+            padding: 18px 22px;
+            margin-bottom: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+        }
+
+        .png-hero-accent-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: linear-gradient(90deg, var(--accent), var(--header-bg));
+        }
+
+        .png-brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            font-size: 11px;
+            font-weight: 800;
+            margin-bottom: 6px;
+        }
+
+        .png-hero-title {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 900;
+            color: var(--text-primary);
+            line-height: 1.35;
+        }
+
+        .png-hero-meta {
+            margin: 4px 0 0;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .png-stats-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: stretch;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .png-stat-card {
+            background: var(--accent-soft);
+            border: 1.5px solid var(--border);
+            border-radius: 14px;
+            padding: 10px 16px;
+            text-align: center;
+            white-space: nowrap;
+            min-width: 128px;
+        }
+
+        .png-stat-card--primary {
+            background: var(--header-bg);
+            border-color: var(--border-strong);
+        }
+
+        .png-stat-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .png-stat-val {
+            font-size: 17px;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+
+        .png-stat-card--primary .png-stat-label,
+        .png-stat-card--primary .png-stat-val {
+            color: var(--header-text);
+        }
+
+        /* Structured Card/Sheet Grid */
+        .png-matrix {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: {{ sheet.layout.table_width_px }}px;
+        }
+
+        .png-grid-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: stretch;
+            gap: 6px;
+            width: {{ sheet.layout.table_width_px }}px;
+        }
+
+        .png-col-day {
+            width: {{ sheet.layout.day_col_width_px }}px;
+            flex: 0 0 {{ sheet.layout.day_col_width_px }}px;
+        }
+
+        .png-col-subj {
+            width: {{ sheet.layout.subject_col_width_px - 6 }}px;
+            flex: 1 1 0;
+        }
+
+        .png-col-total {
+            width: {{ sheet.layout.total_col_width_px }}px;
+            flex: 0 0 {{ sheet.layout.total_col_width_px }}px;
+        }
+
+        .png-head-cell {
+            background: var(--header-bg);
+            color: var(--header-text);
+            border-radius: 12px;
+            padding: 10px 10px;
+            font-size: 13px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            border: 1px solid var(--border-strong);
+        }
+
+        .png-head-cell--total {
+            background: var(--accent);
+            color: var(--accent-contrast);
+            justify-content: center;
+            text-align: center;
+        }
+
+        .png-head-badge {
+            font-size: 11px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.2);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .png-day-row {
+            border-radius: 14px;
+            padding: 6px;
+            border: 1px solid var(--border);
+        }
+
+        .png-day-row:nth-child(even) {
+            background: var(--row-even-bg);
+        }
+
+        .png-day-row:nth-child(odd) {
+            background: var(--row-odd-bg);
+        }
+
+        .png-day-card {
+            background: var(--day-col-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .png-day-num {
+            font-size: 13px;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+
+        .png-day-date {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .png-exam-badge {
+            margin-top: 6px;
+            padding: 3px 6px;
+            border-radius: 7px;
+            background: var(--badge-custom-bg);
+            color: var(--badge-custom-text);
+            font-size: 10px;
+            font-weight: 700;
+            border: 1px solid var(--border);
+        }
+
+        .png-subj-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-height: 58px;
+        }
+
+        .png-task-pill {
+            border-radius: 8px;
+            padding: 6px 8px;
+            border: 1px solid var(--border);
+            border-inline-start: 4px solid var(--accent);
+            background: var(--badge-custom-bg);
+            color: var(--badge-custom-text);
+        }
+
+        .png-task-pill--VIDEO {
+            background: var(--badge-video-bg);
+            color: var(--badge-video-text);
+            border-inline-start-color: var(--badge-video-text);
+        }
+
+        .png-task-pill--TEST {
+            background: var(--badge-test-bg);
+            color: var(--badge-test-text);
+            border-inline-start-color: var(--badge-test-text);
+        }
+
+        .png-task-pill--DONE {
+            background: var(--badge-done-bg);
+            color: var(--badge-done-text);
+            border-inline-start-color: var(--badge-done-text);
+        }
+
+        .png-task-title {
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.35;
+        }
+
+        .png-task-desc {
+            font-size: 10px;
+            margin-top: 2px;
+            opacity: 0.86;
+            line-height: 1.35;
+        }
+
+        .png-task-meta {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px;
+            margin-top: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            opacity: 0.92;
+        }
+
+        .png-empty-dot {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+            font-size: 14px;
+            opacity: 0.45;
+        }
+
+        .png-total-card {
+            background: var(--total-col-bg);
+            color: var(--total-col-text);
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            padding: 8px 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 900;
+        }
+
+        .png-sheet-footer {
+            margin-top: 12px;
+            padding: 6px 4px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body data-export-format="png">
+    <div class="png-action-bar">
+        <div class="png-action-group">
+            <button type="button" id="vt-sheet-download-png" class="png-btn"
+                    data-busy-label="{{ _('export_png_generating') }}"
+                    data-error-label="{{ _('export_png_error') }}">
+                🖼️ {{ _('export_plan_png_btn') }}
+            </button>
+            <span id="vt-sheet-status" class="png-status"></span>
+        </div>
+        <span class="png-status">
+            {{ _('export_theme_label') }} {{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}
+        </span>
+    </div>
+
+    <div class="png-stage">
+        <div id="vt-sheet-root"
+             data-sheet-theme="{{ sheet.palette.preset }}-{{ sheet.palette.mode }}"
+             data-sheet-filename="{{ sheet.student.full_name }}-{{ sheet.plan.title }}"
+             data-sheet-width="{{ sheet.layout.sheet_width_px }}"
+             data-device-scale="{{ sheet.layout.device_scale_factor }}">
+
+            <div class="png-hero-card">
+                <div class="png-hero-accent-bar"></div>
+                <div>
+                    <div class="png-brand-pill">{{ _('app_name') }}</div>
+                    <h1 class="png-hero-title">{{ sheet.plan.title }}</h1>
+                    <p class="png-hero-meta">
+                        {{ sheet.student.full_name }}
+                        {% if sheet.student.grade %} &bull; {{ _('grade_n', grade=(sheet.student.grade | fa_digits)) }}{% endif %}
+                        {% if sheet.student.track_name %} &bull; {{ sheet.student.track_name }}{% endif %}
+                        &bull; {{ sheet.plan.start_label }} &mdash; {{ sheet.plan.end_label }}
+                    </p>
+                </div>
+                <div class="png-stats-row">
+                    <div class="png-stat-card">
+                        <span class="png-stat-label">{{ _('Completed Tasks') }}</span>
+                        <span class="png-stat-val">{{ sheet.plan.completed_count | fa_digits if sheet.is_rtl else sheet.plan.completed_count }} / {{ sheet.plan.total_assignments_count | fa_digits if sheet.is_rtl else sheet.plan.total_assignments_count }}</span>
+                    </div>
+                    <div class="png-stat-card png-stat-card--primary">
+                        <span class="png-stat-label">{{ 'مجموع تایم' if sheet.is_rtl else 'Total Time' }}</span>
+                        <span class="png-stat-val">{{ sheet.plan.total_label }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="png-matrix">
+                <!-- Header Row -->
+                <div class="png-grid-row">
+                    <div class="png-head-cell png-col-day">{{ _('Date & Weekday') }}</div>
+                    {% for col in sheet.subject_columns %}
+                    <div class="png-head-cell png-col-subj">
+                        <span>{{ col.name }}</span>
+                        <span class="png-head-badge">{{ col.total_label }}</span>
+                    </div>
+                    {% endfor %}
+                    <div class="png-head-cell png-head-cell--total png-col-total">{{ 'مجموع تایم' if sheet.is_rtl else 'Total Time' }}</div>
+                </div>
+
+                <!-- Day Card Rows -->
+                {% for row in sheet.day_rows %}
+                <div class="png-grid-row png-day-row">
+                    <div class="png-day-card png-col-day">
+                        <div class="png-day-num">{{ _('day_label') }} {{ row.index | fa_digits if sheet.is_rtl else row.index }}</div>
+                        <div class="png-day-date">{{ row.weekday }} &bull; {{ row.date_label }}</div>
+                        {% for ex in row.external_exams %}
+                        <div class="png-exam-badge">📝 {{ ex }}</div>
+                        {% endfor %}
+                    </div>
+
+                    {% for cell in row.cells %}
+                    <div class="png-subj-card png-col-subj">
+                        {% if cell %}
+                            {% for task in cell %}
+                            <div class="png-task-pill {% if task.is_completed %}png-task-pill--DONE{% else %}png-task-pill--{{ task.task_type }}{% endif %}">
+                                <div class="png-task-title">
+                                    {% if task.is_completed %}✓ {% endif %}{{ task.title }}
+                                </div>
+                                {% if task.description %}
+                                <div class="png-task-desc">{{ task.description }}</div>
+                                {% endif %}
+                                <div class="png-task-meta">
+                                    <span>⏱ {{ task.duration_label }}</span>
+                                    {% if task.meta_label %}<span>{{ task.meta_label }}</span>{% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="png-empty-dot">&middot;</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+
+                    <div class="png-total-card png-col-total">{{ row.total_label }}</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="png-sheet-footer">
+                <span>{{ _('app_name') }}</span>
+                <span>{{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" defer></script>
+</body>
+</html>
