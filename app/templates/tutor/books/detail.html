@@ -12,7 +12,7 @@
                 <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-purple-50 text-purple-700">{{
                     book.academic_track.name if book.academic_track else _("All Tracks") }}</span>
                 <span class="px-2.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">{{ _("Grade
-                    {g}", g=(book.grade | fa_digits)) if is_rtl() else book.grade }}</span>
+                    {g}", g=(book.grade | fa_digits)) }}</span>
             </div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900 mt-1">{{ book.title }}</h1>
         </div>
@@ -128,10 +128,14 @@
                     <label class="block text-xs font-semibold text-slate-700">{{ _("Academic Grade") }}</label>
                     <select name="grade" required
                         class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded text-sm bg-white">
-                        {% for g in book.subject.grades|default(['10', '11', '12']) %}
+                        {% set subject_grades = book.subject.grades|default(['10', '11', '12']) %}
+                        {% for g in subject_grades %}
                         <option value="{{ g }}" {% if book.grade==g %}selected{% endif %}>{{ _("Grade {g}", g=(g |
                             fa_digits)) }}</option>
                         {% endfor %}
+                        {% if 'جامع' not in subject_grades %}
+                        <option value="جامع" {% if book.grade in ('جامع', 'Comprehensive') %}selected{% endif %}>{{ _("Comprehensive") }}</option>
+                        {% endif %}
                     </select>
                 </div>
                 <div>

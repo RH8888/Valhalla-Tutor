@@ -231,7 +231,13 @@ def get_resources_for_subject(
         student_grade,
     )
 
-    grade_lbl = lambda g: f"پایه {to_persian_digits(g)}" if is_fa else f"Grade {g}"
+    def grade_lbl(g: str) -> str:
+        norm = g.strip().lower()
+        if norm in ("comprehensive", "jame") or g.strip() in ("جامع", "کتاب جامع"):
+            return "جامع" if is_fa else "Comprehensive"
+        if norm in ("konkur", "graduate") or g.strip() in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
+            return "فارغ‌التحصیل" if is_fa else "Graduate"
+        return f"پایه {to_persian_digits(g)}" if is_fa else f"Grade {g}"
     if books:
         book_options = "".join([
             f'<option value="{html.escape(str(b.id), quote=True)}">{html.escape(b.title or "")}'

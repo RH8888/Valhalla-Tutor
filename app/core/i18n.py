@@ -361,6 +361,8 @@ def translate(key: str, locale: str = DEFAULT_LOCALE, **kwargs: Any) -> str:
         grade_val = str(kwargs.get("grade") if "grade" in kwargs else kwargs.get("g", "")).strip()
         if grade_val.lower() in ("konkur", "graduate") or grade_val in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
             return "فارغ‌التحصیل" if locale == "fa" else "Graduate"
+        if grade_val.lower() in ("comprehensive", "jame") or grade_val in ("جامع", "کتاب جامع"):
+            return "جامع" if locale == "fa" else "Comprehensive"
     if not _TRANSLATIONS:
         _load_translations()
 

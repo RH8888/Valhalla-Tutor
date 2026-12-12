@@ -68,7 +68,7 @@
                                 {{ b.academic_track.name if b.academic_track else _("All Tracks") }}
                             </span>
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 tnum">
-                                {{ _("Grade {g}", g=(b.grade | fa_digits)) if is_rtl() else b.grade }}
+                                {{ _("Grade {g}", g=(b.grade | fa_digits)) }}
                             </span>
                         </div>
                     </div>

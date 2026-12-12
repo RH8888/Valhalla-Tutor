@@ -29,11 +29,16 @@ class BookChapterNotFoundError(Exception):
     pass
 
 
+COMPREHENSIVE_BOOK_GRADE = "جامع"
+
 GRADE_NORMALIZATION = {
     "10": "10", "11": "11", "12": "12", "Konkur": "Konkur",
     "دهم": "10", "یازدهم": "11", "دوازدهم": "12",
     "konkur": "Konkur", "Graduate": "Konkur", "graduate": "Konkur",
     "فارغ‌التحصیل": "Konkur", "فارغ التحصیل": "Konkur", "پشت کنکور": "Konkur",
+    "جامع": COMPREHENSIVE_BOOK_GRADE, "کتاب جامع": COMPREHENSIVE_BOOK_GRADE,
+    "comprehensive": COMPREHENSIVE_BOOK_GRADE, "Comprehensive": COMPREHENSIVE_BOOK_GRADE,
+    "jame": COMPREHENSIVE_BOOK_GRADE, "Jame": COMPREHENSIVE_BOOK_GRADE,
 }
 
 
@@ -60,7 +65,9 @@ def sort_resources_for_student_grade(items: List[Any], student_grade: Optional[s
     def _sort_key(item: Any) -> Tuple[int, int]:
         item_norm = normalize_grade(getattr(item, "grade", None))
         is_match = 0 if (student_norm and item_norm == student_norm) else 1
-        grade_order = int(item_norm) if (item_norm and item_norm.isdigit()) else 99
+        # Comprehensive ("جامع") books act like 10th grade for ordering while assignable to all grades.
+        effective_norm = "10" if item_norm == COMPREHENSIVE_BOOK_GRADE else item_norm
+        grade_order = int(effective_norm) if (effective_norm and effective_norm.isdigit()) else 99
         return (is_match, grade_order)
 
     return sorted(items, key=_sort_key)
@@ -93,6 +100,19 @@ def get_book_by_id(db: Session, book_id: uuid.UUID) -> Optional[Book]:
     return db.query(Book).filter(Book.id == book_id).first()
 
 
+def _validate_book_grade_for_subject(subject: Optional[Subject], clean_grade: str) -> None:
+    if not subject or not subject.grades_rel:
+        return
+    supported = [normalize_grade(sg.grade) for sg in subject.grades_rel]
+    if clean_grade == COMPREHENSIVE_BOOK_GRADE:
+        if any(g in supported for g in ("10", "11", "12", "Konkur", COMPREHENSIVE_BOOK_GRADE)):
+            return
+    if clean_grade not in supported:
+        raise ValueError(
+            f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
+        )
+
+
 def create_book(
     db: Session,
     subject_id: uuid.UUID,
@@ -110,12 +130,7 @@ def create_book(
     if not clean_title or not clean_grade:
         raise ValueError("Book title and grade are required.")
 
-    if subject.grades_rel:
-        supported = [normalize_grade(sg.grade) for sg in subject.grades_rel]
-        if clean_grade not in supported:
-            raise ValueError(
-                f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
-            )
+    _validate_book_grade_for_subject(subject, clean_grade)
 
     validated_track_id = _validate_optional_track_id(db, academic_track_id)
 
@@ -149,13 +164,7 @@ def update_book(
     if not clean_title or not clean_grade:
         raise ValueError("Book title and grade are required.")
 
-    subject = book.subject
-    if subject and subject.grades_rel:
-        supported = [normalize_grade(sg.grade) for sg in subject.grades_rel]
-        if clean_grade not in supported:
-            raise ValueError(
-                f"Grade '{clean_grade}' is not supported by subject '{subject.name}'. Supported grades: {', '.join(subject.grades)}."
-            )
+    _validate_book_grade_for_subject(book.subject, clean_grade)
 
     if academic_track_id is not _UNSET:
         book.academic_track_id = _validate_optional_track_id(db, academic_track_id)
