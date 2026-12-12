@@ -1,0 +1,295 @@
+/* Valhalla Tutor — Weekly/14-Day Study Plan Export Themes & Print/PDF Layout */
+
+.vt-plan-export-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-subtle, #e2e8f0);
+    background-color: var(--bg-surface, #ffffff);
+}
+
+.vt-plan-theme-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.vt-plan-theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border-subtle, #cbd5e1);
+    background-color: var(--bg-surface-elevated, #f8fafc);
+    color: var(--text-primary, #0f172a);
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vt-plan-theme-btn:hover {
+    transform: translateY(-1px);
+}
+
+.vt-plan-theme-btn[aria-pressed="true"] {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+
+.vt-plan-theme-swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(15, 23, 42, 0.2);
+    flex-shrink: 0;
+}
+
+.vt-plan-theme-swatch--light { background: linear-gradient(135deg, #ffffff 50%, #4f46e5 50%); }
+.vt-plan-theme-swatch--dark { background: linear-gradient(135deg, #0f172a 50%, #38bdf8 50%); }
+.vt-plan-theme-swatch--emerald { background: linear-gradient(135deg, #ecfdf5 50%, #059669 50%); }
+.vt-plan-theme-swatch--amber { background: linear-gradient(135deg, #fffbeb 50%, #d97706 50%); }
+
+/* Exportable container theme variables */
+#vt-plan-export-root[data-export-theme] {
+    border-radius: 1rem;
+    padding: 0.75rem;
+    background-color: var(--exp-bg);
+    color: var(--exp-text);
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#vt-plan-export-root[data-export-theme="light"] {
+    --exp-bg: #ffffff;
+    --exp-surface: #ffffff;
+    --exp-header-bg: #f1f5f9;
+    --exp-day-bg: #f8fafc;
+    --exp-border: #cbd5e1;
+    --exp-text: #0f172a;
+    --exp-muted: #475569;
+    --exp-badge-bg: #e0e7ff;
+    --exp-badge-text: #312e81;
+    --exp-card-video-bg: #eff6ff;
+    --exp-card-video-border: #bfdbfe;
+    --exp-card-test-bg: #fffbeb;
+    --exp-card-test-border: #fde68a;
+    --exp-card-custom-bg: #faf5ff;
+    --exp-card-custom-border: #e9d5ff;
+    --exp-card-done-bg: #ecfdf5;
+    --exp-card-done-border: #a7f3d0;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] {
+    --exp-bg: #0f172a;
+    --exp-surface: #1e293b;
+    --exp-header-bg: #1e293b;
+    --exp-day-bg: #162032;
+    --exp-border: #334155;
+    --exp-text: #f8fafc;
+    --exp-muted: #cbd5e1;
+    --exp-badge-bg: #1e3a8a;
+    --exp-badge-text: #e0f2fe;
+    --exp-card-video-bg: #172554;
+    --exp-card-video-border: #3b82f6;
+    --exp-card-test-bg: #451a03;
+    --exp-card-test-border: #f59e0b;
+    --exp-card-custom-bg: #3b0764;
+    --exp-card-custom-border: #a855f7;
+    --exp-card-done-bg: #064e3b;
+    --exp-card-done-border: #10b981;
+}
+
+#vt-plan-export-root[data-export-theme="emerald"] {
+    --exp-bg: #ecfdf5;
+    --exp-surface: #ffffff;
+    --exp-header-bg: #065f46;
+    --exp-day-bg: #d1fae5;
+    --exp-border: #6ee7b7;
+    --exp-text: #064e3b;
+    --exp-muted: #047857;
+    --exp-badge-bg: #a7f3d0;
+    --exp-badge-text: #064e3b;
+    --exp-card-video-bg: #f0fdfa;
+    --exp-card-video-border: #5eead4;
+    --exp-card-test-bg: #fefce8;
+    --exp-card-test-border: #fde047;
+    --exp-card-custom-bg: #f0fdf4;
+    --exp-card-custom-border: #86efac;
+    --exp-card-done-bg: #d1fae5;
+    --exp-card-done-border: #10b981;
+}
+
+#vt-plan-export-root[data-export-theme="amber"] {
+    --exp-bg: #fffbeb;
+    --exp-surface: #ffffff;
+    --exp-header-bg: #78350f;
+    --exp-day-bg: #fef3c7;
+    --exp-border: #fcd34d;
+    --exp-text: #451a03;
+    --exp-muted: #92400e;
+    --exp-badge-bg: #fde68a;
+    --exp-badge-text: #78350f;
+    --exp-card-video-bg: #fff7ed;
+    --exp-card-video-border: #fdba74;
+    --exp-card-test-bg: #fef9c3;
+    --exp-card-test-border: #facc15;
+    --exp-card-custom-bg: #fdf2f8;
+    --exp-card-custom-border: #f9a8d4;
+    --exp-card-done-bg: #ecfdf5;
+    --exp-card-done-border: #6ee7b7;
+}
+
+/* Apply theme colors cleanly inside #vt-plan-export-root when a theme is active */
+#vt-plan-export-root[data-export-theme] .vt-plan-export-header,
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap {
+    background-color: var(--exp-surface) !important;
+    border-color: var(--exp-border) !important;
+    color: var(--exp-text) !important;
+}
+
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap table,
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap tbody,
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap tr,
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap td {
+    background-color: var(--exp-surface) !important;
+    border-color: var(--exp-border) !important;
+    color: var(--exp-text) !important;
+}
+
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap thead th {
+    background-color: var(--exp-header-bg) !important;
+    border-color: var(--exp-border) !important;
+}
+
+#vt-plan-export-root[data-export-theme="emerald"] .vt-plan-export-grid-wrap thead th,
+#vt-plan-export-root[data-export-theme="emerald"] .vt-plan-export-grid-wrap thead th span,
+#vt-plan-export-root[data-export-theme="amber"] .vt-plan-export-grid-wrap thead th,
+#vt-plan-export-root[data-export-theme="amber"] .vt-plan-export-grid-wrap thead th span {
+    color: #ffffff !important;
+}
+
+#vt-plan-export-root[data-export-theme="emerald"] .vt-plan-export-grid-wrap thead th .rounded-full,
+#vt-plan-export-root[data-export-theme="amber"] .vt-plan-export-grid-wrap thead th .rounded-full {
+    background-color: rgba(255, 255, 255, 0.2) !important;
+    color: #ffffff !important;
+}
+
+#vt-plan-export-root[data-export-theme] .vt-plan-export-grid-wrap td:first-child {
+    background-color: var(--exp-day-bg) !important;
+}
+
+#vt-plan-export-root[data-export-theme] h1,
+#vt-plan-export-root[data-export-theme] h4,
+#vt-plan-export-root[data-export-theme] strong {
+    color: var(--exp-text) !important;
+}
+
+#vt-plan-export-root[data-export-theme] p,
+#vt-plan-export-root[data-export-theme] .text-slate-500,
+#vt-plan-export-root[data-export-theme] .text-slate-600 {
+    color: var(--exp-muted) !important;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card[data-task-type="VIDEO"] {
+    background-color: var(--exp-card-video-bg) !important;
+    border-color: var(--exp-card-video-border) !important;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card[data-task-type="TEST"] {
+    background-color: var(--exp-card-test-bg) !important;
+    border-color: var(--exp-card-test-border) !important;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card[data-task-type="CUSTOM"] {
+    background-color: var(--exp-card-custom-bg) !important;
+    border-color: var(--exp-card-custom-border) !important;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card[data-task-completed="1"] {
+    background-color: var(--exp-card-done-bg) !important;
+    border-color: var(--exp-card-done-border) !important;
+}
+
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card span,
+#vt-plan-export-root[data-export-theme="dark"] .vt-plan-task-card h4 {
+    color: #f8fafc !important;
+}
+
+/* Offscreen snapshot capture mode (full width, no scrollbars, no chrome) */
+.vt-plan-export-capture .vt-plan-export-hide {
+    display: none !important;
+}
+
+.vt-plan-export-capture .vt-plan-export-grid-wrap {
+    overflow: visible !important;
+    max-width: none !important;
+}
+
+.vt-plan-export-capture .vt-plan-export-grid-wrap table {
+    width: auto !important;
+    min-width: 100% !important;
+}
+
+/* Clean PDF Print Layout */
+@page {
+    size: A4 landscape;
+    margin: 10mm;
+}
+
+@media print {
+    html,
+    body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    nav,
+    .vt-ai-support-root,
+    .vt-plan-export-hide,
+    .vt-plan-export-toolbar {
+        display: none !important;
+    }
+
+    main {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+    }
+
+    #vt-plan-export-root {
+        padding: 0.5rem !important;
+        border: none !important;
+        box-shadow: none !important;
+        max-width: none !important;
+        width: 100% !important;
+    }
+
+    .vt-plan-export-grid-wrap {
+        overflow: visible !important;
+        box-shadow: none !important;
+    }
+
+    .vt-plan-export-grid-wrap table {
+        width: 100% !important;
+        table-layout: auto !important;
+        font-size: 10px !important;
+    }
+
+    .vt-plan-export-grid-wrap thead {
+        display: table-header-group !important;
+        position: static !important;
+    }
+
+    .vt-plan-export-grid-wrap tr,
+    .vt-plan-task-card {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+}

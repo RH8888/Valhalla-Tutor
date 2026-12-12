@@ -1,4 +1,7 @@
-<div id="task-card-{{ assignment.id }}" class="p-2.5 rounded-2xl border transition shadow-xs select-none
+<div id="task-card-{{ assignment.id }}"
+     data-task-type="{{ assignment.task_type }}"
+     data-task-completed="{{ '1' if assignment.is_completed else '0' }}"
+     class="vt-plan-task-card p-2.5 rounded-2xl border transition shadow-xs select-none
     {% if assignment.is_completed %}
         bg-emerald-50/80 border-emerald-200
     {% elif assignment.task_type == 'VIDEO' %}
@@ -46,7 +49,7 @@
                 hx-post="/student/assignments/{{ assignment.id }}/undo"
                 hx-target="#task-card-{{ assignment.id }}"
                 hx-swap="outerHTML"
-                class="min-h-[30px] px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition active:scale-95">
+                class="vt-plan-export-hide min-h-[30px] px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition active:scale-95">
                 ↺ {{ _('undo_btn') }}
             </button>
             {% else %}
@@ -59,7 +62,7 @@
             <span class="text-[11px] font-medium text-slate-500">{{ _('Pending') }}</span>
             <button type="button" id="complete-btn-{{ assignment.id }}"
                 onclick="this.classList.add('hidden'); document.getElementById('complete-form-{{ assignment.id }}').classList.remove('hidden');"
-                class="min-h-[36px] px-3 py-1.5 bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 hover:border-transparent rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1 active:scale-95">
+                class="vt-plan-export-hide min-h-[36px] px-3 py-1.5 bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 hover:border-transparent rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1 active:scale-95">
                 <span>✓ {{ _('mark_complete') }}</span>
             </button>
         {% endif %}
@@ -67,7 +70,7 @@
 
     <!-- Quick study time entry form for iPad & desktop -->
     {% if not assignment.is_completed and not is_archived and not (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
-    <div id="complete-form-{{ assignment.id }}" class="hidden mt-2 pt-2 border-t border-slate-200/80 bg-white/60 p-2.5 rounded-xl">
+    <div id="complete-form-{{ assignment.id }}" class="vt-plan-export-hide hidden mt-2 pt-2 border-t border-slate-200/80 bg-white/60 p-2.5 rounded-xl">
         <form hx-post="/student/assignments/{{ assignment.id }}/complete"
             hx-target="#task-card-{{ assignment.id }}"
             hx-swap="outerHTML"
