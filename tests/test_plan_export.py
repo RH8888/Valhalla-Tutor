@@ -64,11 +64,16 @@ def test_sheet_template_and_high_dpi_export_assets():
     assert "Vazirmatn" in sheet_tpl
     assert "@page" in sheet_tpl
     assert "@media print" in sheet_tpl
+    assert "@media (max-width" not in sheet_tpl
+    assert "@media (min-width" not in sheet_tpl
     assert "break-inside: avoid" in sheet_tpl
+    assert "<colgroup>" in sheet_tpl
     assert "total-head" in sheet_tpl
     assert "total-cell" in sheet_tpl
-    assert "pixelRatio: scale" in sheet_js
-    assert "Math.max(2," in sheet_js
+    assert "مجموع تایم" in sheet_tpl
+    assert "pixelRatio: fixedScale" in sheet_js
+    assert "width: fixedWidth" in sheet_js
+    assert "devicePixelRatio" not in sheet_js
 
 
 def test_db_backed_plan_export_routes_and_ownership(
@@ -126,6 +131,10 @@ def test_db_backed_plan_export_routes_and_ownership(
     assert sheet["day_rows"][0]["total_minutes"] == 75
     assert sheet["subject_columns"][0]["name"] == "فیزیک"
     assert sheet["palette"]["preset"] == "emerald_noir"
+    assert sheet["layout"]["sheet_width_px"] == 1440
+    assert sheet["layout"]["day_col_width_px"] == 136
+    assert sheet["layout"]["total_col_width_px"] == 112
+    assert sheet["layout"]["device_scale_factor"] == 2
 
     # Student plan page links to DB export endpoints
     s_tok, _ = student_session
@@ -136,11 +145,16 @@ def test_db_backed_plan_export_routes_and_ownership(
     assert 'data-plan-export-link="pdf"' in s_page.text
     assert "/student/plan/export?format=png" in s_page.text
 
-    # Dedicated DB-backed export sheet renders cleanly with active emerald_noir theme and NO navbar chrome
+    # Dedicated DB-backed export sheet renders cleanly with active emerald_noir theme, fixed geometry, and NO navbar chrome
     s_export = client.get("/student/plan/export?format=png")
     assert s_export.status_code == 200
     assert 'id="vt-sheet-root"' in s_export.text
     assert 'data-sheet-theme="emerald_noir-light"' in s_export.text
+    assert 'data-sheet-width="1440"' in s_export.text
+    assert 'data-device-scale="2"' in s_export.text
+    assert '<meta name="viewport" content="width=1440">' in s_export.text
+    assert "width: 1440px !important;" in s_export.text
+    assert "مجموع تایم" in s_export.text
     assert "تست حرکت‌شناسی" in s_export.text
     assert "<nav" not in s_export.text.lower()
 

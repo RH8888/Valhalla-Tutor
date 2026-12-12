@@ -1,4 +1,4 @@
-/* Valhalla Tutor — Database-Backed Study Plan Sheet PNG & PDF Export */
+/* Valhalla Tutor — Fixed-Geometry DB-Backed Study Plan Sheet PNG & PDF Export */
 (function () {
     "use strict";
 
@@ -40,13 +40,17 @@
             statusEl.textContent = btn.getAttribute("data-busy-label") || "Generating PNG...";
         }
 
+        var fixedWidth = parseInt(root.getAttribute("data-sheet-width") || "", 10) || root.offsetWidth || 1440;
+        var fixedScale = Math.max(2, parseInt(root.getAttribute("data-device-scale") || "2", 10) || 2);
         var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+
         Promise.all([loadHtmlToImage(), fontsReady])
             .then(function (results) {
                 var lib = results[0];
-                var scale = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
                 return lib.toPng(root, {
-                    pixelRatio: scale,
+                    width: fixedWidth,
+                    height: root.scrollHeight,
+                    pixelRatio: fixedScale,
                     cacheBust: true,
                     backgroundColor: window.getComputedStyle(root).backgroundColor || "#ffffff",
                 });

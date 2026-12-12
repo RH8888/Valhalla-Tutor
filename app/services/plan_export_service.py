@@ -25,6 +25,13 @@ from app.services.plan_service import (
 # plus default light/dark fallback palettes (14+ total theme configurations).
 _ALL_PRESET_KEYS = tuple(PRESET_DEFINITIONS.keys())
 
+SHEET_FIXED_BASE_WIDTH_PX = 1440
+SHEET_FIXED_PADDING_PX = 20
+SHEET_DAY_COL_WIDTH_PX = 136
+SHEET_TOTAL_COL_WIDTH_PX = 112
+SHEET_SUBJECT_COL_MIN_WIDTH_PX = 188
+SHEET_DEVICE_SCALE_FACTOR = 2
+
 
 def _build_palette_from_preset(
     preset_key: str,
@@ -258,6 +265,13 @@ def build_plan_export_sheet_data(
     start_label = format_jalali_short(plan.start_date) if locale == "fa" else plan.start_date.strftime("%Y-%m-%d")
     end_label = format_jalali_short(plan.end_date) if locale == "fa" else plan.end_date.strftime("%Y-%m-%d")
 
+    subj_count = max(1, len(subject_columns))
+    base_table_width = SHEET_FIXED_BASE_WIDTH_PX - (SHEET_FIXED_PADDING_PX * 2)
+    available_subj_width = base_table_width - SHEET_DAY_COL_WIDTH_PX - SHEET_TOTAL_COL_WIDTH_PX
+    subject_col_width_px = max(SHEET_SUBJECT_COL_MIN_WIDTH_PX, available_subj_width // subj_count)
+    table_width_px = SHEET_DAY_COL_WIDTH_PX + SHEET_TOTAL_COL_WIDTH_PX + (subj_count * subject_col_width_px)
+    sheet_width_px = table_width_px + (SHEET_FIXED_PADDING_PX * 2)
+
     return {
         "plan": {
             "id": str(plan.id),
@@ -280,6 +294,15 @@ def build_plan_export_sheet_data(
         "subject_columns": subject_columns,
         "day_rows": day_rows,
         "palette": palette,
+        "layout": {
+            "sheet_width_px": sheet_width_px,
+            "table_width_px": table_width_px,
+            "sheet_padding_px": SHEET_FIXED_PADDING_PX,
+            "day_col_width_px": SHEET_DAY_COL_WIDTH_PX,
+            "subject_col_width_px": subject_col_width_px,
+            "total_col_width_px": SHEET_TOTAL_COL_WIDTH_PX,
+            "device_scale_factor": SHEET_DEVICE_SCALE_FACTOR,
+        },
         "locale": locale,
         "is_rtl": locale == "fa",
     }
