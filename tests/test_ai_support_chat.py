@@ -279,7 +279,9 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert calls[-1][3]["model"] == "openai/gpt-oss-20b"
     assert calls[-1][3]["max_tokens"] == 400
     assert calls[-1][3]["reasoning_effort"] == "low"
-    assert calls[-1][3]["messages"][0] == {"role": "system", "content": "Groq FAQ prompt."}
+    assert calls[-1][3]["messages"][0]["role"] == "system"
+    assert "Groq FAQ prompt." in calls[-1][3]["messages"][0]["content"]
+    assert "STUDENT" in calls[-1][3]["messages"][0]["content"]
 
     # 3. gemini_with_groq_fallback (429 on Gemini -> falls back to Groq with SAME system_prompt)
     update_ai_support_settings(
