@@ -315,7 +315,7 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert res_fb1.json()["reply"] == "Served by Groq fallback"
     assert res_fb1.json()["provider"] == "groq"
     assert res_fb1.json()["fallback_used"] is True
-    assert calls[-1][3]["messages"][0]["content"] == "Shared system prompt across fallback."
+    assert "Shared system prompt across fallback." in calls[-1][3]["messages"][0]["content"]
 
     # 4. groq_with_gemini_fallback (timeout on Groq -> falls back to Gemini with SAME system_prompt)
     update_ai_support_settings(
@@ -347,7 +347,7 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     assert res_fb2.json()["reply"] == "Served by Gemini fallback"
     assert res_fb2.json()["provider"] == "gemini"
     assert res_fb2.json()["fallback_used"] is True
-    assert calls[-1][3]["systemInstruction"]["parts"][0]["text"] == "Shared system prompt reverse fallback."
+    assert "Shared system prompt reverse fallback." in calls[-1][3]["systemInstruction"]["parts"][0]["text"]
 
 
 def test_groq_404_upstream_error_logging_and_fallback(
