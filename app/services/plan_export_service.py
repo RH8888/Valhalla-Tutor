@@ -4,7 +4,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.i18n import format_jalali_short, format_persian_duration, translate, translate_weekday
+from app.core.i18n import format_jalali_short, format_persian_duration, to_persian_digits, translate, translate_weekday
 from app.models.user import User, UserRole
 from app.services.academic_service import get_student_effective_subjects
 from app.services.appearance_service import (
@@ -25,12 +25,30 @@ from app.services.plan_service import (
 # plus default light/dark fallback palettes (14+ total theme configurations).
 _ALL_PRESET_KEYS = tuple(PRESET_DEFINITIONS.keys())
 
-SHEET_FIXED_BASE_WIDTH_PX = 1440
-SHEET_FIXED_PADDING_PX = 20
-SHEET_DAY_COL_WIDTH_PX = 136
-SHEET_TOTAL_COL_WIDTH_PX = 112
-SHEET_SUBJECT_COL_MIN_WIDTH_PX = 188
-SHEET_DEVICE_SCALE_FACTOR = 2
+# Exact Valhalla S+ 14-day portrait canvas geometry (941 x 1672)
+SPLUS_CANVAS_W = 941
+SPLUS_CANVAS_H = 1672
+SPLUS_DEVICE_SCALE_FACTOR = 2
+SPLUS_ROW_Y: List[List[int]] = [
+    [243, 332], [332, 413], [413, 492], [492, 572],
+    [572, 652], [652, 731], [731, 811], [811, 890],
+    [890, 969], [969, 1047], [1047, 1127], [1127, 1205],
+    [1205, 1283], [1283, 1363],
+]
+SPLUS_TOTAL_COL = {"x0": 22, "x1": 140, "cx": 81}
+SPLUS_DAY_COL = {"x0": 801, "x1": 919, "cx": 860}
+SPLUS_SUBJ_AREA_X0 = 140
+SPLUS_SUBJ_AREA_X1 = 801
+SPLUS_PASTEL_HEADERS: Tuple[str, ...] = (
+    "#f7c5be",  # coral peach
+    "#dcd0ec",  # lavender
+    "#b7d4e6",  # sky blue
+    "#eed1be",  # warm apricot
+    "#cfe0cf",  # sage green
+    "#fae0a6",  # butter yellow
+    "#d2e7e5",  # seafoam
+    "#f3d1dc",  # blush pink
+)
 
 
 def _build_palette_from_preset(
@@ -38,7 +56,7 @@ def _build_palette_from_preset(
     mode: str,
     accent_color: Optional[str] = None,
 ) -> Dict[str, str]:
-    """Map an app ThemePreset + ColorMode into a high-contrast study sheet palette."""
+    """Map an app ThemePreset + ColorMode into a high-contrast S+ study sheet palette."""
     if preset_key not in PRESET_DEFINITIONS:
         preset_key = "clean_light" if mode == "light" else "apple_dark"
 
@@ -64,7 +82,7 @@ def _build_palette_from_preset(
         "mode": resolved_mode,
         "label_fa": str(preset_def.get("label_fa") or preset_key),
         "label_en": str(preset_def.get("label_en") or preset_key),
-        "sheet_bg": p["canvas"],
+        "sheet_bg": "#f4f7fb" if (preset_key == "clean_light" and not is_dark) else p["canvas"],
         "card_bg": p["surface"],
         "header_bg": header_bg,
         "header_text": header_text,
@@ -81,6 +99,12 @@ def _build_palette_from_preset(
         "accent": accent,
         "accent_contrast": accent_contrast,
         "accent_soft": mix_hex_colors(p["surface"], accent, 0.22 if is_dark else 0.14),
+        # S+ ink colors matching valhalla-splus-plan-v2 (adapted for high contrast in dark mode)
+        "ink_custom": "#e2e8f0" if is_dark else "#1e293b",
+        "ink_video": "#60a5fa" if is_dark else "#1d4ed8",
+        "ink_test": "#fb7185" if is_dark else "#be123c",
+        "ink_done": "#34d399" if is_dark else "#047857",
+        "ink_date": "#93c5fd" if is_dark else "#2563eb",
         "badge_video_bg": "#1e3a8a" if is_dark else "#dbeafe",
         "badge_video_text": "#dbeafe" if is_dark else "#1e40af",
         "badge_test_bg": "#78350f" if is_dark else "#fef3c7",
@@ -144,6 +168,17 @@ def _format_duration_label(minutes: int, locale: str) -> str:
     return f"{mins}m"
 
 
+def _format_hours_short(minutes: int, locale: str) -> str:
+    if not minutes or minutes <= 0:
+        return ""
+    val = round(minutes / 60.0, 1)
+    if float(val).is_integer():
+        text = str(int(val))
+    else:
+        text = str(val).replace(".", "٫") if locale == "fa" else str(val)
+    return to_persian_digits(text) if locale == "fa" else text
+
+
 def build_plan_export_sheet_data(
     db: Session,
     *,
@@ -155,7 +190,7 @@ def build_plan_export_sheet_data(
 ) -> Optional[Dict[str, Any]]:
     """
     Query a weekly/14-day study plan directly from the database and assemble
-    a structured study matrix sheet (days x subjects + total time) + theme palette.
+    the S+ 941x1672 study matrix sheet (14 days x subjects + مجموع تایم) + theme palette.
     Enforces strict role ownership (STUDENT owns their non-draft plan; TUTOR owns their plan).
     """
     if viewer_user.role == UserRole.STUDENT:
@@ -175,10 +210,11 @@ def build_plan_export_sheet_data(
 
     student = plan.student
     effective_subjects = get_student_effective_subjects(student)
-    total_days = max(1, (plan.end_date - plan.start_date).days + 1)
+    total_days = max(1, min(14, (plan.end_date - plan.start_date).days + 1))
     days = [plan.start_date + timedelta(days=offset) for offset in range(total_days)]
 
     assignments_by_cell: Dict[tuple, List[Dict[str, Any]]] = {}
+    cell_minutes_map: Dict[tuple, int] = {}
     daily_totals: Dict[Any, int] = {d: 0 for d in days}
     subject_totals: Dict[uuid.UUID, int] = {s.id: 0 for s in effective_subjects}
     plan_total_minutes = 0
@@ -195,6 +231,9 @@ def build_plan_export_sheet_data(
         if a.subject_id in subject_totals:
             subject_totals[a.subject_id] += dur
 
+        cell_key = (a.scheduled_date, a.subject_id)
+        cell_minutes_map[cell_key] = cell_minutes_map.get(cell_key, 0) + dur
+
         meta_parts: List[str] = []
         t_type = getattr(a.task_type, "value", str(a.task_type))
         if t_type == "TEST" and a.test_count:
@@ -204,7 +243,7 @@ def build_plan_export_sheet_data(
         if a.book_chapter_title_snapshot:
             meta_parts.append(a.book_chapter_title_snapshot)
 
-        assignments_by_cell.setdefault((a.scheduled_date, a.subject_id), []).append(
+        assignments_by_cell.setdefault(cell_key, []).append(
             {
                 "id": str(a.id),
                 "title": a.title,
@@ -226,51 +265,103 @@ def build_plan_export_sheet_data(
             if getattr(s, "exam", None)
         ]
 
-    day_rows = []
-    for idx, d in enumerate(days, start=1):
-        weekday_str = translate_weekday(d, locale=locale)
-        date_str = format_jalali_short(d) if locale == "fa" else d.strftime("%b %d")
-        day_rows.append(
-            {
-                "index": idx,
-                "date": d,
-                "weekday": weekday_str,
-                "date_label": date_str,
-                "total_minutes": daily_totals[d],
-                "total_label": _format_duration_label(daily_totals[d], locale),
-                "cells": [
-                    assignments_by_cell.get((d, subj.id), [])
-                    for subj in effective_subjects
-                ],
-                "external_exams": external_exams_by_day.get(d, []),
-            }
-        )
-
-    subject_columns = [
-        {
-            "id": str(subj.id),
-            "name": subj.name,
-            "total_minutes": subject_totals[subj.id],
-            "total_label": _format_duration_label(subject_totals[subj.id], locale),
-        }
-        for subj in effective_subjects
-    ]
-
     palette = resolve_sheet_palette(
         viewer_user,
         mode_override=mode_override,
         preset_override=preset_override,
     )
+    is_dark = palette["mode"] == "dark"
+
+    # Distribute S+ subject area (x = 140..801) cleanly across active DB subjects
+    subj_count = max(1, len(effective_subjects))
+    total_subj_w = SPLUS_SUBJ_AREA_X1 - SPLUS_SUBJ_AREA_X0  # 661px
+    subject_columns: List[Dict[str, Any]] = []
+    if effective_subjects:
+        if locale == "fa":
+            # RTL: first subject at right edge (801), proceeding leftward to 140
+            cur_x1 = SPLUS_SUBJ_AREA_X1
+            for idx_s, subj in enumerate(effective_subjects):
+                w = (total_subj_w // subj_count) + (1 if idx_s < (total_subj_w % subj_count) else 0)
+                x0 = cur_x1 - w
+                x1 = cur_x1
+                cur_x1 = x0
+                pastel = SPLUS_PASTEL_HEADERS[idx_s % len(SPLUS_PASTEL_HEADERS)]
+                if is_dark:
+                    pastel = mix_hex_colors(palette["card_bg"], pastel, 0.28)
+                subject_columns.append(
+                    {
+                        "id": str(subj.id),
+                        "name": subj.name,
+                        "total_minutes": subject_totals[subj.id],
+                        "total_label": _format_duration_label(subject_totals[subj.id], locale),
+                        "hours_short": _format_hours_short(subject_totals[subj.id], locale),
+                        "x0": x0,
+                        "x1": x1,
+                        "cx": x0 + 20,
+                        "pastel_bg": pastel,
+                    }
+                )
+        else:
+            # LTR: first subject at left edge (after day col), proceeding rightward
+            cur_x0 = SPLUS_SUBJ_AREA_X0
+            for idx_s, subj in enumerate(effective_subjects):
+                w = (total_subj_w // subj_count) + (1 if idx_s < (total_subj_w % subj_count) else 0)
+                x0 = cur_x0
+                x1 = cur_x0 + w
+                cur_x0 = x1
+                pastel = SPLUS_PASTEL_HEADERS[idx_s % len(SPLUS_PASTEL_HEADERS)]
+                if is_dark:
+                    pastel = mix_hex_colors(palette["card_bg"], pastel, 0.28)
+                subject_columns.append(
+                    {
+                        "id": str(subj.id),
+                        "name": subj.name,
+                        "total_minutes": subject_totals[subj.id],
+                        "total_label": _format_duration_label(subject_totals[subj.id], locale),
+                        "hours_short": _format_hours_short(subject_totals[subj.id], locale),
+                        "x0": x0,
+                        "x1": x1,
+                        "cx": x1 - 20,
+                        "pastel_bg": pastel,
+                    }
+                )
+
+    day_rows = []
+    for idx, d in enumerate(days):
+        y0, y1 = SPLUS_ROW_Y[idx] if idx < len(SPLUS_ROW_Y) else (243 + idx * 80, 243 + (idx + 1) * 80)
+        weekday_str = translate_weekday(d, locale=locale)
+        date_str = format_jalali_short(d) if locale == "fa" else d.strftime("%b %d")
+        day_short = _format_hours_short(daily_totals[d], locale)
+        row_cells = []
+        for subj in effective_subjects:
+            tasks = assignments_by_cell.get((d, subj.id), [])
+            c_mins = cell_minutes_map.get((d, subj.id), 0)
+            row_cells.append(
+                {
+                    "tasks": tasks,
+                    "cell_minutes": c_mins,
+                    "cell_hours_short": _format_hours_short(c_mins, locale),
+                }
+            )
+        day_rows.append(
+            {
+                "index": idx + 1,
+                "y0": y0,
+                "y1": y1,
+                "row_h": y1 - y0,
+                "date": d,
+                "weekday": weekday_str,
+                "date_label": date_str,
+                "total_minutes": daily_totals[d],
+                "total_label": _format_duration_label(daily_totals[d], locale),
+                "hours_short": f"{day_short}h" if day_short else "",
+                "cells": row_cells,
+                "external_exams": external_exams_by_day.get(d, []),
+            }
+        )
 
     start_label = format_jalali_short(plan.start_date) if locale == "fa" else plan.start_date.strftime("%Y-%m-%d")
     end_label = format_jalali_short(plan.end_date) if locale == "fa" else plan.end_date.strftime("%Y-%m-%d")
-
-    subj_count = max(1, len(subject_columns))
-    base_table_width = SHEET_FIXED_BASE_WIDTH_PX - (SHEET_FIXED_PADDING_PX * 2)
-    available_subj_width = base_table_width - SHEET_DAY_COL_WIDTH_PX - SHEET_TOTAL_COL_WIDTH_PX
-    subject_col_width_px = max(SHEET_SUBJECT_COL_MIN_WIDTH_PX, available_subj_width // subj_count)
-    table_width_px = SHEET_DAY_COL_WIDTH_PX + SHEET_TOTAL_COL_WIDTH_PX + (subj_count * subject_col_width_px)
-    sheet_width_px = table_width_px + (SHEET_FIXED_PADDING_PX * 2)
 
     return {
         "plan": {
@@ -295,13 +386,14 @@ def build_plan_export_sheet_data(
         "day_rows": day_rows,
         "palette": palette,
         "layout": {
-            "sheet_width_px": sheet_width_px,
-            "table_width_px": table_width_px,
-            "sheet_padding_px": SHEET_FIXED_PADDING_PX,
-            "day_col_width_px": SHEET_DAY_COL_WIDTH_PX,
-            "subject_col_width_px": subject_col_width_px,
-            "total_col_width_px": SHEET_TOTAL_COL_WIDTH_PX,
-            "device_scale_factor": SHEET_DEVICE_SCALE_FACTOR,
+            "sheet_width_px": SPLUS_CANVAS_W,
+            "sheet_height_px": SPLUS_CANVAS_H,
+            "device_scale_factor": SPLUS_DEVICE_SCALE_FACTOR,
+            "total_col": SPLUS_TOTAL_COL if locale == "fa" else {"x0": 801, "x1": 919, "cx": 860},
+            "day_col": SPLUS_DAY_COL if locale == "fa" else {"x0": 22, "x1": 140, "cx": 81},
+            "subj_area_x0": SPLUS_SUBJ_AREA_X0,
+            "subj_area_x1": SPLUS_SUBJ_AREA_X1,
+            "row_y": SPLUS_ROW_Y,
         },
         "locale": locale,
         "is_rtl": locale == "fa",
