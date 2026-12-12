@@ -20,6 +20,7 @@ from app.services.ai_support_service import (
     AiSupportValidationError,
     generate_support_reply,
     load_runtime_ai_support_config,
+    normalize_support_user_role,
 )
 from app.services.auth_service import get_user_and_session_by_token
 
@@ -119,6 +120,7 @@ def post_support_chat(
             )
 
         user_key = f"user:{user.id}"
+        verified_role = normalize_support_user_role(getattr(user, "role", None))
         runtime_config = load_runtime_ai_support_config(db)
 
     if runtime_config.mode == "disabled":
@@ -155,6 +157,7 @@ def post_support_chat(
             config=runtime_config,
             message=raw_message,
             history=raw_history,
+            user_role=verified_role,
         )
         return JSONResponse(status_code=200, content={"status": "ok", **result})
     except AiSupportDisabledError:

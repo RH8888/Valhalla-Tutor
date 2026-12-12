@@ -240,7 +240,8 @@ def test_provider_modes_fallback_system_prompt_and_zero_db_held_across_httpx(
     _, gem_url, gem_headers, gem_json = calls[-1]
     assert "AIzaPrimaryTestKey" not in gem_url
     assert gem_headers["x-goog-api-key"] == "AIzaPrimaryTestKey"
-    assert gem_json["systemInstruction"]["parts"][0]["text"] == "Custom Valhalla FAQ prompt."
+    assert "Custom Valhalla FAQ prompt." in gem_json["systemInstruction"]["parts"][0]["text"]
+    assert "STUDENT" in gem_json["systemInstruction"]["parts"][0]["text"]
     assert len(gem_json["contents"]) == 7  # last 6 history turns + 1 current message
     assert gem_json["generationConfig"]["maxOutputTokens"] == 400
 
@@ -555,3 +556,88 @@ def test_floating_widget_rtl_ltr_placement_and_csp_xss_hygiene(
             k = m.group(2)
             assert k in en_cat, f"Missing EN translation key: {k}"
             assert k in fa_cat, f"Missing FA translation key: {k}"
+
+
+def test_role_scoped_system_prompt_for_student_tutor_and_guest(
+    client, db_session, tutor_user, student_user, tutor_session, student_session, monkeypatch
+):
+    from app.services.ai_support_service import (
+        MAX_SYSTEM_PROMPT_CHARS,
+        build_role_scoped_system_prompt,
+        generate_support_reply,
+        normalize_support_user_role,
+        update_ai_support_settings,
+    )
+
+    update_ai_support_settings(
+        db_session,
+        mode="groq_only",
+        groq_api_key="gsk_test_role_scope",
+        groq_model="openai/gpt-oss-20b",
+        system_prompt="X" * MAX_SYSTEM_PROMPT_CHARS,
+    )
+
+    captured_system_prompts = []
+
+    orig_post = httpx.Client.post
+
+    def _fake_post(self, url, json=None, headers=None, **kwargs):
+        if "api.groq.com" in str(url):
+            captured_system_prompts.append(json["messages"][0]["content"])
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "پاسخ راهنما"}}]},
+            )
+        return orig_post(self, url, json=json, headers=headers, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+
+    # 1. Guest (unauthenticated) route returns 401; guest prompt builder limits to login/public only
+    unauth_resp = client.post("/api/support-chat", json={"message": "سلام", "role": "TUTOR"})
+    assert unauth_resp.status_code == 401
+
+    assert normalize_support_user_role(None) == "GUEST"
+    guest_prompt = build_role_scoped_system_prompt("custom", None)
+    assert len(guest_prompt) <= MAX_SYSTEM_PROMPT_CHARS
+    assert "مهمان / واردنشده (GUEST)" in guest_prompt
+    assert "اصول امنیتی و ضدافشا" in guest_prompt
+    assert "دانش‌آموزان:" not in guest_prompt
+
+    # 2. STUDENT route ignores spoofed client "role": "TUTOR" and uses DB-verified STUDENT role
+    s_tok, s_sess = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, s_tok)
+    s_resp = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": s_sess.csrf_token},
+        json={"message": "تنظیمات مدرس کجاست؟", "role": "TUTOR"},
+    )
+    assert s_resp.status_code == 200
+    student_sys = captured_system_prompts[-1]
+    assert len(student_sys) <= MAX_SYSTEM_PROMPT_CHARS
+    assert "دانش‌آموز (STUDENT)" in student_sys
+    assert "برنامه‌های مطالعاتی" in student_sys
+    assert "مخصوص مدرس/مشاور" in student_sys
+    assert "اصول امنیتی و ضدافشا" in student_sys
+    assert "تنظیمات: پشتیبان‌گیری" not in student_sys
+
+    # 3. TUTOR route ignores spoofed client "role": "STUDENT" and uses DB-verified TUTOR role
+    t_tok, t_sess = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, t_tok)
+    t_resp = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": t_sess.csrf_token},
+        json={"message": "چطور دانش‌آموز اضافه کنم؟", "role": "STUDENT"},
+    )
+    assert t_resp.status_code == 200
+    tutor_sys = captured_system_prompts[-1]
+    assert len(tutor_sys) <= MAX_SYSTEM_PROMPT_CHARS
+    assert "مدرس/مشاور (TUTOR)" in tutor_sys
+    assert "تنظیمات: پشتیبان‌گیری" in tutor_sys
+    assert "اصول امنیتی و ضدافشا" in tutor_sys
+
+    # 4. Direct service call with GUEST role sends guest-scoped prompt
+    from app.services.ai_support_service import load_runtime_ai_support_config
+
+    cfg = load_runtime_ai_support_config(db_session)
+    generate_support_reply(cfg, "چطور وارد شوم؟", user_role="GUEST")
+    assert "مهمان / واردنشده (GUEST)" in captured_system_prompts[-1]
