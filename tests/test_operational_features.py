@@ -251,7 +251,9 @@ def test_system_status_and_maintenance_mode_bypasses(
 def test_telegram_multipart_backup_429_retry_and_temp_cleanup(
     db_session: Session,
     tmp_path: Path,
+    backup_identity,
 ):
+    import subprocess
     assert TELEGRAM_MAX_PART_BYTES == 45 * 1024 * 1024
 
     update_telegram_settings(
@@ -264,7 +266,6 @@ def test_telegram_multipart_backup_429_retry_and_temp_cleanup(
     payload_bytes = b"VALHALLA_ENCRYPTED_ARCHIVE_" * 150  # ~4050 bytes
     archive_path = tmp_path / "valhalla_backup_20261201T120000Z.tar.gz.enc"
     archive_path.write_bytes(payload_bytes)
-    expected_sha = hashlib.sha256(payload_bytes).hexdigest()
 
     uploaded_parts = []
     captions_seen = []
@@ -299,14 +300,17 @@ def test_telegram_multipart_backup_429_retry_and_temp_cleanup(
         )
 
     assert res.delivered is True
-    assert res.parts_sent == 4
-    assert len(uploaded_parts) == 4
+    assert res.parts_sent == len(uploaded_parts) > 1
     assert 1 in sleeps  # 429 retry_after sleep occurred
     assert 0.5 in sleeps  # inter-part pause occurred
     reassembled = b"".join(uploaded_parts)
-    assert reassembled == payload_bytes
-    assert hashlib.sha256(reassembled).hexdigest() == expected_sha
-    assert any("Part 1/4" in c and expected_sha in c for c in captions_seen)
+    assert all(len(part) == 1024 for part in uploaded_parts[:-1])
+    assert 0 < len(uploaded_parts[-1]) <= 1024
+    assert reassembled.startswith(b"age-encryption.org/v1")
+    recovered = subprocess.check_output(["age", "-d", "-i", backup_identity], input=reassembled)
+    assert recovered == payload_bytes
+    expected_sha = hashlib.sha256(reassembled).hexdigest()
+    assert all(expected_sha in caption for caption in captions_seen)
 
     # Failure mid-upload records failure without leaking token and leaves no leftover temp dirs
     before_tmp = set(Path(tempfile.gettempdir()).iterdir())

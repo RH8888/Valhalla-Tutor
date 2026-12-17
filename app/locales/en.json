@@ -2438,7 +2438,7 @@
   "Details:": "Details:",
   "No Telegram backup has been attempted yet.": "No Telegram backup has been attempted yet.",
   "Enable Telegram Backup Delivery": "Enable Telegram Backup Delivery",
-  "When enabled, scheduled and manual backups are sent to Telegram (archives >48 MB are split automatically).": "When enabled, scheduled and manual backups are sent to Telegram (archives >48 MB are split automatically).",
+  "Backups are encrypted with the server’s BACKUP_AGE_RECIPIENT before delivery. Files over 45 MiB are split after encryption.": "Backups are encrypted with the server’s BACKUP_AGE_RECIPIENT before delivery. Files over 45 MiB are split after encryption.",
   "Target Chat ID": "Target Chat ID",
   "e.g. -1001234567890 or 123456789": "e.g. -1001234567890 or 123456789",
   "Numeric user, group, or channel chat ID.": "Numeric user, group, or channel chat ID.",

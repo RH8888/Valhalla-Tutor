@@ -136,74 +136,55 @@ def test_high03_scheduled_backup_acquires_lock_before_next_run_and_rolls_back(
     db_session.commit()
 
     events = []
-    real_execute = db_session.execute
+    from contextlib import contextmanager
+
+    class LockEngine:
+        acquired = False
+
+        @contextmanager
+        def begin(self):
+            try:
+                yield self
+            finally:
+                events.append("transaction_exit")
+
+        def scalar(self, stmt, params):
+            assert "pg_try_advisory_xact_lock" in str(stmt)
+            events.append("lock_try")
+            return self.acquired
+
+    engine = LockEngine()
+    monkeypatch.setattr("app.services.telegram_backup_service.create_engine", lambda *a, **kw: engine)
+
+    assert run_scheduled_backup_tick(db_session) is False
+    assert events == ["lock_try", "transaction_exit"]
+
+    events.clear()
+    engine.acquired = True
     real_rollback = db_session.rollback
     real_commit = db_session.commit
 
-    class _ScalarResult:
-        def __init__(self, val):
-            self._val = val
-
-        def scalar(self):
-            return self._val
-
-    def spy_execute(stmt, *args, **kwargs):
-        sql = str(stmt)
-        if "pg_try_advisory_lock" in sql:
-            events.append("lock_try")
-            return _ScalarResult(False)
-        if "pg_advisory_unlock" in sql:
-            events.append("unlock")
-            return _ScalarResult(True)
-        events.append("other_execute")
-        return real_execute(stmt, *args, **kwargs)
-
-    monkeypatch.setattr(db_session, "execute", spy_execute)
-    assert run_scheduled_backup_tick(db_session) is False
-    # Lock contention returns before reading/updating settings
-    assert events == ["lock_try"]
-
-    events.clear()
-
-    def spy_execute_acquired(stmt, *args, **kwargs):
-        sql = str(stmt)
-        if "pg_try_advisory_lock" in sql:
-            events.append("lock_try")
-            return _ScalarResult(True)
-        if "pg_advisory_unlock" in sql:
-            events.append("unlock")
-            return _ScalarResult(True)
-        events.append(f"sql:{sql[:40]}")
-        return real_execute(stmt, *args, **kwargs)
-
-    def spy_rollback():
+    def rollback():
         events.append("rollback")
         return real_rollback()
 
-    def spy_commit():
+    def commit():
         events.append("commit")
         return real_commit()
 
-    monkeypatch.setattr(db_session, "execute", spy_execute_acquired)
-    monkeypatch.setattr(db_session, "rollback", spy_rollback)
-    monkeypatch.setattr(db_session, "commit", spy_commit)
-
+    monkeypatch.setattr(db_session, "rollback", rollback)
+    monkeypatch.setattr(db_session, "commit", commit)
     with (
         patch(
             "app.services.telegram_backup_service.create_and_deliver_manual_backup",
             side_effect=RuntimeError("db failure"),
         ),
-        patch("app.services.telegram_backup_service._record_status") as mock_record_status,
+        patch("app.services.telegram_backup_service._record_status") as record_status,
     ):
-        mock_record_status.side_effect = lambda *_a, **_kw: events.append("record_status")
-        ran = run_scheduled_backup_tick(db_session)
+        record_status.side_effect = lambda *a, **kw: events.append("record_status")
+        assert run_scheduled_backup_tick(db_session) is True
 
-    assert ran is True
-    assert events[0] == "lock_try"
-    rec_idx = events.index("record_status")
-    unlock_idx = events.index("unlock")
-    assert "rollback" in events[:rec_idx]
-    assert "rollback" in events[rec_idx:unlock_idx]
+    assert events == ["lock_try", "rollback", "record_status", "commit", "transaction_exit"]
 
 
 def test_high04_subject_results_fallback_and_grade_filter_normalization(

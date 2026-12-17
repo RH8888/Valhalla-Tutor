@@ -103,7 +103,12 @@ command -v docker >/dev/null 2>&1 || die "docker is required"
 command -v tar >/dev/null 2>&1 || die "tar is required"
 command -v gzip >/dev/null 2>&1 || die "gzip is required"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
+command -v flock >/dev/null 2>&1 || die "flock is required"
 docker compose version >/dev/null 2>&1 || die "docker compose plugin is required"
+
+# Do not archive data or update delivery status while it is being restored.
+exec 9<"$COMPOSE_FILE"
+flock -n -s 9 || die "Restore in progress"
 
 if [[ "$ENCRYPT_MODE" == "auto" ]]; then
     if [[ -n "${BACKUP_ENCRYPTION_KEY:-}" || -n "$PASSPHRASE_FILE" ]]; then
@@ -145,7 +150,9 @@ cleanup() {
     fi
     exit "$exit_code"
 }
-trap cleanup EXIT ERR INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     die "Another backup process is already running (lock: $LOCK_DIR)"
@@ -185,6 +192,9 @@ run_web_exec_or_run() {
 run_web_py() {
     run_web_exec_or_run python "$@"
 }
+
+run_web_exec_or_run sh -c 'test ! -d "${DATA_DIR:-/app/data}/.restore-in-progress"' \
+    || die "Cannot verify backup readiness. Finish any interrupted restore before starting a backup."
 
 ACTIVE_DB_DESC="$(run_web_py -c "
 from app.core.db_runtime import get_effective_db_info
@@ -351,11 +361,16 @@ FINAL_TMP=""
 log "Backup created and verified: $BACKUP_DIR/$FINAL_NAME"
 
 # Optional off-site Telegram delivery (never fails local backup)
+DELIVERY_FAILED=0
 if [[ "$SKIP_TELEGRAM" -eq 0 ]]; then
     log "Attempting off-site Telegram delivery (if enabled in DB settings)..."
+    # Send the original bundle to the new CLI, which applies age even when
+    # the on-host copy uses passphrase encryption. Old images reject this flag.
+    TELEGRAM_SOURCE="$STAGING_DIR/bundle.tar.gz"
+    [[ -f "$TELEGRAM_SOURCE" ]] || TELEGRAM_SOURCE="$BACKUP_DIR/$FINAL_NAME"
     run_web_exec_or_run python -m app.services.telegram_backup_service \
-        --stdin --filename "$FINAL_NAME" < "$BACKUP_DIR/$FINAL_NAME" \
-        || log "Warning: Telegram delivery step failed; local backup remains intact."
+        --age-stdin --filename "valhalla_backup_${TIMESTAMP}.tar.gz" < "$TELEGRAM_SOURCE" \
+        || DELIVERY_FAILED=1
 fi
 
 # Retention cleanup (only after new backup succeeds)
@@ -379,4 +394,5 @@ if [[ "$KEEP_DAYS" -gt 0 ]] 2>/dev/null; then
     fi
 fi
 
+[[ "$DELIVERY_FAILED" -eq 0 ]] || die "Telegram delivery failed; local backup remains at $BACKUP_DIR/$FINAL_NAME"
 log "Backup workflow completed successfully."

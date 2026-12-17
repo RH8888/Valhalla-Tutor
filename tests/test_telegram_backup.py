@@ -1,11 +1,16 @@
 import hashlib
+import io
+import tarfile
 import subprocess
+import sys
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
 import pytest
 
+from app.services import telegram_backup_service
 from app.core.timezone import get_timezone
 from app.models.settings import TelegramBackupSettings
 from app.services.telegram_backup_service import (
@@ -96,7 +101,10 @@ def test_deliver_backup_disabled_and_misconfigured_never_raises(db_session, tmp_
     assert rec.last_backup_at is not None
 
 
-def test_deliver_backup_split_upload_and_status_with_mock_transport(db_session, tmp_path: Path):
+def test_deliver_backup_split_upload_and_status_with_mock_transport(
+    db_session, tmp_path: Path, backup_identity, caplog,
+):
+    caplog.set_level("INFO", logger="httpx")
     token = "111222333:AA_Test_Bot_Token_1234"
     update_telegram_settings(
         db_session,
@@ -125,6 +133,7 @@ def test_deliver_backup_split_upload_and_status_with_mock_transport(db_session, 
         )
 
     assert res.delivered is True
+    assert token not in caplog.text
     assert res.parts_sent == 3
     assert len(captured_calls) == 3
     assert "[Part 1/3]" in captured_calls[0][1]
@@ -137,7 +146,7 @@ def test_deliver_backup_split_upload_and_status_with_mock_transport(db_session, 
     assert "3 part(s)" in (rec.last_backup_message or "")
 
 
-def test_deliver_backup_network_failure_sanitizes_token(db_session, tmp_path: Path):
+def test_deliver_backup_network_failure_sanitizes_token(db_session, tmp_path: Path, backup_identity):
     token = "555666777:AA_Secret_Leak_Check_99"
     update_telegram_settings(
         db_session,
@@ -177,24 +186,93 @@ def test_send_test_message_success_and_failure():
     assert "Unauthorized" in msg2
 
 
-def test_create_and_deliver_manual_backup_with_mock_transport(db_session, tmp_path: Path, monkeypatch):
-    monkeypatch.setattr("app.core.config.settings.UPLOAD_DIR", str(tmp_path / "uploads"))
-    (tmp_path / "uploads" / "practice_booklets").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "uploads" / "practice_booklets" / "sample.pdf").write_bytes(b"%PDF-1.4 sample")
-
-    update_telegram_settings(
-        db_session,
-        enabled=True,
-        chat_id="123456",
-        new_bot_token="999888777:AA_Manual_Backup_Token",
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_encrypted_backup_roundtrip(db_session, tmp_path, monkeypatch, backup_identity, scheduled):
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    (uploads / "sample.pdf").write_bytes(b"%PDF-1.4 sample")
+    monkeypatch.setattr("app.core.config.settings.UPLOAD_DIR", str(uploads))
+    rec = update_telegram_settings(
+        db_session, enabled=True, chat_id="1", new_bot_token="test-only", schedule_enabled=scheduled,
     )
+    documents = []
 
-    transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"ok": True}))
-    with httpx.Client(transport=transport) as client:
-        res = create_and_deliver_manual_backup(db_session, client=client)
+    def receive(request):
+        body = request.read()
+        documents.append(body.split(b"application/octet-stream\r\n\r\n", 1)[1].rsplit(b"\r\n--", 1)[0])
+        return httpx.Response(200, json={"ok": True})
 
-    assert res.delivered is True
-    assert res.parts_sent == 1
+    with httpx.Client(transport=httpx.MockTransport(receive)) as client:
+        if scheduled:
+            rec.next_run_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+            db_session.commit()
+            assert run_scheduled_backup_tick(db_session, client=client)
+        else:
+            assert create_and_deliver_manual_backup(db_session, client=client).delivered
+    assert len(documents) == 1
+    encrypted = documents[0]
+    assert encrypted.startswith(b"age-encryption.org/v1")
+    decrypt = ["age", "-d", "-i", backup_identity]
+    restored = subprocess.run(decrypt, input=encrypted, capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(restored)) as archive:
+        assert set(archive.getnames()) == {"SHA256SUMS", "metadata.txt", "db_export.json.gz", "uploads.tar.gz"}
+        with tarfile.open(fileobj=archive.extractfile("uploads.tar.gz")) as files:
+            assert files.extractfile("uploads/sample.pdf").read() == b"%PDF-1.4 sample"
+    corrupted = encrypted[:-1] + bytes([encrypted[-1] ^ 1])
+    assert subprocess.run(decrypt, input=corrupted, capture_output=True).returncode != 0
+    other = tmp_path / "wrong.identity"
+    subprocess.run(["age-keygen", "-o", other], check=True, capture_output=True)
+    assert subprocess.run(["age", "-d", "-i", other], input=encrypted, capture_output=True).returncode != 0
+
+
+@pytest.mark.parametrize("recipient", [None, "invalid", "age1" + "q" * 58])
+def test_delivery_fails_closed(db_session, tmp_path, monkeypatch, recipient):
+    monkeypatch.setattr("app.core.config.settings.BACKUP_AGE_RECIPIENT", recipient)
+    rec = update_telegram_settings(db_session, enabled=True, chat_id="1", new_bot_token="test-only")
+    archive = tmp_path / "backup.tar.gz.age"
+    archive.write_bytes(b"synthetic data")
+    requests = []
+
+    def receive(request):
+        requests.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    with httpx.Client(transport=httpx.MockTransport(receive)) as client:
+        result = deliver_backup_to_telegram(db_session, archive, client=client)
+    assert not requests
+    assert not result.delivered and not result.skipped
+    assert rec.last_backup_success is False
+    assert archive.read_bytes() == b"synthetic data"
+
+
+@pytest.mark.parametrize("from_stdin", [False, True])
+def test_cli_encrypts_before_uploading(db_session, tmp_path, monkeypatch, backup_identity, from_stdin):
+    update_telegram_settings(db_session, enabled=True, chat_id="1", new_bot_token="synthetic")
+    archive = tmp_path / "synthetic.tar.gz"
+    payload = b"synthetic CLI archive"
+    archive.write_bytes(payload)
+    documents = []
+
+    def receive(request):
+        body = request.read()
+        documents.append(body.split(b"application/octet-stream\r\n\r\n", 1)[1].rsplit(b"\r\n--", 1)[0])
+        return httpx.Response(200, json={"ok": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(receive))
+    monkeypatch.setattr(telegram_backup_service, "SessionLocal", lambda: nullcontext(db_session))
+    monkeypatch.setattr(telegram_backup_service.httpx, "Client", lambda **kwargs: client)
+    if from_stdin:
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(payload)))
+        args = ["--age-stdin", "--filename", archive.name]
+    else:
+        args = ["--file", str(archive)]
+    monkeypatch.setattr(sys, "argv", ["telegram_backup_service", *args])
+
+    assert telegram_backup_service._cli_main() == 0
+    ciphertext, = documents
+    assert ciphertext.startswith(b"age-encryption.org/v1")
+    assert subprocess.check_output(["age", "-d", "-i", backup_identity], input=ciphertext) == payload
+    assert archive.read_bytes() == payload
 
 
 def test_compute_next_run_at_interval_hours_and_days():
@@ -286,7 +364,9 @@ def test_compute_next_run_at_and_update_validation():
         )
 
 
-def test_scheduled_backup_tick_advances_next_run_even_on_failure(db_session, tmp_path: Path, monkeypatch):
+def test_scheduled_backup_tick_advances_next_run_even_on_failure(
+    db_session, tmp_path: Path, monkeypatch, backup_identity,
+):
     monkeypatch.setattr("app.core.config.settings.UPLOAD_DIR", str(tmp_path / "uploads"))
     (tmp_path / "uploads").mkdir(parents=True, exist_ok=True)
 
@@ -335,7 +415,7 @@ def test_sanitize_telegram_error_masks_db_credential_urls():
     assert "postgres://admin:[REDACTED]@localhost/testdb" in sanitized
 
 
-def test_pg_dump_called_process_error_never_leaks_password(db_session, tmp_path: Path, monkeypatch):
+def test_pg_dump_called_process_error_never_leaks_password(db_session, tmp_path: Path, monkeypatch, backup_identity):
     db_secret = "UltraSecretPostgresPassword99!"
     monkeypatch.setattr(
         "app.core.config.settings.DATABASE_URL",

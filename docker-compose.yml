@@ -15,6 +15,7 @@ x-web-base: &web-base
     - POSTGRES_DB=${POSTGRES_DB:-valhalla_db}
     - DATABASE_URL=${DATABASE_URL:-}
     - BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY:-}
+    - BACKUP_AGE_RECIPIENT=${BACKUP_AGE_RECIPIENT:-}
     - DATA_DIR=/app/data
     - UPLOAD_DIR=/app/uploads
     - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}

@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+
 import pytest
 from typing import Generator
 from fastapi.testclient import TestClient
@@ -16,6 +19,17 @@ from app.services.user_service import create_student
 
 # Shared in-memory SQLite engine for tests
 TEST_SQLITE_URL = "sqlite:///:memory:"
+
+
+@pytest.fixture
+def backup_identity(tmp_path, monkeypatch):
+    if not shutil.which("age") or not shutil.which("age-keygen"):
+        pytest.skip("age and age-keygen are required for backup encryption tests")
+    identity = tmp_path / "synthetic.agekey"
+    subprocess.run(["age-keygen", "-o", identity], check=True, capture_output=True)
+    recipient = subprocess.check_output(["age-keygen", "-y", identity], text=True).strip()
+    monkeypatch.setattr("app.core.config.settings.BACKUP_AGE_RECIPIENT", recipient)
+    return identity
 
 engine_test = create_engine(
     TEST_SQLITE_URL,

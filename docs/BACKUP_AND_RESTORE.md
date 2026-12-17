@@ -1,101 +1,54 @@
-# Valhalla Tutor — Backup & Restore Operations Guide
+# Valhalla Tutor backup and restore
 
-This guide covers automated backups, optional encryption, retention pruning, and safe restore testing for a single-VPS Docker Compose deployment (`valhalla_db` + `valhalla_web` + `uploads_data`).
+## Set up offsite encryption
 
-All backup archives are stored in `backups/` and are excluded from Git tracking via `.gitignore`.
-
----
-
-## 1. Manual Backup
+Generate a dedicated identity on a trusted recovery workstation with `age` installed.
 
 ```bash
-chmod +x scripts/backup.sh scripts/restore.sh
-
-# Unencrypted backup (keeps at least 7 newest, prunes >14 days old)
-./scripts/backup.sh
-
-# Encrypted backup using a passphrase file (recommended for off-VPS sync)
-openssl rand -base64 32 > /root/.valhalla_backup_key
-chmod 600 /root/.valhalla_backup_key
-./scripts/backup.sh --passphrase-file /root/.valhalla_backup_key
+umask 077
+age-keygen -o valhalla-recovery.agekey
+age-keygen -y valhalla-recovery.agekey
 ```
 
-### What `backup.sh` Does
-1. Acquires a lock (`backups/.backup.lock`) and writes to a temporary staging directory.
-2. Captures a consistent MVCC snapshot via `pg_dump -F c` and verifies it with `pg_restore --list`.
-3. Archives `/app/uploads` (`uploads.tar.gz`) and verifies it with `gzip -t` + `tar -tzf`.
-4. Writes `metadata.txt` and `SHA256SUMS`, verifies checksums, packages `bundle.tar.gz` (optionally encrypting with `openssl enc -aes-256-cbc -pbkdf2`), and atomically moves it into `backups/`.
-5. On any failure, removes all temporary/staging files so no partial backup is left behind.
-6. After a successful backup, prunes backups older than `--keep-days` (default `14`) while always keeping at least `--keep-count` (default `7`) newest backups.
+Set `BACKUP_AGE_RECIPIENT` in the server's `.env` to the public recipient printed by the second command. Use an age version that supports the recipient type on both systems. Rebuild and recreate the application slots with the updated image and configuration before using offsite backups or the restore startup guard. Keep redundant secure copies of the private identity outside production, and retain old identities for backups made before rotation.
 
----
+Separately escrow the deployment's original `SECRET_KEY`, database configuration and credentials, and any local backup passphrase. The database and upload archive does not contain these deployment secrets. Restoring with a different application key can make encrypted bot tokens, integration credentials, and other application secrets unreadable. Keep backup archives and recovery secrets in separate protected locations.
 
-## 2. Scheduled Automation (Cron)
+## Generate and monitor backups
 
-Add a daily cron job (e.g., 03:15 AM local time) using `crontab -e`:
+In **Tutor → Backups**, configure the bot and target chat, enable delivery, and choose a schedule or **Backup to Telegram Now**. The connection test checks the bot and chat. Verify delivery by restoring a downloaded test archive. All Telegram paths encrypt the full archive with age before any upload or splitting. A missing recipient, unsupported key, or encryption error records a delivery failure.
 
-```cron
-SHELL=/bin/bash
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-15 3 * * * /var/www/valhalla-tutor/scripts/backup.sh --passphrase-file /root/.valhalla_backup_key --keep-days 14 --keep-count 7 >> /var/log/valhalla-backup.log 2>&1
-```
-
-> **Off-VPS Recommendation:** Sync `backups/` to remote object storage or another server after the cron job completes (e.g., `rclone sync` or `rsync` over SSH) so a VPS disk failure does not destroy your backups.
-
----
-
-## 3. Restore & Safe Restore Testing
-
-### Step 1: Verify Without Touching Live Data (`--dry-run`)
-Always test a backup's decryption, SHA-256 manifest, `pg_restore --list`, and `uploads.tar.gz` integrity first:
+Create a passphrase-encrypted local archive with optional age-encrypted Telegram delivery.
 
 ```bash
-./scripts/restore.sh --dry-run --passphrase-file /root/.valhalla_backup_key backups/valhalla_backup_<TIMESTAMP>.tar.gz.enc
+./scripts/backup.sh --encrypt --passphrase-file /secure/path/backup-passphrase
 ```
 
-### Step 2: Safe Full Restore Test (Recommended Monthly)
-1. **Take a fresh pre-test backup** of the current live state:
-   ```bash
-   ./scripts/backup.sh --passphrase-file /root/.valhalla_backup_key
-   ```
-2. **Run restore** (prompts you to type `RESTORE`; pass `--yes` for non-interactive automation):
-   ```bash
-   ./scripts/restore.sh --passphrase-file /root/.valhalla_backup_key backups/valhalla_backup_<TIMESTAMP>.tar.gz.enc
-   ```
-   `restore.sh` verifies all checksums and archives **before** stopping `web`, restores PostgreSQL inside a single transaction (`--single-transaction --exit-on-error`), replaces `/app/uploads` from a staging directory inside the volume, restarts `web`, and polls `/health/db` until healthy.
-3. **Spot-check** login, student plans, and an uploaded PDF/report card in the browser.
+Use `--no-telegram` for local-only backups. A shell delivery failure returns a nonzero exit status and preserves the verified local archive. Local retention defaults to at least seven backups and prunes older files after 14 days. Keep the local backup directory private. The optional local `.enc` format uses legacy OpenSSL encryption. Use age to encrypt copies before transferring them elsewhere.
 
----
-
-## 4. Off-Site Telegram Backup Delivery
-
-1. Log in as a tutor and open **Backups** (`/tutor/settings/backup`).
-2. Enter your **Target Chat ID** and **Telegram Bot Token**, enable delivery, and click **Save Settings**.
-   - The Bot Token is encrypted at rest in PostgreSQL (`telegram_backup_settings`) and is never shown in plain text after saving.
-3. Click **Test Connection** to verify delivery, or **Backup to Telegram Now** to trigger an immediate off-site snapshot.
-4. Scheduled runs via `scripts/backup.sh` automatically stream each verified local backup to Telegram when enabled (pass `--no-telegram` to skip). If Telegram is disabled, misconfigured, or unreachable, the local backup still succeeds.
-
-### Reassembling & Restoring Split Telegram Backups (>45 MB)
-Telegram limits bot document uploads to 50 MB, so `telegram_backup_service` automatically stream-splits larger encrypted archives into numbered parts (`.part001`, `.part002`, ...) of up to 45 MB each, including the part index, total size, and full archive SHA-256 in the Telegram caption.
-
-`scripts/restore.sh` supports multi-part backups directly—pass either the `.part001` file or the directory containing the downloaded parts:
 ```bash
-# Automatic reassembly + SHA-256 printout + verification/restore
-./scripts/restore.sh --dry-run --passphrase-file /root/.valhalla_backup_key /path/to/valhalla_backup_<TIMESTAMP>.tar.gz.enc.part001
-./scripts/restore.sh --passphrase-file /root/.valhalla_backup_key /path/to/parts_directory/
+age -r "$BACKUP_AGE_RECIPIENT" -o backup.tar.gz.age backup.tar.gz
 ```
 
-Or reassemble manually if preferred:
+Use one schedule for Telegram delivery to avoid redundant copies. A separate local-only cron job can run with `--no-telegram`. Check the **Backups** page for last attempt, result, and next scheduled run. Alert on missed or failed jobs and verify the age of the newest complete offsite archive. An old success status alone does not establish that the schedule is current.
+
+## Verify and restore
+
+Download every Telegram part for one archive into a private directory. Compare the part count and the reassembled SHA-256 printed on verification with the trusted caption. The restore tool accepts the first part, the directory of parts, or a single archive.
+
 ```bash
-# 1. Concatenate parts in numeric order
-cat valhalla_backup_<TIMESTAMP>.tar.gz.enc.part* > valhalla_backup_<TIMESTAMP>.tar.gz.enc
-
-# 2. Verify SHA-256 matches the "Full SHA256" in the Telegram caption
-sha256sum valhalla_backup_<TIMESTAMP>.tar.gz.enc
-
-# 3. Verify and restore as usual
-./scripts/restore.sh --dry-run --passphrase-file /root/.valhalla_backup_key valhalla_backup_<TIMESTAMP>.tar.gz.enc
-./scripts/restore.sh --passphrase-file /root/.valhalla_backup_key valhalla_backup_<TIMESTAMP>.tar.gz.enc
+./scripts/restore.sh --dry-run --identity-file /secure/path/valhalla-recovery.agekey /recovery/backup.tar.gz.age.part001
+./scripts/restore.sh --identity-file /secure/path/valhalla-recovery.agekey /recovery/backup.tar.gz.age.part001
 ```
 
+Run these commands from the correct Compose project with Bash, Python 3.11 or newer, coreutils, flock, Docker Compose, and host age installed. Use a known backup from a trusted source. The validation checks multipart ordering, decryption, archive integrity, a complete checksum manifest, PostgreSQL dump readability, and the uploads tree. Dry runs require access to a compatible host or container `pg_restore` binary. Legacy plaintext local bundles and `.enc` bundles remain supported. For `.enc`, supply `--passphrase-file` or the original `BACKUP_ENCRYPTION_KEY`.
+
+Before actual recovery, arrange a maintenance window, confirm the resolved database and volumes, and take a separate recovery copy of the current data. Pause deployments, other scripts that write to the target, and any writers outside this Compose project, especially against external PostgreSQL. Use a dedicated application database and a compatible server version and application image. The restore tool stops running blue, green, and legacy web services, including their background workers. It leaves them stopped if the database or upload step fails. On success it starts only the services that were running before, then checks their database health. When all slots began stopped, start the intended slot after verification.
+
+PostgreSQL restoration uses one transaction. File replacement is a separate operation. Online backup captures the database and upload volume at different times, so concurrent upload changes can leave files and records out of sync. Choose a quiet window or quiesce writes when a synchronized recovery point is required. `pg_restore --clean` replaces objects included in the dump. For full disaster recovery or to eliminate unrelated objects, restore into a fresh application database and volume.
+
+## Interrupted restores and recovery drills
+
+If restoration fails after quiescing writers, keep the application stopped. The shared runtime volume contains a restore marker that blocks normal startup. Fix the issue and repeat the same command with `--resume`, using the same backup, database target, and restore scope. This reruns both requested restore phases. Keep the source backup and recovery keys available until verification passes. If the backup or target must change, keep all writers stopped and resolve the marker deliberately after confirming the recovery destination and retaining the pre-restore copy. Marker removal alone cannot repair a partial restore.
+
+Test recovery regularly on an isolated Compose project and disposable database with Telegram delivery disabled. Check login, representative student records and files, and recovery of application-encrypted settings. Record the measured recovery time and oldest data recovered. A dry run validates the archive, while a full drill verifies the deployed dependencies, secrets, and restored application.

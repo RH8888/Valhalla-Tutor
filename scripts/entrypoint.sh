@@ -1,6 +1,11 @@
 #!/bin/sh
 set -e
 
+if [ -d "${DATA_DIR:-/app/data}/.restore-in-progress" ]; then
+    echo "Restore incomplete. Finish recovery with scripts/restore.sh --resume before starting web." >&2
+    exit 1
+fi
+
 # Ensure runtime and uploads directories exist
 mkdir -p /app/data /app/uploads/practice_booklets /app/uploads/report_cards
 

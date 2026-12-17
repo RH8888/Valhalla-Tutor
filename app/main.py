@@ -67,8 +67,8 @@ async def _telegram_backup_scheduler_loop() -> None:
             await asyncio.to_thread(_run_scheduled_backup_once)
         except asyncio.CancelledError:
             raise
-        except Exception:
-            _logger.exception("Scheduled Telegram backup tick failed")
+        except Exception as exc:
+            _logger.error("Scheduled Telegram backup tick failed (%s).", type(exc).__name__)
 
 
 def _run_scheduled_calendar_sync_once() -> None:

@@ -19,9 +19,10 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 import httpx
-from sqlalchemy import select, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret, mask_bot_token
@@ -39,6 +40,15 @@ TELEGRAM_MAX_PART_BYTES = 45 * 1024 * 1024
 TELEGRAM_API_BASE = "https://api.telegram.org"
 _SCHEDULER_ADVISORY_LOCK_ID = 88421001
 _DAILY_TIME_RE = re.compile(r"^(\d{2}):(\d{2})$")
+
+
+def _omit_bot_url(record: logging.LogRecord) -> bool:
+    # HTTPX request logs contain the complete URL, including the bot token.
+    message = record.getMessage()
+    return "/bot" not in message or "api.telegram.org" not in message
+
+
+logging.getLogger("httpx").addFilter(_omit_bot_url)
 
 
 class TelegramBackupValidationError(ValueError):
@@ -359,8 +369,31 @@ def _send_document_part(
                     retry_after = 2
             sleep_fn(retry_after)
             continue
-        desc = data.get("description") or f"HTTP {resp.status_code}"
-        raise RuntimeError(f"Telegram upload failed for {part_path.name}: {desc}")
+        raise RuntimeError("Telegram document upload failed.")
+
+
+def _encrypt_archive(source: Path, directory: Path) -> Path:
+    recipient = (settings.BACKUP_AGE_RECIPIENT or "").strip()
+    if not re.fullmatch(r"age(?:1|1pq1)[023456789acdefghjklmnpqrstuvwxyz]{58,4096}", recipient):
+        raise TelegramBackupValidationError("Configure a valid BACKUP_AGE_RECIPIENT before Telegram delivery.")
+
+    encrypted = directory / (source.name + ".age")
+    try:
+        # Encrypt the bytes even if the caller supplied an encrypted-looking filename.
+        with source.open("rb") as plaintext, encrypted.open("xb") as ciphertext:
+            subprocess.run(
+                ["age", "--encrypt", "--recipient", recipient],
+                stdin=plaintext,
+                stdout=ciphertext,
+                stderr=subprocess.DEVNULL,
+                check=True,
+                timeout=900,
+            )
+        if encrypted.stat().st_size <= source.stat().st_size:
+            raise OSError("Incomplete age output")
+    except (OSError, subprocess.SubprocessError):
+        raise TelegramBackupValidationError("Backup encryption failed. Check age and the public recipient.") from None
+    return encrypted
 
 
 def deliver_backup_to_telegram(
@@ -373,7 +406,7 @@ def deliver_backup_to_telegram(
     sleep_fn=time.sleep,
 ) -> TelegramDeliveryResult:
     """
-    Deliver a backup archive to Telegram, splitting if > max_part_bytes.
+    Encrypt the complete backup archive before splitting or sending it.
     Never raises on disabled, misconfigured, or network/API failures.
     """
     rec = get_or_create_telegram_settings(db)
@@ -385,7 +418,7 @@ def deliver_backup_to_telegram(
         )
 
     if not backup_path.exists() or not backup_path.is_file():
-        msg = f"Backup file not found: {backup_path.name}"
+        msg = "Backup file not found."
         _record_status(db, rec, success=False, message=msg)
         return TelegramDeliveryResult(delivered=False, skipped=False, message=msg)
 
@@ -409,18 +442,20 @@ def deliver_backup_to_telegram(
 
     chat_id = rec.chat_id
     release_db_connection(db)
-    own_client = client is None
-    http_client = client or httpx.Client(timeout=120.0)
+    http_client = client
     try:
-        total_size = backup_path.stat().st_size
-        full_sha = _sha256_file(backup_path)
         with tempfile.TemporaryDirectory() as tmp_dir:
+            backup_path = _encrypt_archive(backup_path, Path(tmp_dir))
+            total_size = backup_path.stat().st_size
+            full_sha = _sha256_file(backup_path)
             parts = split_file_for_telegram(
                 backup_path,
                 Path(tmp_dir),
                 max_part_bytes=max_part_bytes,
             )
             total_parts = len(parts)
+            if http_client is None:
+                http_client = httpx.Client(timeout=120.0)
             for idx, part_path in enumerate(parts, start=1):
                 if total_parts == 1:
                     caption = (
@@ -434,7 +469,7 @@ def deliver_backup_to_telegram(
                         f"Valhalla Tutor Backup [Part {idx}/{total_parts}]\n"
                         f"Archive: {backup_path.name} ({total_size} bytes)\n"
                         f"Full SHA256: {full_sha}\n"
-                        f"Reassemble: cat {backup_path.name}.part* > {backup_path.name}"
+                        "Restore with scripts/restore.sh and the first part."
                     )
                 _send_document_part(
                     http_client,
@@ -457,7 +492,7 @@ def deliver_backup_to_telegram(
             parts_sent=total_parts,
         )
     except Exception as exc:
-        err_msg = sanitize_telegram_error(str(exc), bot_token)
+        err_msg = str(exc) if isinstance(exc, TelegramBackupValidationError) else "Telegram backup delivery failed."
         logger.warning("Telegram backup delivery failed: %s", err_msg)
         _record_status(db, rec, success=False, message=err_msg)
         return TelegramDeliveryResult(
@@ -466,7 +501,7 @@ def deliver_backup_to_telegram(
             message=err_msg,
         )
     finally:
-        if own_client:
+        if client is None and http_client is not None:
             http_client.close()
 
 
@@ -565,18 +600,8 @@ def create_and_deliver_manual_backup(
                     capture_output=True,
                     env=pg_dump_env,
                 )
-            except subprocess.CalledProcessError as exc:
-                stderr_text = ""
-                if exc.stderr:
-                    stderr_text = (
-                        exc.stderr.decode("utf-8", errors="replace")
-                        if isinstance(exc.stderr, bytes)
-                        else str(exc.stderr)
-                    )
-                raw_detail = f"pg_dump exited with code {exc.returncode}"
-                if stderr_text.strip():
-                    raw_detail = f"{raw_detail}: {stderr_text.strip()}"
-                err_msg = sanitize_telegram_error(raw_detail, None)
+            except (OSError, subprocess.SubprocessError):
+                err_msg = "PostgreSQL backup failed."
                 logger.warning("Telegram backup pg_dump failed: %s", err_msg)
                 _record_status(db, rec, success=False, message=err_msg)
                 return TelegramDeliveryResult(
@@ -624,95 +649,78 @@ def run_scheduled_backup_tick(
     *,
     client: Optional[httpx.Client] = None,
 ) -> bool:
-    """
-    Check whether an automatic scheduled Telegram backup is due and execute it.
-    Acquires a non-blocking PostgreSQL advisory lock before checking/advancing next_run_at
-    so multi-worker deployments serialize cleanly without duplicating runs or wedging locks.
-    Returns True if a scheduled backup run was attempted, False otherwise.
-    """
-    is_postgres = db.bind is not None and db.bind.dialect.name == "postgresql"
-    lock_acquired = False
-    if is_postgres:
-        lock_acquired = bool(
-            db.execute(
-                text("SELECT pg_try_advisory_lock(:lock_id)"),
-                {"lock_id": _SCHEDULER_ADVISORY_LOCK_ID},
-            ).scalar()
-        )
-        if not lock_acquired:
+    """Serialize due checks and delivery independently of ORM transactions."""
+    bind = db.get_bind()
+    if bind.dialect.name != "postgresql":
+        return _run_due_backup(db, client)
+
+    # A separate, non-pooled connection works even with a one-connection ORM pool.
+    # The transaction ends and the physical connection closes on every exit path.
+    lock_engine = create_engine(bind.url, poolclass=NullPool)
+    with lock_engine.begin() as connection:
+        if not connection.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:lock_id)"),
+            {"lock_id": _SCHEDULER_ADVISORY_LOCK_ID},
+        ):
             return False
-        db.info["_advisory_lock_held"] = True
+        return _run_due_backup(db, client)
+
+
+def _run_due_backup(db: Session, client: Optional[httpx.Client]) -> bool:
+    rec = get_or_create_telegram_settings(db)
+    if not rec.schedule_enabled or not rec.enabled or not rec.chat_id or not rec.encrypted_bot_token:
+        return False
+
+    now = now_utc()
+    if rec.next_run_at is None:
+        rec.next_run_at = compute_next_run_at(rec, now)
+        rec.updated_at = now
+        db.commit()
+        return False
+
+    if now < to_utc(rec.next_run_at):
+        return False
 
     try:
-        rec = get_or_create_telegram_settings(db)
-        if not rec.schedule_enabled or not rec.enabled or not rec.chat_id or not rec.encrypted_bot_token:
-            return False
-
-        now = now_utc()
-        if rec.next_run_at is None:
-            rec.next_run_at = compute_next_run_at(rec, now)
-            rec.updated_at = now
-            db.commit()
-            return False
-
-        if now < to_utc(rec.next_run_at):
-            return False
-
+        create_and_deliver_manual_backup(db, client=client)
+    except Exception:
+        err_msg = "Scheduled Telegram backup failed."
+        logger.warning("%s", err_msg)
         try:
-            create_and_deliver_manual_backup(db, client=client)
-        except Exception as exc:
-            err_msg = sanitize_telegram_error(str(exc), None)
-            logger.warning("Scheduled Telegram backup failed: %s", err_msg)
-            try:
-                db.rollback()
-                rec = get_or_create_telegram_settings(db)
-                _record_status(db, rec, success=False, message=err_msg)
-            except Exception:
-                db.rollback()
-                logger.exception("Failed to record failed scheduled Telegram backup status")
-        finally:
-            # Always advance next_run_at even on failure to prevent 60-second retry loops
-            try:
-                rec = get_or_create_telegram_settings(db)
-                rec.next_run_at = compute_next_run_at(rec, now_utc())
-                rec.updated_at = now_utc()
-                db.commit()
-            except Exception:
-                db.rollback()
-                raise
-
-        return True
+            db.rollback()
+            rec = get_or_create_telegram_settings(db)
+            _record_status(db, rec, success=False, message=err_msg)
+        except Exception:
+            db.rollback()
+            logger.error("Failed to record scheduled Telegram backup status")
     finally:
-        if is_postgres and lock_acquired:
-            db.info.pop("_advisory_lock_held", None)
-            try:
-                db.rollback()
-            except Exception:
-                pass
-            try:
-                db.execute(
-                    text("SELECT pg_advisory_unlock(:lock_id)"),
-                    {"lock_id": _SCHEDULER_ADVISORY_LOCK_ID},
-                )
-                db.commit()
-            except Exception:
-                try:
-                    db.invalidate()
-                except Exception:
-                    pass
+        # Always advance next_run_at even on failure to prevent 60-second retry loops
+        try:
+            rec = get_or_create_telegram_settings(db)
+            rec.next_run_at = compute_next_run_at(rec, now_utc())
+            rec.updated_at = now_utc()
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+    return True
 
 
 def _cli_main() -> int:
     parser = argparse.ArgumentParser(description="Deliver a backup file to Telegram using DB settings.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--file", type=Path, help="Path to backup file")
-    group.add_argument("--stdin", action="store_true", help="Read backup bytes from stdin")
+    group.add_argument("--age-stdin", "--stdin", dest="stdin", action="store_true",
+                       help="Read and encrypt backup bytes from stdin")
     parser.add_argument("--filename", default="valhalla_backup.tar.gz", help="Filename when using --stdin")
     args = parser.parse_args()
 
     with SessionLocal() as db:
         if args.stdin:
-            safe_name = Path(args.filename).name or "valhalla_backup.tar.gz"
+            safe_name = Path(args.filename).name
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,180}", safe_name):
+                parser.error("Invalid backup filename.")
             with tempfile.TemporaryDirectory() as tmp_dir:
                 target = Path(tmp_dir) / safe_name
                 with open(target, "wb") as f:
@@ -722,7 +730,7 @@ def _cli_main() -> int:
             res = deliver_backup_to_telegram(db, args.file)
 
     print(res.message)
-    return 0
+    return 0 if res.delivered or res.skipped else 1
 
 
 if __name__ == "__main__":

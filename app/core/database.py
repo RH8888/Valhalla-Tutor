@@ -150,10 +150,9 @@ def session_scope(app: Optional[Any] = None) -> Generator[Session, None, None]:
 def release_db_connection(db: Optional[Session]) -> None:
     """
     Return any checked-out DBAPI connection back to the pool before slow external I/O.
-    Only closes clean/read-only transactions so uncommitted pending writes are never discarded,
-    and preserves session-pinned connections while a PostgreSQL advisory lock is active.
+    Only closes clean/read-only transactions so uncommitted pending writes are never discarded.
     """
-    if db is None or db.info.get("_advisory_lock_held"):
+    if db is None:
         return
     if db.new or db.dirty or db.deleted:
         return

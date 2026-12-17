@@ -99,7 +99,6 @@ from app.services.telegram_backup_service import (
     TelegramBackupValidationError,
     create_and_deliver_manual_backup,
     get_or_create_telegram_settings,
-    sanitize_telegram_error,
     test_saved_telegram_connection,
     update_telegram_settings,
 )
@@ -240,8 +239,8 @@ def post_run_telegram_backup_now(db: Session = Depends(get_db)):
     try:
         res = create_and_deliver_manual_backup(db)
     except Exception as exc:
-        err_msg = sanitize_telegram_error(f"Backup failed: {exc}", None)
-        logger.warning("Manual Telegram backup failed: %s", err_msg)
+        err_msg = "Telegram backup failed. Check the server logs."
+        logger.warning("Manual Telegram backup failed (%s).", type(exc).__name__)
         return RedirectResponse(
             url=f"/tutor/settings/backup?err={quote(err_msg)}",
             status_code=status.HTTP_303_SEE_OTHER,

@@ -8,6 +8,8 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-$PROJECT_ROOT/docker-compose.yml}"
 ENV_FILE="${ENV_FILE:-$PROJECT_ROOT/.env}"
 PASSPHRASE_FILE="${BACKUP_PASSPHRASE_FILE:-}"
+AGE_IDENTITY_FILE="${BACKUP_AGE_IDENTITY_FILE:-}"
+RESUME=0
 AUTO_YES=0
 DRY_RUN=0
 RESTORE_DB=1
@@ -19,12 +21,14 @@ usage() {
     cat <<'EOF'
 Usage: restore.sh [OPTIONS] <backup_file_or_part001_or_dir>
 
-Verify and safely restore a Valhalla Tutor backup (.tar.gz, .tar.gz.enc,
+Verify and safely restore a Valhalla Tutor backup (.tar.gz.age, .tar.gz.enc, .tar.gz,
 a .part001 multi-part file, or a directory containing .part001..partNNN files).
 
 Options:
   --yes, -y               Skip interactive confirmation prompt (for automation)
   --dry-run               Verify backup integrity, checksums, and dump contents without modifying live data
+  --identity-file FILE    Read the age recovery identity from FILE
+  --resume                Retry an interrupted restore with the same verified backup
   --passphrase-file FILE  Read decryption passphrase from FILE (or set BACKUP_ENCRYPTION_KEY)
   --db-only               Restore only the PostgreSQL database
   --uploads-only          Restore only the uploaded files volume
@@ -42,6 +46,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --dry-run)
             DRY_RUN=1
+            shift
+            ;;
+        --identity-file)
+            AGE_IDENTITY_FILE="${2:?Missing identity file}"
+            shift 2
+            ;;
+        --resume)
+            RESUME=1
             shift
             ;;
         --passphrase-file)
@@ -109,25 +121,46 @@ if [[ -f "$ENV_FILE" ]]; then
     set +a
 fi
 
-POSTGRES_USER="${POSTGRES_USER:-postgres}"
-POSTGRES_DB="${POSTGRES_DB:-valhalla_db}"
-
-command -v docker >/dev/null 2>&1 || die "docker is required"
-command -v tar >/dev/null 2>&1 || die "tar is required"
+command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v gzip >/dev/null 2>&1 || die "gzip is required"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
-docker compose version >/dev/null 2>&1 || die "docker compose plugin is required"
 
-dc() {
-    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
+require_compose() {
+    command -v docker >/dev/null 2>&1 || die "docker is required"
+    docker compose version >/dev/null 2>&1 || die "docker compose plugin is required"
 }
 
-run_web_py() {
-    if dc ps --status running --services 2>/dev/null | grep -qx "web"; then
-        dc exec -T web python "$@"
-    else
-        dc run --rm -T --no-deps --entrypoint "" web python "$@"
-    fi
+dc() {
+    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" --profile '*' "$@"
+}
+
+run_helper() {
+    dc run --rm -T --no-deps --entrypoint "" "$HELPER_SERVICE" "$@"
+}
+
+get_running_writers() {
+    local service listing
+    listing="$(dc ps --status running --status restarting --status paused --services)" || return 1
+    while IFS= read -r service; do
+        case "$service" in
+            web_blue|web_green|web) printf '%s\n' "$service" ;;
+        esac
+    done <<< "$listing"
+}
+
+select_helper() {
+    local configured service
+    configured="$(dc config --services)" || return 1
+    case "${RUNNING_WRITERS%%$'\n'*}" in
+        web_blue|web_green|web) printf '%s\n' "${RUNNING_WRITERS%%$'\n'*}"; return ;;
+    esac
+    for service in web_blue web_green web; do
+        if grep -qx "$service" <<< "$configured"; then
+            printf '%s\n' "$service"
+            return
+        fi
+    done
+    return 1
 }
 
 WORK_DIR="$(mktemp -d)"
@@ -136,7 +169,9 @@ cleanup() {
         rm -rf "$WORK_DIR"
     fi
 }
-trap cleanup EXIT ERR INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 BUNDLE_PATH="$WORK_DIR/bundle.tar.gz"
 SOURCE_ARCHIVE="$BACKUP_FILE"
@@ -147,7 +182,7 @@ if [[ -d "$BACKUP_FILE" || "$BACKUP_FILE" =~ \.part[0-9]{3,}$ ]]; then
     BASE_PREFIX=""
     if [[ -d "$BACKUP_FILE" ]]; then
         mapfile -t PART_LIST < <(
-            LC_ALL=C find "$BACKUP_FILE" -maxdepth 1 -type f -name '*.part[0-9][0-9][0-9]*' | sort
+            LC_ALL=C find "$BACKUP_FILE" -maxdepth 1 -type f -name '*.part[0-9][0-9][0-9]*' | sort -V
         )
         [[ "${#PART_LIST[@]}" -gt 0 ]] || die "No multi-part backup files (*.part001...) found in directory: $BACKUP_FILE"
         FIRST_NAME="$(basename "${PART_LIST[0]}")"
@@ -158,7 +193,7 @@ if [[ -d "$BACKUP_FILE" || "$BACKUP_FILE" =~ \.part[0-9]{3,}$ ]]; then
         BASE_PREFIX="${PART_FILE_NAME%.part*}"
         BASE_DIR="$(dirname "$BACKUP_FILE")"
         mapfile -t PART_LIST < <(
-            LC_ALL=C find "$BASE_DIR" -maxdepth 1 -type f -name "${BASE_PREFIX}.part[0-9][0-9][0-9]*" | sort
+            LC_ALL=C find "$BASE_DIR" -maxdepth 1 -type f -name "${BASE_PREFIX}.part[0-9][0-9][0-9]*" | sort -V
         )
         [[ "${#PART_LIST[@]}" -gt 0 ]] || die "No matching multi-part files found for prefix: $BASE_PREFIX"
     fi
@@ -187,6 +222,16 @@ if [[ -d "$BACKUP_FILE" || "$BACKUP_FILE" =~ \.part[0-9]{3,}$ ]]; then
     BASE_ARCHIVE_NAME="$BASE_PREFIX"
 fi
 
+if [[ "$BASE_ARCHIVE_NAME" == *.age ]]; then
+    command -v age >/dev/null 2>&1 || die "age is required for .age backups"
+    [[ -n "$AGE_IDENTITY_FILE" && -r "$AGE_IDENTITY_FILE" ]] || die "Provide a readable age identity file"
+    log "Decrypting age backup archive..."
+    age --decrypt --identity "$AGE_IDENTITY_FILE" "$SOURCE_ARCHIVE" > "$WORK_DIR/decrypted" \
+        || die "age decryption failed"
+    SOURCE_ARCHIVE="$WORK_DIR/decrypted"
+    BASE_ARCHIVE_NAME="${BASE_ARCHIVE_NAME%.age}"
+fi
+
 if [[ "$BASE_ARCHIVE_NAME" == *.enc ]]; then
     command -v openssl >/dev/null 2>&1 || die "openssl is required to decrypt .enc backups"
     log "Decrypting backup archive..."
@@ -208,126 +253,111 @@ fi
 
 log "Verifying bundle archive integrity..."
 gzip -t "$BUNDLE_PATH" || die "Backup bundle failed gzip integrity check"
-mkdir -p "$WORK_DIR/extracted"
-tar -xzf "$BUNDLE_PATH" -C "$WORK_DIR/extracted" || die "Failed to extract backup bundle"
-
 EXTRACTED_DIR="$WORK_DIR/extracted"
-[[ -f "$EXTRACTED_DIR/SHA256SUMS" ]] || die "Missing SHA256SUMS in backup bundle"
-[[ -f "$EXTRACTED_DIR/db.dump" ]] || die "Missing db.dump in backup bundle"
-[[ -f "$EXTRACTED_DIR/uploads.tar.gz" ]] || die "Missing uploads.tar.gz in backup bundle"
+python3 "$SCRIPT_DIR/verify_backup.py" "$BUNDLE_PATH" "$EXTRACTED_DIR" \
+    || die "Archive validation failed before touching the database or uploads"
 
-log "Verifying SHA-256 checksums..."
-(
-    cd "$EXTRACTED_DIR"
-    sha256sum -c SHA256SUMS >/dev/null
-) || die "SHA-256 checksum verification failed; aborting without touching live data"
-
-ACTIVE_DB_MODE="$(run_web_py -c "
-from app.core.db_runtime import get_effective_db_info
-print(get_effective_db_info(include_secrets=False).mode)
-" 2>/dev/null || echo "local")"
-
-if [[ "$ACTIVE_DB_MODE" == "local" ]] && dc config --services 2>/dev/null | grep -qx "db"; then
-    if ! dc ps --status running --services 2>/dev/null | grep -qx "db"; then
-        log "Starting local PostgreSQL container ('db')..."
-        dc up -d db
-        for _ in $(seq 1 20); do
-            if dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
-                break
-            fi
-            sleep 1
-        done
-    fi
-fi
-
-ACTIVE_DB_DESC="$(run_web_py -c "
-from app.core.db_runtime import get_effective_db_info
-info = get_effective_db_info(include_secrets=False)
-print(f'{info.dbname}|{info.host}:{info.port}/{info.dbname}')
-" 2>/dev/null || echo "${POSTGRES_DB}|${POSTGRES_SERVER:-db}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}")"
-ACTIVE_DB_NAME="${ACTIVE_DB_DESC%%|*}"
-ACTIVE_DB_TARGET="${ACTIVE_DB_DESC#*|}"
-
-log "Verifying target PostgreSQL readiness ($ACTIVE_DB_TARGET) and dump readability..."
-run_web_py -c "
-import psycopg2
-from app.core.db_runtime import get_effective_db_info
-info = get_effective_db_info(include_secrets=True)
-conn = psycopg2.connect(
-    host=info.host,
-    port=int(info.port),
-    user=info.user,
-    password=info.password or '',
-    dbname=info.dbname,
-    sslmode=info.sslmode,
-    connect_timeout=5,
-)
-conn.close()
-" >/dev/null 2>&1 || die "Active PostgreSQL database ($ACTIVE_DB_TARGET) is not ready or unreachable"
-
-run_web_py -c "
+# Dry runs need a compatible pg_restore tool, but no database connection.
+if command -v pg_restore >/dev/null 2>&1 &&
+    pg_restore --exit-on-error --file=/dev/null < "$EXTRACTED_DIR/db.dump" 2>/dev/null; then
+    log "Database dump verified using host pg_restore."
+else
+    require_compose
+    RUNNING_WRITERS="$(get_running_writers)" || die "Cannot determine running application services"
+    HELPER_SERVICE="$(select_helper)" || die "Cannot locate a Compose application service"
+    run_helper python -c "
 import subprocess, sys
 from app.core.db_runtime import select_pg_tool_for_server
 pg_restore_bin, _, err = select_pg_tool_for_server('pg_restore', None)
 if err or not pg_restore_bin:
-    print(err or 'pg_restore not found', file=sys.stderr)
-    sys.exit(1)
-subprocess.run([pg_restore_bin, '--list'], check=True)
-" < "$EXTRACTED_DIR/db.dump" >/dev/null \
-    || die "db.dump failed pg_restore --list verification"
-
-log "Verifying uploads archive integrity..."
-gzip -t "$EXTRACTED_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"
-tar -tzf "$EXTRACTED_DIR/uploads.tar.gz" >/dev/null || die "uploads.tar.gz failed tar listing check"
-
-if [[ -f "$EXTRACTED_DIR/metadata.txt" ]]; then
-    log "Backup metadata:"
-    sed 's/^/  /' "$EXTRACTED_DIR/metadata.txt"
+    sys.exit(err or 'pg_restore not found')
+subprocess.run([pg_restore_bin, '--exit-on-error', '--file=/dev/null'], check=True)
+" < "$EXTRACTED_DIR/db.dump" >/dev/null || die "db.dump failed pg_restore verification"
 fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "Dry-run verification PASSED. No live data was modified."
+    log "Dry-run verification PASSED. No database or uploaded files were modified."
     exit 0
 fi
 
+# Serialize restore commands on this host. The volume marker survives an
+# interruption and blocks normal startup even after this host lock is released.
+require_compose
+command -v flock >/dev/null 2>&1 || die "flock is required"
+exec 9<"$COMPOSE_FILE"
+flock -n -x 9 || die "Another restore is running"
+RUNNING_WRITERS="$(get_running_writers)" || die "Cannot determine running application services"
+HELPER_SERVICE="$(select_helper)" || die "Cannot locate a Compose application service"
+TARGET_SCRIPT="
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=False)
+print(f'{info.mode}|{info.host}:{info.port}/{info.dbname}')
+"
+ACTIVE_DB_DESC="$(run_helper python -c "$TARGET_SCRIPT")" || die "Cannot resolve the effective database"
+ACTIVE_DB_MODE="${ACTIVE_DB_DESC%%|*}"
+ACTIVE_DB_TARGET="${ACTIVE_DB_DESC#*|}"
+if [[ "$ACTIVE_DB_MODE" == "local" ]]; then
+    dc up -d --wait --wait-timeout 60 db || die "Cannot start local PostgreSQL"
+fi
+
+run_helper python -c "
+import psycopg2
+from app.core.db_runtime import get_effective_db_info
+info = get_effective_db_info(include_secrets=True)
+conn = psycopg2.connect(
+    host=info.host, port=int(info.port), user=info.user, password=info.password or '',
+    dbname=info.dbname, sslmode=info.sslmode, connect_timeout=5,
+)
+conn.close()
+" >/dev/null 2>&1 || die "Active PostgreSQL database ($ACTIVE_DB_TARGET) is not reachable"
+
 if [[ "$AUTO_YES" -ne 1 ]]; then
     echo ""
-    echo "WARNING: This will overwrite live data in database '$ACTIVE_DB_NAME' ($ACTIVE_DB_TARGET) and/or '/app/uploads'."
+    echo "WARNING: This will overwrite live data in database '$ACTIVE_DB_TARGET' and/or '/app/uploads'."
     read -r -p "Type 'RESTORE' to continue: " CONFIRM
     if [[ "$CONFIRM" != "RESTORE" ]]; then
         die "Restore cancelled by operator"
     fi
 fi
 
-log "Stopping 'web' container to prevent concurrent writes during restore..."
-dc stop web || true
+BUNDLE_HASH="$(sha256sum "$BUNDLE_PATH" | awk '{print $1}')"
+# Resume only the same data and scope. Remember which slots were running before
+# the first attempt so an interrupted restore can bring back the same topology.
+RESTART_WRITERS="$(run_helper sh -eu -c '
+    marker="${DATA_DIR}/.restore-in-progress"
+    if [ "$1" = 1 ]; then
+        test "$(cat "$marker/backup")" = "$2" || exit 1
+    else
+        mkdir "$marker" || exit 1
+        printf "%s\n" "$3" > "$marker/services"
+        printf "%s\n" "$2" > "$marker/backup"
+    fi
+    cat "$marker/services"
+' sh "$RESUME" "$BUNDLE_HASH:$RESTORE_DB:$RESTORE_UPLOADS:$ACTIVE_DB_DESC" "$RUNNING_WRITERS")" \
+    || die "Restore marker exists or does not match this backup, target and scope. See the recovery runbook."
+
+log "Stopping all running application writers before restoration..."
+if [[ -n "$RUNNING_WRITERS" ]]; then
+    mapfile -t writers <<< "$RUNNING_WRITERS"
+    dc stop "${writers[@]}" || die "Failed to stop all application writers"
+fi
+WRITERS_AFTER_STOP="$(get_running_writers)" || die "Cannot verify that all writers stopped"
+[[ -z "$WRITERS_AFTER_STOP" ]] || die "Application writers are still running"
+[[ "$(run_helper python -c "$TARGET_SCRIPT")" == "$ACTIVE_DB_DESC" ]] || die "Effective database target changed during restore"
+
+if [[ "$RESTORE_UPLOADS" -eq 1 ]]; then
+    run_helper sh -eu -c '
+        upload_dir="${UPLOAD_DIR:-/app/uploads}"
+        test "$upload_dir" != /
+        test "$upload_dir" = "$(realpath -e -- "$upload_dir")"
+        case "$DATA_DIR/" in "$upload_dir/"*) exit 1 ;; esac
+        test -d "$upload_dir" && test -w "$upload_dir"
+    ' || die "Upload volume path is unsafe or unwritable"
+fi
 
 if [[ "$RESTORE_DB" -eq 1 ]]; then
-    log "Terminating other active connections to '$ACTIVE_DB_NAME' (best effort)..."
-    run_web_py -c "
-import psycopg2
-from app.core.db_runtime import get_effective_db_info
-info = get_effective_db_info(include_secrets=True)
-try:
-    conn = psycopg2.connect(
-        host=info.host,
-        port=int(info.port),
-        user=info.user,
-        password=info.password or '',
-        dbname=info.dbname,
-        sslmode=info.sslmode,
-        connect_timeout=5,
-    )
-    conn.autocommit = True
-    with conn.cursor() as cur:
-        cur.execute('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();')
-    conn.close()
-except Exception as exc:
-    print(f'Notice: skipped terminating some DB connections: {exc}')
-"
-
-    log "Restoring PostgreSQL database '$ACTIVE_DB_NAME' ($ACTIVE_DB_TARGET, single transaction)..."
-    run_web_py -c "
+    log "Restoring PostgreSQL database '$ACTIVE_DB_TARGET' in a single transaction..."
+    run_helper python -c "
 import os, subprocess, sys, psycopg2
 from app.core.db_runtime import get_effective_db_info, select_pg_tool_for_server
 info = get_effective_db_info(include_secrets=True)
@@ -359,44 +389,59 @@ subprocess.run(
         '--exit-on-error',
     ],
     env=env,
+    stderr=subprocess.DEVNULL,
     check=True,
 )
-" < "$EXTRACTED_DIR/db.dump"
+" < "$EXTRACTED_DIR/db.dump" || die "PostgreSQL restore failed. Application writers remain stopped."
     log "Database restore completed."
 fi
 
 if [[ "$RESTORE_UPLOADS" -eq 1 ]]; then
     log "Restoring uploaded files into uploads_data volume..."
-    dc run --rm -T --no-deps --entrypoint "" web sh -c '
+    run_helper sh -c '
         set -eu
-        STAGE="/app/uploads/.restore_tmp"
-        rm -rf "$STAGE"
-        mkdir -p "$STAGE"
-        tar -xzf - -C "$STAGE"
+        umask 077
+        upload_dir="${UPLOAD_DIR:-/app/uploads}"
+        STAGE="$(mktemp -d "$upload_dir/.restore-stage.XXXXXX")"
+        python -c "
+import sys, tarfile
+with tarfile.open(fileobj=sys.stdin.buffer, mode=\"r|gz\") as archive:
+    archive.extractall(sys.argv[1], filter=\"data\")
+" "$STAGE"
         test -d "$STAGE/uploads"
-        find /app/uploads -mindepth 1 -maxdepth 1 ! -name ".restore_tmp" -exec rm -rf {} +
-        mkdir -p /app/uploads/practice_booklets /app/uploads/report_cards
-        cp -a "$STAGE/uploads/." /app/uploads/
-        rm -rf "$STAGE"
+        find "$upload_dir" -mindepth 1 -maxdepth 1 ! -name "${STAGE##*/}" -exec rm -rf {} +
+        find "$STAGE/uploads" -mindepth 1 -maxdepth 1 -exec mv -t "$upload_dir" -- {} +
+        rmdir "$STAGE/uploads" "$STAGE"
     ' < "$EXTRACTED_DIR/uploads.tar.gz"
     log "Uploaded files restore completed."
 fi
 
-log "Starting 'web' container..."
-dc up -d web
+# Only after all requested data has been installed may web start again.
+run_helper sh -eu -c '
+    marker="${DATA_DIR}/.restore-in-progress"
+    rm "$marker/backup" "$marker/services"
+    rmdir "$marker"
+' || die "Could not clear the restore marker"
 
-if [[ "$SKIP_HEALTH" -eq 0 ]]; then
-    log "Waiting for application health check (/health/db)..."
-    HEALTHY=0
-    for _ in $(seq 1 30); do
-        if dc exec -T web curl -fsS http://localhost:8000/health/db >/dev/null 2>&1; then
-            HEALTHY=1
-            break
-        fi
-        sleep 2
+if [[ -n "$RESTART_WRITERS" ]]; then
+    mapfile -t writers <<< "$RESTART_WRITERS"
+    for service in "${writers[@]}"; do
+        case "$service" in web_blue|web_green|web) ;; *) die "Invalid writer in restore marker" ;; esac
     done
-    [[ "$HEALTHY" -eq 1 ]] || die "Application failed /health/db check after restore"
-    log "Application is healthy (/health/db returned 200 OK)."
+    dc start "${writers[@]}" || die "Data restored, but the original application services failed to start"
+    if [[ "$SKIP_HEALTH" -eq 0 ]]; then
+        for service in "${writers[@]}"; do
+            HEALTHY=0
+            for _ in $(seq 1 30); do
+                if dc exec -T "$service" curl -fsS http://localhost:8000/health/db >/dev/null 2>&1; then
+                    HEALTHY=1
+                    break
+                fi
+                sleep 2
+            done
+            [[ "$HEALTHY" -eq 1 ]] || die "Data restored, but $service failed /health/db"
+        done
+    fi
 fi
 
 log "Restore workflow completed successfully."

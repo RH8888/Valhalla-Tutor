@@ -2438,7 +2438,7 @@
   "Details:": "جزئیات:",
   "No Telegram backup has been attempted yet.": "هنوز هیچ پشتیبان‌گیری تلگرامی انجام نشده است.",
   "Enable Telegram Backup Delivery": "فعال‌سازی ارسال پشتیبان به تلگرام",
-  "When enabled, scheduled and manual backups are sent to Telegram (archives >48 MB are split automatically).": "در صورت فعال بودن، پشتیبان‌های زمان‌بندی‌شده و دستی به تلگرام ارسال می‌شوند (فایل‌های بزرگ‌تر از ۴۸ مگابایت به‌صورت خودکار بخش‌بندی می‌شوند).",
+  "Backups are encrypted with the server’s BACKUP_AGE_RECIPIENT before delivery. Files over 45 MiB are split after encryption.": "پشتیبان‌ها پیش از ارسال با کلید عمومی BACKUP_AGE_RECIPIENT سرور رمزنگاری می‌شوند. فایل‌های بزرگ‌تر از ۴۵ مِبی‌بایت پس از رمزنگاری بخش‌بندی می‌شوند.",
   "Target Chat ID": "شناسه چت مقصد (Chat ID)",
   "e.g. -1001234567890 or 123456789": "مثلاً 1001234567890- یا 123456789",
   "Numeric user, group, or channel chat ID.": "شناسه عددی کاربر، گروه یا کانال تلگرام.",
