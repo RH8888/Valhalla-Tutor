@@ -28,6 +28,7 @@ def test_tutor_access_scheduler_dashboard(
 ):
     token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
 
     response = client.get("/tutor/scheduler")
     assert response.status_code == 200
@@ -43,6 +44,7 @@ def test_generate_and_approve_proposal_flow(
 ):
     token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
     headers = {"X-CSRF-Token": session_rec.csrf_token}
 
     # 1. Generate schedule proposal
@@ -93,6 +95,7 @@ def test_quick_move_route_and_student_notice(
 ):
     token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
     headers = {"X-CSRF-Token": session_rec.csrf_token}
 
     m_date = date.today() + timedelta(days=7)

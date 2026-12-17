@@ -57,6 +57,7 @@ def test_student_dashboard_active_and_empty_state(client: TestClient, db_session
     st1 = stage5_setup["st1"]
     sub_math = stage5_setup["sub_math"]
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
 
     # 1. Without published plan: student sees empty state
     resp_empty = client.get("/student/dashboard")
@@ -86,6 +87,7 @@ def test_student_today_tasks_and_daily_totals(client: TestClient, db_session: Se
     sub_math = stage5_setup["sub_math"]
     sub_phys = stage5_setup["sub_phys"]
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
 
     today = date.today()
     plan = create_study_plan(db_session, st1.id, tutor_user.id, today, title="Workload Test Plan")
@@ -106,6 +108,7 @@ def test_student_archived_plans_and_read_only(client: TestClient, db_session: Se
     st1 = stage5_setup["st1"]
     sub_math = stage5_setup["sub_math"]
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
 
     today = date.today()
     plan = create_study_plan(db_session, st1.id, tutor_user.id, today - timedelta(days=20), title="Sprint Past")
@@ -143,6 +146,7 @@ def test_cross_student_isolation(client: TestClient, db_session: Session, tutor_
 
     # Student 1 logs in and attempts to access Student 2's plan
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
     resp_plan = client.get(f"/student/plans/{plan2.id}")
     assert resp_plan.status_code == 404
 
@@ -161,6 +165,7 @@ def test_student_cannot_modify_assignments(client: TestClient, db_session: Sessi
     st1 = stage5_setup["st1"]
     sub_math = stage5_setup["sub_math"]
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
 
     plan = create_study_plan(db_session, st1.id, tutor_user.id, date.today(), title="Student Plan")
     task = create_assignment(db_session, plan.id, date.today(), sub_math.id, TaskType.CUSTOM, 30, title="Task To Modify")
@@ -188,6 +193,7 @@ def test_student_completion_history_and_timestamps(client: TestClient, db_sessio
     st1 = stage5_setup["st1"]
     sub_math = stage5_setup["sub_math"]
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
 
     plan = create_study_plan(db_session, st1.id, tutor_user.id, date.today(), title="History Sprint")
     task = create_assignment(db_session, plan.id, date.today(), sub_math.id, TaskType.CUSTOM, 45, title="Geometry Proofs")
@@ -228,6 +234,7 @@ def test_tutor_monitoring_student_progress(client: TestClient, db_session: Sessi
 
     # Tutor logs in and monitors student
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    client.cookies.set("valhalla_locale", "en")
     resp_detail = client.get(f"/tutor/students/{st1.id}")
     assert resp_detail.status_code == 200
     assert "Monitoring Plan" in resp_detail.text
@@ -250,6 +257,7 @@ def test_tutor_reset_accidental_completion_with_audit(client: TestClient, db_ses
 
     # 1. Student completes task
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
     resp_comp = client.post(
         f"/student/assignments/{task.id}/complete",
         headers={"X-CSRF-Token": session1.csrf_token},
@@ -273,6 +281,7 @@ def test_tutor_reset_accidental_completion_with_audit(client: TestClient, db_ses
 
     # 2. Tutor resets accidental completion
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
+    client.cookies.set("valhalla_locale", "en")
     resp_reset = client.post(
         f"/tutor/assignments/{task.id}/reset-completion",
         data={"note": "Accidental mark reported by student", "csrf_token": tutor_sess.csrf_token},
@@ -295,6 +304,7 @@ def test_tutor_reset_accidental_completion_with_audit(client: TestClient, db_ses
 
     # 3. Student re-completes assignment -> records fresh timestamp
     client.cookies.set(SESSION_COOKIE_NAME, token1)
+    client.cookies.set("valhalla_locale", "en")
     resp_recomp = client.post(
         f"/student/assignments/{task.id}/complete",
         headers={"X-CSRF-Token": session1.csrf_token},

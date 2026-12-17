@@ -3,19 +3,8 @@ from sqlalchemy.orm import Session
 
 from app.services.academic_service import create_subject, delete_subject, SubjectInUseError
 from app.services.resource_service import (
-    CourseNotFoundError,
-    CourseChapterNotFoundError,
     BookNotFoundError,
     BookChapterNotFoundError,
-    create_course,
-    create_course_chapter,
-    update_course,
-    update_course_chapter,
-    delete_course,
-    delete_course_chapter,
-    get_course_by_id,
-    get_course_chapter_by_id,
-    list_courses,
     create_book,
     create_book_chapter,
     update_book,
@@ -26,65 +15,6 @@ from app.services.resource_service import (
     get_book_chapter_by_id,
     list_books,
 )
-
-
-def test_course_and_chapters_flow(db_session: Session):
-    subject = create_subject(db_session, "فیزیک")
-
-    # 1. Create two courses by different teachers for same subject and grade
-    c1 = create_course(
-        db_session,
-        subject_id=subject.id,
-        teacher_name="استاد یحیوی",
-        name="فیزیک جامع کنکور",
-        grade="دوازدهم",
-        description="دوره جامع تستی",
-    )
-    c2 = create_course(
-        db_session,
-        subject_id=subject.id,
-        teacher_name="استad نوکنده",
-        name="فیزیک دوازدهم نهایی",
-        grade="دوازدهم",
-    )
-    assert c1.id != c2.id
-    assert len(list_courses(db_session, subject_id=subject.id)) == 2
-
-    # 2. Add chapters with video counts
-    ch1 = create_course_chapter(
-        db_session,
-        course_id=c1.id,
-        name="حرکت بر خط راست",
-        video_count=12,
-        display_order=1,
-    )
-    ch2 = create_course_chapter(
-        db_session,
-        course_id=c1.id,
-        name="دینامیک",
-        video_count=18,
-        display_order=2,
-    )
-    assert ch1.video_count == 12
-    assert ch2.video_count == 18
-
-    # 3. Negative video count rejected
-    with pytest.raises(ValueError, match="cannot be negative"):
-        create_course_chapter(db_session, course_id=c1.id, name="نوسان", video_count=-3)
-
-    # 4. Update chapter
-    updated_ch = update_course_chapter(db_session, ch1.id, name="حرکت‌شناسی پیشرفته", video_count=15)
-    assert updated_ch.name == "حرکت‌شناسی پیشرفته"
-    assert updated_ch.video_count == 15
-
-    # 5. Delete chapter
-    delete_course_chapter(db_session, ch2.id)
-    assert get_course_chapter_by_id(db_session, ch2.id) is None
-
-    # 6. Delete course cascades to chapters
-    delete_course(db_session, c1.id)
-    assert get_course_by_id(db_session, c1.id) is None
-    assert get_course_chapter_by_id(db_session, ch1.id) is None
 
 
 def test_book_and_chapters_flow(db_session: Session):
@@ -159,14 +89,13 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     from app.routers.student import get_student_curriculum
     from app.routers.tutor_books import get_books_dashboard, post_create_book, post_edit_book
     from app.routers.tutor_plans import get_resources_for_subject
-    from app.routers.tutor_videos import get_videos_dashboard, post_create_course, post_edit_course
     from app.services.academic_service import assign_student_track, create_track, set_track_subjects
     from app.services.auth_service import create_session
     from app.services.plan_service import create_study_plan
-    from app.services.resource_service import update_book, update_course
+    from app.services.resource_service import update_book
     from app.services.user_service import create_student
 
-    def _make_request(path: str = "/") -> Request:
+    def _make_request(path: str = "/", locale: str = "en") -> Request:
         return Request(
             {
                 "type": "http",
@@ -174,7 +103,7 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
                 "path": path,
                 "raw_path": path.encode(),
                 "query_string": b"",
-                "headers": [],
+                "headers": [(b"cookie", f"valhalla_locale={locale}".encode())],
                 "scheme": "http",
                 "server": ("testserver", 80),
             }
@@ -197,17 +126,8 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
             grade="12",
             academic_track_id=bad_track_id,
         )
-    with pytest.raises(ValueError):
-        create_course(
-            db_session,
-            subject_id=sub_math.id,
-            teacher_name="استاد الف",
-            name="دوره نامعتبر",
-            grade="12",
-            academic_track_id=bad_track_id,
-        )
 
-    # Create track-specific and shared books & courses via services
+    # Create track-specific and shared books via services
     b_riazi = create_book(
         db_session,
         subject_id=sub_math.id,
@@ -230,31 +150,6 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
         academic_track_id=None,
     )
 
-    c_riazi = create_course(
-        db_session,
-        subject_id=sub_phys.id,
-        teacher_name="دکتر ریاضی",
-        name="دوره فیزیک ریاضی",
-        grade="12",
-        academic_track_id=track_riazi.id,
-    )
-    c_tajrobi = create_course(
-        db_session,
-        subject_id=sub_phys.id,
-        teacher_name="دکتر تجربی",
-        name="دوره فیزیک تجربی",
-        grade="12",
-        academic_track_id=track_tajrobi.id,
-    )
-    c_shared = create_course(
-        db_session,
-        subject_id=sub_phys.id,
-        teacher_name="دکتر عمومی",
-        name="دوره فیزیک مشترک",
-        grade="12",
-        academic_track_id=None,
-    )
-
     # Service-level filtering: include_untracked=True vs False
     riazi_books_with_shared = {b.title for b in list_books(db_session, track_id=track_riazi.id, include_untracked=True)}
     assert riazi_books_with_shared == {"کتاب اختصاصی ریاضی", "کتاب مشترک همه رشته‌ها"}
@@ -262,33 +157,16 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     riazi_books_strict = {b.title for b in list_books(db_session, track_id=track_riazi.id, include_untracked=False)}
     assert riazi_books_strict == {"کتاب اختصاصی ریاضی"}
 
-    taj_courses_with_shared = {c.name for c in list_courses(db_session, track_id=track_tajrobi.id, include_untracked=True)}
-    assert taj_courses_with_shared == {"دوره فیزیک تجربی", "دوره فیزیک مشترک"}
-
-    taj_courses_strict = {c.name for c in list_courses(db_session, track_id=track_tajrobi.id, include_untracked=False)}
-    assert taj_courses_strict == {"دوره فیزیک تجربی"}
-
     # Updating without academic_track_id preserves existing track; passing None clears it
     b_riazi = update_book(db_session, b_riazi.id, title=b_riazi.title, grade="12")
     assert b_riazi.academic_track_id == track_riazi.id
-    c_riazi = update_course(db_session, c_riazi.id, teacher_name=c_riazi.teacher_name, name=c_riazi.name, grade="12")
-    assert c_riazi.academic_track_id == track_riazi.id
 
     b_shared = update_book(db_session, b_shared.id, title=b_shared.title, grade="12", academic_track_id=track_riazi.id)
     assert b_shared.academic_track_id == track_riazi.id
     b_shared = update_book(db_session, b_shared.id, title=b_shared.title, grade="12", academic_track_id=None)
     assert b_shared.academic_track_id is None
 
-    c_shared = update_course(
-        db_session, c_shared.id, teacher_name=c_shared.teacher_name, name=c_shared.name, grade="12", academic_track_id=track_tajrobi.id
-    )
-    assert c_shared.academic_track_id == track_tajrobi.id
-    c_shared = update_course(
-        db_session, c_shared.id, teacher_name=c_shared.teacher_name, name=c_shared.name, grade="12", academic_track_id=None
-    )
-    assert c_shared.academic_track_id is None
-
-    # Tutor routes: post_create_book/course, post_edit_book/course ("" clears track), and dashboard track filtering
+    # Tutor routes: post_create_book, post_edit_book ("" clears track), and dashboard track filtering
     req = _make_request("/tutor/books")
     post_create_book(
         request=req,
@@ -335,53 +213,6 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     assert "کتاب اختصاصی تجربی" not in books_dash_html
     assert "کتاب مشترک همه رشته‌ها" not in books_dash_html
 
-    post_create_course(
-        request=_make_request("/tutor/videos"),
-        subject_id=sub_phys.id,
-        teacher_name="دکتر فرم",
-        name="دوره فرم تجربی",
-        grade="12",
-        academic_track_id=str(track_tajrobi.id),
-        description=None,
-        db=db_session,
-    )
-    created_course = next(c for c in list_courses(db_session) if c.name == "دوره فرم تجربی")
-    assert created_course.academic_track_id == track_tajrobi.id
-
-    post_edit_course(
-        course_id=created_course.id,
-        teacher_name="دکتر فرم",
-        name="دوره فرم تجربی ویرایش",
-        grade="12",
-        academic_track_id="",
-        description=None,
-        db=db_session,
-    )
-    db_session.refresh(created_course)
-    assert created_course.academic_track_id is None
-
-    post_edit_course(
-        course_id=created_course.id,
-        teacher_name="دکتر فرم",
-        name="دوره فرم تجربی ویرایش",
-        grade="12",
-        academic_track_id=str(track_tajrobi.id),
-        description=None,
-        db=db_session,
-    )
-
-    videos_dash_html = get_videos_dashboard(
-        request=_make_request("/tutor/videos"),
-        track_id=track_tajrobi.id,
-        db=db_session,
-        current_user=tutor_user,
-        current_session=tut_sess,
-    ).body.decode("utf-8")
-    assert "دوره فیزیک تجربی" in videos_dash_html
-    assert "دوره فرم تجربی ویرایش" in videos_dash_html
-    assert "دوره فیزیک ریاضی" not in videos_dash_html
-    assert "دوره فیزیک مشترک" not in videos_dash_html
-
     # Student curriculum isolation + study planner dropdown filtering
     student_riazi = create_student(
         db_session, username="st_track_riazi", full_name="دانش‌آموز ریاضی", password="Password123!", grade="12"
@@ -399,9 +230,6 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     assert "کتاب اختصاصی ریاضی" in curriculum_html
     assert "کتاب مشترک همه رشته‌ها" in curriculum_html
     assert "کتاب اختصاصی تجربی" not in curriculum_html
-    assert "دوره فیزیک ریاضی" in curriculum_html
-    assert "دوره فیزیک مشترک" in curriculum_html
-    assert "دوره فیزیک تجربی" not in curriculum_html
 
     plan = create_study_plan(
         db_session,
@@ -420,17 +248,6 @@ def test_book_and_course_academic_track_filtering_and_routes(db_session: Session
     assert "کتاب اختصاصی ریاضی" in math_dropdown_html
     assert "کتاب مشترک همه رشته‌ها" in math_dropdown_html
     assert "کتاب اختصاصی تجربی" not in math_dropdown_html
-
-    phys_dropdown_html = get_resources_for_subject(
-        plan_id=plan.id,
-        subject_id=sub_phys.id,
-        request=_make_request(f"/tutor/plans/{plan.id}/options/resources/{sub_phys.id}"),
-        db=db_session,
-        current_user=tutor_user,
-    ).body.decode("utf-8")
-    assert "دوره فیزیک ریاضی" in phys_dropdown_html
-    assert "دوره فیزیک مشترک" in phys_dropdown_html
-    assert "دوره فیزیک تجربی" not in phys_dropdown_html
 
 
 def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_grade_limited(
@@ -452,7 +269,7 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
     )
     from app.services.user_service import create_student
 
-    def _make_request(path: str) -> Request:
+    def _make_request(path: str, locale: str = "en") -> Request:
         return Request(
             {
                 "type": "http",
@@ -460,7 +277,7 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
                 "path": path,
                 "raw_path": path.encode(),
                 "query_string": b"",
-                "headers": [],
+                "headers": [(b"cookie", f"valhalla_locale={locale}".encode())],
                 "scheme": "http",
                 "server": ("testserver", 80),
             }
@@ -489,26 +306,7 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
     )
     create_book_chapter(db_session, b12.id, title="حرکت‌شناسی", test_count=50)
 
-    c11 = create_course(
-        db_session,
-        subject_id=sub_phys.id,
-        teacher_name="استاد قضاتی",
-        name="کلاس یازدهم",
-        grade="11",
-        academic_track_id=None,
-    )
-    c11_ch = create_course_chapter(db_session, c11.id, name="الکتریسیته ساکن", video_count=6)
-    c12 = create_course(
-        db_session,
-        subject_id=sub_phys.id,
-        teacher_name="استاد قضاتی",
-        name="کلاس دوازدهم",
-        grade="12",
-        academic_track_id=None,
-    )
-    create_course_chapter(db_session, c12.id, name="دینامیک", video_count=8)
-
-    # 1. Student curriculum displays Grade 10, 11, and 12 books & video courses
+    # 1. Student curriculum displays Grade 10 and Grade 12 books
     _, st_sess = create_session(db_session, st_12)
     curriculum_html = get_student_curriculum(
         request=_make_request("/student/curriculum"),
@@ -518,8 +316,6 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
     ).body.decode("utf-8")
     assert "نشر الگو فیزیک ۱۰" in curriculum_html
     assert "نشر الگو فیزیک ۱۲" in curriculum_html
-    assert "کلاس یازدهم" in curriculum_html
-    assert "کلاس دوازدهم" in curriculum_html
 
     # 2. Study planner resource dropdown shows all grades (with Grade 12 sorted first) and shows grade labels
     plan = create_study_plan(
@@ -538,12 +334,9 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
     ).body.decode("utf-8")
     assert "نشر الگو فیزیک ۱۰ (Grade 10)" in dropdown_html
     assert "نشر الگو فیزیک ۱۲ (Grade 12)" in dropdown_html
-    assert "کلاس یازدهم (Grade 11)" in dropdown_html
-    assert "کلاس دوازدهم (Grade 12)" in dropdown_html
     assert dropdown_html.index("نشر الگو فیزیک ۱۲") < dropdown_html.index("نشر الگو فیزیک ۱۰")
-    assert dropdown_html.index("کلاس دوازدهم") < dropdown_html.index("کلاس یازدهم")
 
-    # 3. Tutor can attach Grade 10 book & Grade 11 course to Grade 12 student's plan
+    # 3. Tutor can attach Grade 10 book & video assignment to Grade 12 student's plan
     t_assign = create_assignment(
         db_session,
         plan_id=plan.id,
@@ -563,13 +356,10 @@ def test_cross_grade_books_courses_in_planner_and_curriculum_while_exams_remain_
         subject_id=sub_phys.id,
         task_type=TaskType.VIDEO,
         recommended_duration_minutes=60,
-        course_id=c11.id,
-        course_chapter_id=c11_ch.id,
-        video_start_num=1,
-        video_end_num=3,
+        video_count=3,
     )
     assert t_assign.book_id == b10.id
-    assert v_assign.course_id == c11.id
+    assert v_assign.video_count == 3
 
     # 4. Practice exams remain strictly grade-limited
     exam_g10 = create_practice_exam(

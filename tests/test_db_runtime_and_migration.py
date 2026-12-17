@@ -428,7 +428,11 @@ def test_maintenance_middleware_returns_503_and_exempts_health(client: TestClien
         health_resp = client.get("/health")
         assert health_resp.status_code == 200
 
-        json_resp = client.get("/tutor/settings/database", headers={"Accept": "application/json"})
+        json_resp = client.get(
+            "/tutor/settings/database",
+            headers={"Accept": "application/json"},
+            cookies={LOCALE_COOKIE_NAME: "en"},
+        )
         assert json_resp.status_code == 503
         assert json_resp.headers.get("retry-after") == "5"
         assert "Database migration in progress" in json_resp.json()["detail"]
@@ -468,6 +472,7 @@ def test_database_settings_routes_rbac_csrf_and_confirmation(
     assert client.get("/tutor/settings/database", cookies={SESSION_COOKIE_NAME: s_token}).status_code == 403
 
     t_token, t_rec = tutor_session
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
     monkeypatch.setattr(
         "app.routers.tutor_settings.get_active_database_status",
         lambda: {

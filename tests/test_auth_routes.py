@@ -63,6 +63,7 @@ def test_login_case_insensitive_username_and_email(client: TestClient, tutor_use
 
 
 def test_login_invalid_password(client: TestClient, tutor_user: User):
+    client.cookies.set("valhalla_locale", "en")
     response = client.post(
         "/auth/login",
         data={"identifier": "headtutor", "password": "WrongPassword!"},
@@ -73,6 +74,7 @@ def test_login_invalid_password(client: TestClient, tutor_user: User):
 
 
 def test_login_rate_limiting(client: TestClient, tutor_user: User):
+    client.cookies.set("valhalla_locale", "en")
     # Perform 5 failed attempts
     for _ in range(5):
         resp = client.post(
@@ -221,7 +223,7 @@ def test_maximum_login_time_logs_out_after_14_days(
 
     expired_resp = client.get(
         "/tutor/students",
-        cookies={SESSION_COOKIE_NAME: raw_token},
+        cookies={SESSION_COOKIE_NAME: raw_token, "valhalla_locale": "en"},
         follow_redirects=False,
     )
     assert expired_resp.status_code == 401
@@ -230,7 +232,7 @@ def test_maximum_login_time_logs_out_after_14_days(
     # Visiting /auth/login renders login page and clears the expired cookie
     login_again = client.get(
         "/auth/login",
-        cookies={SESSION_COOKIE_NAME: raw_token},
+        cookies={SESSION_COOKIE_NAME: raw_token, "valhalla_locale": "en"},
         follow_redirects=False,
     )
     assert login_again.status_code == 200
@@ -250,6 +252,7 @@ def test_login_disabled_student_shows_disabled_message(
     resp = client.post(
         "/auth/login",
         data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        cookies={"valhalla_locale": "en"},
     )
     assert resp.status_code == 403
     assert "Your account has been disabled. Please contact your tutor." in resp.text
@@ -269,6 +272,7 @@ def test_login_disabled_student_shows_disabled_message(
     resp_wrong = client.post(
         "/auth/login",
         data={"identifier": student_user.username, "password": "WrongPassword!"},
+        cookies={"valhalla_locale": "en"},
     )
     assert resp_wrong.status_code == 401
     assert "Invalid username/email or password" in resp_wrong.text

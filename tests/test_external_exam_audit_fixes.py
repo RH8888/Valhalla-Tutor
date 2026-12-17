@@ -44,14 +44,18 @@ from app.services.exam_service import (
 from app.services.user_service import create_student
 
 
-def _dummy_request(path: str = "/") -> Request:
+def _dummy_request(path: str = "/", cookies: dict | None = None) -> Request:
+    headers = []
+    if cookies:
+        cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
+        headers.append((b"cookie", cookie_str.encode("latin-1")))
     scope = {
         "type": "http",
         "method": "GET",
         "path": path,
         "raw_path": path.encode("ascii"),
         "query_string": b"",
-        "headers": [],
+        "headers": headers,
         "scheme": "http",
         "server": ("testserver", 80),
     }
@@ -124,7 +128,7 @@ def test_reporting_group_analytics_and_session_table(
     # Verify HTML responses from routers render reporting group scores cleanly
     _, tutor_sess = tutor_session
     res_st = get_student_analytics_page(
-        request=_dummy_request("/student/exams/analytics"),
+        request=_dummy_request("/student/exams/analytics", cookies={"valhalla_locale": "en"}),
         db=db_session,
         current_user=st12,
         current_session=tutor_sess,
@@ -135,7 +139,7 @@ def test_reporting_group_analytics_and_session_table(
     assert "76.5%" in st_body
 
     res_tutor = get_session_detail(
-        request=_dummy_request(f"/tutor/exams/sessions/{session.id}"),
+        request=_dummy_request(f"/tutor/exams/sessions/{session.id}", cookies={"valhalla_locale": "en"}),
         session_id=session.id,
         db=db_session,
         current_user=tutor_user,

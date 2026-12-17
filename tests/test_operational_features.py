@@ -94,7 +94,10 @@ def test_student_session_self_management_and_idor_rejection(
     )
 
     # View own sessions
-    page = client.get("/student/sessions", cookies={SESSION_COOKIE_NAME: tok1})
+    page = client.get(
+        "/student/sessions",
+        cookies={SESSION_COOKIE_NAME: tok1, "valhalla_locale": "en"},
+    )
     assert page.status_code == 200
     assert "Current device" in page.text
     assert "203.0.113.10" in page.text
@@ -150,7 +153,10 @@ def test_tutor_revokes_student_sessions(
         db_session, student_user, ip_address="198.51.100.12", user_agent="Mozilla/5.0 (Macintosh) Safari/605.1"
     )
 
-    detail = client.get(f"/tutor/students/{student_user.id}", cookies={SESSION_COOKIE_NAME: t_token})
+    detail = client.get(
+        f"/tutor/students/{student_user.id}",
+        cookies={SESSION_COOKIE_NAME: t_token, "valhalla_locale": "en"},
+    )
     assert detail.status_code == 200
     assert "198.51.100.11" in detail.text
     assert "Revoke all student sessions" in detail.text
@@ -191,7 +197,10 @@ def test_system_status_and_maintenance_mode_bypasses(
     assert client.get("/tutor/settings/system").status_code == 401
     assert client.get("/tutor/settings/system", cookies={SESSION_COOKIE_NAME: s_token}).status_code == 403
 
-    sys_page = client.get("/tutor/settings/system", cookies={SESSION_COOKIE_NAME: t_token})
+    sys_page = client.get(
+        "/tutor/settings/system",
+        cookies={SESSION_COOKIE_NAME: t_token, "valhalla_locale": "en"},
+    )
     assert sys_page.status_code == 200
     assert "System Health Metrics" in sys_page.text
     assert "Disk Partition Usage" in sys_page.text
@@ -233,7 +242,10 @@ def test_system_status_and_maintenance_mode_bypasses(
     assert static_resp.status_code != 503
 
     # Authenticated tutor keeps full access + sees maintenance banner
-    tutor_page = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: t_token})
+    tutor_page = client.get(
+        "/tutor/students",
+        cookies={SESSION_COOKIE_NAME: t_token, "valhalla_locale": "en"},
+    )
     assert tutor_page.status_code == 200
     assert "Maintenance Mode is currently active" in tutor_page.text
 
@@ -512,7 +524,7 @@ def test_session_updates_ip_ua_and_country_on_subsequent_activity(client, db_ses
     monkeypatch.setattr("app.core.dependencies.get_client_ip", lambda req: "185.10.20.30")
     res = client.get(
         "/student/sessions",
-        cookies={SESSION_COOKIE_NAME: raw_token},
+        cookies={SESSION_COOKIE_NAME: raw_token, "valhalla_locale": "en"},
         headers={"User-Agent": "Mozilla/5.0 Safari/17.0 Mac OS X"},
     )
     assert res.status_code == 200
@@ -542,12 +554,18 @@ def test_student_online_indicator_within_60_seconds(
     # Fresh session (< 60s) -> online
     assert student_user.id in auth_service.get_online_user_ids(db_session, [student_user.id])
 
-    list_resp = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    list_resp = client.get(
+        "/tutor/students",
+        cookies={SESSION_COOKIE_NAME: tutor_tok, "valhalla_locale": "en"},
+    )
     assert list_resp.status_code == 200
     assert "bg-emerald-500" in list_resp.text
     assert 'title="Online now"' in list_resp.text
 
-    detail_resp = client.get(f"/tutor/students/{student_user.id}", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    detail_resp = client.get(
+        f"/tutor/students/{student_user.id}",
+        cookies={SESSION_COOKIE_NAME: tutor_tok, "valhalla_locale": "en"},
+    )
     assert detail_resp.status_code == 200
     assert "bg-emerald-500" in detail_resp.text
     assert "Online" in detail_resp.text
@@ -557,7 +575,10 @@ def test_student_online_indicator_within_60_seconds(
     db_session.commit()
     assert student_user.id not in auth_service.get_online_user_ids(db_session, [student_user.id])
 
-    list_resp_off = client.get("/tutor/students", cookies={SESSION_COOKIE_NAME: tutor_tok})
+    list_resp_off = client.get(
+        "/tutor/students",
+        cookies={SESSION_COOKIE_NAME: tutor_tok, "valhalla_locale": "en"},
+    )
     assert list_resp_off.status_code == 200
     assert 'title="Online now"' not in list_resp_off.text
 
@@ -913,7 +934,10 @@ def test_student_change_password(
     tok1, sess1 = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
     tok2, sess2 = auth_service.create_session(db_session, student_user, ip_address="127.0.0.1")
 
-    page = client.get("/student/sessions", cookies={SESSION_COOKIE_NAME: tok1})
+    page = client.get(
+        "/student/sessions",
+        cookies={SESSION_COOKIE_NAME: tok1, "valhalla_locale": "en"},
+    )
     assert page.status_code == 200
     assert "Change Password" in page.text
 
@@ -1024,7 +1048,7 @@ def test_pwa_manifest_service_worker_and_mobile_install_prompt(
     assert "detectMobilePlatform" in js_resp.text
 
     # Login page (LTR EN & RTL FA) includes the polished iOS + Android PWA install card
-    login_en = client.get("/auth/login")
+    login_en = client.get("/auth/login", cookies={"valhalla_locale": "en"})
     assert login_en.status_code == 200
     assert 'id="vt-pwa-install"' in login_en.text
     assert 'id="vt-pwa-ios-panel"' in login_en.text

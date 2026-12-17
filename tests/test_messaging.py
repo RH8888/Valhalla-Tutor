@@ -202,6 +202,7 @@ def test_empty_and_oversized_messages_are_rejected(
     """6. Empty and oversized messages are rejected."""
     student_token, student_rec = student_session
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    client.cookies.set("valhalla_locale", "en")
 
     # Empty message
     res_empty = client.post(
@@ -229,6 +230,7 @@ def test_message_content_is_safely_escaped(
     """7. Message content is safely escaped against XSS."""
     student_token, student_rec = student_session
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    client.cookies.set("valhalla_locale", "en")
 
     xss_payload = "<script>alert('pwned')</script><b>Bold & dangerous</b>"
     response = client.post(
@@ -335,6 +337,7 @@ def test_multiline_content_and_rate_limit(
     """Verify multiline message preservation and rate limit enforcement."""
     student_token, student_rec = student_session
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
+    client.cookies.set("valhalla_locale", "en")
 
     multiline = "Line 1\nLine 2\nLine 3"
     res = client.post(

@@ -437,11 +437,15 @@ def test_offline_tutor_message_rate_limit_and_online_skip(
     )
     assert len(calls) == 2
 
+    from app.services.auth_service import create_session
+    stu_token, _ = create_session(db_session, student_user)
+
     class FakeWs:
-        pass
+        def __init__(self, tok: str):
+            self.cookies = {SESSION_COOKIE_NAME: tok}
 
     # User on a non-chat page (Dashboard, active_thread_id=None) -> STILL sends Telegram alert
-    dash_ws = FakeWs()
+    dash_ws = FakeWs(stu_token)
     with ws_manager._lock:
         ws_manager._connections[str(student_user.id)] = {dash_ws}
     ws_manager.set_presence(dash_ws, visible=True, active_thread_id=None)
@@ -841,11 +845,13 @@ def test_tutor_telegram_connect_webhook_and_notifications(
     assert "پیام جدید از طرف دانش‌آموز" in calls[0]["json"]["text"]
 
     class FakeWs:
-        pass
+        def __init__(self, tok: str):
+            self.cookies = {SESSION_COOKIE_NAME: tok}
 
-    fake_ws = FakeWs()
+    fake_ws = FakeWs(tutor_token)
     with ws_manager._lock:
         ws_manager._connections[str(tutor_user.id)] = {fake_ws}
+    ws_manager.set_presence(fake_ws, visible=True, active_thread_id=str(conv.id))
     try:
         s_msg2 = send_message(db_session, conv.id, student_user, content="آنلاین هستید؟")
         res2 = notify_offline_student_message(
@@ -964,3 +970,50 @@ def test_tutor_overdue_delay_alert_panel_and_telegram(
     )
     res3 = run_billing_due_reminders_tick(db_session)
     assert res3["tutor_overdue_sent"] == 1
+
+
+def test_bulk_assign_occurrences_notifies_student_via_telegram(
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+    monkeypatch,
+):
+    from datetime import date
+    from app.services.academic_service import assign_student_track, create_subject, create_track, set_track_subjects
+    from app.services.exam_service import (
+        bulk_assign_occurrences_to_students,
+        configure_exam_grade_track,
+        create_exam,
+        create_exam_session,
+    )
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "999888:EXAM_NOTIFY_BOT")
+    calls = _install_mock_telegram_httpx(monkeypatch)
+    student_user.telegram_chat_id = 777666555
+    student_user.grade = "11"
+    db_session.commit()
+
+    sub = create_subject(db_session, name="فیزیک اطلاع", grades=["11"])
+    track = create_track(db_session, name="ریاضی اطلاع")
+    set_track_subjects(db_session, track.id, [sub.id])
+    assign_student_track(db_session, student_user.id, track.id)
+
+    exam = create_exam(db_session, title="آزمون اطلاع‌رسانی")
+    configure_exam_grade_track(
+        db_session,
+        exam_id=exam.id,
+        grade="11",
+        track_id=track.id,
+        groups=[{"title": "فیزیک", "subjects": [sub.id], "sequence_order": 1}],
+    )
+    sess = create_exam_session(
+        db_session,
+        exam_id=exam.id,
+        exam_date=date(2026, 12, 25),
+        track_subjects_map={track.id: [sub.id]},
+    )
+
+    res = bulk_assign_occurrences_to_students(db_session, [sess.id], [student_user.id], actor_id=tutor_user.id)
+    assert res["assigned_count"] == 1
+    assert len(calls) == 1
+    assert "آزمون اطلاع‌رسانی" in calls[0]["json"]["text"]

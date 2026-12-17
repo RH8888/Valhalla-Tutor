@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import LOCALE_COOKIE_NAME
 from app.core.security import verify_password
 from app.models.user import User, UserRole
 from app.services.auth_service import create_session, get_user_and_session_by_token
@@ -12,6 +13,7 @@ from app.services.user_service import create_student, get_student_by_id
 def test_tutor_student_management_flow(client: TestClient, db_session: Session, tutor_session):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
 
     # 1. Access student listing
     list_resp = client.get("/tutor/students")
@@ -50,6 +52,7 @@ def test_tutor_student_management_flow(client: TestClient, db_session: Session, 
 def test_duplicate_username_rejected_in_ui(client: TestClient, tutor_session):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
 
     # First creation
     client.post(
@@ -58,6 +61,7 @@ def test_duplicate_username_rejected_in_ui(client: TestClient, tutor_session):
             "full_name": "Student A",
             "username": "dupuser",
             "password": "pass",
+            "password": "ValidPassword123!",
             "csrf_token": session_rec.csrf_token,
         },
     )
@@ -69,6 +73,7 @@ def test_duplicate_username_rejected_in_ui(client: TestClient, tutor_session):
             "full_name": "Student B",
             "username": "dupuser",
             "password": "pass",
+            "password": "ValidPassword123!",
             "csrf_token": session_rec.csrf_token,
         },
     )
@@ -79,6 +84,7 @@ def test_duplicate_username_rejected_in_ui(client: TestClient, tutor_session):
 def test_tutor_can_reset_student_password(client: TestClient, db_session: Session, tutor_session, student_user: User):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
 
     # Create active session for student
     st_token, st_session = create_session(db_session, student_user)
@@ -108,6 +114,7 @@ def test_tutor_can_reset_student_password(client: TestClient, db_session: Sessio
 def test_tutor_can_deactivate_and_activate_student(client: TestClient, db_session: Session, tutor_session, student_user: User):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
 
     # Active session for student
     st_token, _ = create_session(db_session, student_user)
@@ -144,6 +151,33 @@ def test_tutor_access_nonexistent_student(client: TestClient, tutor_session):
     fake_id = uuid.uuid4()
     resp = client.get(f"/tutor/students/{fake_id}")
     assert resp.status_code == 404
+
+
+def test_tutor_weak_password_create_and_reset_rejected_cleanly(
+    client: TestClient, db_session: Session, tutor_session, student_user: User
+):
+    raw_token, session_rec = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+
+    weak_create = client.post(
+        "/tutor/students",
+        data={
+            "full_name": "Weak Pass Student",
+            "username": "weakpassuser",
+            "password": "short",
+            "csrf_token": session_rec.csrf_token,
+        },
+        follow_redirects=False,
+    )
+    assert weak_create.status_code == 400
+
+    weak_reset = client.post(
+        f"/tutor/students/{student_user.id}/reset-password",
+        data={"new_password": "short", "csrf_token": session_rec.csrf_token},
+        follow_redirects=False,
+    )
+    assert weak_reset.status_code == 303
+    assert "err=" in weak_reset.headers["location"]
 
 
 def test_no_public_student_registration(client: TestClient):

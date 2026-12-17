@@ -14,6 +14,7 @@ from app.services.user_service import create_student
 def test_tutor_exams_endpoints(client: TestClient, db_session: Session, tutor_session):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
 
     # 1. Access listing
     res = client.get("/tutor/exams")
@@ -69,6 +70,7 @@ def test_tutor_exams_endpoints(client: TestClient, db_session: Session, tutor_se
 def test_student_exam_workflow_and_analytics(client: TestClient, db_session: Session, student_user: User, student_session):
     raw_token, session_rec = student_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
 
     # Setup curriculum
     sub_math = create_subject(db_session, name="ریاضی جامع", grades=["10", "11", "12"])

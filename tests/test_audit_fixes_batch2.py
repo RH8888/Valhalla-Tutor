@@ -31,14 +31,18 @@ from app.services.telegram_backup_service import (
 from app.services.user_service import create_student
 
 
-def _dummy_request(path: str = "/") -> Request:
+def _dummy_request(path: str = "/", cookies: dict | None = None) -> Request:
+    headers = []
+    if cookies:
+        cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
+        headers.append((b"cookie", cookie_str.encode("latin-1")))
     scope = {
         "type": "http",
         "method": "GET",
         "path": path,
         "raw_path": path.encode("ascii"),
         "query_string": b"",
-        "headers": [],
+        "headers": headers,
         "scheme": "http",
         "server": ("testserver", 80),
     }
@@ -86,7 +90,10 @@ def test_practice_exam_in_progress_results_guard(
 
     _, tutor_sess = tutor_session
     detail_resp = get_practice_exam_detail(
-        request=_dummy_request(f"/tutor/practice-exams/{exam.id}"),
+        request=_dummy_request(
+            f"/tutor/practice-exams/{exam.id}",
+            cookies={"valhalla_locale": "en"},
+        ),
         exam_id=exam.id,
         db=db_session,
         current_user=tutor_user,

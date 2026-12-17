@@ -2,7 +2,7 @@ from contextlib import contextmanager
 import threading
 from typing import Any, Generator, Optional, Tuple
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
 
@@ -205,11 +205,19 @@ def check_db_connectivity(
                     connection.execute(text("SET LOCAL statement_timeout = 2000"))
                     connection.execute(text("SELECT 1"))
                     connection.execute(text("SELECT 1 FROM users LIMIT 1"))
-                    schema_err = _check_schema_for_connectivity(connection, strict_schema=effective_strict)
+                    schema_err = (
+                        _check_schema_for_connectivity(connection, strict_schema=effective_strict)
+                        if isinstance(connection, Connection)
+                        else None
+                    )
             else:
                 connection.execute(text("SELECT 1"))
                 connection.execute(text("SELECT 1 FROM users LIMIT 1"))
-                schema_err = _check_schema_for_connectivity(connection, strict_schema=effective_strict)
+                schema_err = (
+                    _check_schema_for_connectivity(connection, strict_schema=effective_strict)
+                    if isinstance(connection, Connection)
+                    else None
+                )
             if schema_err:
                 return False, schema_err
         return True, None

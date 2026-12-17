@@ -4,7 +4,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.plan import PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.subject import Subject
 from app.models.user import User, UserRole
@@ -76,13 +75,11 @@ def test_task_creation_and_validation(db_session: Session, tutor_user: User):
     db_session.commit()
 
     book = Book(subject_id=subject.id, title="Calculus 1", grade="12")
-    course = Course(subject_id=subject.id, teacher_name="Dr. Smith", name="Calculus Videos", grade="12")
-    db_session.add_all([book, course])
+    db_session.add(book)
     db_session.commit()
 
     bchapter = BookChapter(book_id=book.id, title="Derivatives", test_count=40, display_order=1)
-    cchapter = CourseChapter(course_id=course.id, name="Limits & Continuity", video_count=10, display_order=1)
-    db_session.add_all([bchapter, cchapter])
+    db_session.add(bchapter)
     db_session.commit()
 
     start = date(2026, 11, 15)
@@ -143,13 +140,11 @@ def test_task_creation_and_validation(db_session: Session, tutor_user: User):
         subject_id=subject.id,
         task_type=TaskType.VIDEO,
         recommended_duration_minutes=60,
-        course_id=course.id,
-        course_chapter_id=cchapter.id,
         video_start_num=1,
         video_end_num=3,
     )
     assert video_task.video_count == 3
-    assert "Dr. Smith" in video_task.course_name_snapshot
+    assert "Mathematics (3 videos)" == video_task.title
 
     # Scheduled date outside plan date range should fail
     with pytest.raises(PlanValidationError):
@@ -181,13 +176,11 @@ def test_historical_duration_estimates(db_session: Session, tutor_user: User):
     db_session.commit()
 
     book = Book(subject_id=subject.id, title="Physics Book A", grade="12")
-    course = Course(subject_id=subject.id, teacher_name="Prof. Newton", name="Physics Course A", grade="12")
-    db_session.add_all([book, course])
+    db_session.add(book)
     db_session.commit()
 
     bchapter = BookChapter(book_id=book.id, title="Mechanics", test_count=100, display_order=1)
-    cchapter = CourseChapter(course_id=course.id, name="Kinematics", video_count=20, display_order=1)
-    db_session.add_all([bchapter, cchapter])
+    db_session.add(bchapter)
     db_session.commit()
 
     # When no historical data exists:
@@ -215,22 +208,6 @@ def test_historical_duration_estimates(db_session: Session, tutor_user: User):
     )
     complete_assignment(db_session, past_test.id, student.id)
 
-    # Spec example 2: 12 videos completed with duration of 4 hours (240 mins) -> 20 min/video
-    # Then for 6 videos -> 120 mins!
-    past_video = create_assignment(
-        db_session,
-        plan_id=past_plan.id,
-        scheduled_date=start1 + timedelta(days=1),
-        subject_id=subject.id,
-        task_type=TaskType.VIDEO,
-        recommended_duration_minutes=240,
-        course_id=course.id,
-        course_chapter_id=cchapter.id,
-        video_start_num=1,
-        video_end_num=12,
-    )
-    complete_assignment(db_session, past_video.id, student.id)
-
     # Test calculation
     est_test = estimate_test_duration(db_session, student.id, book.id, test_count=50)
     assert est_test.is_historical is True
@@ -238,12 +215,10 @@ def test_historical_duration_estimates(db_session: Session, tutor_user: User):
     assert est_test.suggested_duration_minutes == 120
     assert "2.4 min/test" in est_test.basis_text
 
-    # Video calculation
-    est_video = estimate_video_duration(db_session, student.id, course.id, video_count=6)
-    assert est_video.is_historical is True
-    assert est_video.average_unit_minutes == 20.0
-    assert est_video.suggested_duration_minutes == 120
-    assert "20.0 min/video" in est_video.basis_text
+    # Video catalog removed: estimate_video_duration returns manual estimate
+    est_video = estimate_video_duration(db_session, student.id, uuid.uuid4(), video_count=6)
+    assert est_video.is_historical is False
+    assert est_video.suggested_duration_minutes is None
 
     # Check that another book gets no history
     book_b = Book(subject_id=subject.id, title="Physics Book B", grade="12")
@@ -325,45 +300,18 @@ def test_historical_rolling_average_last_3_plans(db_session: Session, tutor_user
     assert est.plans_count == 3
 
 
-def test_video_historical_rolling_average_last_3_plans(db_session: Session, tutor_user: User):
+def test_video_estimate_returns_manual_duration_after_catalog_removal(db_session: Session, tutor_user: User):
     student = User(username="st_video_roll", full_name="Student Video Rolling", hashed_password="pw", role=UserRole.STUDENT)
-    subject = Subject(name="Physics")
-    db_session.add_all([student, subject])
+    db_session.add(student)
     db_session.commit()
 
-    course = Course(subject_id=subject.id, teacher_name="Prof. Bohr", name="Quantum Physics", grade="12")
-    db_session.add(course)
-    db_session.commit()
+    est = estimate_video_duration(db_session, student.id, uuid.uuid4(), video_count=5)
+    assert est.is_historical is False
+    assert est.suggested_duration_minutes is None
+    assert "manually" in est.basis_text
 
-    cchapter = CourseChapter(course_id=course.id, name="Wave Mechanics", video_count=50, display_order=1)
-    db_session.add(cchapter)
-    db_session.commit()
-
-    # Plan 1 (oldest): 2 videos, 100 minutes (50 min/vid) -> excluded by rolling 3
-    p1 = create_study_plan(db_session, student.id, tutor_user.id, date(2026, 7, 1))
-    a1 = create_assignment(db_session, p1.id, date(2026, 7, 1), subject.id, TaskType.VIDEO, 100, course_id=course.id, course_chapter_id=cchapter.id, video_start_num=1, video_end_num=2)
-    complete_assignment(db_session, a1.id, student.id)
-
-    # Plan 2: 2 videos, 20 minutes (10 min/vid)
-    p2 = create_study_plan(db_session, student.id, tutor_user.id, date(2026, 8, 1))
-    a2 = create_assignment(db_session, p2.id, date(2026, 8, 1), subject.id, TaskType.VIDEO, 20, course_id=course.id, course_chapter_id=cchapter.id, video_start_num=3, video_end_num=4)
-    complete_assignment(db_session, a2.id, student.id)
-
-    # Plan 3: 2 videos, 20 minutes (10 min/vid)
-    p3 = create_study_plan(db_session, student.id, tutor_user.id, date(2026, 9, 1))
-    a3 = create_assignment(db_session, p3.id, date(2026, 9, 1), subject.id, TaskType.VIDEO, 20, course_id=course.id, course_chapter_id=cchapter.id, video_start_num=5, video_end_num=6)
-    complete_assignment(db_session, a3.id, student.id)
-
-    # Plan 4 (newest): 2 videos, 20 minutes (10 min/vid)
-    p4 = create_study_plan(db_session, student.id, tutor_user.id, date(2026, 10, 1))
-    a4 = create_assignment(db_session, p4.id, date(2026, 10, 1), subject.id, TaskType.VIDEO, 20, course_id=course.id, course_chapter_id=cchapter.id, video_start_num=7, video_end_num=8)
-    complete_assignment(db_session, a4.id, student.id)
-
-    # Total over P2, P3, P4 = 6 videos, 60 mins -> 10.0 min/video.
-    # For 5 videos: 5 * 10 = 50 minutes.
-    est = estimate_video_duration(db_session, student.id, course.id, video_count=5)
-    assert est.is_historical is True
-    assert est.average_unit_minutes == 10.0
-    assert est.suggested_duration_minutes == 50
-    assert est.plans_count == 3
+    bad_est = estimate_video_duration(db_session, student.id, uuid.uuid4(), video_count=0)
+    assert bad_est.is_historical is False
+    assert bad_est.suggested_duration_minutes is None
+    assert "Invalid" in bad_est.basis_text
 

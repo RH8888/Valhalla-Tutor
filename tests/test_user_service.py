@@ -37,14 +37,14 @@ def test_create_student_duplicate_username(db_session: Session):
         db=db_session,
         username="unique_user",
         full_name="User 1",
-        password="pass",
+        password="ValidPassword123!",
     )
     with pytest.raises(UserAlreadyExistsError, match="already taken"):
         create_student(
             db=db_session,
             username="UNIQUE_USER",
             full_name="User 2",
-            password="pass",
+            password="ValidPassword123!",
         )
 
 
@@ -53,7 +53,7 @@ def test_create_student_duplicate_email(db_session: Session):
         db=db_session,
         username="user1",
         full_name="User 1",
-        password="pass",
+        password="ValidPassword123!",
         email="common@example.com",
     )
     with pytest.raises(UserAlreadyExistsError, match="already in use"):
@@ -61,14 +61,14 @@ def test_create_student_duplicate_email(db_session: Session):
             db=db_session,
             username="user2",
             full_name="User 2",
-            password="pass",
+            password="ValidPassword123!",
             email="common@example.com",
         )
 
 
 def test_list_students(db_session: Session):
-    s1 = create_student(db=db_session, username="bob", full_name="Bob", password="p")
-    s2 = create_student(db=db_session, username="alice", full_name="Alice", password="p")
+    s1 = create_student(db=db_session, username="bob", full_name="Bob", password="ValidPassword123!")
+    s2 = create_student(db=db_session, username="alice", full_name="Alice", password="ValidPassword123!")
     set_student_active_status(db=db_session, student_id=s1.id, is_active=False)
 
     all_students = list_students(db=db_session, include_inactive=True)

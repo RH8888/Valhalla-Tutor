@@ -149,7 +149,7 @@ def post_create_student(
             url=f"/tutor/students/{student.id}?msg=Student account created",
             status_code=status.HTTP_303_SEE_OTHER,
         )
-    except UserAlreadyExistsError as exc:
+    except (UserAlreadyExistsError, ValueError) as exc:
         return templates.TemplateResponse(
             request=request,
             name="tutor/students/create.html",
@@ -364,6 +364,11 @@ def post_reset_student_password(
         )
     except UserNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/tutor/students/{student_id}?err={quote(str(exc), safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
 
 @router.post("/assignments/{assignment_id}/reset-completion")

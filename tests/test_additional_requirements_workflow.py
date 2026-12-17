@@ -457,7 +457,7 @@ def test_audit_history_and_student_group_comparison(db: Session, workflow_setup)
     # Missing results must NEVER be treated as zero percent!
     # Therefore, the group average for 'حسابان' should be 85.0 (only from s1), NOT (85+0)/2 = 42.5!
     assert comp["group_averages"]["حسابان"] == 85.0
-    assert comp["average_rank"] == 90.0
+    assert comp["average_taraz"] == 90.0
 
     # Verify student row states
     row_s1 = [r for r in comp["rows"] if r["student_id"] == str(s1.id)][0]

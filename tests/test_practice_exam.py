@@ -61,19 +61,19 @@ def practice_setup(db_session: Session):
 
     # Eligible Student: Grade 11, Track Riazi
     st_riazi_11 = create_student(
-        db_session, username="riazi11", full_name="Riazi Student 11", password="pass", grade="11"
+        db_session, username="riazi11", full_name="Riazi Student 11", password="ValidPassword123!", grade="11"
     )
     assign_student_track(db_session, st_riazi_11.id, track_riazi.id)
 
     # Ineligible Student: Grade 12, Track Riazi
     st_riazi_12 = create_student(
-        db_session, username="riazi12", full_name="Riazi Student 12", password="pass", grade="12"
+        db_session, username="riazi12", full_name="Riazi Student 12", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, st_riazi_12.id, track_riazi.id)
 
     # Ineligible Student: Grade 11, Track Tajrobi
     st_tajrobi_11 = create_student(
-        db_session, username="taj11", full_name="Tajrobi Student 11", password="pass", grade="11"
+        db_session, username="taj11", full_name="Tajrobi Student 11", password="ValidPassword123!", grade="11"
     )
     assign_student_track(db_session, st_tajrobi_11.id, track_tajrobi.id)
 
@@ -532,7 +532,7 @@ def test_practice_exam_booklet_download_authorization(
 
     # 5. Another student cannot access another student's attempt
     st_other = create_student(
-        db_session, username="riazi11_other", full_name="Other Student", password="pass", grade="11"
+        db_session, username="riazi11_other", full_name="Other Student", password="ValidPassword123!", grade="11"
     )
     assign_student_track(db_session, st_other.id, setup["track_riazi"].id)
     token_other, _ = create_session(db_session, st_other)
@@ -865,11 +865,11 @@ def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_sessio
     sub_math = create_subject(db_session, "حسابان مهلت", grades=["12"])
     set_track_subjects(db_session, track.id, [sub_math.id])
     student_started = create_student(
-        db_session, username="st_dl_started", full_name="Student Started", password="pass123", grade="12"
+        db_session, username="st_dl_started", full_name="Student Started", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student_started.id, track.id)
     student_late = create_student(
-        db_session, username="st_dl_late", full_name="Student Late", password="pass123", grade="12"
+        db_session, username="st_dl_late", full_name="Student Late", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student_late.id, track.id)
 
@@ -940,7 +940,7 @@ def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_sessio
         request=req, db=db_session, current_user=student_started, current_session=st_sess
     ).body.decode("utf-8")
     assert "IN_PROGRESS" not in list_html
-    assert "Completed Score" in list_html or "نمره تکمیل‌شده" in list_html
+    assert "Completed Score" in list_html or "نمره کسب‌شده" in list_html
 
     # 3. Student who never started cannot start after deadline_at
     with pytest.raises(PracticeExamValidationError, match="deadline"):
@@ -950,7 +950,7 @@ def test_exam_deadline_caps_duration_and_auto_submits_expired_attempts(db_sessio
     late_html = get_student_practice_exams(
         request=req, db=db_session, current_user=student_late, current_session=late_sess
     ).body.decode("utf-8")
-    assert "Deadline Passed" in late_html
+    assert "Deadline Passed" in late_html or "مهلت گذشته است" in late_html
     assert f'/student/practice-exams/{exam.id}/start' not in late_html
 
 
@@ -979,11 +979,11 @@ def test_sealed_real_exam_lifecycle_security_solutions_and_answer_sheet(db_sessi
     sub_bio = create_subject(db_session, "زیست اصلی", grades=["12"])
     set_track_subjects(db_session, track.id, [sub_bio.id])
     student = create_student(
-        db_session, username="st_real_1", full_name="Real Exam Student", password="pass123", grade="12"
+        db_session, username="st_real_1", full_name="Real Exam Student", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student.id, track.id)
     other_student = create_student(
-        db_session, username="st_real_other", full_name="Other Student", password="pass123", grade="12"
+        db_session, username="st_real_other", full_name="Other Student", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, other_student.id, track.id)
 
@@ -1191,7 +1191,7 @@ def test_single_device_session_lock_blocks_second_device_and_tracks_attempts(
     sub_calc = create_subject(db_session, "حسابان قفل", grades=["12"])
     set_track_subjects(db_session, track.id, [sub_calc.id])
     student = create_student(
-        db_session, username="st_devlock", full_name="Device Lock Student", password="pass123", grade="12"
+        db_session, username="st_devlock", full_name="Device Lock Student", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student.id, track.id)
 
@@ -1365,8 +1365,8 @@ def test_question_difficulty_analytics_and_chart_rendering(db_session, tutor_use
     track = create_track(db_session, "تجربی تحلیل")
     sub_bio = create_subject(db_session, "زیست تحلیل", grades=["12"])
     set_track_subjects(db_session, track.id, [sub_bio.id])
-    s1 = create_student(db_session, username="st_qchart_1", full_name="Student One", password="p", grade="12")
-    s2 = create_student(db_session, username="st_qchart_2", full_name="Student Two", password="p", grade="12")
+    s1 = create_student(db_session, username="st_qchart_1", full_name="Student One", password="ValidPassword123!", grade="12")
+    s2 = create_student(db_session, username="st_qchart_2", full_name="Student Two", password="ValidPassword123!", grade="12")
     assign_student_track(db_session, s1.id, track.id)
     assign_student_track(db_session, s2.id, track.id)
 

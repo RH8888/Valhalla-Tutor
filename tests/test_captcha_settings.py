@@ -55,14 +55,20 @@ def test_settings_hub_navigation_and_rbac(
     assert resp_hub.headers["location"] == "/tutor/settings/backup"
 
     # Both Backup and Captcha pages show shared Settings tabs and navbar "Settings" link
-    backup_page = client.get("/tutor/settings/backup", cookies={SESSION_COOKIE_NAME: t_token})
+    backup_page = client.get(
+        "/tutor/settings/backup",
+        cookies={SESSION_COOKIE_NAME: t_token, LOCALE_COOKIE_NAME: "en"},
+    )
     assert backup_page.status_code == 200
     assert "/tutor/settings/backup" in backup_page.text
     assert "/tutor/settings/captcha" in backup_page.text
     assert 'href="/tutor/settings"' in backup_page.text
     assert ">Settings<" in backup_page.text
 
-    captcha_page = client.get("/tutor/settings/captcha", cookies={SESSION_COOKIE_NAME: t_token})
+    captcha_page = client.get(
+        "/tutor/settings/captcha",
+        cookies={SESSION_COOKIE_NAME: t_token, LOCALE_COOKIE_NAME: "en"},
+    )
     assert captcha_page.status_code == 200
     assert "/tutor/settings/backup" in captcha_page.text
     assert "/tutor/settings/captcha" in captcha_page.text
@@ -386,7 +392,7 @@ def test_login_integration_and_dynamic_csp(
         hcaptcha_site_key="site-h-test",
         hcaptcha_secret_key="secret-h-test",
     )
-    login_h = client.get("/auth/login")
+    login_h = client.get("/auth/login", cookies={LOCALE_COOKIE_NAME: "en"})
     assert login_h.status_code == 200
     assert "https://js.hcaptcha.com/1/api.js?hl=en" in login_h.text
     assert 'class="h-captcha"' in login_h.text
@@ -407,13 +413,14 @@ def test_login_integration_and_dynamic_csp(
     def spy_auth(*args, **kwargs):
         nonlocal auth_called
         auth_called = True
-        return tutor_user
+        return tutor_user, None
 
-    monkeypatch.setattr("app.routers.auth.authenticate_user", spy_auth)
+    monkeypatch.setattr("app.routers.auth.authenticate_user_with_status", spy_auth)
 
     # Missing captcha -> 400, username preserved, authenticate_user NOT called
     bad_post = client.post(
         "/auth/login",
+        cookies={LOCALE_COOKIE_NAME: "en"},
         data={"identifier": "headtutor", "password": "TutorSecretPassword123!"},
     )
     assert bad_post.status_code == 400
@@ -434,6 +441,7 @@ def test_login_integration_and_dynamic_csp(
     with TestClient(client.app, client=("127.0.0.1", 50000)) as proxied_client:
         fail_post = proxied_client.post(
             "/auth/login",
+            cookies={LOCALE_COOKIE_NAME: "en"},
             headers={"X-Forwarded-For": "198.51.100.42"},
             data={
                 "identifier": "headtutor",
@@ -491,7 +499,7 @@ def test_login_integration_and_dynamic_csp(
         recaptcha_site_key="site-r3-test",
         recaptcha_secret_key="secret-r3-test",
     )
-    login_r3 = client.get("/auth/login")
+    login_r3 = client.get("/auth/login", cookies={LOCALE_COOKIE_NAME: "en"})
     assert login_r3.status_code == 200
     assert "https://www.google.com/recaptcha/api.js?render=site-r3-test&hl=en" in login_r3.text
     assert 'id="recaptchaResponseInput"' in login_r3.text

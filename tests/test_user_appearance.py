@@ -205,7 +205,7 @@ def test_tutor_appearance_customization_and_isolation(
     assert client.get("/tutor/settings/appearance").status_code == 403
 
     _auth_client(client, tutor_token)
-    tutor_page = client.get("/tutor/settings/appearance")
+    tutor_page = client.get("/tutor/settings/appearance", cookies={"valhalla_locale": "en"})
     assert tutor_page.status_code == 200
     assert "Appearance &amp; Theme" in tutor_page.text
 

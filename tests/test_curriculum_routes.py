@@ -15,6 +15,7 @@ from app.services.user_service import create_student
 def test_tutor_curriculum_routes_flow(client: TestClient, db_session: Session, tutor_session):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
 
     # 1. Subjects list page
     resp = client.get("/tutor/subjects")
@@ -39,12 +40,7 @@ def test_tutor_curriculum_routes_flow(client: TestClient, db_session: Session, t
     assert resp_tracks.status_code == 200
     assert "Academic Tracks" in resp_tracks.text
 
-    # 4. Videos dashboard
-    resp_videos = client.get("/tutor/videos")
-    assert resp_videos.status_code == 200
-    assert "Video Courses" in resp_videos.text
-
-    # 5. Books dashboard
+    # 4. Books dashboard
     resp_books = client.get("/tutor/books")
     assert resp_books.status_code == 200
     assert "Test Books" in resp_books.text
@@ -66,6 +62,7 @@ def test_student_read_only_curriculum_and_tutor_assignment(
 
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
 
     # Tutor assigns track to student
     assign_resp = client.post(

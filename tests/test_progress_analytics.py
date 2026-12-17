@@ -393,6 +393,7 @@ def test_analytics_edge_cases_zero_and_single_attempt(
 ):
     token, _ = student_session
     _auth(client, token)
+    client.cookies.set("valhalla_locale", "en")
 
     # 1. Zero-attempt student: no division by zero, clean empty state
     empty_resp = client.get("/api/analytics/my-progress")

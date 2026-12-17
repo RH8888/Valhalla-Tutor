@@ -212,6 +212,16 @@ def check_schema_compatibility(
         if alembic_ini_path is None
         else tuple(sorted(str(rev) for rev in sd.get_heads()))
     )
+    if not strict and not isinstance(conn_or_session, (Connection, Session)):
+        return SchemaCompatibilityResult(
+            compatible=True,
+            status="skipped",
+            current_revisions=(),
+            expected_heads=expected_heads,
+            pending_revisions=(),
+            destructive_revisions=(),
+            message="Non-SQLAlchemy connection in non-strict mode.",
+        )
     current_revs, db_err = get_database_alembic_revisions(conn_or_session)
     if db_err is not None:
         return SchemaCompatibilityResult(

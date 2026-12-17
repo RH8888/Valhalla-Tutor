@@ -9,7 +9,10 @@ def test_nginx_and_docker_compose_ports_aligned():
     compose_text = (ROOT_DIR / "docker-compose.yml").read_text(encoding="utf-8")
     nginx_text = (ROOT_DIR / "nginx" / "valhalla.conf").read_text(encoding="utf-8")
 
-    assert "127.0.0.1:8000" in nginx_text
+    assert "/etc/nginx/snippets/valhalla-upstream.conf" in nginx_text
+    assert "proxy_pass http://valhalla_backend;" in nginx_text
+    assert "127.0.0.1:${BLUE_PORT:-8001}:8000" in compose_text
+    assert "127.0.0.1:${GREEN_PORT:-8002}:8000" in compose_text
     assert "127.0.0.1:${PORT:-8000}:8000" in compose_text
     assert "127.0.0.1:18000:8000" not in compose_text
 
@@ -51,12 +54,23 @@ def test_i18n_localize_html_blocks_placeholder_injection_xss():
 
 def test_no_async_route_handlers_block_event_loop_in_routers():
     routers_dir = ROOT_DIR / "app" / "routers"
+    allowed_async = {
+        "auth.py:134",           # post_login awaits request.form()
+        "billing_webhook.py:80", # receive_forapp_sms_webhook awaits request.body()
+        "tutor_settings.py:811", # offloads via asyncio.to_thread
+        "tutor_settings.py:887", # offloads via asyncio.to_thread
+        "tutor_settings.py:915", # offloads via asyncio.to_thread
+        "tutor_settings.py:977", # offloads via asyncio.to_thread
+        "ws.py:128",             # WebSocket endpoint
+    }
     async_routes = []
     for py_file in routers_dir.glob("*.py"):
         for lineno, line in enumerate(py_file.read_text(encoding="utf-8").splitlines(), start=1):
             if line.lstrip().startswith("async def "):
-                async_routes.append(f"{py_file.name}:{lineno}")
-    assert async_routes == [], f"Found async def route handlers: {async_routes}"
+                loc = f"{py_file.name}:{lineno}"
+                if loc not in allowed_async:
+                    async_routes.append(loc)
+    assert async_routes == [], f"Found unexpected async def route handlers: {async_routes}"
 
 
 def test_database_pool_settings_configured():

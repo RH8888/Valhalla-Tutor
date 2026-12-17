@@ -31,6 +31,7 @@ from app.services.exam_service import (
     assign_exam_series_to_students,
     bulk_assign_occurrences_to_students,
     compare_students_on_session,
+    configure_exam_grade_track,
     create_exam,
     create_exam_session,
     delete_exam_session,
@@ -214,6 +215,20 @@ def test_high04_subject_results_fallback_and_grade_filter_normalization(
     assign_student_track(db_session, st10.id, track.id)
 
     exam = create_exam(db_session, title="Subject-Only Exam Series")
+    configure_exam_grade_track(
+        db_session,
+        exam_id=exam.id,
+        grade="11",
+        track_id=track.id,
+        groups=[{"title": "فیزیک", "subjects": [sub_phys.id], "sequence_order": 1}, {"title": "شیمی پایه", "subjects": [sub_chem.id], "sequence_order": 2}],
+    )
+    configure_exam_grade_track(
+        db_session,
+        exam_id=exam.id,
+        grade="10",
+        track_id=track.id,
+        groups=[{"title": "فیزیک", "subjects": [sub_phys.id], "sequence_order": 1}, {"title": "شیمی پایه", "subjects": [sub_chem.id], "sequence_order": 2}],
+    )
     s1 = create_exam_session(
         db_session,
         exam_id=exam.id,
@@ -282,11 +297,15 @@ def test_high05_exam_audit_logs_preserved_on_series_delete_and_migration(
     tutor_user: User,
     tmp_path: Path,
 ):
+    track = create_track(db_session, name="Audit Del Track")
+    sub = create_subject(db_session, name="Audit Del Sub", grades=["11"])
+    set_track_subjects(db_session, track.id, [sub.id])
     exam = create_exam(db_session, title="Audited Deletable Series", description="Temp")
     sess = create_exam_session(
         db_session,
         exam_id=exam.id,
         exam_date=date.today() + timedelta(days=5),
+        track_subjects_map={track.id: [sub.id]},
     )
 
     with (
@@ -466,8 +485,8 @@ def test_high08_query_scaling_and_single_unread_poller(
                 order_index=1,
                 question_start=1,
                 question_end=1,
-                file_path="practice_booklets/dummy.pdf",
-                file_name="dummy.pdf",
+                pdf_file_path="practice_booklets/dummy.pdf",
+                pdf_file_name="dummy.pdf",
             )
         )
         p_exams.append(pe)
@@ -483,7 +502,9 @@ def test_high08_query_scaling_and_single_unread_poller(
         )
     db_session.commit()
 
-    # External exam series & assignments
+    from app.models.exam import ExamSeriesAssignment, ExternalExamAssignment
+
+    # External exam series & assignments (assigned directly without grade_track_configs to test incompatibility scaling)
     ex = create_exam(db_session, title="Scale Exam Series")
     sess = create_exam_session(
         db_session,
@@ -491,7 +512,10 @@ def test_high08_query_scaling_and_single_unread_poller(
         exam_date=date.today(),
         track_subjects_map={track.id: [sub.id]},
     )
-    assign_exam_series_to_students(db_session, ex.id, [s.id for s in students])
+    for st in students:
+        db_session.add(ExamSeriesAssignment(exam_id=ex.id, student_id=st.id))
+        db_session.add(ExternalExamAssignment(exam_session_id=sess.id, student_id=st.id))
+    db_session.commit()
     for st in students[1:5]:
         submit_student_exam_result(
             db_session,

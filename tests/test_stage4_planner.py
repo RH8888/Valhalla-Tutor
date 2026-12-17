@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.plan import PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.session import UserSession
 from app.models.subject import Subject
@@ -48,15 +47,13 @@ def test_setup(db_session: Session, tutor_user: User):
     st2 = create_student(db_session, "student_two", "Pass123!", "Student Two", "st2@valhalla.local")
     customize_student_subjects(db_session, st2.id, [sub_math.id, sub_chem.id])
 
-    # Books & Courses
+    # Books
     book_phys = Book(subject_id=sub_phys.id, title="Physics Book A", grade="12")
-    course_math = Course(subject_id=sub_math.id, teacher_name="Dr. Euler", name="Math Course A", grade="12")
-    db_session.add_all([book_phys, course_math])
+    db_session.add(book_phys)
     db_session.commit()
 
     bch_phys = BookChapter(book_id=book_phys.id, title="Ch 1 Mechanics", test_count=50, display_order=1)
-    cch_math = CourseChapter(course_id=course_math.id, name="Ch 1 Functions", video_count=15, display_order=1)
-    db_session.add_all([bch_phys, cch_math])
+    db_session.add(bch_phys)
     db_session.commit()
 
     return {
@@ -68,14 +65,13 @@ def test_setup(db_session: Session, tutor_user: User):
         "st2": st2,
         "book_phys": book_phys,
         "bch_phys": bch_phys,
-        "course_math": course_math,
-        "cch_math": cch_math,
     }
 
 
 def test_tutor_create_plan_and_subject_columns(client: TestClient, db_session: Session, tutor_user: User, tutor_session, test_setup):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
     st1 = test_setup["st1"]
     st2 = test_setup["st2"]
 
@@ -117,13 +113,12 @@ def test_tutor_create_plan_and_subject_columns(client: TestClient, db_session: S
 def test_tutor_create_tasks_and_validation(client: TestClient, db_session: Session, tutor_user: User, tutor_session, test_setup):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
     st1 = test_setup["st1"]
     sub_math = test_setup["math"]
     sub_phys = test_setup["phys"]
     book_phys = test_setup["book_phys"]
     bch_phys = test_setup["bch_phys"]
-    course_math = test_setup["course_math"]
-    cch_math = test_setup["cch_math"]
 
     plan = create_study_plan(db_session, st1.id, tutor_user.id, date(2026, 11, 15))
 
@@ -188,8 +183,6 @@ def test_tutor_create_tasks_and_validation(client: TestClient, db_session: Sessi
             "scheduled_date": "2026-11-17",
             "subject_id": str(sub_math.id),
             "task_type": "VIDEO",
-            "course_id": str(course_math.id),
-            "course_chapter_id": str(cch_math.id),
             "video_start_num": 1,
             "video_end_num": 3,
             "recommended_duration_minutes": 90,
@@ -202,15 +195,14 @@ def test_tutor_create_tasks_and_validation(client: TestClient, db_session: Sessi
 def test_historical_estimate_endpoints_and_totals(client: TestClient, db_session: Session, tutor_user: User, tutor_session, test_setup):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
     st1 = test_setup["st1"]
     sub_math = test_setup["math"]
     sub_phys = test_setup["phys"]
     book_phys = test_setup["book_phys"]
     bch_phys = test_setup["bch_phys"]
-    course_math = test_setup["course_math"]
-    cch_math = test_setup["cch_math"]
 
-    # Seed past completed assignments:
+    # Seed past completed assignment:
     # 20 tests from Physics Book A with 60 minutes duration (3.0 min/test)
     past_plan = create_study_plan(db_session, st1.id, tutor_user.id, date(2026, 10, 1))
     t1 = create_assignment(
@@ -218,13 +210,6 @@ def test_historical_estimate_endpoints_and_totals(client: TestClient, db_session
         book_id=book_phys.id, book_chapter_id=bch_phys.id, test_start_num=1, test_end_num=20
     )
     complete_assignment(db_session, t1.id, st1.id)
-
-    # 10 videos from Math Course A with 150 minutes duration (15.0 min/video)
-    v1 = create_assignment(
-        db_session, past_plan.id, date(2026, 10, 2), sub_math.id, TaskType.VIDEO, 150,
-        course_id=course_math.id, course_chapter_id=cch_math.id, video_start_num=1, video_end_num=10
-    )
-    complete_assignment(db_session, v1.id, st1.id)
 
     # New plan
     new_plan = create_study_plan(db_session, st1.id, tutor_user.id, date(2026, 11, 15))
@@ -238,15 +223,6 @@ def test_historical_estimate_endpoints_and_totals(client: TestClient, db_session
     assert "30 minutes" in resp_est_test.text
     assert "3.0 min/test" in resp_est_test.text
 
-    # Video estimate endpoint for 4 videos: 4 * 15.0 = 60 minutes!
-    resp_est_video = client.get(
-        f"/tutor/plans/{new_plan.id}/estimate-video?course_id={course_math.id}&video_count=4"
-    )
-    assert resp_est_video.status_code == 200
-    assert "Historical Estimate:" in resp_est_video.text
-    assert "60 minutes" in resp_est_video.text
-    assert "15.0 min/video" in resp_est_video.text
-
     # Add assignments to new plan: 30m test and 60m video
     create_assignment(
         db_session, new_plan.id, date(2026, 11, 15), sub_phys.id, TaskType.TEST, 30,
@@ -255,8 +231,7 @@ def test_historical_estimate_endpoints_and_totals(client: TestClient, db_session
     )
     create_assignment(
         db_session, new_plan.id, date(2026, 11, 15), sub_math.id, TaskType.VIDEO, 60,
-        course_id=course_math.id, course_chapter_id=cch_math.id, video_start_num=1, video_end_num=4,
-        is_estimated=True, estimated_duration_minutes=60
+        video_count=4,
     )
 
     # Check totals in planner view: Day 1 total = 90 mins (1 hour 30 minutes)
@@ -303,6 +278,7 @@ def test_student_experience_and_authorization(client: TestClient, db_session: Se
     )
 
     client.cookies.set(SESSION_COOKIE_NAME, st1_token)
+    client.cookies.set("valhalla_locale", "en")
     resp_student_draft = client.get("/student/plan")
     assert resp_student_draft.status_code == 200
     assert "No Active Study Plan Yet" in resp_student_draft.text
@@ -346,6 +322,7 @@ def test_student_experience_and_authorization(client: TestClient, db_session: Se
 def test_assignment_edit_move_reorder_delete(client: TestClient, db_session: Session, tutor_user: User, tutor_session, test_setup):
     raw_token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, raw_token)
+    client.cookies.set("valhalla_locale", "en")
     st1 = test_setup["st1"]
     sub_math = test_setup["math"]
     sub_phys = test_setup["phys"]

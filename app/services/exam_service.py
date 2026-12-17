@@ -2747,6 +2747,7 @@ def bulk_assign_occurrences_to_students(
 
     students = db.query(User).filter(User.id.in_(student_ids), User.role == "STUDENT", User.is_active == True).all()
     assigned_count = 0
+    newly_assigned: List[Tuple[ExamSession, User]] = []
 
     for sess in sessions:
         eval_result = evaluate_students_eligibility(db, sess.exam_id, [s.id for s in students])
@@ -2765,20 +2766,22 @@ def bulk_assign_occurrences_to_students(
             if not existing:
                 db.add(ExternalExamAssignment(exam_session_id=sess.id, student_id=st.id))
                 assigned_count += 1
+                newly_assigned.append((sess, st))
                 log_exam_audit(db, "ASSIGNMENT", sess.id, "ASSIGNED", actor_id=actor_id, exam_id=sess.exam_id, reason=f"Assigned to {st.username}")
 
     db.commit()
     try:
         from app.services.telegram_service import notify_exam_published
 
-        for st in newly_assigned_students:
-            notify_exam_published(
-                db,
-                student=st,
-                exam_title=exam.title,
-                idempotency_key=f"exam_published:{exam.id}:{st.id}",
-                target_path="/student/exams",
-            )
+        for sess, st in newly_assigned:
+            if sess.exam:
+                notify_exam_published(
+                    db,
+                    student=st,
+                    exam_title=sess.exam.title,
+                    idempotency_key=f"exam_published:{sess.exam_id}:{st.id}",
+                    target_path="/student/exams",
+                )
     except Exception:
         pass
     return {"assigned_count": assigned_count, "sessions_count": len(sessions), "students_count": len(students)}

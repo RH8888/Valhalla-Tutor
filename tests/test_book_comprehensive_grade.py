@@ -56,7 +56,7 @@ def test_comprehensive_book_assignable_to_10_11_12_and_renders_label_only(
     b_jame = create_book(db_session, subject_id=sub.id, title="شیمی جامع خیلی سبز", grade="جامع")
     ch_jame = create_book_chapter(db_session, book_id=b_jame.id, title="فصل اول", test_count=50)
 
-    tutor_session = create_session(db_session, user_id=tutor_user.id)
+    tutor_token, _ = create_session(db_session, tutor_user)
 
     plans = {}
     for g in ("10", "11", "12"):
@@ -90,7 +90,7 @@ def test_comprehensive_book_assignable_to_10_11_12_and_renders_label_only(
     assert translate("Grade {g}", locale="en", g="جامع") == "Comprehensive"
 
     # Tutor views: create page has جامع option; list, detail, and plan resource dropdown show جامع without پایه جامع
-    client.cookies.set(SESSION_COOKIE_NAME, tutor_session.session_token)
+    client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
     client.cookies.set("valhalla_locale", "fa")
 
     resp_create = client.get("/tutor/books/create")
@@ -110,15 +110,18 @@ def test_comprehensive_book_assignable_to_10_11_12_and_renders_label_only(
 
     # Planner resources endpoint for 12th grade student includes جامع book labeled cleanly
     _, plan_12 = plans["12"]
-    resp_res = client.get(f"/tutor/plans/{plan_12.id}/resources/{sub.id}")
+    resp_res = client.get(f"/tutor/plans/{plan_12.id}/options/resources/{sub.id}")
     assert resp_res.status_code == 200
     assert "شیمی جامع خیلی سبز (جامع)" in resp_res.text
     assert "پایه جامع" not in resp_res.text
 
     # Student curriculum view for grade 11 shows جامع book cleanly
+    from app.services.academic_service import customize_student_subjects
+
     st_11, _ = plans["11"]
-    st_11_session = create_session(db_session, user_id=st_11.id)
-    client.cookies.set(SESSION_COOKIE_NAME, st_11_session.session_token)
+    customize_student_subjects(db_session, st_11.id, [sub.id])
+    st_11_token, _ = create_session(db_session, st_11)
+    client.cookies.set(SESSION_COOKIE_NAME, st_11_token)
     resp_curr = client.get("/student/curriculum")
     assert resp_curr.status_code == 200
     assert "شیمی جامع خیلی سبز" in resp_curr.text

@@ -34,12 +34,12 @@ def ext_hist_setup(db_session: Session):
     set_track_subjects(db_session, track.id, [sub_bio.id, sub_chem.id])
 
     student1 = create_student(
-        db_session, username="ext_st1", full_name="Student One", password="pass", grade="12"
+        db_session, username="ext_st1", full_name="Student One", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student1.id, track.id)
 
     student2 = create_student(
-        db_session, username="ext_st2", full_name="Student Two", password="pass", grade="12"
+        db_session, username="ext_st2", full_name="Student Two", password="ValidPassword123!", grade="12"
     )
     assign_student_track(db_session, student2.id, track.id)
 

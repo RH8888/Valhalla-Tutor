@@ -11,6 +11,7 @@ from app.main import app
 
 def test_api_and_htmx_still_receive_json_errors(client: TestClient, student_session):
     s_token, _ = student_session
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
 
     # 1. Default Accept (*/*) receives JSON 401/403
     r_api = client.get("/tutor/students")
@@ -45,7 +46,7 @@ def test_browser_get_errors_render_popup_html_instead_of_raw_json(
     # 1. 401 with stale session cookie -> HTML popup + deletes stale session cookie
     r_401 = client.get(
         "/tutor/students",
-        cookies={SESSION_COOKIE_NAME: "stale-expired-token"},
+        cookies={SESSION_COOKIE_NAME: "stale-expired-token", LOCALE_COOKIE_NAME: "en"},
         headers=html_headers,
         follow_redirects=False,
     )
@@ -94,7 +95,7 @@ def test_browser_post_errors_redirect_back_with_popup_cookie_and_block_open_redi
     # Same-origin POST error (missing CSRF -> 403) redirects 303 back to Referer with vt_error_popup cookie
     resp = client.post(
         "/tutor/settings/captcha",
-        cookies={SESSION_COOKIE_NAME: t_token},
+        cookies={SESSION_COOKIE_NAME: t_token, LOCALE_COOKIE_NAME: "en"},
         headers=html_headers,
         data={"provider": "off"},
         follow_redirects=False,
@@ -158,6 +159,7 @@ def test_unhandled_500_shows_safe_popup_without_leaking_secrets(monkeypatch):
     monkeypatch.setattr(app, "middleware_stack", app.build_middleware_stack())
     try:
         with TestClient(app, raise_server_exceptions=False) as tc:
+            tc.cookies.set(LOCALE_COOKIE_NAME, "en")
             r_html = tc.get(route_path, headers={"Accept": "text/html"})
             assert r_html.status_code == 500
             assert "SuperSecretPass" not in r_html.text

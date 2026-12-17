@@ -33,14 +33,21 @@ def downgrade() -> None:
         "courses",
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("subject_id", sa.Uuid(), sa.ForeignKey("subjects.id", ondelete="RESTRICT"), nullable=False),
-        sa.Column("academic_track_id", sa.Uuid(), sa.ForeignKey("academic_tracks.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("academic_track_id", sa.Uuid(), nullable=True),
         sa.Column("teacher_name", sa.String(length=120), nullable=False),
         sa.Column("name", sa.String(length=150), nullable=False),
         sa.Column("grade", sa.String(length=20), nullable=False),
         sa.Column("description", sa.String(length=500), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["academic_track_id"],
+            ["academic_tracks.id"],
+            name="fk_courses_academic_track_id_academic_tracks",
+            ondelete="SET NULL",
+        ),
     )
+    op.create_index("ix_courses_academic_track_id", "courses", ["academic_track_id"])
     op.create_table(
         "course_chapters",
         sa.Column("id", sa.Uuid(), primary_key=True),

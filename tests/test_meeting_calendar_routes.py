@@ -35,6 +35,7 @@ def test_tutor_can_access_calendar_views(
 ):
     token, _ = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
 
     # Month view
     resp_month = client.get("/tutor/calendar?view=month")
@@ -60,6 +61,7 @@ def test_tutor_create_meeting_flow_and_overlap(
 ):
     token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
     headers = {"X-CSRF-Token": session_rec.csrf_token}
 
     # Open modal
@@ -114,6 +116,7 @@ def test_meeting_reschedule_status_and_reminders(
 ):
     token, session_rec = tutor_session
     client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set("valhalla_locale", "en")
     headers = {"X-CSRF-Token": session_rec.csrf_token}
 
     m_date = date.today() + timedelta(days=5)

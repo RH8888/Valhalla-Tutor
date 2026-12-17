@@ -24,14 +24,9 @@ from app.services.academic_service import (
 from app.services.resource_service import (
     create_book,
     create_book_chapter,
-    create_course,
-    create_course_chapter,
     delete_book,
-    delete_course,
     list_books,
-    list_courses,
     update_book_chapter,
-    update_course_chapter,
 )
 
 
@@ -98,19 +93,7 @@ def test_student_track_and_customization_isolation(db_session: Session):
 def test_learning_resources_hierarchy_and_non_negative_counts(db_session: Session):
     sub = create_subject(db_session, "زیست‌شناسی")
 
-    # 1. Video Hierarchy: Subject -> Teacher -> Course -> Chapter
-    c = create_course(db_session, subject_id=sub.id, teacher_name="دکتر عمارلو", name="زیست جامع", grade="دوازدهم")
-    ch_v = create_course_chapter(db_session, course_id=c.id, name="فصل ۱: مولکول‌های اطلاعاتی", video_count=8)
-    assert ch_v.video_count == 8
-
-    # Non-negative validation for videos
-    with pytest.raises(ValueError, match="cannot be negative"):
-        create_course_chapter(db_session, course_id=c.id, name="فصل منفی", video_count=-1)
-
-    with pytest.raises(ValueError, match="cannot be negative"):
-        update_course_chapter(db_session, ch_v.id, name=ch_v.name, video_count=-5)
-
-    # 2. Book Hierarchy: Subject -> Book -> Chapter
+    # Book Hierarchy: Subject -> Book -> Chapter
     b = create_book(db_session, subject_id=sub.id, title="زیست الگو", grade="دوازدهم")
     ch_b = create_book_chapter(db_session, book_id=b.id, title="آزمون جامع فصل ۱", test_count=180)
     assert ch_b.test_count == 180
@@ -122,21 +105,11 @@ def test_learning_resources_hierarchy_and_non_negative_counts(db_session: Sessio
     with pytest.raises(ValueError, match="cannot be negative"):
         update_book_chapter(db_session, ch_b.id, title=ch_b.title, test_count=-2)
 
-    # Verify chapters are completely separate models
-    assert type(ch_v) != type(ch_b)
-    assert ch_v.course_id == c.id
     assert ch_b.book_id == b.id
 
 
 def test_prevention_of_unsafe_deletions(db_session: Session):
     sub = create_subject(db_session, "شیمی پایه")
-    c = create_course(db_session, subject_id=sub.id, teacher_name="استاد بهمنی", name="شیمی ۱۰", grade="دهم")
-
-    # Cannot delete subject when course references it
-    with pytest.raises(SubjectInUseError, match="referenced by 1 video course"):
-        delete_subject(db_session, sub.id)
-
-    delete_course(db_session, c.id)
 
     b = create_book(db_session, subject_id=sub.id, title="شیمی مبتکران", grade="دهم")
     # Cannot delete subject when book references it

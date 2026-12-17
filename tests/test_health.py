@@ -25,7 +25,11 @@ def test_root_endpoint():
 
 def test_root_browser_landing_page():
     with TestClient(app) as client:
-        response = client.get("/", headers={"Accept": "text/html"})
+        response = client.get(
+            "/",
+            headers={"Accept": "text/html"},
+            cookies={"valhalla_locale": "en"},
+        )
         assert response.status_code == 200
         assert "text/html" in response.headers.get("content-type", "")
         assert 'href="/auth/login"' in response.text

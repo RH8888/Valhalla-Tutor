@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
+from app.core.timezone import today_local
 from app.models.exam import Exam, ExamSession, StudentExamResult
 from app.models.track import AcademicTrack
 from app.models.user import User
@@ -54,13 +55,13 @@ def exam_test_setup(db_session: Session):
     set_track_subjects(db_session, track_honar.id, [sub_custom.id])
 
     # Students
-    st_tajrobi = create_student(db_session, username="student_tajrobi", full_name="Student Tajrobi", password="pass")
+    st_tajrobi = create_student(db_session, username="student_tajrobi", full_name="Student Tajrobi", password="ValidPassword123!")
     assign_student_track(db_session, st_tajrobi.id, track_tajrobi.id)
 
-    st_riazi = create_student(db_session, username="student_riazi", full_name="Student Riazi", password="pass")
+    st_riazi = create_student(db_session, username="student_riazi", full_name="Student Riazi", password="ValidPassword123!")
     assign_student_track(db_session, st_riazi.id, track_riazi.id)
 
-    st_honar = create_student(db_session, username="student_honar", full_name="Student Honar", password="pass")
+    st_honar = create_student(db_session, username="student_honar", full_name="Student Honar", password="ValidPassword123!")
     assign_student_track(db_session, st_honar.id, track_honar.id)
 
     return {
@@ -164,7 +165,7 @@ def test_custom_track_support(db_session: Session, exam_test_setup):
     session = create_exam_session(
         db_session,
         exam_id=exam.id,
-        exam_date=date(2026, 12, 10),
+        exam_date=today_local() + timedelta(days=7),
         track_subjects_map=track_subjects_map,
     )
     assert len(session.track_configs) == 1

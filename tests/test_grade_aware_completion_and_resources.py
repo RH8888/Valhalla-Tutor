@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.plan import CompletionAuditAction, PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.subject import Subject
 from app.models.user import User, UserRole
@@ -28,9 +27,7 @@ from app.services.plan_service import (
 )
 from app.services.resource_service import (
     create_book,
-    create_course,
     list_books,
-    list_courses,
 )
 from app.services.user_service import create_student, update_student_grade
 
@@ -82,23 +79,10 @@ def curriculum_setup(db_session: Session, tutor_user: User):
     ch3 = BookChapter(book_id=b_geom_10.id, title="Ch 1", test_count=30, display_order=1)
     db_session.add_all([ch1, ch2, ch3])
 
-    # Courses
-    c_phys_10 = create_course(db_session, subject_id=sub_phys.id, teacher_name="Dr. P", name="Physics 10 Videos", grade="10")
-    c_phys_11 = create_course(db_session, subject_id=sub_phys.id, teacher_name="Dr. P", name="Physics 11 Videos", grade="11")
-    c_calc_12 = create_course(db_session, subject_id=sub_calc.id, teacher_name="Dr. C", name="Calculus 12 Videos", grade="12")
-
-    vch1 = CourseChapter(course_id=c_phys_10.id, name="VCh 1", video_count=10, display_order=1)
-    vch2 = CourseChapter(course_id=c_phys_11.id, name="VCh 1", video_count=10, display_order=1)
-    vch3 = CourseChapter(course_id=c_calc_12.id, name="VCh 1", video_count=10, display_order=1)
-    db_session.add_all([vch1, vch2, vch3])
-
     db_session.commit()
     db_session.refresh(b_phys_10)
     db_session.refresh(b_phys_11)
     db_session.refresh(b_geom_10)
-    db_session.refresh(c_phys_10)
-    db_session.refresh(c_phys_11)
-    db_session.refresh(c_calc_12)
 
     return {
         "sub_phys": sub_phys,
@@ -109,9 +93,6 @@ def curriculum_setup(db_session: Session, tutor_user: User):
         "b_phys_10": b_phys_10,
         "b_phys_11": b_phys_11,
         "b_geom_10": b_geom_10,
-        "c_phys_10": c_phys_10,
-        "c_phys_11": c_phys_11,
-        "c_calc_12": c_calc_12,
     }
 
 
@@ -256,20 +237,11 @@ def test_undo_and_recompletion_preserves_history(
     assert audits_after_recomp[2].actual_duration_minutes == 35
 
 
-def test_subject_grade_configuration_and_book_course_validation(db_session: Session):
+def test_subject_grade_configuration_and_book_validation(db_session: Session):
     sub = create_subject(db_session, name="Chemistry", grades=["10", "11"])
     assert "10" in sub.grades
     assert "11" in sub.grades
     assert "12" not in sub.grades
-
-    # Creating course in supported grade 10 succeeds
-    c1 = create_course(db_session, subject_id=sub.id, teacher_name="Dr. Curie", name="Chem 10", grade="10")
-    assert c1.grade == "10"
-
-    # Creating course in unsupported grade 12 fails
-    with pytest.raises(ValueError) as exc:
-        create_course(db_session, subject_id=sub.id, teacher_name="Dr. Curie", name="Chem 12", grade="12")
-    assert "not supported by subject" in str(exc.value)
 
     # Creating book in supported grade 11 succeeds
     b1 = create_book(db_session, subject_id=sub.id, title="Chem 11 Book", grade="11")
@@ -297,17 +269,8 @@ def test_resource_filtering_and_assignment_restrictions(
     sub_phys = curriculum_setup["sub_phys"]
     b_phys_10 = curriculum_setup["b_phys_10"]
     b_phys_11 = curriculum_setup["b_phys_11"]
-    c_phys_10 = curriculum_setup["c_phys_10"]
-    c_phys_11 = curriculum_setup["c_phys_11"]
 
-    # list_courses and list_books filter by grade
-    courses_g10 = list_courses(db_session, subject_id=sub_phys.id, grade=st_g10.grade)
-    assert len(courses_g10) == 1
-    assert courses_g10[0].id == c_phys_10.id
-
-    courses_g11 = list_courses(db_session, subject_id=sub_phys.id, grade=st_g11.grade)
-    assert len(courses_g11) == 1
-    assert courses_g11[0].id == c_phys_11.id
+    # list_books filters by grade
 
     books_g10 = list_books(db_session, subject_id=sub_phys.id, grade=st_g10.grade)
     assert len(books_g10) == 1
@@ -350,7 +313,7 @@ def test_resource_filtering_and_assignment_restrictions(
     )
     assert a_cross_book.book_id == b_phys_11.id
 
-    # Assigning cross-grade video course also succeeds
+    # Assigning video task with video_count succeeds
     a_cross_vid = create_assignment(
         db_session,
         plan_id=plan_g10.id,
@@ -358,12 +321,9 @@ def test_resource_filtering_and_assignment_restrictions(
         subject_id=sub_phys.id,
         task_type=TaskType.VIDEO,
         recommended_duration_minutes=30,
-        course_id=c_phys_11.id,
-        course_chapter_id=c_phys_11.chapters[0].id,
-        video_start_num=1,
-        video_end_num=2,
+        video_count=2,
     )
-    assert a_cross_vid.course_id == c_phys_11.id
+    assert a_cross_vid.video_count == 2
 
 
 def test_student_isolation_and_archived_plan_restriction(

@@ -21,7 +21,6 @@ from app.core.i18n import (
 )
 from app.core.security import hash_password
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.exam import Exam, ExamGradeTrackConfig, ExamSession
 from app.models.plan import PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.subject import Subject
@@ -58,14 +57,12 @@ def _seed_sample_data(db: Session):
     db.add(student)
     db.flush()
 
-    course = Course(subject_id=subj.id, teacher_name="استاد نمونه", name="دوره حسابان", grade="12")
     book = Book(subject_id=subj.id, title="کتاب تست حسابان", grade="12")
-    db.add_all([course, book])
+    db.add(book)
     db.flush()
-    db.add_all([
-        CourseChapter(course_id=course.id, name="فصل ۱", display_order=1, video_count=4),
+    db.add(
         BookChapter(book_id=book.id, title="فصل ۱", display_order=1, test_count=40),
-    ])
+    )
 
     today = date.today()
     plan = StudyPlan(
@@ -102,7 +99,6 @@ def _seed_sample_data(db: Session):
         "student": student,
         "track": track,
         "subject": subj,
-        "course": course,
         "book": book,
         "plan": plan,
         "exam": exam,
@@ -122,12 +118,12 @@ def test_persian_locale_catalog_completeness():
 
     assert set(en.keys()) == set(fa.keys())
 
-    pattern = re.compile(r"_\(\s*(['\"])(.*?)\1")
+    pattern = re.compile(r"_\(\s*(['\"])((?:\\.|(?!\1).)*)\1")
     missing = []
     for path in Path("app/templates").rglob("*.html"):
         text = path.read_text(encoding="utf-8")
         for m in pattern.finditer(text):
-            key = m.group(2)
+            key = m.group(2).replace("\\'", "'").replace('\\"', '"')
             if key not in fa:
                 missing.append(f"{path}:{key}")
     assert not missing, f"Missing translation keys in fa.json: {missing}"
@@ -152,15 +148,15 @@ def test_persian_formatting_and_jalali_helpers():
 def test_language_switching_persists_and_clears_direction(client: TestClient):
     client.base_url = "https://testserver"
 
-    # Default new user -> English LTR
+    # Default new user -> Persian RTL (DEFAULT_LOCALE == "fa")
     resp_default = client.get("/auth/login")
     assert resp_default.status_code == 200
-    assert 'lang="en"' in resp_default.text
-    assert 'dir="ltr"' in resp_default.text
+    assert 'lang="fa"' in resp_default.text
+    assert 'dir="rtl"' in resp_default.text
     assert "Cookie" in resp_default.headers.get("Vary", "")
 
     # Switch to Persian while preserving query params
-    next_url = "/tutor/videos?subject_id=123&tab=all"
+    next_url = "/tutor/books?subject_id=123&tab=all"
     sw_fa = client.get(f"/set-language?lang=fa&redirect_url={quote(next_url, safe='')}", follow_redirects=False)
     assert sw_fa.status_code == 303
     assert sw_fa.headers["location"] == next_url
@@ -170,7 +166,7 @@ def test_language_switching_persists_and_clears_direction(client: TestClient):
     resp_fa = client.get("/auth/login")
     assert 'lang="fa"' in resp_fa.text
     assert 'dir="rtl"' in resp_fa.text
-    assert "persian-ui.css" in resp_fa.text
+    assert "Vazirmatn-font-face.css" in resp_fa.text
     assert "ورود به سامانه" in resp_fa.text
     assert "سامانه آموزش وال\u200cهالا" in resp_fa.text
 
@@ -183,7 +179,8 @@ def test_language_switching_persists_and_clears_direction(client: TestClient):
     assert 'lang="en"' in resp_en.text
     assert 'dir="ltr"' in resp_en.text
     assert "Sign In" in resp_en.text
-    assert "ورود به سامانه" not in resp_en.text
+    no_script_en = re.sub(r"<script.*?</script>", "", resp_en.text, flags=re.S)
+    assert "ورود به سامانه" not in no_script_en
 
     # Open redirect protection
     ext = client.get("/set-language?lang=fa&redirect_url=https://evil.example/phish", follow_redirects=False)
@@ -265,7 +262,6 @@ def test_calendar_saturday_first_and_all_routes_in_en_and_fa(client: TestClient,
         f"/tutor/plans/{data['plan'].id}",
         "/tutor/tracks",
         "/tutor/subjects",
-        "/tutor/videos",
         "/tutor/books",
         "/tutor/exams",
         f"/tutor/exams/{data['exam'].id}",

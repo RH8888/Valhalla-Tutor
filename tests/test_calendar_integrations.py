@@ -741,7 +741,7 @@ def test_external_busy_conflicts_and_scheduler_and_calendar_views(
     for view_name in ("month", "week", "day"):
         cal_resp = client.get(
             f"/tutor/calendar?view={view_name}&date={target_sat.strftime('%Y-%m-%d')}",
-            cookies={SESSION_COOKIE_NAME: t_token},
+            cookies={SESSION_COOKIE_NAME: t_token, "valhalla_locale": "en"},
         )
         assert cal_resp.status_code == 200
         assert "Doctor Visit" in cal_resp.text
@@ -751,7 +751,7 @@ def test_external_busy_conflicts_and_scheduler_and_calendar_views(
     # External event detail modal works and blocks other tutors
     ext_modal = client.get(
         f"/tutor/calendar/external-events/{ext_google.id}",
-        cookies={SESSION_COOKIE_NAME: t_token},
+        cookies={SESSION_COOKIE_NAME: t_token, "valhalla_locale": "en"},
     )
     assert ext_modal.status_code == 200
     assert "Doctor Visit" in ext_modal.text

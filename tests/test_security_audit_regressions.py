@@ -12,7 +12,6 @@ from app.core.config import Settings, settings
 from app.core.dependencies import SESSION_COOKIE_NAME
 from app.core.timezone import now_utc
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.meeting import MeetingType
 from app.models.plan import CompletionAuditLog, PlanStatus, TaskType
 from app.models.practice_exam import PracticeExamBooklet, StudentPracticeAttempt, StudentPracticeBookletAttempt
@@ -274,17 +273,14 @@ def test_study_plan_role_hierarchy_archived_and_reset_guards(db_session: Session
         grade="12",
     )
     student = assign_student_track(db_session, student.id, track.id)
-    course1 = Course(subject_id=sub.id, teacher_name="T1", name="C1", grade="12")
-    course2 = Course(subject_id=sub.id, teacher_name="T2", name="C2", grade="12")
     book1 = Book(subject_id=sub.id, title="B1", grade="12")
     book2 = Book(subject_id=sub.id, title="B2", grade="12")
-    db_session.add_all([course1, course2, book1, book2])
+    db_session.add_all([book1, book2])
     db_session.flush()
 
-    ch_c2 = CourseChapter(course_id=course2.id, name="Other Course Ch", video_count=5, display_order=1)
-    ch_c1 = CourseChapter(course_id=course1.id, name="C1 Ch", video_count=5, display_order=1)
+    ch_b1 = BookChapter(book_id=book1.id, title="B1 Ch", test_count=10, display_order=1)
     ch_b2 = BookChapter(book_id=book2.id, title="Other Book Ch", test_count=10, display_order=1)
-    db_session.add_all([ch_c2, ch_c1, ch_b2])
+    db_session.add_all([ch_b1, ch_b2])
     db_session.commit()
 
     plan = create_study_plan(db_session, student_id=student.id, tutor_id=tutor_user.id, start_date=date(2026, 11, 1))
@@ -297,9 +293,7 @@ def test_study_plan_role_hierarchy_archived_and_reset_guards(db_session: Session
             subject_id=sub.id,
             task_type=TaskType.VIDEO,
             recommended_duration_minutes=30,
-            course_id=course1.id,
-            course_chapter_id=ch_c2.id,
-            video_start_num=1,
+            video_start_num=5,
             video_end_num=2,
         )
 
@@ -309,12 +303,12 @@ def test_study_plan_role_hierarchy_archived_and_reset_guards(db_session: Session
             plan_id=plan.id,
             scheduled_date=date(2026, 11, 2),
             subject_id=sub.id,
-            task_type=TaskType.VIDEO,
+            task_type=TaskType.TEST,
             recommended_duration_minutes=30,
-            course_id=course1.id,
-            course_chapter_id=ch_c1.id,
-            video_start_num=1,
-            video_end_num=8,
+            book_id=book1.id,
+            book_chapter_id=ch_b1.id,
+            test_start_num=1,
+            test_end_num=15,
         )
 
     with pytest.raises(PlanValidationError):
@@ -334,12 +328,12 @@ def test_study_plan_role_hierarchy_archived_and_reset_guards(db_session: Session
         plan_id=plan.id,
         scheduled_date=date(2026, 11, 2),
         subject_id=sub.id,
-        task_type=TaskType.VIDEO,
+        task_type=TaskType.TEST,
         recommended_duration_minutes=30,
-        course_id=course1.id,
-        course_chapter_id=ch_c1.id,
-        video_start_num=1,
-        video_end_num=2,
+        book_id=book1.id,
+        book_chapter_id=ch_b1.id,
+        test_start_num=1,
+        test_end_num=5,
     )
 
     # Resetting a pending task must fail and NOT create an audit log
@@ -859,6 +853,8 @@ def test_practice_exam_runner_uses_safe_dom_apis_without_innerhtml(
 
 def test_base_template_embeds_i18n_json_without_jinja_safe_and_escapes_script_breakout(
     client: TestClient,
+    db_session: Session,
+    tutor_user: User,
     monkeypatch: pytest.MonkeyPatch,
 ):
     import json
@@ -878,7 +874,11 @@ def test_base_template_embeds_i18n_json_without_jinja_safe_and_escapes_script_br
         lambda locale="en": {"error": payload, "js_saving_answer": "Saving..."},
     )
 
-    resp = client.get("/auth/login")
+    raw_token, _ = create_session(db_session, tutor_user)
+    resp = client.get(
+        "/tutor/students",
+        cookies={SESSION_COOKIE_NAME: raw_token, "valhalla_locale": "en"},
+    )
     assert resp.status_code == 200
     assert "</script><script>alert(1)</script>" not in resp.text
     assert 'id="valhalla-i18n-data" type="application/json"' in resp.text
