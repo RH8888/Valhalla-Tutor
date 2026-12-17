@@ -7,8 +7,10 @@ This guide provides end-to-end instructions for deploying, updating, and maintai
 ## 1. System Architecture & Overview
 
 * **Host-level Nginx**: Terminates TLS/HTTPS, enforces rate limiting on login routes, manages SSL via Certbot, and proxies requests to the active Blue/Green upstream (`127.0.0.1:8001` or `127.0.0.1:8002`) via `/etc/nginx/snippets/valhalla-upstream.conf`.
-* **valhalla_web_blue / valhalla_web_green**: FastAPI + Uvicorn (2+ workers) slots for zero-downtime deployments, non-root execution (`appuser:10001`), persistent `/app/data` and `/app/uploads` volumes, and `/health/db` verification before Nginx traffic cutover.
+* **valhalla_web_blue / valhalla_web_green**: FastAPI + Uvicorn slots with one worker each, non-root execution (`appuser:10001`), persistent `/app/data` and `/app/uploads` volumes, and `/health/db` verification before Nginx traffic cutover. Route traffic to one active slot so chat push and presence share the same process. Clients reconnect following cutover and chat polling continues to read persisted messages.
 * **valhalla_db**: PostgreSQL 16 on private Docker network `valhalla_network` (never exposed to host or internet), persistent data in `postgres_data`, host backup mounting to `./backups`.
+
+Set `PUBLIC_BASE_URL` to the canonical HTTPS URL when using a reverse proxy. Chat accepts browser WebSockets from that origin. With the setting unset, it checks the host and scheme resolved by Uvicorn.
 
 ---
 

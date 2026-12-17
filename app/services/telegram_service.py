@@ -848,7 +848,7 @@ def notify_offline_tutor_message(
     try:
         from app.services.ws_manager import ws_manager
 
-        if ws_manager.is_user_actively_viewing_thread(student_id, message.conversation_id):
+        if ws_manager.is_user_actively_viewing_thread(student_id, message.conversation_id, db=db):
             return "skipped_online"
     except Exception:
         pass
@@ -928,7 +928,7 @@ def notify_offline_student_message(
     for tutor in tutors:
         if ws_manager is not None:
             try:
-                if ws_manager.is_user_actively_viewing_thread(tutor.id, message.conversation_id):
+                if ws_manager.is_user_actively_viewing_thread(tutor.id, message.conversation_id, db=db):
                     last_status = "skipped_online"
                     continue
             except Exception:

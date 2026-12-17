@@ -18,7 +18,8 @@ x-web-base: &web-base
     - BACKUP_AGE_RECIPIENT=${BACKUP_AGE_RECIPIENT:-}
     - DATA_DIR=/app/data
     - UPLOAD_DIR=/app/uploads
-    - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+    # Chat sockets and presence are held in memory by the active slot's worker.
+    - WEB_CONCURRENCY=1
   volumes:
     - app_data:/app/data
     - uploads_data:/app/uploads

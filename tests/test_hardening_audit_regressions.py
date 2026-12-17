@@ -71,7 +71,7 @@ def test_websocket_messages_uses_short_lived_sessions_not_depends_get_db(
 
     student_token, _ = student_session
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
-    with client.websocket_connect("/ws/messages?visible=1") as ws:
+    with client.websocket_connect("/ws/messages?visible=1", headers={"Origin": "http://testserver"}) as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "unread_sync"
         ws.send_json({"type": "ping"})

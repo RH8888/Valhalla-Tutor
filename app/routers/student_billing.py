@@ -12,6 +12,7 @@ from starlette.datastructures import FormData
 
 from app.core.database import get_db, release_db_connection, session_scope
 from app.core.dependencies import (
+    SESSION_COOKIE_NAME,
     get_current_session,
     get_current_user,
     get_optional_json_or_form_body,
@@ -23,6 +24,7 @@ from app.core.timezone import now_utc
 from app.models.billing import Invoice, InvoiceStatus, PaymentMethod, PaymentProvider
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.auth_service import get_user_and_session_by_token
 from app.services.billing_service import (
     OPEN_INVOICE_STATUSES,
     emit_tuition_paid_ws_event,
@@ -238,6 +240,11 @@ def zibal_payment_callback(
     already_paid_ref: Optional[str] = None
     precheck_error: Optional[str] = None
     is_already_paid = False
+    show_feedback = False
+
+    def _callback_feedback(*, msg: Optional[str] = None, err: Optional[str] = None) -> RedirectResponse:
+        # Settlement does not require a browser session. Only the invoice owner receives details.
+        return _billing_redirect(msg=msg, err=err) if show_feedback else _billing_redirect()
 
     with session_scope(request.app) as db:
         matched_rows = list(
@@ -251,6 +258,10 @@ def zibal_payment_callback(
             precheck_error = "تعارض در شناسه پیگیری تراکنش شناسایی شد."
         else:
             invoice = matched_rows[0]
+            token = request.cookies.get(SESSION_COOKIE_NAME)
+            if token:
+                viewer, _ = get_user_and_session_by_token(db, token)
+                show_feedback = viewer is not None and viewer.id == invoice.student_id
             if raw_order_id and raw_order_id.strip() != str(invoice.id):
                 precheck_error = "شناسه سفارش بازگشتی با صورتحساب مطابقت ندارد."
             elif invoice.status == InvoiceStatus.PAID.value:
@@ -276,22 +287,22 @@ def zibal_payment_callback(
                     expected_rials = resolve_invoice_rials(invoice)
 
     if precheck_error is not None:
-        return _billing_redirect(err=precheck_error)
+        return _callback_feedback(err=precheck_error)
 
     # Idempotency: already settled invoices succeed without re-verifying or duplicating WS notifications
     if is_already_paid:
         ref_note = f" (شماره پیگیری: {already_paid_ref})" if already_paid_ref else ""
-        return _billing_redirect(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
+        return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
 
     try:
         verify_data = run_async_zibal(
             verify_zibal_payment(merchant=merchant, track_id=track_id)
         )
     except ZibalGatewayError as exc:
-        return _billing_redirect(err=str(exc))
+        return _callback_feedback(err=str(exc))
     except Exception:
         logger.exception("Unexpected error verifying Zibal trackId %s", track_id)
-        return _billing_redirect(err="خطای غیرمنتظره هنگام تایید تراکنش با سرور زیبال.")
+        return _callback_feedback(err="خطای غیرمنتظره هنگام تایید تراکنش با سرور زیبال.")
 
     result_raw = verify_data.get("result")
     try:
@@ -300,7 +311,7 @@ def zibal_payment_callback(
         result_code = None
 
     if result_code not in (100, 201):
-        return _billing_redirect(err=describe_zibal_result(result_code, verify_data.get("message")))
+        return _callback_feedback(err=describe_zibal_result(result_code, verify_data.get("message")))
 
     if "status" in verify_data and verify_data.get("status") is not None:
         try:
@@ -308,11 +319,11 @@ def zibal_payment_callback(
         except (TypeError, ValueError):
             verified_status = None
         if verified_status != 1:
-            return _billing_redirect(err=describe_zibal_status(verified_status))
+            return _callback_feedback(err=describe_zibal_status(verified_status))
 
     verified_order_id = verify_data.get("orderId")
     if verified_order_id is not None and str(verified_order_id).strip() and str(verified_order_id).strip() != str(invoice_id_val):
-        return _billing_redirect(err="شناسه سفارش تاییدشده با صورتحساب مطابقت ندارد.")
+        return _callback_feedback(err="شناسه سفارش تاییدشده با صورتحساب مطابقت ندارد.")
 
     verified_amount_raw = verify_data.get("amount")
     try:
@@ -326,7 +337,7 @@ def zibal_payment_callback(
         or verified_amount > ZIBAL_MAX_AMOUNT_RIALS
         or verified_amount != expected_rials
     ):
-        return _billing_redirect(
+        return _callback_feedback(
             err="مبلغ تاییدشده در درگاه زیبال با مبلغ صورتحساب مطابقت ندارد و تراکنش ثبت نشد."
         )
 
@@ -339,14 +350,14 @@ def zibal_payment_callback(
             inv_stmt = inv_stmt.with_for_update()
         invoice = db.execute(inv_stmt).scalar_one_or_none()
         if invoice is None:
-            return _billing_redirect(err="صورتحساب مرتبط با این تراکنش یافت نشد.")
+            return _callback_feedback(err="صورتحساب مرتبط با این تراکنش یافت نشد.")
         if invoice.zibal_track_id != track_id:
-            return _billing_redirect(err="شناسه پیگیری با این صورتحساب همخوانی ندارد.")
+            return _callback_feedback(err="شناسه پیگیری با این صورتحساب همخوانی ندارد.")
         if invoice.status == InvoiceStatus.PAID.value:
             ref_note = f" (شماره پیگیری: {invoice.zibal_ref_number})" if invoice.zibal_ref_number else ""
-            return _billing_redirect(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
+            return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
         if invoice.status not in OPEN_INVOICE_STATUSES:
-            return _billing_redirect(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
+            return _callback_feedback(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
 
         settled_ts = now_utc()
         settled_ref_val = str(ref_number) if ref_number is not None else None
@@ -372,8 +383,8 @@ def zibal_payment_callback(
             fresh_inv = db.get(Invoice, invoice_id_val)
             if fresh_inv is not None and fresh_inv.status == InvoiceStatus.PAID.value:
                 ref_note = f" (شماره پیگیری: {fresh_inv.zibal_ref_number})" if fresh_inv.zibal_ref_number else ""
-                return _billing_redirect(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
-            return _billing_redirect(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
+                return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
+            return _callback_feedback(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
 
         db.commit()
         db.expire_all()
@@ -390,6 +401,6 @@ def zibal_payment_callback(
                 pass
 
     ref_note = f" | شماره پیگیری: {settled_ref}" if settled_ref else ""
-    return _billing_redirect(
+    return _callback_feedback(
         msg=f"پرداخت شما از طریق درگاه زیبال با موفقیت تایید شد{ref_note}"
     )

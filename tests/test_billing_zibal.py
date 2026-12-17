@@ -259,14 +259,12 @@ def test_zibal_request_and_verify_callback_full_lifecycle(
         student_id=student_user.id,
         title="شهریه آذر زیبال",
         base_amount=500000,
-        start_date=date(2026, 12, 1),
     )
     other_inv = issue_invoice_for_student(
         db_session,
         student_id=extra_student.id,
         title="شهریه دانش‌آموز دیگر",
         base_amount=500000,
-        start_date=date(2026, 12, 1),
     )
 
     ws_events: List[Any] = []
@@ -377,6 +375,24 @@ def test_zibal_request_and_verify_callback_full_lifecycle(
     assert len(captured) == 2
     assert ws_events == [inv.id]
 
+    # A callback may be sent by the gateway or another browser. Neither can
+    # read the owner's receipt, nor distinguish this track from an unknown one.
+    other_token, _ = create_session(db_session, extra_student)
+    for token in (other_token, None):
+        client.cookies.clear()
+        if token:
+            client.cookies.set(SESSION_COOKIE_NAME, token)
+        assert client.get(
+            f"/student/billing/zibal/callback?trackId={mock_track_id}",
+            follow_redirects=False,
+        ).headers["location"] == "/student/billing"
+        assert client.get(
+            "/student/billing/zibal/callback?trackId=1",
+            follow_redirects=False,
+        ).headers["location"] == "/student/billing"
+    assert len(captured) == 2
+    assert ws_events == [inv.id]
+
 
 def test_zibal_verify_amount_mismatch_already_verified_and_network_error(
     client: TestClient,
@@ -418,6 +434,7 @@ def test_zibal_verify_amount_mismatch_already_verified_and_network_error(
             {"result": 100, "status": 1, "amount": 1000, "refNumber": 1111, "orderId": str(inv_mismatch.id)},
         ),
     )
+    client.cookies.set(SESSION_COOKIE_NAME, student_token)
     mismatch_resp = client.post(
         "/student/billing/zibal/callback",
         json={"trackId": 777111, "success": "1", "orderId": str(inv_mismatch.id)},
@@ -436,14 +453,16 @@ def test_zibal_verify_amount_mismatch_already_verified_and_network_error(
             {"result": 201, "status": 1, "amount": 3_000_000, "refNumber": 445566, "orderId": str(inv_201.id)},
         ),
     )
+    client.cookies.clear()
     cb_201 = client.get(
         f"/student/billing/zibal/callback?trackId=888222&success=1&orderId={inv_201.id}",
         follow_redirects=False,
     )
     assert cb_201.status_code == 303
-    assert "445566" in unquote(cb_201.headers["location"])
+    assert cb_201.headers["location"] == "/student/billing"
     db_session.expire_all()
     assert db_session.get(Invoice, inv_201.id).status == InvoiceStatus.PAID.value
+    assert db_session.get(Invoice, inv_201.id).zibal_ref_number == "445566"
 
     # 3. Network timeout on /v1/request gracefully redirects back with error (never 500)
     _install_mock_zibal_httpx(

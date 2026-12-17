@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -5,6 +7,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.core.dependencies import SESSION_COOKIE_NAME
 from app.core.rate_limit import message_limiter
+from app.core.timezone import now_utc
 from app.models.user import User
 from app.services.auth_service import create_session
 from app.services.message_service import (
@@ -15,10 +18,14 @@ from app.services.message_service import (
     send_message,
 )
 from app.services.user_service import create_student
+from app.services.ws_manager import ws_manager
 
 
 @pytest.fixture(autouse=True)
-def reset_limiters():
+def reset_limiters(monkeypatch):
+    monkeypatch.setattr("app.core.config.settings.PUBLIC_BASE_URL", None)
+    monkeypatch.setattr("app.services.telegram_service.notify_offline_student_message", lambda *a, **kw: None)
+    monkeypatch.setattr("app.services.telegram_service.notify_offline_tutor_message", lambda *a, **kw: None)
     message_limiter.reset()
     yield
     message_limiter.reset()
@@ -38,7 +45,7 @@ def student2_session(db_session: Session):
 
 
 def _ws_headers(raw_token: str) -> dict[str, str]:
-    return {"Cookie": f"{SESSION_COOKIE_NAME}={raw_token}"}
+    return {"Cookie": f"{SESSION_COOKIE_NAME}={raw_token}", "Origin": "http://testserver"}
 
 
 def test_ws_runtime_dependency_and_route_registered():
@@ -62,9 +69,104 @@ def test_ws_runtime_dependency_and_route_registered():
 def test_ws_rejects_unauthenticated_connection(client: TestClient):
     """Unauthenticated WebSocket connection must be closed with code 1008."""
     with pytest.raises(WebSocketDisconnect) as exc_info:
-        with client.websocket_connect("/ws/messages"):
+        with client.websocket_connect("/ws/messages", headers={"Origin": "http://testserver"}):
             pass
     assert exc_info.value.code == 1008
+
+
+@pytest.mark.parametrize("origin", [None, "null", "https://testserver", "http://testserver:81", "http://elsewhere.test"])
+def test_ws_rejects_untrusted_origin(client, student_session, origin):
+    headers = _ws_headers(student_session[0])
+    if origin is None:
+        headers.pop("Origin")
+    else:
+        headers["Origin"] = origin
+    with pytest.raises(WebSocketDisconnect) as error, client.websocket_connect("/ws/messages", headers=headers):
+        pass
+    assert error.value.code == 1008
+
+
+def test_ws_accepts_configured_https_origin_behind_proxy(client, student_session, monkeypatch):
+    monkeypatch.setattr("app.core.config.settings.PUBLIC_BASE_URL", "https://tutor.example.test/")
+    headers = {**_ws_headers(student_session[0]), "Origin": "https://tutor.example.test"}
+    with client.websocket_connect("/ws/messages", headers=headers) as ws:
+        assert ws.receive_json()["type"] == "unread_sync"
+
+
+@pytest.mark.parametrize("invalidate", ["logout", "password", "deactivate", "expired", "deleted"])
+def test_invalidated_socket_cannot_send(
+    client, db_session, student_user, student_session, tutor_session, invalidate,
+):
+    token, session = student_session
+    conversation = get_or_create_conversation(db_session, student_id=student_user.id)
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(token)) as ws:
+        assert ws.receive_json()["type"] == "unread_sync"
+        if invalidate == "logout":
+            response = client.post(
+                "/auth/logout", data={"csrf_token": session.csrf_token},
+                headers={"Cookie": _ws_headers(token)["Cookie"]}, follow_redirects=False,
+            )
+            assert response.status_code == 303
+        elif invalidate in {"password", "deactivate"}:
+            tutor_token, tutor_record = tutor_session
+            action = "reset-password" if invalidate == "password" else "toggle-status"
+            response = client.post(
+                f"/tutor/students/{student_user.id}/{action}",
+                data={"csrf_token": tutor_record.csrf_token, "new_password": "NewSynthetic#123"},
+                headers={"Cookie": _ws_headers(tutor_token)["Cookie"]}, follow_redirects=False,
+            )
+            assert response.status_code == 303
+        elif invalidate == "expired":
+            session.expires_at = now_utc() - timedelta(seconds=1)
+            db_session.commit()
+        else:
+            db_session.delete(session)
+            db_session.commit()
+        ws.send_json({"type": "send_message", "thread_id": str(conversation.id), "content": "Must not persist"})
+        with pytest.raises(WebSocketDisconnect) as error:
+            ws.receive_json()
+        assert error.value.code == 1008
+    assert list_messages(db_session, conversation.id)[0] == []
+
+
+def test_private_push_skips_revoked_socket_and_reaches_valid_reconnect(
+    client, db_session, student_user, student_session, tutor_session,
+):
+    token, record = student_session
+    replacement, _ = create_session(db_session, student_user)
+    tutor_token, tutor_record = tutor_session
+    conversation = get_or_create_conversation(db_session, student_id=student_user.id)
+    path = f"/ws/messages?visible=1&thread_id={conversation.id}"
+    with client.websocket_connect(path, headers=_ws_headers(token)) as stale:
+        assert stale.receive_json()["type"] == "unread_sync"
+        record.is_revoked = True
+        db_session.commit()
+        assert not ws_manager.is_user_actively_viewing_thread(student_user.id, conversation.id, db=db_session)
+
+        with client.websocket_connect("/ws/messages", headers=_ws_headers(replacement)) as fresh:
+            assert fresh.receive_json()["type"] == "unread_sync"
+            response = client.post(
+                f"/tutor/messages/{conversation.id}/send",
+                data={"content": "Private tutor reply", "csrf_token": tutor_record.csrf_token},
+                headers={"Cookie": _ws_headers(tutor_token)["Cookie"]},
+            )
+            assert response.status_code == 200
+            assert fresh.receive_json()["message"]["content"] == "Private tutor reply"
+            with pytest.raises(WebSocketDisconnect) as error:
+                stale.receive_json()
+            assert error.value.code == 1008
+
+
+def test_idle_socket_closes_after_session_revocation(client, db_session, student_session, monkeypatch):
+    monkeypatch.setattr("app.routers.ws._SESSION_CHECK_INTERVAL", 0.05)
+    token, record = student_session
+    with client.websocket_connect("/ws/messages", headers=_ws_headers(token)) as ws:
+        assert ws.receive_json()["type"] == "unread_sync"
+        record.is_revoked = True
+        db_session.commit()
+        with pytest.raises(WebSocketDisconnect) as error:
+            ws.receive_json()
+        assert error.value.code == 1008
 
 
 def test_ws_rejects_invalid_session_cookie(client: TestClient):

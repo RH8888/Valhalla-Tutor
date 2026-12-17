@@ -64,7 +64,7 @@ else
 fi
 
 # Set default web worker concurrency if unset
-export WEB_CONCURRENCY="${WEB_CONCURRENCY:-2}"
+export WEB_CONCURRENCY="${WEB_CONCURRENCY:-1}"
 
 # Hand over to the primary command (e.g. uvicorn)
 exec "$@"

@@ -3,17 +3,29 @@ import threading
 import uuid
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.database import session_scope
+from app.core.dependencies import SESSION_COOKIE_NAME
 from app.models.message import Conversation, Message
 from app.models.user import User, UserRole
+from app.services.auth_service import get_user_and_session_by_token
 from app.services.message_service import (
     get_conversation_by_id,
     get_student_unread_count,
     get_tutor_unread_count,
 )
+
+
+def get_websocket_user(db: Session, websocket: WebSocket) -> Optional[User]:
+    token = websocket.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    user, session = get_user_and_session_by_token(db, token)
+    return user if session else None
 
 
 class ConnectionManager:
@@ -80,10 +92,9 @@ class ConnectionManager:
         with self._lock:
             return list(self._connections.get(key, set()))
 
-    def is_user_actively_viewing_thread(self, user_id: Any, thread_id: Any) -> bool:
+    def is_user_actively_viewing_thread(self, user_id: Any, thread_id: Any, *, db: Session) -> bool:
         """
-        Return True only when the user has at least one visible tab actively open on `thread_id`
-        (or a legacy test socket without presence metadata).
+        Check that a visible tab still belongs to a valid session before suppressing notifications.
         """
         target_tid = str(thread_id) if thread_id is not None else ""
         key = str(user_id)
@@ -91,27 +102,48 @@ class ConnectionManager:
             sockets = self._connections.get(key)
             if not sockets:
                 return False
-            for ws in sockets:
-                info = self._presence.get(ws)
-                if info is None:
-                    return True
-                is_visible, active_tid = info
-                if is_visible and active_tid and active_tid == target_tid:
-                    return True
+            visible_sockets = [
+                ws for ws in sockets if self._presence.get(ws) == (True, target_tid)
+            ]
+        for ws in visible_sockets:
+            user = get_websocket_user(db, ws)
+            if user is not None and str(user.id) == key:
+                return True
+        return False
+
+    def _has_valid_session(self, user_id: Any, websocket: WebSocket) -> bool:
+        with session_scope(websocket.app) as db:
+            user = get_websocket_user(db, websocket)
+            return user is not None and str(user.id) == str(user_id)
+
+    async def close_socket(self, user_id: Any, websocket: WebSocket, code: int) -> None:
+        self.disconnect(user_id, websocket)
+        try:
+            await websocket.close(code=code)
+        except (RuntimeError, OSError, WebSocketDisconnect):
+            pass
+
+    async def send_authenticated(
+        self, user_id: Any, websocket: WebSocket, payload: Dict[str, Any],
+    ) -> bool:
+        try:
+            valid = self._has_valid_session(user_id, websocket)
+        except SQLAlchemyError:
+            await self.close_socket(user_id, websocket, 1011)
             return False
+        if not valid:
+            await self.close_socket(user_id, websocket, 1008)
+            return False
+        try:
+            await websocket.send_json(payload)
+        except Exception:
+            self.disconnect(user_id, websocket)
+            return False
+        return True
 
     async def send_to_user(self, user_id: Any, payload: Dict[str, Any]) -> None:
-        sockets = self.get_user_sockets(user_id)
-        if not sockets:
-            return
-        dead: List[WebSocket] = []
-        for ws in sockets:
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(user_id, ws)
+        for ws in self.get_user_sockets(user_id):
+            await self.send_authenticated(user_id, ws, payload)
 
     def emit_to_user_sync(self, user_id: Any, payload: Dict[str, Any]) -> None:
         """Schedule a WebSocket JSON push from synchronous HTTP route handlers."""

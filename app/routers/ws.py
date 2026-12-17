@@ -1,14 +1,18 @@
 import asyncio
-from typing import Any, Optional
+import logging
 import uuid
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from typing import Any, Optional
+from urllib.parse import SplitResult, urlsplit
 
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
 from app.core.database import session_scope
-from app.core.dependencies import SESSION_COOKIE_NAME
 from app.core.rate_limit import enforce_message_rate_limit
 from app.models.message import Message
 from app.models.user import User, UserRole
-from app.services.auth_service import get_user_and_session_by_token
 from app.services.message_service import (
     ConversationNotFoundError,
     MessagePermissionError,
@@ -22,10 +26,38 @@ from app.services.ws_manager import (
     build_messages_read_deliveries,
     build_new_message_deliveries,
     get_user_total_unread_count,
+    get_websocket_user,
     ws_manager,
 )
 
 router = APIRouter(tags=["websocket"])
+logger = logging.getLogger(__name__)
+_SESSION_CHECK_INTERVAL = 30
+
+
+def _origin_key(url: SplitResult) -> Optional[tuple[str, str, int]]:
+    if url.scheme not in ("http", "https") or not url.hostname or url.username is not None:
+        return None
+    default_port = 443 if url.scheme == "https" else 80
+    return url.scheme, url.hostname, url.port if url.port is not None else default_port
+
+
+def _has_allowed_origin(websocket: WebSocket) -> bool:
+    origins = websocket.headers.getlist("origin")
+    if len(origins) != 1 or any(char.isspace() for char in origins[0]):
+        return False
+    try:
+        origin = urlsplit(origins[0])
+        if origin.path or "?" in origins[0] or "#" in origins[0] or origin.netloc.endswith(":"):
+            return False
+        public_url = settings.PUBLIC_BASE_URL
+        if not public_url:
+            scheme = "https" if websocket.url.scheme == "wss" else "http"
+            public_url = f"{scheme}://{websocket.url.netloc}"
+        expected = _origin_key(urlsplit(public_url))
+        return expected is not None and _origin_key(origin) == expected
+    except ValueError:
+        return False
 
 
 def _notify_offline_ws_message(
@@ -66,157 +98,107 @@ def _notify_offline_ws_message(
         pass
 
 
+def _send_chat_message(db: Session, user: User, data: dict):
+    enforce_message_rate_limit(f"user_{user.id}")
+    thread_id = data.get("thread_id")
+    student_id = data.get("student_id")
+    if thread_id:
+        conversation = get_conversation_by_id(db, uuid.UUID(str(thread_id)), user=user)
+    elif user.role == UserRole.STUDENT:
+        conversation = get_or_create_conversation(db, student_id=user.id)
+    elif user.role == UserRole.TUTOR and student_id:
+        conversation = get_or_create_conversation(db, student_id=uuid.UUID(str(student_id)), tutor_id=user.id)
+    else:
+        raise ConversationNotFoundError("Conversation not found")
+
+    if conversation is None:
+        raise ConversationNotFoundError("Conversation not found")
+    message = send_message(db, conversation_id=conversation.id, sender=user, content=data.get("content"))
+    deliveries = build_new_message_deliveries(db, message, user)
+    return deliveries, {
+        "message_id": message.id,
+        "student_id": conversation.student_id,
+        "tutor_id": conversation.tutor_id,
+        "sender_id": user.id,
+        "sender_role": user.role,
+    }
+
+
 @router.websocket("/ws/messages")
 async def websocket_messages(websocket: WebSocket):
-    """Authenticated real-time messaging WebSocket endpoint for students and tutors."""
-    token = websocket.cookies.get(SESSION_COOKIE_NAME)
-    if not token:
+    """Authenticate each action and keep database sessions shorter than the socket lifetime."""
+    if not _has_allowed_origin(websocket):
         await websocket.close(code=1008)
         return
-
-    user_id: Optional[uuid.UUID] = None
-    user_role: Optional[UserRole] = None
-    initial_unread = 0
     with session_scope(websocket.app) as db:
-        user, session_obj = get_user_and_session_by_token(db, token)
-        if user and session_obj and user.is_active:
-            user_id = user.id
-            user_role = user.role
-            initial_unread = get_user_total_unread_count(db, user)
-
-    if user_id is None or user_role is None:
-        await websocket.close(code=1008)
-        return
+        user = get_websocket_user(db, websocket)
+        if user is None:
+            await websocket.close(code=1008)
+            return
+        user_id = user.id
+        unread = get_user_total_unread_count(db, user)
 
     await websocket.accept()
-    raw_visible = (websocket.query_params.get("visible") or "").strip().lower()
-    raw_thread = (websocket.query_params.get("thread_id") or "").strip() or None
-    init_visible = raw_visible in ("1", "true", "yes") if raw_visible else False
     await ws_manager.connect(
         user_id,
         websocket,
-        visible=init_visible,
-        active_thread_id=raw_thread,
+        visible=websocket.query_params.get("visible", "").strip().lower() in ("1", "true", "yes"),
+        active_thread_id=websocket.query_params.get("thread_id"),
     )
-
     try:
-        # Send initial unread count snapshot upon connect / reconnect
-        await websocket.send_json(
-            {
-                "type": "unread_sync",
-                "thread_id": None,
-                "unread_count": initial_unread,
-                "thread_unread_count": 0,
-            }
-        )
-
+        if not await ws_manager.send_authenticated(user_id, websocket, {
+            "type": "unread_sync", "thread_id": None, "unread_count": unread, "thread_unread_count": 0,
+        }):
+            return
         while True:
-            data = await websocket.receive_json()
-            if not isinstance(data, dict):
-                continue
+            try:
+                data = await asyncio.wait_for(websocket.receive_json(), timeout=_SESSION_CHECK_INTERVAL)
+            except TimeoutError:
+                data = None
+            except ValueError:
+                await ws_manager.close_socket(user_id, websocket, 1003)
+                return
 
-            msg_type = data.get("type")
-            if msg_type == "ping":
-                await websocket.send_json({"type": "pong"})
-                continue
-
-            if msg_type == "presence":
-                ws_manager.set_presence(
-                    websocket,
-                    visible=bool(data.get("visible")),
-                    active_thread_id=data.get("active_thread_id"),
-                )
-                continue
-
-            if msg_type == "mark_read":
-                raw_thread_id = data.get("thread_id")
-                if not raw_thread_id:
-                    continue
-                try:
-                    conv_id = uuid.UUID(str(raw_thread_id))
-                except (TypeError, ValueError):
-                    await websocket.send_json({"type": "error", "detail": "Invalid thread_id"})
-                    continue
-
-                try:
-                    with session_scope(websocket.app) as db:
-                        user = db.get(User, user_id)
-                        if not user or not user.is_active:
-                            await websocket.close(code=1008)
-                            return
-                        mark_messages_as_read(db, conversation_id=conv_id, reader=user)
-                        deliveries = build_messages_read_deliveries(db, conv_id, user)
-                    for uid, payload in deliveries:
-                        await ws_manager.send_to_user(uid, payload)
-                except (ConversationNotFoundError, MessagePermissionError) as exc:
-                    await websocket.send_json({"type": "error", "detail": str(exc)})
-                continue
-
-            if msg_type == "send_message":
-                content = data.get("content")
-                raw_thread_id = data.get("thread_id")
-                raw_student_id = data.get("student_id")
-
-                try:
-                    enforce_message_rate_limit(f"user_{user_id}")
-                    msg_id: Optional[uuid.UUID] = None
-                    conv_student_id: Optional[uuid.UUID] = None
-                    conv_tutor_id: Optional[uuid.UUID] = None
-                    deliveries = []
-
-                    with session_scope(websocket.app) as db:
-                        user = db.get(User, user_id)
-                        if not user or not user.is_active:
-                            await websocket.close(code=1008)
-                            return
-
-                        conv = None
-                        if raw_thread_id:
-                            conv_id = uuid.UUID(str(raw_thread_id))
-                            conv = get_conversation_by_id(db, conv_id, user=user)
-                        elif user.role == UserRole.STUDENT:
-                            conv = get_or_create_conversation(db, student_id=user.id)
-                        elif user.role == UserRole.TUTOR and raw_student_id:
-                            st_id = uuid.UUID(str(raw_student_id))
-                            conv = get_or_create_conversation(db, student_id=st_id, tutor_id=user.id)
-
-                        if not conv:
-                            await websocket.send_json({"type": "error", "detail": "Conversation not found"})
-                            continue
-
-                        msg = send_message(
-                            db,
-                            conversation_id=conv.id,
-                            sender=user,
-                            content=content,
+            deliveries = []
+            notification = None
+            response = None
+            message_type = data.get("type") if isinstance(data, dict) else None
+            try:
+                with session_scope(websocket.app) as db:
+                    user = get_websocket_user(db, websocket)
+                    if user is None or user.id != user_id:
+                        await ws_manager.close_socket(user_id, websocket, 1008)
+                        return
+                    if message_type == "ping":
+                        response = {"type": "pong"}
+                    elif message_type == "presence":
+                        ws_manager.set_presence(
+                            websocket, visible=bool(data.get("visible")), active_thread_id=data.get("active_thread_id"),
                         )
-                        msg_id = msg.id
-                        conv_student_id = conv.student_id
-                        conv_tutor_id = conv.tutor_id
-                        deliveries = build_new_message_deliveries(db, msg, user)
+                    elif message_type == "mark_read" and data.get("thread_id"):
+                        conversation_id = uuid.UUID(str(data["thread_id"]))
+                        mark_messages_as_read(db, conversation_id=conversation_id, reader=user)
+                        deliveries = build_messages_read_deliveries(db, conversation_id, user)
+                    elif message_type == "send_message":
+                        deliveries, notification = _send_chat_message(db, user, data)
+            except (ConversationNotFoundError, MessagePermissionError, MessageValidationError) as exc:
+                response = {"type": "error", "detail": str(exc)}
+            except HTTPException as exc:
+                response = {"type": "error", "detail": exc.detail}
+            except (TypeError, ValueError):
+                detail = "Invalid thread_id" if message_type == "mark_read" else "Invalid identifier"
+                response = {"type": "error", "detail": detail}
 
-                    for uid, payload in deliveries:
-                        await ws_manager.send_to_user(uid, payload)
-
-                    if msg_id is not None and conv_student_id is not None:
-                        await asyncio.to_thread(
-                            _notify_offline_ws_message,
-                            websocket.app,
-                            message_id=msg_id,
-                            student_id=conv_student_id,
-                            tutor_id=conv_tutor_id,
-                            sender_id=user_id,
-                            sender_role=user_role,
-                        )
-                except (ValueError, TypeError):
-                    await websocket.send_json({"type": "error", "detail": "Invalid identifier"})
-                except (ConversationNotFoundError, MessagePermissionError, MessageValidationError) as exc:
-                    await websocket.send_json({"type": "error", "detail": str(exc)})
-                except Exception as exc:
-                    await websocket.send_json({"type": "error", "detail": str(exc)})
-                continue
-
+            if response is not None:
+                await websocket.send_json(response)
+            for recipient_id, payload in deliveries:
+                await ws_manager.send_to_user(recipient_id, payload)
+            if notification is not None:
+                await asyncio.to_thread(_notify_offline_ws_message, websocket.app, **notification)
     except WebSocketDisconnect:
         pass
+    except SQLAlchemyError:
+        logger.warning("Messaging WebSocket database operation failed.")
+        await ws_manager.close_socket(user_id, websocket, 1011)
     finally:
         ws_manager.disconnect(user_id, websocket)
