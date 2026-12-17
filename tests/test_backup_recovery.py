@@ -18,7 +18,12 @@ from sqlalchemy.orm import Session
 
 from app.models.settings import TelegramBackupSettings
 from app.services import telegram_backup_service as backup
-from scripts.verify_backup import verify_bundle
+from scripts import restore_db
+from scripts.verify_backup import (
+    check_upload_paths_in_archive,
+    extract_referenced_upload_paths_from_sql,
+    verify_bundle,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -347,3 +352,194 @@ def test_shell_delivery_without_recipient_preserves_local_backup(postgres, compo
     assert trace.read_text().splitlines() == ["age-stdin"]
     archive, = backup_dir.glob("*.tar.gz")
     verify_bundle(archive, tmp_path / "verified-local")
+
+
+def test_cross_version_postgres_restore_and_failure_preserves_original_data(
+    postgres, compose_stub, backup_identity, tmp_path,
+):
+    from alembic import command
+    from alembic.config import Config
+    from app.models.billing import Invoice, ZibalPaymentAttempt
+    from app.services.billing_service import issue_invoice_for_student
+    from app.services.user_service import create_student
+
+    env, data, uploads, state, trace = compose_stub
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.attributes["connection"] = postgres
+
+    # 1. Backup at w5e6f7a8b9c0 before ZibalPaymentAttempt table & FK exist
+    command.upgrade(cfg, "w5e6f7a8b9c0")
+    with Session(postgres) as db:
+        stu = create_student(db, username="xv_stu", full_name="XV Student", password="StrongPass#123")
+        inv = issue_invoice_for_student(db, student_id=stu.id, title="Pre-upgrade Invoice", base_amount=400_000)
+        inv_id = inv.id
+
+    dump_old = subprocess.check_output([
+        "pg_dump", "-Fc", "--no-owner", "--no-privileges",
+        postgres.url.set(drivername="postgresql").render_as_string(hide_password=False),
+    ])
+
+    # 2. Upgrade to head and insert ZibalPaymentAttempt FK row referencing invoices.id
+    command.upgrade(cfg, "head")
+    with Session(postgres) as db:
+        db.add(ZibalPaymentAttempt(track_id=991001, invoice_id=inv_id, outcome="settled"))
+        db.commit()
+
+    bundle = tmp_path / "xv_bundle.tar.gz"
+    write_bundle(bundle, dump_old)
+    enc = tmp_path / "xv_bundle.tar.gz.age"
+    enc.write_bytes(subprocess.check_output(["age", "-r", backup.settings.BACKUP_AGE_RECIPIENT, bundle]))
+
+    # 3. Direct restore_db failure on invalid dump preserves head schema & ZibalPaymentAttempt data
+    fail_proc = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/restore_db.py"), "--single-transaction"],
+        input=b"NOT A VALID PG_DUMP ARCHIVE",
+        env=env,
+        capture_output=True,
+        timeout=60,
+    )
+    assert fail_proc.returncode != 0
+    assert b"PostgreSQL restore failed" in fail_proc.stderr
+    with postgres.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) != "w5e6f7a8b9c0"
+        assert conn.scalar(text("SELECT COUNT(*) FROM zibal_payment_attempts")) == 1
+
+    # 4. Valid restore from w5e6f7a8b9c0 succeeds via stage-and-swap despite newer FK dependency
+    res = subprocess.run(
+        ["bash", ROOT / "scripts/restore.sh", "--yes", "--db-only", "--identity-file", backup_identity, enc],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=90,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    with postgres.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "w5e6f7a8b9c0"
+        assert conn.scalar(text("SELECT title FROM invoices WHERE id = :id"), {"id": inv_id}) == "Pre-upgrade Invoice"
+        has_attempts = conn.scalar(text(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'zibal_payment_attempts'"
+        ))
+        assert has_attempts == 0
+
+
+def test_backup_empty_uploads_directory_succeeds(postgres, compose_stub, tmp_path):
+    env, _, uploads, _, _ = compose_stub
+    (uploads / "practice_booklets").mkdir(exist_ok=True)
+    (uploads / "report_cards").mkdir(exist_ok=True)
+    assert [p for p in uploads.rglob("*") if p.is_file()] == []
+
+    backup_dir = tmp_path / "empty-uploads-backup"
+    result = subprocess.run(
+        ["bash", ROOT / "scripts/backup.sh", "--backup-dir", backup_dir, "--no-telegram", "--no-encrypt"],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=90,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    archive, = backup_dir.glob("*.tar.gz")
+    verified_dir = tmp_path / "verified-empty"
+    verify_bundle(archive, verified_dir)
+    meta = (verified_dir / "metadata.txt").read_text(encoding="utf-8")
+    assert "upload_file_count=0" in meta
+
+
+def test_restore_stopped_slots_clears_deploy_marker_and_reports_stopped(
+    postgres, compose_stub, backup_identity, tmp_path,
+):
+    env, data, uploads, state, trace = compose_stub
+    # Simulate all slots already stopped after an interrupted migration
+    state.write_text("")
+    deploy_marker = data / ".deploy-migration-in-progress"
+    deploy_marker.mkdir()
+    (deploy_marker / "info").write_text("from=a to=b")
+
+    with postgres.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE recovery_sample (content text)")
+        conn.exec_driver_sql("INSERT INTO recovery_sample VALUES ('restored')")
+    dump = subprocess.check_output([
+        "pg_dump", "-Fc", postgres.url.set(drivername="postgresql").render_as_string(hide_password=False),
+    ])
+    bundle = tmp_path / "stopped.tar.gz"
+    write_bundle(bundle, dump)
+    enc = tmp_path / "stopped.tar.gz.age"
+    enc.write_bytes(subprocess.check_output(["age", "-r", backup.settings.BACKUP_AGE_RECIPIENT, bundle]))
+
+    result = subprocess.run(
+        ["bash", ROOT / "scripts/restore.sh", "--yes", "--identity-file", backup_identity, enc],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=90,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not deploy_marker.exists()
+    assert not (data / ".restore-in-progress").exists()
+    assert state.read_text() == ""
+    assert "remain STOPPED" in result.stdout
+    assert "Restore workflow completed successfully." not in result.stdout
+    assert "start" not in trace.read_text()
+
+
+def test_extract_referenced_upload_paths_and_consistency_check(tmp_path: Path):
+    sql_lines = [
+        "COPY public.messages (id, content, attachment_path) FROM stdin;\n",
+        "1\thello\t\\N\n",
+        "2\tfile\tchat_attachments/msg1.pdf\n",
+        "\\.\n",
+        "COPY public.student_exam_results (id, report_card_file_path) FROM stdin;\n",
+        "3\treport_cards/rc1.png\n",
+        "\\.\n",
+        "COPY public.historical_exam_results (id, report_card_file_path) FROM stdin;\n",
+        "4\treport_cards/hist1.pdf\n",
+        "\\.\n",
+        "COPY public.practice_exam_booklets (id, pdf_file_path) FROM stdin;\n",
+        "5\tpractice_booklets/b1.pdf\n",
+        "\\.\n",
+        "COPY public.practice_exams (id, solution_pdf_path) FROM stdin;\n",
+        "6\tsolutions/s1.pdf\n",
+        "\\.\n",
+    ]
+    refs = extract_referenced_upload_paths_from_sql(sql_lines)
+    assert refs == {
+        "chat_attachments/msg1.pdf",
+        "report_cards/rc1.png",
+        "report_cards/hist1.pdf",
+        "practice_booklets/b1.pdf",
+        "solutions/s1.pdf",
+    }
+
+    empty_tar = tmp_path / "empty_uploads.tar.gz"
+    with tarfile.open(empty_tar, "w:gz") as arc:
+        d = tarfile.TarInfo("uploads")
+        d.type = tarfile.DIRTYPE
+        arc.addfile(d)
+
+    assert check_upload_paths_in_archive(empty_tar, set()) == []
+    missing = check_upload_paths_in_archive(empty_tar, refs)
+    assert missing == sorted(refs)
+
+    full_tar = tmp_path / "full_uploads.tar.gz"
+    with tarfile.open(full_tar, "w:gz") as arc:
+        for rel in refs:
+            add_bytes(arc, f"uploads/{rel}", b"data")
+    assert check_upload_paths_in_archive(full_tar, refs) == []
+
+
+def test_restore_db_sanitizes_password_in_error_diagnostics(monkeypatch, capsys):
+    from app.core.db_runtime import EffectiveDbInfo
+
+    secret_pw = "SuperSecretDbPassword!987"
+    fake_info = EffectiveDbInfo(
+        source="env",
+        mode="external",
+        host="db.example.test",
+        port=5432,
+        dbname="valhalla_db",
+        user="valhalla",
+        sslmode="require",
+        generation=0,
+        password=secret_pw,
+    )
+    monkeypatch.setattr(restore_db, "get_effective_db_info", lambda include_secrets=False: fake_info)
+
+    def _boom(_stdin=None):
+        raise RuntimeError(f"postgresql://valhalla:{secret_pw}@db.example.test:5432/valhalla_db failed PGPASSWORD={secret_pw}")
+
+    monkeypatch.setattr(restore_db, "restore_database_from_stream", _boom)
+    exit_code = restore_db.main()
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert secret_pw not in captured.err
+    assert "[REDACTED]" in captured.err

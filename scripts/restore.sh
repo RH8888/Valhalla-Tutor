@@ -356,43 +356,9 @@ if [[ "$RESTORE_UPLOADS" -eq 1 ]]; then
 fi
 
 if [[ "$RESTORE_DB" -eq 1 ]]; then
-    log "Restoring PostgreSQL database '$ACTIVE_DB_TARGET' in a single transaction..."
-    run_helper python -c "
-import os, subprocess, sys, psycopg2
-from app.core.db_runtime import get_effective_db_info, select_pg_tool_for_server
-info = get_effective_db_info(include_secrets=True)
-with psycopg2.connect(
-    host=info.host, port=int(info.port), user=info.user,
-    password=info.password or '', dbname=info.dbname, sslmode=info.sslmode, connect_timeout=5
-) as conn:
-    with conn.cursor() as cur:
-        cur.execute(\"SELECT current_setting('server_version_num')::int\")
-        ver_num = int(cur.fetchone()[0])
-server_major = ver_num // 10000
-pg_restore_bin, _, err = select_pg_tool_for_server('pg_restore', server_major)
-if err or not pg_restore_bin:
-    print(err or 'pg_restore not found', file=sys.stderr)
-    sys.exit(1)
-env = {**os.environ, 'PGPASSWORD': info.password or '', 'PGSSLMODE': info.sslmode}
-subprocess.run(
-    [
-        pg_restore_bin,
-        '-h', info.host,
-        '-p', str(info.port),
-        '-U', info.user,
-        '-d', info.dbname,
-        '--clean',
-        '--if-exists',
-        '--no-owner',
-        '--no-privileges',
-        '--single-transaction',
-        '--exit-on-error',
-    ],
-    env=env,
-    stderr=subprocess.DEVNULL,
-    check=True,
-)
-" < "$EXTRACTED_DIR/db.dump" || die "PostgreSQL restore failed. Application writers remain stopped."
+    log "Restoring PostgreSQL database '$ACTIVE_DB_TARGET'..."
+    run_helper python scripts/restore_db.py --single-transaction < "$EXTRACTED_DIR/db.dump" \
+        || die "PostgreSQL restore failed. Application writers remain stopped."
     log "Database restore completed."
 fi
 
@@ -421,7 +387,12 @@ run_helper sh -eu -c '
     marker="${DATA_DIR}/.restore-in-progress"
     rm "$marker/backup" "$marker/services"
     rmdir "$marker"
-' || die "Could not clear the restore marker"
+    if [ "$1" = 1 ]; then
+        deploy_marker="${DATA_DIR}/.deploy-migration-in-progress"
+        rm -f "$deploy_marker/info"
+        rmdir "$deploy_marker" 2>/dev/null || rm -rf "$deploy_marker"
+    fi
+' sh "$RESTORE_DB" || die "Could not clear the restore marker"
 
 if [[ -n "$RESTART_WRITERS" ]]; then
     mapfile -t writers <<< "$RESTART_WRITERS"
@@ -433,15 +404,17 @@ if [[ -n "$RESTART_WRITERS" ]]; then
         for service in "${writers[@]}"; do
             HEALTHY=0
             for _ in $(seq 1 30); do
-                if dc exec -T "$service" curl -fsS http://localhost:8000/health/db >/dev/null 2>&1; then
+                if dc exec -T "$service" curl -fsS http://localhost:8000/health/ready >/dev/null 2>&1; then
                     HEALTHY=1
                     break
                 fi
                 sleep 2
             done
-            [[ "$HEALTHY" -eq 1 ]] || die "Data restored, but $service failed /health/db"
+            [[ "$HEALTHY" -eq 1 ]] || die "Data restored, but $service failed /health/ready"
         done
     fi
+    log "Restore workflow completed successfully."
+else
+    log "Data restore completed. No application slot was running before restore, so all web slots remain STOPPED and /health/ready was not verified."
+    log "Next step: start a compatible slot with './scripts/manage.sh start' or './scripts/manage.sh rollback'."
 fi
-
-log "Restore workflow completed successfully."

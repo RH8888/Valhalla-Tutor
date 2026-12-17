@@ -225,8 +225,10 @@ conn.close()
 STAGING_DIR="$(mktemp -d "$BACKUP_DIR/.staging.XXXXXX")"
 TIMESTAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
 
-log "Capturing consistent PostgreSQL snapshot ($ACTIVE_DB_NAME)..."
-run_web_py -c "
+CONSISTENCY_OK=0
+for snap_attempt in 1 2; do
+    log "Capturing consistent PostgreSQL snapshot ($ACTIVE_DB_NAME, attempt $snap_attempt/2)..."
+    run_web_py -c "
 import os, subprocess, sys, psycopg2
 from app.core.db_runtime import get_effective_db_info, select_pg_tool_for_server
 info = get_effective_db_info(include_secrets=True)
@@ -260,10 +262,10 @@ subprocess.run(
 )
 " > "$STAGING_DIR/db.dump"
 
-[[ -s "$STAGING_DIR/db.dump" ]] || die "Database dump is empty"
+    [[ -s "$STAGING_DIR/db.dump" ]] || die "Database dump is empty"
 
-log "Verifying PostgreSQL dump archive..."
-run_web_py -c "
+    log "Verifying PostgreSQL dump archive..."
+    run_web_py -c "
 import subprocess, sys
 from app.core.db_runtime import select_pg_tool_for_server
 pg_restore_bin, _, err = select_pg_tool_for_server('pg_restore', None)
@@ -272,20 +274,47 @@ if err or not pg_restore_bin:
     sys.exit(1)
 subprocess.run([pg_restore_bin, '--list'], check=True)
 " < "$STAGING_DIR/db.dump" >/dev/null \
-    || die "Database dump failed pg_restore --list verification"
+        || die "Database dump failed pg_restore --list verification"
 
-log "Capturing uploaded files archive..."
-tar_rc=0
-run_web_exec_or_run tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz" || tar_rc=$?
-if [[ "$tar_rc" -eq 1 ]]; then
-    log "WARNING: uploads changed while archiving (tar exit 1); continuing to archive verification."
-elif [[ "$tar_rc" -ne 0 ]]; then
-    die "Failed to archive /app/uploads (tar exited with code $tar_rc)"
-fi
+    log "Capturing uploaded files archive..."
+    TAR_OK=0
+    for tar_attempt in 1 2 3; do
+        tar_rc=0
+        run_web_exec_or_run tar -czf - -C /app uploads > "$STAGING_DIR/uploads.tar.gz" || tar_rc=$?
+        if [[ "$tar_rc" -eq 0 ]]; then
+            TAR_OK=1
+            break
+        elif [[ "$tar_rc" -eq 1 && "$tar_attempt" -lt 3 ]]; then
+            log "WARNING: uploads changed while archiving (tar exit 1, attempt $tar_attempt/3); retrying..."
+            sleep 1
+        elif [[ "$tar_rc" -eq 1 ]]; then
+            die "Uploaded files continued changing during all 3 archive attempts (tar exit 1); refusing inconsistent archive"
+        else
+            die "Failed to archive /app/uploads (tar exited with code $tar_rc)"
+        fi
+    done
+    [[ "$TAR_OK" -eq 1 ]] || die "Failed to capture stable uploads archive"
 
-log "Verifying uploaded files archive..."
-gzip -t "$STAGING_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"
-tar -tzf "$STAGING_DIR/uploads.tar.gz" >/dev/null || die "uploads.tar.gz failed tar listing check"
+    log "Verifying uploaded files archive..."
+    gzip -t "$STAGING_DIR/uploads.tar.gz" || die "uploads.tar.gz failed gzip integrity check"
+    tar -tzf "$STAGING_DIR/uploads.tar.gz" >/dev/null || die "uploads.tar.gz failed tar listing check"
+
+    log "Verifying DB-to-uploads reference consistency..."
+    run_web_py scripts/verify_backup.py --extract-paths-stdin < "$STAGING_DIR/db.dump" > "$STAGING_DIR/referenced_uploads.txt" \
+        || die "Failed to inspect database dump upload references"
+
+    if python3 "$SCRIPT_DIR/verify_backup.py" --check-paths "$STAGING_DIR/uploads.tar.gz" "$STAGING_DIR/referenced_uploads.txt"; then
+        CONSISTENCY_OK=1
+        break
+    fi
+
+    if [[ "$snap_attempt" -lt 2 ]]; then
+        log "WARNING: Upload reference mismatch detected during snapshot $snap_attempt; recapturing DB and uploads..."
+        sleep 1
+    fi
+done
+
+[[ "$CONSISTENCY_OK" -eq 1 ]] || die "Backup failed consistency verification: database references missing uploaded files"
 
 ALEMBIC_REV="$(run_web_py -c "
 import psycopg2
@@ -306,7 +335,7 @@ with psycopg2.connect(
         print(row[0] if row else 'unknown')
 " 2>/dev/null || echo "unknown")"
 GIT_SHA="$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
-UPLOAD_COUNT="$(tar -tzf "$STAGING_DIR/uploads.tar.gz" | grep -v '/$' | wc -l | tr -d ' ')"
+UPLOAD_COUNT="$(tar -tzf "$STAGING_DIR/uploads.tar.gz" | awk '!/\/$/ {c++} END {print c+0}')"
 
 cat > "$STAGING_DIR/metadata.txt" <<EOF
 timestamp_utc=$TIMESTAMP
