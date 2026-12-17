@@ -18,6 +18,7 @@ from app.core.timezone import now_utc, to_local
 from app.schemas.health import HealthCheckResponse, SimpleHealthResponse
 from app.services.health_service import (
     _resolve_active_telegram_token,
+    check_deploy_lifecycle_subsystem,
     check_storage_subsystem,
     check_telegram_subsystem,
     check_ui_subsystem,
@@ -176,6 +177,59 @@ def ui_health_check(request: Request) -> JSONResponse:
     """Verify Jinja2 template rendering and required static assets exist."""
     code, payload = check_ui_subsystem(request)
     return JSONResponse(status_code=code, content=payload)
+
+
+@router.get("/health/ready", summary="Deployment readiness probe (lifecycle, DB/schema, storage, UI)")
+def deployment_readiness_check(request: Request) -> JSONResponse:
+    """
+    Readiness probe for deployment cutover and container healthchecks.
+    Checks lifecycle locks/markers, DB connectivity + Alembic schema compatibility,
+    uploads/data storage writability, and UI template/static asset integrity.
+    """
+    total_start = time.perf_counter()
+
+    lifecycle_code, lifecycle_result = check_deploy_lifecycle_subsystem()
+    db_connected, db_error, db_latency = _run_db_probe(request)
+    db_result: Dict[str, Any] = {
+        "status": "ok" if db_connected else "error",
+        "latency_ms": db_latency,
+    }
+    if not db_connected:
+        logger.error("Deployment readiness DB check failed: %s", db_error)
+        db_result["reason"] = classify_db_failure_reason(db_error)
+
+    storage_code, storage_result = check_storage_subsystem()
+    ui_code, ui_result = check_ui_subsystem(request)
+
+    checks = {
+        "lifecycle": lifecycle_result,
+        "db": db_result,
+        "storage": storage_result,
+        "ui": ui_result,
+    }
+
+    failed_subsystems: List[str] = []
+    if lifecycle_code != 200:
+        failed_subsystems.append("lifecycle")
+    if not db_connected:
+        failed_subsystems.append("db")
+    if storage_code != 200:
+        failed_subsystems.append("storage")
+    if ui_code != 200:
+        failed_subsystems.append("ui")
+
+    total_latency_ms = round((time.perf_counter() - total_start) * 1000, 2)
+    is_ready = len(failed_subsystems) == 0
+    return JSONResponse(
+        status_code=200 if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "ready" if is_ready else "not_ready",
+            "ok": is_ready,
+            "failed_subsystems": failed_subsystems,
+            "checks": checks,
+            "total_latency_ms": total_latency_ms,
+        },
+    )
 
 
 @router.get("/health/deep", summary="Aggregated deep subsystem health probe")

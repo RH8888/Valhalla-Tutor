@@ -6,6 +6,7 @@ from app.core.db_runtime import (
     is_migration_in_progress,
     reset_runtime_db_config,
 )
+from app.core.schema_version import check_schema_compatibility
 from app.services.captcha_service import disable_captcha
 from app.services.db_migration_service import rollback_to_local_database
 from app.services.system_service import disable_maintenance_mode
@@ -44,6 +45,14 @@ def main() -> None:
     subparsers.add_parser(
         "disable-maintenance",
         help="Emergency recovery: disable Maintenance Mode immediately",
+    )
+    subparsers.add_parser(
+        "check-schema",
+        help="Verify database Alembic revision matches this application image's head(s)",
+    )
+    subparsers.add_parser(
+        "migration-plan",
+        help="Inspect pending Alembic migrations and potentially destructive operations",
     )
 
     args = parser.parse_args()
@@ -106,6 +115,31 @@ def main() -> None:
             print("Maintenance Mode disabled successfully.")
         finally:
             db.close()
+    elif args.command == "check-schema":
+        eng = ensure_current_engine()
+        with eng.connect() as conn:
+            res = check_schema_compatibility(conn, strict=True)
+        print(f"status={res.status}")
+        print(f"current_revisions={','.join(res.current_revisions) or 'none'}")
+        print(f"expected_heads={','.join(res.expected_heads) or 'none'}")
+        if not res.compatible:
+            print(f"ERROR: {res.message}", file=sys.stderr)
+            sys.exit(1)
+    elif args.command == "migration-plan":
+        eng = ensure_current_engine()
+        with eng.connect() as conn:
+            res = check_schema_compatibility(conn, strict=True)
+        print(f"status={res.status}")
+        print(f"compatible={'true' if res.compatible else 'false'}")
+        print(f"current_revisions={','.join(res.current_revisions) or 'none'}")
+        print(f"expected_heads={','.join(res.expected_heads) or 'none'}")
+        print(f"pending_count={len(res.pending_revisions)}")
+        print(f"pending_revisions={','.join(res.pending_revisions) or 'none'}")
+        print(f"has_destructive={'true' if res.destructive_revisions else 'false'}")
+        print(f"destructive_revisions={','.join(res.destructive_revisions) or 'none'}")
+        if res.status in ("ahead", "diverged"):
+            print(f"ERROR: {res.message}", file=sys.stderr)
+            sys.exit(2)
     else:
         parser.print_help()
         sys.exit(1)

@@ -163,29 +163,55 @@ def release_db_connection(db: Optional[Session]) -> None:
         pass
 
 
-def check_db_connectivity(session: Optional[Session] = None) -> Tuple[bool, Optional[str]]:
+def _check_schema_for_connectivity(conn_or_session: Any, *, strict_schema: bool) -> Optional[str]:
+    from app.core.schema_version import check_schema_compatibility
+
+    compat = check_schema_compatibility(conn_or_session, strict=strict_schema)
+    if compat.compatible:
+        return None
+    if compat.status == "uninitialized":
+        return f"Schema not ready: {compat.message}"
+    return f"Schema incompatible: {compat.message}"
+
+
+def check_db_connectivity(
+    session: Optional[Session] = None,
+    *,
+    strict_schema: Optional[bool] = None,
+) -> Tuple[bool, Optional[str]]:
     """
-    Verify database connectivity (SELECT 1 with short timeout on PostgreSQL)
-    and schema readiness (core `users` table queryable).
+    Verify database connectivity (SELECT 1 with short timeout on PostgreSQL),
+    core `users` table presence, and Alembic schema compatibility.
     Returns (True, None) on success or (False, error_message) on failure.
     """
     try:
         if session is not None:
+            bind = session.get_bind()
+            dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+            effective_strict = (dialect_name == "postgresql") if strict_schema is None else strict_schema
             session.execute(text("SELECT 1"))
             session.execute(text("SELECT 1 FROM users LIMIT 1"))
+            schema_err = _check_schema_for_connectivity(session, strict_schema=effective_strict)
+            if schema_err:
+                return False, schema_err
             return True, None
 
         ensure_current_engine()
         with engine.connect() as connection:
             dialect_name = getattr(getattr(engine, "dialect", None), "name", "")
+            effective_strict = (dialect_name == "postgresql") if strict_schema is None else strict_schema
             if dialect_name == "postgresql":
                 with connection.begin():
                     connection.execute(text("SET LOCAL statement_timeout = 2000"))
                     connection.execute(text("SELECT 1"))
                     connection.execute(text("SELECT 1 FROM users LIMIT 1"))
+                    schema_err = _check_schema_for_connectivity(connection, strict_schema=effective_strict)
             else:
                 connection.execute(text("SELECT 1"))
                 connection.execute(text("SELECT 1 FROM users LIMIT 1"))
+                schema_err = _check_schema_for_connectivity(connection, strict_schema=effective_strict)
+            if schema_err:
+                return False, schema_err
         return True, None
     except Exception as exc:
         return False, str(exc)

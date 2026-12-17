@@ -6,17 +6,27 @@ if [ -d "${DATA_DIR:-/app/data}/.restore-in-progress" ]; then
     exit 1
 fi
 
+if [ -d "${DATA_DIR:-/app/data}/.deploy-migration-in-progress" ]; then
+    echo "Deployment migration incomplete. Inspect database state and complete recovery before starting web." >&2
+    exit 1
+fi
+
 # Ensure runtime and uploads directories exist
-mkdir -p /app/data /app/uploads/practice_booklets /app/uploads/report_cards
+mkdir -p "${DATA_DIR:-/app/data}" "${UPLOAD_DIR:-/app/uploads}/practice_booklets" "${UPLOAD_DIR:-/app/uploads}/report_cards"
+
+PYTHON_BIN="${PYTHON_BIN:-python}"
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+    PYTHON_BIN="python3"
+fi
 
 # Clear any stale maintenance lock left over from an unclean container shutdown
-python -c "
+"$PYTHON_BIN" -c "
 from app.core.db_runtime import clear_migration_lock
 clear_migration_lock()
 " 2>/dev/null || true
 
 # Resolve effective database target (runtime override first, then .env / env vars)
-DB_TARGET_DESC="$(python -c "
+DB_TARGET_DESC="$("$PYTHON_BIN" -c "
 from app.core.db_runtime import get_effective_db_info
 info = get_effective_db_info(include_secrets=False)
 print(f'{info.host}:{info.port}/{info.dbname} (mode={info.mode}, source={info.source}, sslmode={info.sslmode})')
@@ -25,7 +35,7 @@ print(f'{info.host}:{info.port}/{info.dbname} (mode={info.mode}, source={info.so
 echo "Verifying database connectivity at $DB_TARGET_DESC..."
 MAX_RETRIES=${DB_WAIT_RETRIES:-30}
 COUNT=0
-until python -c "
+until "$PYTHON_BIN" -c "
 import sys, psycopg2
 from app.core.db_runtime import get_effective_db_info
 try:
@@ -54,13 +64,19 @@ except Exception:
 done
 echo "Database connection established successfully."
 
-# Run database migrations if AUTO_MIGRATE is not explicitly disabled
-if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
+# Run database migrations only when explicitly enabled (production deploys run migrations once via manage.sh)
+if [ "${AUTO_MIGRATE:-false}" = "true" ]; then
     echo "Executing database migrations (alembic upgrade head)..."
     alembic upgrade head
     echo "Database migrations completed."
 else
     echo "AUTO_MIGRATE is disabled. Skipping automatic database migrations."
+fi
+
+# Verify schema compatibility before serving traffic unless explicitly skipped
+if [ "${SKIP_SCHEMA_CHECK:-false}" != "true" ]; then
+    echo "Verifying database schema compatibility..."
+    "$PYTHON_BIN" -m app.cli check-schema
 fi
 
 # Set default web worker concurrency if unset

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import release_db_connection
+from app.core.db_runtime import is_migration_in_progress
 from app.services.telegram_backup_service import (
     TELEGRAM_API_BASE,
     _get_decrypted_token,
@@ -42,7 +43,10 @@ def clear_telegram_health_cache() -> None:
 def classify_db_failure_reason(error_msg: Optional[str]) -> str:
     """Classify DB error text into a safe machine-readable reason code."""
     text = (error_msg or "").lower()
+    if "schema incompatible" in text or "schema mismatch" in text:
+        return "schema_incompatible"
     schema_markers = (
+        "schema not ready",
         "no such table",
         "does not exist",
         "undefinedtable",
@@ -54,6 +58,18 @@ def classify_db_failure_reason(error_msg: Optional[str]) -> str:
     if any(marker in text for marker in schema_markers):
         return "schema_not_ready"
     return "db_unreachable"
+
+
+def check_deploy_lifecycle_subsystem() -> Tuple[int, Dict[str, Any]]:
+    """Fail closed when restore or deployment/DB migration markers are active."""
+    data_dir = Path(settings.DATA_DIR)
+    if (data_dir / ".restore-in-progress").exists():
+        return 503, {"status": "error", "reason": "restore_in_progress"}
+    if (data_dir / ".deploy-migration-in-progress").exists():
+        return 503, {"status": "error", "reason": "deploy_migration_in_progress"}
+    if is_migration_in_progress():
+        return 503, {"status": "error", "reason": "db_migration_in_progress"}
+    return 200, {"status": "ok"}
 
 
 def _probe_dir_writable(target_dir: Path) -> None:

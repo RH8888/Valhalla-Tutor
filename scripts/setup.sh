@@ -488,8 +488,8 @@ chmod 600 "$TMP_ENV"
     printf 'DEBUG=%s\n' "$APP_DEBUG"
     printf 'DEFAULT_TIMEZONE=%s\n' "$APP_TZ"
     printf 'PORT=%s\n' "$APP_PORT"
-    printf 'WEB_CONCURRENCY=2\n'
-    printf 'AUTO_MIGRATE=true\n'
+    printf 'WEB_CONCURRENCY=1\n'
+    printf 'AUTO_MIGRATE=false\n'
     printf 'TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8\n'
     printf '\n'
     printf 'COMPOSE_PROFILES=%s\n' "$COMPOSE_PROFILES_VAL"
@@ -511,11 +511,18 @@ mv "$TMP_ENV" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 log_info "Wrote $ENV_FILE cleanly (permissions 0600)."
 
-log_step "Building images and starting Docker Compose stack"
-compose up -d --build
+log_step "Building images and running initial database migrations"
+if [[ "$DB_MODE" == "local" ]]; then
+    compose up -d db
+fi
+compose --profile legacy build web
+compose --profile legacy run --rm -T --no-deps --entrypoint "" web alembic upgrade head
 
-log_step "Waiting for database migrations and /health/db check"
-HEALTH_URL="http://127.0.0.1:${APP_PORT}/health/db"
+log_step "Starting web service"
+compose --profile legacy up -d --no-deps web
+
+log_step "Waiting for /health/ready check"
+HEALTH_URL="http://127.0.0.1:${APP_PORT}/health/ready"
 HEALTH_OK=0
 for attempt in $(seq 1 45); do
     if command -v curl >/dev/null 2>&1; then
@@ -523,7 +530,7 @@ for attempt in $(seq 1 45); do
             HEALTH_OK=1
             break
         fi
-    elif compose exec -T web curl -fsS "http://localhost:8000/health/db" >/dev/null 2>&1; then
+    elif compose --profile legacy exec -T web curl -fsS "http://localhost:8000/health/ready" >/dev/null 2>&1; then
         HEALTH_OK=1
         break
     fi
@@ -531,15 +538,15 @@ for attempt in $(seq 1 45); do
 done
 
 if [[ "$HEALTH_OK" -ne 1 ]]; then
-    compose ps >&2 || true
-    compose logs --tail=40 web >&2 || true
-    fail "Application did not report HTTP 200 on /health/db within 90 seconds."
+    compose --profile legacy ps >&2 || true
+    compose --profile legacy logs --tail=40 web >&2 || true
+    fail "Application did not report HTTP 200 on /health/ready within 90 seconds."
 fi
-log_info "/health/db returned HTTP 200 OK."
+log_info "/health/ready returned HTTP 200 OK."
 
 if [[ "$PROVISION_TUTOR" == "yes" ]]; then
     log_step "Provisioning initial tutor account & seeding default academic data"
-    compose exec -T \
+    compose --profile legacy exec -T \
         -e VALHALLA_TUTOR_USER="$TUTOR_USER" \
         -e VALHALLA_TUTOR_PASS="$TUTOR_PASS" \
         -e VALHALLA_TUTOR_NAME="$TUTOR_NAME" \
