@@ -758,13 +758,186 @@ html.vt-lang-switching body {
     pointer-events: none;
 }
 
+/* ==========================================================================
+   Tailwind v3 CDN Compatibility & Reusable UX / Accessibility Helpers
+   ========================================================================== */
+.shadow-2xs {
+    box-shadow: 0 1px 1px 0 rgb(15 23 42 / 0.04);
+}
+
+.shadow-xs {
+    box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.06);
+}
+
+.backdrop-blur-xs {
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+.focus\:outline-hidden:focus {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+}
+
+/* Accessible Focus Rings & Skip-to-Content */
+:is(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid var(--accent, #4f46e5);
+    outline-offset: 2px;
+}
+
+html[data-theme="dark"] :is(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+    outline-color: var(--vt-accent, #818cf8);
+}
+
+.vt-skip-link {
+    position: fixed;
+    top: -999px;
+    inset-inline-start: 0.75rem;
+    z-index: 70;
+    padding: 0.55rem 0.9rem;
+    border-radius: 0.75rem;
+    background-color: var(--accent, #4f46e5);
+    color: var(--accent-contrast, #ffffff);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.28);
+    text-decoration: none;
+}
+
+.vt-skip-link:focus {
+    top: 0.75rem;
+}
+
+/* Global HTMX Progress Indicator */
+#vt-htmx-progress {
+    position: fixed;
+    top: 0;
+    inset-inline: 0;
+    height: 2.5px;
+    z-index: 60;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--accent, #4f46e5), #10b981);
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: start;
+    transition: transform 260ms ease, opacity 180ms ease;
+}
+
+#vt-htmx-progress.is-loading {
+    opacity: 1;
+    transform: scaleX(0.72);
+}
+
+/* Active Navigation Highlights (Desktop & Mobile Drawer) */
+.vt-nav-active {
+    background-color: rgba(79, 70, 229, 0.10);
+    color: #4338ca !important;
+    font-weight: 700;
+    border-radius: 0.625rem;
+}
+
+html[data-theme="dark"] .vt-nav-active {
+    background-color: rgba(99, 102, 241, 0.22);
+    color: #c7d2fe !important;
+}
+
+html[data-vt-locked-theme] .vt-nav-active {
+    background-color: var(--accent-soft);
+    color: var(--accent) !important;
+}
+
+.vt-drawer-active {
+    border-color: var(--accent, #4f46e5) !important;
+    background-color: var(--accent-soft, rgba(79, 70, 229, 0.10)) !important;
+    color: #4338ca !important;
+    font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .vt-drawer-active {
+    color: #c7d2fe !important;
+}
+
+html[data-vt-locked-theme] .vt-drawer-active {
+    color: var(--accent) !important;
+}
+
+/* Desktop Dropdown Open State (Click/Touch + Keyboard) */
+[data-nav-dropdown].is-open > [data-nav-dropdown-panel] {
+    display: block !important;
+}
+
+[data-nav-dropdown].is-open > [data-nav-dropdown-btn] svg {
+    transform: rotate(180deg);
+}
+
+/* Sticky Start Column for 14-Day Study Plan Tables */
+.vt-sticky-col {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 15;
+    background-color: #f8fafc;
+    box-shadow: inset -1px 0 0 0 #e2e8f0;
+}
+
+html[dir="rtl"] .vt-sticky-col {
+    box-shadow: inset 1px 0 0 0 #e2e8f0;
+}
+
+thead .vt-sticky-col {
+    z-index: 25;
+    background-color: #f1f5f9;
+}
+
+html[data-theme="dark"] .vt-sticky-col {
+    background-color: var(--vt-surface-subtle, #0b1220) !important;
+    box-shadow: inset -1px 0 0 0 var(--vt-border, #1e293b);
+}
+
+html[data-theme="dark"][dir="rtl"] .vt-sticky-col {
+    box-shadow: inset 1px 0 0 0 var(--vt-border, #1e293b);
+}
+
+html[data-theme="dark"] thead .vt-sticky-col {
+    background-color: var(--vt-surface-muted, #1e293b) !important;
+}
+
+html[data-vt-locked-theme] .vt-sticky-col {
+    background-color: var(--bg-surface-elevated) !important;
+}
+
+html[data-vt-locked-theme] thead .vt-sticky-col {
+    background-color: var(--bg-surface-muted) !important;
+}
+
+/* Button Submit Busy State */
+button[aria-busy="true"] {
+    opacity: 0.75;
+    cursor: wait;
+}
+
+/* Mobile Form Ergonomics & Touch Device Controls */
+@media (max-width: 639px) {
+    main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]):not([type="file"]):not(.vt-compact-input),
+    main select:not(.vt-compact-input),
+    main textarea:not(.vt-compact-input) {
+        font-size: max(16px, 1em);
+    }
+}
+
+@media (hover: none), (pointer: coarse) {
+    .vt-touch-visible {
+        opacity: 1 !important;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-old(root),
     ::view-transition-new(root) {
         animation-duration: 0.001ms !important;
     }
 
-    html.vt-lang-switching body {
+    html.vt-lang-switching body,
+    #vt-htmx-progress {
         transition: none;
     }
 }

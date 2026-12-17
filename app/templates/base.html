@@ -98,11 +98,18 @@
     <script src="{{ static_url('/static/js/i18n.js') }}"></script>
     <script src="{{ static_url('/static/js/theme.js') }}"></script>
     <script>
+        let vtLastModalTrigger = null;
+
         function closeValhallaErrorPopup() {
             const modal = document.getElementById('vt-error-modal');
             if (!modal) return;
             modal.classList.add('hidden');
             modal.classList.remove('flex');
+            if (vtLastModalTrigger && typeof vtLastModalTrigger.focus === 'function') {
+                const trigger = vtLastModalTrigger;
+                vtLastModalTrigger = null;
+                setTimeout(() => trigger.focus(), 0);
+            }
         }
 
         window.vtDefaultErrorTitle = function (status) {
@@ -165,6 +172,9 @@
             if (loginBtn) {
                 loginBtn.classList.toggle('hidden', !(opts.isAuthError || status === 401));
             }
+            if (!modal.classList.contains('flex')) {
+                vtLastModalTrigger = document.activeElement;
+            }
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             if (closeBtn) closeBtn.focus();
@@ -214,13 +224,42 @@
             let vtUnloading = false;
             window.addEventListener('pagehide', () => { vtUnloading = true; });
             window.addEventListener('beforeunload', () => { vtUnloading = true; });
-            window.addEventListener('pageshow', () => { vtUnloading = false; });
+            window.addEventListener('pageshow', () => {
+                vtUnloading = false;
+                document.querySelectorAll('form button[aria-busy="true"]').forEach((btn) => {
+                    btn.disabled = false;
+                    btn.removeAttribute('aria-busy');
+                });
+            });
+
+            const vtProgressEl = document.getElementById('vt-htmx-progress');
+            let vtActiveHtmxRequests = 0;
+
+            function setHtmxProgress(delta) {
+                vtActiveHtmxRequests = Math.max(0, vtActiveHtmxRequests + delta);
+                if (vtProgressEl) {
+                    vtProgressEl.classList.toggle('is-loading', vtActiveHtmxRequests > 0);
+                }
+            }
 
             document.body.addEventListener('htmx:beforeRequest', (evt) => {
                 const elt = evt.detail && evt.detail.elt;
                 if (isBackgroundPollElement(elt) && (document.hidden || (navigator && navigator.onLine === false))) {
                     evt.preventDefault();
+                    return;
                 }
+                if (!isBackgroundPollElement(elt)) {
+                    setHtmxProgress(1);
+                }
+            });
+
+            ['htmx:afterRequest', 'htmx:sendError', 'htmx:responseError', 'htmx:timeout'].forEach((evtName) => {
+                document.body.addEventListener(evtName, (evt) => {
+                    const elt = evt.detail && evt.detail.elt;
+                    if (!isBackgroundPollElement(elt)) {
+                        setHtmxProgress(-1);
+                    }
+                });
             });
 
             document.body.addEventListener('htmx:configRequest', (evt) => {
@@ -278,52 +317,134 @@
                     mirror.replaceChildren(...clones);
                 });
             });
+
+            /* Accessible Desktop Dropdown Controller (click, touch, Escape, outside click) */
+            function closeAllNavDropdowns(exceptWrap) {
+                document.querySelectorAll('[data-nav-dropdown].is-open').forEach((wrap) => {
+                    if (wrap === exceptWrap) return;
+                    wrap.classList.remove('is-open');
+                    const btn = wrap.querySelector('[data-nav-dropdown-btn]');
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                });
+            }
+
+            document.addEventListener('click', (evt) => {
+                const btn = evt.target && evt.target.closest ? evt.target.closest('[data-nav-dropdown-btn]') : null;
+                if (btn) {
+                    const wrap = btn.closest('[data-nav-dropdown]');
+                    if (!wrap) return;
+                    const willOpen = !wrap.classList.contains('is-open');
+                    closeAllNavDropdowns(wrap);
+                    wrap.classList.toggle('is-open', willOpen);
+                    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                    return;
+                }
+                if (!evt.target || !evt.target.closest || !evt.target.closest('[data-nav-dropdown]')) {
+                    closeAllNavDropdowns(null);
+                }
+            });
+
+            document.addEventListener('keydown', (evt) => {
+                if (evt.key !== 'Escape') return;
+                const openWrap = document.querySelector('[data-nav-dropdown].is-open');
+                if (openWrap) {
+                    const btn = openWrap.querySelector('[data-nav-dropdown-btn]');
+                    closeAllNavDropdowns(null);
+                    if (btn) btn.focus();
+                }
+                const menu = document.getElementById('mobile-menu');
+                if (menu && !menu.classList.contains('hidden')) {
+                    toggleMobileMenu(true);
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (window.innerWidth >= 1024) {
+                    const menu = document.getElementById('mobile-menu');
+                    if (menu && !menu.classList.contains('hidden')) {
+                        toggleMobileMenu(true);
+                    }
+                }
+            });
+
+            /* Gentle double-submit guard on native POST forms */
+            document.addEventListener('submit', (evt) => {
+                if (evt.defaultPrevented) return;
+                const form = evt.target;
+                if (!form || form.tagName !== 'FORM') return;
+                if ((form.getAttribute('method') || 'GET').toUpperCase() !== 'POST') return;
+                if (form.hasAttribute('data-no-submit-lock') || form.hasAttribute('hx-post') || form.getAttribute('target') === '_blank') return;
+                const submitter = evt.submitter || form.querySelector('button[type="submit"]:not(:disabled)');
+                if (!submitter || submitter.disabled) return;
+                submitter.setAttribute('aria-busy', 'true');
+                setTimeout(() => { submitter.disabled = true; }, 0);
+                setTimeout(() => {
+                    submitter.disabled = false;
+                    submitter.removeAttribute('aria-busy');
+                }, 6000);
+            });
         });
 
-        function toggleMobileMenu() {
+        function toggleMobileMenu(forceClose) {
             const menu = document.getElementById('mobile-menu');
+            const menuBtn = document.getElementById('mobile-menu-btn');
             const burger = document.getElementById('hamburger-icon');
             const close = document.getElementById('close-icon');
             if (!menu) return;
-            const isHidden = menu.classList.toggle('hidden');
-            document.documentElement.classList.toggle('overflow-hidden', !isHidden);
-            document.body.classList.toggle('overflow-hidden', !isHidden);
+            const shouldHide = forceClose === true ? true : !menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', shouldHide);
+            if (menuBtn) {
+                menuBtn.setAttribute('aria-expanded', shouldHide ? 'false' : 'true');
+            }
+            document.documentElement.classList.toggle('overflow-hidden', !shouldHide);
+            document.body.classList.toggle('overflow-hidden', !shouldHide);
             if (burger && close) {
-                if (isHidden) {
-                    burger.classList.remove('hidden');
-                    close.classList.add('hidden');
-                } else {
-                    burger.classList.add('hidden');
-                    close.classList.remove('hidden');
-                }
+                burger.classList.toggle('hidden', !shouldHide);
+                close.classList.toggle('hidden', shouldHide);
+            }
+            if (!shouldHide) {
+                const closeBtn = document.getElementById('mobile-menu-close-btn') || menu.querySelector('button, a');
+                if (closeBtn) setTimeout(() => closeBtn.focus(), 0);
+            } else if (menuBtn && menu.contains(document.activeElement)) {
+                menuBtn.focus();
             }
         }
     </script>
 </head>
 
-{% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
+{% set current_path = request.url.path if request else '/' %}
+{% set current_req_url = (current_path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
 %}
 
 <body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg">
+    <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
+    <div id="vt-htmx-progress" aria-hidden="true"></div>
     <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></div>
     <nav
         class="bg-white/95 backdrop-blur-md border-t-[3px] border-t-indigo-600 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-xs sticky top-0 z-40">
         <div class="flex items-center justify-between gap-2 sm:gap-3">
-            <div class="flex items-center gap-3 lg:gap-6 min-w-0">
+            <div class="flex items-center gap-3 lg:gap-5 min-w-0">
                 <a href="/"
                     class="text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
                     <img src="/icons/favicon-96x96.png" alt=""
                         class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
                     <span class="truncate">{{ _('app_name') }}</span>
                 </a>
-                <div class="hidden lg:flex items-center gap-5">
+                <div class="hidden lg:flex items-center gap-3.5 xl:gap-5">
                     {% if current_user and current_user.role == "TUTOR" %}
-                    <a href="/tutor/students"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('students')
+                    {% set nav_students = current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}
+                    {% set nav_schedule = current_path.startswith('/tutor/calendar') or current_path.startswith('/tutor/scheduler') or current_path.startswith('/tutor/meetings') %}
+                    {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') %}
+                    {% set nav_curriculum = current_path.startswith('/tutor/tracks') or current_path.startswith('/tutor/subjects') or current_path.startswith('/tutor/books') %}
+                    {% set nav_messages = current_path.startswith('/tutor/messages') %}
+                    {% set nav_billing = current_path.startswith('/tutor/billing') %}
+                    {% set nav_settings = current_path.startswith('/tutor/settings') %}
+                    <a href="/tutor/students" {% if nav_students %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_students %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('students')
                         }}</a>
-                    <div class="relative group inline-block text-start">
-                        <button type="button"
-                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_schedule %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                             <span>{{ _('schedule') }}</span>
                             <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -331,7 +452,7 @@
                                     d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
-                        <div
+                        <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
                                 <a href="/tutor/calendar"
@@ -355,9 +476,9 @@
                             </div>
                         </div>
                     </div>
-                    <div class="relative group inline-block text-start">
-                        <button type="button"
-                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_assessments %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                             <span>{{ _('assessments') }}</span>
                             <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -365,7 +486,7 @@
                                     d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
-                        <div
+                        <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
                                 <a href="/tutor/exams"
@@ -407,9 +528,9 @@
                             </div>
                         </div>
                     </div>
-                    <div class="relative group inline-block text-start">
-                        <button type="button"
-                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_curriculum %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                             <span>{{ _('curriculum') }}</span>
                             <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -417,7 +538,7 @@
                                     d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
-                        <div
+                        <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
                                 <a href="/tutor/tracks"
@@ -450,26 +571,32 @@
                             </div>
                         </div>
                     </div>
-                    <a href="/tutor/messages"
-                        class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                    <a href="/tutor/messages" {% if nav_messages %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_messages %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('messages') }}</span>
                         <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
                             hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
                     </a>
-                    <a href="/tutor/billing"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                    <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         {{ 'شهریه' if is_rtl() else 'Tuition' }}
                     </a>
-                    <a href="/tutor/settings"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('Settings')
+                    <a href="/tutor/settings" {% if nav_settings %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_settings %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('Settings')
                         }}</a>
                     {% elif current_user and current_user.role == "STUDENT" %}
-                    <a href="/student/dashboard"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('dashboard')
+                    {% set nav_s_dash = current_path.startswith('/student/dashboard') %}
+                    {% set nav_s_plans = current_path.startswith('/student/plan') or current_path.startswith('/student/plans') or current_path.startswith('/student/history') %}
+                    {% set nav_s_assess = current_path.startswith('/student/practice-exams') or current_path.startswith('/student/exams') or current_path.startswith('/student/historical-exams') or current_path.startswith('/student/progress') %}
+                    {% set nav_s_curr = current_path.startswith('/student/curriculum') %}
+                    {% set nav_s_billing = current_path.startswith('/student/billing') %}
+                    {% set nav_s_chat = current_path.startswith('/student/chat') %}
+                    <a href="/student/dashboard" {% if nav_s_dash %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_dash %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('dashboard')
                         }}</a>
-                    <div class="relative group inline-block text-start">
-                        <button type="button"
-                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_plans %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                             <span>{{ _('study_plans') }}</span>
                             <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -477,7 +604,7 @@
                                     d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
-                        <div
+                        <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
                                 <a href="/student/plan"
@@ -510,9 +637,9 @@
                             </div>
                         </div>
                     </div>
-                    <div class="relative group inline-block text-start">
-                        <button type="button"
-                            class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600 py-1 transition">
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_assess %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                             <span>{{ _('assessments') }}</span>
                             <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -520,7 +647,7 @@
                                     d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
-                        <div
+                        <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
                                 <a href="/student/practice-exams"
@@ -562,14 +689,14 @@
                             </div>
                         </div>
                     </div>
-                    <a href="/student/curriculum"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ _('curriculum')
+                    <a href="/student/curriculum" {% if nav_s_curr %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_curr %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('curriculum')
                         }}</a>
-                    <a href="/student/billing"
-                        class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition">{{ 'شهریه' if
+                    <a href="/student/billing" {% if nav_s_billing %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'شهریه' if
                         is_rtl() else 'Tuition' }}</a>
-                    <a href="/student/chat"
-                        class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition">
+                    <a href="/student/chat" {% if nav_s_chat %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_chat %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('messages') }}</span>
                         <span id="student-unread-badge" data-unread-badge="1" hx-get="/student/chat/unread-count"
                             hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
@@ -597,8 +724,9 @@
                     </svg>
                 </button>
                 <!-- Language Selector -->
-                <div class="relative group inline-block text-start">
-                    <button type="button"
+                <div class="relative group inline-block text-start" data-nav-dropdown>
+                    <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                        aria-label="{{ _('language') }}"
                         class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-200 transition">
                         {% if get_locale() == 'fa' %}
                         <span>🇮🇷</span>
@@ -612,7 +740,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                         </svg>
                     </button>
-                    <div
+                    <div data-nav-dropdown-panel
                         class="absolute end-0 top-full pt-1.5 w-36 z-50 hidden group-hover:block group-focus-within:block">
                         <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1 overflow-hidden text-xs">
                             <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}"
@@ -665,8 +793,9 @@
             <!-- Mobile Controls -->
             <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
                 <button type="button" data-action="theme"
+                    aria-label="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
                     title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                    class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition shrink-0">
+                    class="vt-theme-btn inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition shrink-0">
                     <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                         stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round"
@@ -682,13 +811,13 @@
                 <!-- Mobile Quick Language Switcher -->
                 {% if get_locale() == 'fa' %}
                 <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en"
-                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
+                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[40px] px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
                     title="{{ _('switch_to_english') }}">
                     <span>🇺🇸</span><span>EN</span>
                 </a>
                 {% else %}
                 <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa"
-                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-1 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
+                    class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[40px] px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
                     title="{{ _('switch_to_persian') }}">
                     <span>🇮🇷</span><span>FA</span>
                 </a>
@@ -696,18 +825,27 @@
                 {% if current_user and current_user.role == "TUTOR" %}
                 <div id="tutor-reminders-mobile" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML">
                 </div>
+                <a href="/tutor/messages"
+                    aria-label="{{ _('messages') }}"
+                    class="relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition"
+                    title="{{ _('messages') }}">
+                    <span class="text-base">💬</span>
+                    <span id="tutor-unread-badge-mobile" data-sync-badge="tutor-unread-badge"></span>
+                </a>
                 {% endif %}
                 {% if current_user and current_user.role == "STUDENT" %}
                 <a href="/student/chat"
-                    class="relative p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition"
+                    aria-label="{{ _('chat') }}"
+                    class="relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition"
                     title="{{ _('chat') }}">
                     <span class="text-base">💬</span>
                     <span id="student-unread-badge-mobile" data-sync-badge="student-unread-badge"></span>
                 </a>
                 {% endif %}
                 <button id="mobile-menu-btn" type="button" onclick="toggleMobileMenu()"
+                    aria-expanded="false" aria-controls="mobile-menu"
                     aria-label="{{ _('toggle_menu') }}"
-                    class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition focus:outline-hidden min-h-[44px] min-w-[44px] flex items-center justify-center">
+                    class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition min-h-[44px] min-w-[44px] flex items-center justify-center">
                     <svg id="hamburger-icon" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M4 6h16M4 12h16M4 18h16" />
@@ -719,11 +857,11 @@
                 </button>
             </div>
         </div>
-
-        <!-- Mobile Slide-Down Drawer -->
-        {% include "partials/mobile_nav_drawer.html" %}
     </nav>
-    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6 overflow-x-hidden">
+
+    <!-- Mobile Slide-Down Drawer (rendered outside sticky backdrop-blur nav so fixed positioning spans viewport) -->
+    {% include "partials/mobile_nav_drawer.html" %}
+    <main id="main-content" tabindex="-1" class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6 overflow-x-clip">
         {% if current_user and current_user.role == "TUTOR" and request and request.state.maintenance_active %}
         <div
             class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">

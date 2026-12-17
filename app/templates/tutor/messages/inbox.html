@@ -14,7 +14,7 @@
                     <span>{{ _('Student Messages') }}</span>
                 </h1>
                 <button type="button" onclick="document.getElementById('new-chat-modal').classList.remove('hidden')"
-                        class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1 rounded-md border border-indigo-200 transition">
+                        class="min-h-[36px] text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3 py-1.5 rounded-md border border-indigo-200 transition">
                     + {{ _('New Chat') }}
                 </button>
             </div>
@@ -67,17 +67,26 @@ function openSelectedStudentChat() {
     document.getElementById('new-chat-modal').classList.add('hidden');
     window.location.href = '/tutor/messages?student_id=' + studentId;
 }
+document.addEventListener('keydown', (evt) => {
+    if (evt.key === 'Escape') {
+        const modal = document.getElementById('new-chat-modal');
+        if (modal && !modal.classList.contains('hidden')) modal.classList.add('hidden');
+    }
+});
 </script>
 {% endblock %}
 
 {% block modals %}
 <!-- New Chat Modal -->
-<div id="new-chat-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+<div id="new-chat-modal" role="dialog" aria-modal="true" aria-labelledby="new-chat-modal-title"
+     onclick="if (event.target === this) this.classList.add('hidden')"
+     class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5 border border-slate-200">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 class="text-sm font-bold text-slate-800">{{ _('Message a Student') }}</h3>
+            <h3 id="new-chat-modal-title" class="text-sm font-bold text-slate-800">{{ _('Message a Student') }}</h3>
             <button type="button" onclick="document.getElementById('new-chat-modal').classList.add('hidden')"
-                    class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+                    aria-label="{{ _('Close') }}"
+                    class="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-lg leading-none transition">&times;</button>
         </div>
         <div data-student-filter-bar="1" class="py-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2">

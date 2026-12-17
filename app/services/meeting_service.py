@@ -456,8 +456,8 @@ def get_dashboard_meetings(
         start_range=today_start_utc,
     )
 
-    today_meetings = [m for m in all_upcoming if today_start_utc <= m.start_time <= today_end_utc]
-    next_upcoming = [m for m in all_upcoming if m.start_time > today_end_utc and m.status == MeetingStatus.SCHEDULED][:5]
+    today_meetings = [m for m in all_upcoming if today_start_utc <= to_utc(m.start_time) <= today_end_utc]
+    next_upcoming = [m for m in all_upcoming if to_utc(m.start_time) > today_end_utc and m.status == MeetingStatus.SCHEDULED][:5]
 
     return {
         "today_meetings": today_meetings,

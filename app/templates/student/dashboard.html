@@ -7,7 +7,7 @@
     <!-- Header Greeting & Date -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-            <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{{ _('welcome_back') }}، {{ student.full_name }}! 👋</h1>
+            <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{{ _('welcome_back') }}{{ '،' if is_rtl() else ',' }} {{ student.full_name }}! 👋</h1>
             {% if data.has_plan %}
             <p class="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
                 <span>{{ data.today | smart_weekday }}</span> &bull; 
@@ -40,27 +40,35 @@
                 </span>
                 {% if due_inv.status == 'overdue' %}
                 <span class="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800" style="border-radius: var(--radius-badge, 9999px);">
-                    سررسید گذشته ({{ due_invoice_banner.abs_days_overdue | fa_digits }} روز تاخیر)
+                    {% if is_rtl() %}سررسید گذشته ({{ due_invoice_banner.abs_days_overdue | fa_digits }} روز تاخیر){% else %}Overdue ({{ due_invoice_banner.abs_days_overdue }}d late){% endif %}
                 </span>
                 {% else %}
                 <span class="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800" style="border-radius: var(--radius-badge, 9999px);">
-                    مهلت پرداخت: {{ due_invoice_banner.days_remaining | fa_digits }} روز باقی‌مانده
+                    {% if is_rtl() %}مهلت پرداخت: {{ due_invoice_banner.days_remaining | fa_digits }} روز باقی‌مانده{% else %}{{ due_invoice_banner.days_remaining }} days left to pay{% endif %}
                 </span>
                 {% endif %}
             </div>
             <p class="text-xs sm:text-sm" style="color: var(--text-secondary, #334155);">
+                {% if is_rtl() %}
                 مبلغ دقیق قابل پرداخت:
                 <strong class="tnum font-black" style="color: var(--text-primary, #0f172a);">
                     {{ due_invoice_banner.amount_prefix | fa_digits }}<span class="px-1.5 py-0.5 mx-0.5 font-black" style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: 6px;">{{ due_invoice_banner.amount_suffix | fa_digits }}</span>
                     تومان
                 </strong>
                 &bull; سررسید: {{ due_invoice_banner.due_date_jalali }}
+                {% else %}
+                Exact payable amount:
+                <strong class="tnum font-black bidi-ltr" dir="ltr" style="color: var(--text-primary, #0f172a);">
+                    {{ due_invoice_banner.amount_prefix }}<span class="px-1.5 py-0.5 mx-0.5 font-black" style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: 6px;">{{ due_invoice_banner.amount_suffix }}</span>
+                </strong>
+                Toman &bull; Due: <span class="tnum">{{ due_inv.due_date }}</span>
+                {% endif %}
             </p>
         </div>
         <a href="/student/billing"
            class="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-bold shadow-xs transition shrink-0 hover:opacity-95"
            style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
-            <span>مشاهده کارت و پرداخت</span>
+            <span>{{ 'مشاهده کارت و پرداخت' if is_rtl() else 'View Invoice & Pay' }}</span>
             <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
         </a>
     </div>

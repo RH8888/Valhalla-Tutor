@@ -1,8 +1,9 @@
 {# Mobile Navigation Menu Drawer #}
-{% set current_req_url = (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
+{% set current_path = request.url.path if request else '/' %}
+{% set current_req_url = (current_path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
 %}
 {% if current_user %}
-<div id="mobile-menu"
+<div id="mobile-menu" role="dialog" aria-modal="true" aria-label="{{ 'منوی ناوبری' if is_rtl() else 'Navigation menu' }}"
     class="hidden lg:hidden fixed inset-0 z-50 w-full h-[100dvh] bg-white overflow-y-auto px-4 pt-3 pb-8 space-y-4">
     <!-- Full-Screen Drawer Header -->
     <div class="flex items-center justify-between pb-3 border-b border-slate-200">
@@ -10,7 +11,7 @@
             <img src="/icons/favicon-96x96.png" alt="" class="w-8 h-8 rounded-xl object-contain shrink-0" width="32" height="32">
             <span class="truncate">{{ _('app_name') }}</span>
         </a>
-        <button type="button" onclick="toggleMobileMenu()" aria-label="{{ _('Close') }}"
+        <button id="mobile-menu-close-btn" type="button" onclick="toggleMobileMenu(true)" aria-label="{{ _('Close') }}"
             class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition min-h-[44px] min-w-[44px] flex items-center justify-center">
             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -59,21 +60,21 @@
     <div class="space-y-3">
         <!-- Direct Primary Links -->
         <div class="grid grid-cols-2 gap-2">
-            <a href="/tutor/students"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+            <a href="/tutor/students" {% if current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}vt-drawer-active{% endif %}">
                 <span>👥</span> {{ _('students') }}
             </a>
-            <a href="/tutor/messages"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
+            <a href="/tutor/messages" {% if current_path.startswith('/tutor/messages') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/messages') %}vt-drawer-active{% endif %}">
                 <span class="flex items-center gap-2"><span>💬</span> {{ _('messages') }}</span>
                 <span id="tutor-unread-badge-drawer" data-unread-badge="1" data-sync-badge="tutor-unread-badge"></span>
             </a>
-            <a href="/tutor/billing"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+            <a href="/tutor/billing" {% if current_path.startswith('/tutor/billing') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/billing') %}vt-drawer-active{% endif %}">
                 <span>💳</span> {{ 'شهریه و صورتحساب' if is_rtl() else 'Tuition & Billing' }}
             </a>
-            <a href="/tutor/settings"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+            <a href="/tutor/settings" {% if current_path.startswith('/tutor/settings') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/settings') %}vt-drawer-active{% endif %}">
                 <span>⚙️</span> {{ _('Settings') }}
             </a>
         </div>
@@ -167,12 +168,12 @@
     <div class="space-y-3">
         <!-- Direct Links -->
         <div class="grid grid-cols-2 gap-2">
-            <a href="/student/dashboard"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition">
+            <a href="/student/dashboard" {% if current_path.startswith('/student/dashboard') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/student/dashboard') %}vt-drawer-active{% endif %}">
                 <span>🏠</span> {{ _('dashboard') }}
             </a>
-            <a href="/student/chat"
-                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
+            <a href="/student/chat" {% if current_path.startswith('/student/chat') %}aria-current="page"{% endif %}
+                class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/student/chat') %}vt-drawer-active{% endif %}">
                 <span class="flex items-center gap-2"><span>💬</span> {{ _('chat') }}</span>
                 <span id="student-unread-badge-drawer" data-unread-badge="1" data-sync-badge="student-unread-badge"></span>
             </a>
@@ -251,16 +252,16 @@
         </div>
 
         <!-- Curriculum Direct Link -->
-        <a href="/student/curriculum"
-            class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
+        <a href="/student/curriculum" {% if current_path.startswith('/student/curriculum') %}aria-current="page"{% endif %}
+            class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/student/curriculum') %}vt-drawer-active{% endif %}">
             <span class="flex items-center gap-2"><span>📚</span> {{ _('my_curriculum') }}</span>
             <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
         </a>
-        <a href="/student/billing"
-            class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition">
+        <a href="/student/billing" {% if current_path.startswith('/student/billing') %}aria-current="page"{% endif %}
+            class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/student/billing') %}vt-drawer-active{% endif %}">
             <span class="flex items-center gap-2"><span>💳</span> {{ 'شهریه و پرداخت' if is_rtl() else 'Tuition & Billing' }}</span>
             <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
@@ -314,13 +315,14 @@
     </div>
 </div>
 {% else %}
-<div id="mobile-menu" class="hidden lg:hidden fixed inset-0 z-50 w-full h-[100dvh] bg-white overflow-y-auto px-4 pt-3 pb-8 space-y-3">
+<div id="mobile-menu" role="dialog" aria-modal="true" aria-label="{{ 'منوی ناوبری' if is_rtl() else 'Navigation menu' }}"
+    class="hidden lg:hidden fixed inset-0 z-50 w-full h-[100dvh] bg-white overflow-y-auto px-4 pt-3 pb-8 space-y-3">
     <div class="flex items-center justify-between pb-3 border-b border-slate-200">
         <a href="/" class="text-base font-bold tracking-tight text-indigo-700 flex items-center gap-2 min-w-0">
             <img src="/icons/favicon-96x96.png" alt="" class="w-8 h-8 rounded-xl object-contain shrink-0" width="32" height="32">
             <span class="truncate">{{ _('app_name') }}</span>
         </a>
-        <button type="button" onclick="toggleMobileMenu()" aria-label="{{ _('Close') }}"
+        <button id="mobile-menu-close-btn" type="button" onclick="toggleMobileMenu(true)" aria-label="{{ _('Close') }}"
             class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition min-h-[44px] min-w-[44px] flex items-center justify-center">
             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

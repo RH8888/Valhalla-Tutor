@@ -103,7 +103,7 @@
                     <tr>
                         <!-- Date Column Header -->
                         <th scope="col"
-                            class="py-3 px-3 w-32 sm:w-36 text-xs font-bold text-slate-700 uppercase tracking-wider border-e border-slate-200 bg-slate-100 text-start">
+                            class="vt-sticky-col py-3 px-3 w-32 sm:w-36 text-xs font-bold text-slate-700 uppercase tracking-wider border-e border-slate-200 bg-slate-100 text-start">
                             {{ _('Date & Weekday') }}
                         </th>
                         <!-- Subject Column Headers -->
@@ -131,7 +131,7 @@
                     {% for d in days %}
                     <tr class="hover:bg-slate-50/60 transition group">
                         <!-- Date Column -->
-                        <td class="py-3 px-3 align-top border-e border-slate-200 bg-slate-50/50">
+                        <td class="vt-sticky-col py-3 px-3 align-top border-e border-slate-200 bg-slate-50/50">
                             <div class="font-extrabold text-xs sm:text-sm text-slate-900">
                                 {{ _('day_label') }} {{ loop.index | fa_digits }}
                             </div>
