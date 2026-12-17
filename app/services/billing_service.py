@@ -26,6 +26,7 @@ from app.models.billing import (
     PaymentMethod,
     PaymentProvider,
     SmsTransactionType,
+    ZibalPaymentAttempt,
     generate_webhook_secret,
 )
 from app.models.user import User, UserRole
@@ -462,6 +463,27 @@ def issue_bulk_invoices(
     }
 
 
+def transition_open_invoice(
+    db: Session, invoice_id: uuid.UUID, status: InvoiceStatus, **values: Any,
+) -> bool:
+    """Claim an open invoice in the caller's transaction, including concurrent writers."""
+    result = db.execute(
+        update(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.status.in_(OPEN_INVOICE_STATUSES))
+        .values(status=status.value, updated_at=now_utc(), **values)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def lock_invoice(db: Session, invoice_id: uuid.UUID) -> Optional[Invoice]:
+    """Serialize reconciliation with invoice writers and read the freshly locked row."""
+    stmt = select(Invoice).where(Invoice.id == invoice_id).execution_options(populate_existing=True)
+    if db.get_bind().dialect.name == "postgresql":
+        stmt = stmt.with_for_update(key_share=True)  # FOR NO KEY UPDATE permits foreign-key checks.
+    return db.execute(stmt).scalar_one_or_none()
+
+
 def mark_invoice_paid_manual(
     db: Session,
     invoice_id: uuid.UUID,
@@ -469,53 +491,33 @@ def mark_invoice_paid_manual(
     notes: Optional[str] = None,
 ) -> Invoice:
     """Manually mark an open invoice as paid by the tutor."""
-    inv = db.get(Invoice, invoice_id)
-    if not inv:
-        raise BillingNotFoundError("صورتحساب یافت نشد.")
-    if inv.status == InvoiceStatus.PAID.value:
-        raise BillingValidationError("این صورتحساب قبلاً پرداخت شده است.")
-    if inv.status == InvoiceStatus.CANCELLED.value:
+    values = {"notes": notes.strip()[:500]} if notes else {}
+    if not transition_open_invoice(
+        db, invoice_id, InvoiceStatus.PAID,
+        paid_at=now_utc(), payment_method=PaymentMethod.MANUAL_TUTOR.value, **values,
+    ):
+        inv = db.get(Invoice, invoice_id, populate_existing=True)
+        if inv is None:
+            raise BillingNotFoundError("صورتحساب یافت نشد.")
+        if inv.status == InvoiceStatus.PAID.value:
+            raise BillingValidationError("این صورتحساب قبلاً پرداخت شده است.")
         raise BillingValidationError("صورتحساب لغوشده قابل تایید پرداخت نیست.")
 
-    inv.status = InvoiceStatus.PAID.value
-    inv.paid_at = now_utc()
-    inv.payment_method = PaymentMethod.MANUAL_TUTOR.value
-    if notes:
-        inv.notes = notes.strip()[:500]
-    inv.updated_at = now_utc()
     db.commit()
-    db.refresh(inv)
-    _emit_tuition_paid_ws_event(inv)
-    try:
-        from app.services.telegram_service import notify_invoice_paid
-
-        notify_invoice_paid(db, inv)
-    except Exception:
-        pass
+    inv = db.get(Invoice, invoice_id, populate_existing=True)
+    notify_invoice_settled(db, inv)
     return inv
 
 
 def cancel_invoice(db: Session, invoice_id: uuid.UUID) -> Invoice:
     """Cancel an unpaid invoice, freeing its unique payable_amount suffix."""
-    inv = db.get(Invoice, invoice_id)
-    if not inv:
+    if transition_open_invoice(db, invoice_id, InvoiceStatus.CANCELLED):
+        db.commit()
+    inv = db.get(Invoice, invoice_id, populate_existing=True)
+    if inv is None:
         raise BillingNotFoundError("صورتحساب یافت نشد.")
-    if inv.status == InvoiceStatus.PAID.value:
+    if inv.status != InvoiceStatus.CANCELLED.value:
         raise BillingValidationError("صورتحساب پرداخت‌شده را نمی‌توان لغو کرد.")
-    if inv.status == InvoiceStatus.CANCELLED.value:
-        return inv
-
-    inv.status = InvoiceStatus.CANCELLED.value
-    inv.updated_at = now_utc()
-    db.commit()
-    db.refresh(inv)
-    _emit_tuition_paid_ws_event(inv)
-    try:
-        from app.services.telegram_service import notify_invoice_paid
-
-        notify_invoice_paid(db, inv)
-    except Exception:
-        pass
     return inv
 
 
@@ -525,35 +527,45 @@ def link_sms_to_invoice(
     sms_id: uuid.UUID,
     invoice_id: uuid.UUID,
 ) -> Tuple[IncomingPaymentSms, Invoice]:
-    """Manually match an incoming bank SMS (e.g. rounded amount transfer) to an open invoice."""
-    sms = db.get(IncomingPaymentSms, sms_id)
-    if not sms:
-        raise BillingNotFoundError("پیامک بانکی یافت نشد.")
-    if sms.matched_invoice_id is not None:
-        raise BillingValidationError("این پیامک قبلاً به یک صورتحساب متصل شده است.")
-
-    inv = db.get(Invoice, invoice_id)
-    if not inv:
-        raise BillingNotFoundError("صورتحساب انتخاب‌شده یافت نشد.")
-    if inv.status not in OPEN_INVOICE_STATUSES:
-        raise BillingValidationError("فقط صورتحساب‌های در انتظار یا سررسیدگذشته قابل اتصال هستند.")
-
-    inv.status = InvoiceStatus.PAID.value
-    inv.paid_at = now_utc()
-    inv.payment_method = PaymentMethod.SMS_AUTO.value
-    inv.matched_sms_id = sms.id
-    inv.updated_at = now_utc()
-    sms.matched_invoice_id = inv.id
-    db.commit()
-    db.refresh(inv)
-    db.refresh(sms)
-    _emit_tuition_paid_ws_event(inv)
+    """Claim the SMS and settle the invoice in a single transaction."""
     try:
-        from app.services.telegram_service import notify_invoice_paid
+        # A savepoint rolls back the SMS claim even if the caller catches the
+        # validation error and continues using its transaction.
+        with db.begin_nested():
+            if db.get(Invoice, invoice_id) is None:
+                raise BillingNotFoundError("صورتحساب انتخاب‌شده یافت نشد.")
+            claim = db.execute(
+                update(IncomingPaymentSms)
+                .where(
+                    IncomingPaymentSms.id == sms_id,
+                    IncomingPaymentSms.matched_invoice_id.is_(None),
+                    IncomingPaymentSms.is_test.is_(False),
+                    IncomingPaymentSms.transaction_type != SmsTransactionType.WITHDRAWAL.value,
+                )
+                .values(matched_invoice_id=invoice_id)
+                .execution_options(synchronize_session=False)
+            )
+            if claim.rowcount != 1:
+                sms = db.get(IncomingPaymentSms, sms_id, populate_existing=True)
+                if sms is None:
+                    raise BillingNotFoundError("پیامک بانکی یافت نشد.")
+                if sms.matched_invoice_id is not None:
+                    raise BillingValidationError("این پیامک قبلاً به یک صورتحساب متصل شده است.")
+                raise BillingValidationError("پیامک آزمایشی یا برداشت قابل اتصال به صورتحساب نیست.")
 
-        notify_invoice_paid(db, inv)
-    except Exception:
-        pass
+            if not transition_open_invoice(
+                db, invoice_id, InvoiceStatus.PAID, paid_at=now_utc(),
+                payment_method=PaymentMethod.SMS_AUTO.value, matched_sms_id=sms_id,
+            ):
+                raise BillingValidationError("فقط صورتحساب‌های در انتظار یا سررسیدگذشته قابل اتصال هستند.")
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
+
+    inv = db.get(Invoice, invoice_id, populate_existing=True)
+    sms = db.get(IncomingPaymentSms, sms_id, populate_existing=True)
+    notify_invoice_settled(db, inv)
     return sms, inv
 
 
@@ -619,7 +631,15 @@ def emit_tuition_paid_ws_event(inv: Invoice) -> None:
         logger.debug("Non-fatal WebSocket emit failure for tuition invoice %s", inv.id)
 
 
-_emit_tuition_paid_ws_event = emit_tuition_paid_ws_event
+def notify_invoice_settled(db: Session, invoice: Invoice) -> None:
+    """Send best-effort notifications after the winning transaction commits."""
+    emit_tuition_paid_ws_event(invoice)
+    try:
+        from app.services.telegram_service import notify_invoice_paid
+
+        notify_invoice_paid(db, invoice)
+    except Exception:
+        logger.debug("Non-fatal Telegram notification failure for tuition invoice %s", invoice.id)
 
 
 _SAFE_HOST_RE = re.compile(
@@ -846,7 +866,8 @@ def process_forapp_webhook(
         and parsed.transaction_type == SmsTransactionType.DEPOSIT.value
         and amount_is_positive
     ):
-        sync_overdue_invoices(db)
+        # Both pending and overdue invoices are eligible. Keep the SMS insert
+        # and the invoice update in this transaction.
         # Auto-match strictly against open ForApp invoices (unique_offset > 0, stored in Rials)
         match_stmt = select(Invoice).where(
             Invoice.status.in_(OPEN_INVOICE_STATUSES),
@@ -854,7 +875,7 @@ def process_forapp_webhook(
             Invoice.payable_amount == parsed_rials,
         )
         if db.bind is not None and db.bind.dialect.name == "postgresql":
-            match_stmt = match_stmt.with_for_update()
+            match_stmt = match_stmt.with_for_update(key_share=True)
 
         candidates = list(db.execute(match_stmt.limit(2)).scalars().all())
         if len(candidates) > 1:
@@ -867,23 +888,10 @@ def process_forapp_webhook(
         elif len(candidates) == 1:
             candidate = candidates[0]
             if resolve_invoice_rials(candidate) == parsed_rials:
-                paid_ts = now_utc()
-                upd_res = db.execute(
-                    update(Invoice)
-                    .where(
-                        Invoice.id == candidate.id,
-                        Invoice.status.in_(OPEN_INVOICE_STATUSES),
-                        Invoice.unique_offset > 0,
-                    )
-                    .values(
-                        status=InvoiceStatus.PAID.value,
-                        paid_at=paid_ts,
-                        payment_method=PaymentMethod.SMS_AUTO.value,
-                        matched_sms_id=sms_row.id,
-                        updated_at=paid_ts,
-                    )
-                )
-                if upd_res.rowcount == 1:
+                if transition_open_invoice(
+                    db, candidate.id, InvoiceStatus.PAID, paid_at=now_utc(),
+                    payment_method=PaymentMethod.SMS_AUTO.value, matched_sms_id=sms_row.id,
+                ):
                     sms_row.matched_invoice_id = candidate.id
                     matched_invoice = candidate
 
@@ -901,13 +909,7 @@ def process_forapp_webhook(
     db.refresh(sms_row)
     if matched_invoice is not None:
         db.refresh(matched_invoice)
-        _emit_tuition_paid_ws_event(matched_invoice)
-        try:
-            from app.services.telegram_service import notify_invoice_paid
-
-            notify_invoice_paid(db, matched_invoice)
-        except Exception:
-            pass
+        notify_invoice_settled(db, matched_invoice)
 
     return {
         "status": "ok",
@@ -1159,11 +1161,19 @@ def get_tutor_billing_workspace(
         ).scalars().unique().all()
     )
     delayed_overdue_invoices = [_enrich_invoice_display(inv, today) for inv in delayed_overdue_raw]
+    zibal_conflicts = db.scalars(
+        select(ZibalPaymentAttempt)
+        .options(joinedload(ZibalPaymentAttempt.invoice).joinedload(Invoice.student))
+        .where(ZibalPaymentAttempt.outcome == "conflict")
+        .order_by(ZibalPaymentAttempt.verified_at.desc(), ZibalPaymentAttempt.track_id.desc())
+        .limit(20)
+    ).all()
 
     return {
         "settings": settings,
         "overdue_after_days": delay_days,
         "delayed_overdue_invoices": delayed_overdue_invoices,
+        "zibal_conflicts": zibal_conflicts,
         "formatted_card_number": format_card_number(settings.card_number),
         "default_title": default_invoice_title(today),
         "today": today,

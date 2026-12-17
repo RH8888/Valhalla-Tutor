@@ -232,6 +232,27 @@ class Invoice(Base):
     )
 
 
+class ZibalPaymentAttempt(Base):
+    """Keep earlier gateway links addressable and retain verified settlement conflicts."""
+
+    __tablename__ = "zibal_payment_attempts"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('settled', 'conflict')", name="ck_zibal_payment_attempt_outcome"),
+        Index("ix_zibal_payment_attempts_outcome_verified", "outcome", "verified_at"),
+    )
+
+    track_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("invoices.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    outcome: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    amount_rials: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    ref_number: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+    invoice: Mapped["Invoice"] = relationship("Invoice")
+
+
 class IncomingPaymentSms(Base):
     """Audit log of every incoming bank SMS webhook payload from forapp-master."""
 

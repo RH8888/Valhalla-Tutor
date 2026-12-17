@@ -130,6 +130,23 @@
     </div>
     {% endif %}
 
+    {% if zibal_conflicts %}
+    <section class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
+        <h2 class="font-bold">پرداخت‌های تاییدشده زیبال نیازمند بررسی</h2>
+        <p class="text-sm">۲۰ مورد آخر را با گزارش زیبال تطبیق دهید و در صورت نیاز مبلغ را از طریق درگاه بازگردانید.</p>
+        <ul class="space-y-2 text-sm">
+            {% for attempt in zibal_conflicts %}
+            <li>
+                {{ attempt.invoice.student.full_name }} · {{ attempt.invoice.title }} ·
+                {{ attempt.amount_rials | fa_digits }} ریال ·
+                شناسه زیبال <bdi>{{ attempt.track_id }}</bdi>
+                {% if attempt.ref_number %} · شماره پیگیری <bdi>{{ attempt.ref_number }}</bdi>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
     <!-- Navigation Tabs -->
     <div id="billing-tabs-nav"
          data-active-tab="{{ active_tab }}"

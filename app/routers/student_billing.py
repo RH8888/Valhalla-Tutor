@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
@@ -21,18 +21,20 @@ from app.core.dependencies import (
 )
 from app.core.templates import templates
 from app.core.timezone import now_utc
-from app.models.billing import Invoice, InvoiceStatus, PaymentMethod, PaymentProvider
+from app.models.billing import Invoice, InvoiceStatus, PaymentMethod, PaymentProvider, ZibalPaymentAttempt
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.auth_service import get_user_and_session_by_token
 from app.services.billing_service import (
     OPEN_INVOICE_STATUSES,
-    emit_tuition_paid_ws_event,
     get_or_create_billing_settings,
     get_student_billing_overview,
+    lock_invoice,
+    notify_invoice_settled,
     resolve_invoice_rials,
     resolve_safe_public_origin,
     sync_overdue_invoices,
+    transition_open_invoice,
 )
 from app.services.zibal_service import (
     ZIBAL_MAX_AMOUNT_RIALS,
@@ -150,6 +152,7 @@ def post_pay_invoice_zibal(
     description = f"{invoice.title} - {current_user.full_name}"
     student_mobile = getattr(current_user, "mobile", None) or getattr(current_user, "phone", None)
     order_id_str = str(invoice.id)
+    student_id = current_user.id
 
     release_db_connection(db)
     try:
@@ -169,22 +172,19 @@ def post_pay_invoice_zibal(
         logger.exception("Unexpected error initiating Zibal payment for invoice %s", order_id_str)
         return _billing_redirect(err="خطای غیرمنتظره در برقراری ارتباط با درگاه زیبال رخ داد.")
 
-    inv_stmt = select(Invoice).where(Invoice.id == inv_uuid)
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        inv_stmt = inv_stmt.with_for_update()
-    invoice = db.execute(inv_stmt).scalar_one_or_none()
-    if invoice is None or invoice.student_id != current_user.id:
+    invoice = lock_invoice(db, inv_uuid)
+    if invoice is None or invoice.student_id != student_id:
         return _billing_redirect(err="صورتحساب مورد نظر یافت نشد.")
     if invoice.status == InvoiceStatus.PAID.value:
         return _billing_redirect(msg="این صورتحساب قبلاً پرداخت شده است.")
     if invoice.status not in OPEN_INVOICE_STATUSES:
         return _billing_redirect(err="این صورتحساب در وضعیت قابل پرداخت قرار ندارد.")
 
-    duplicate_holder = db.execute(
-        select(Invoice.id).where(Invoice.zibal_track_id == track_id, Invoice.id != invoice.id).limit(1)
-    ).first()
-    if duplicate_holder is not None:
+    attempt = db.get(ZibalPaymentAttempt, track_id)
+    if attempt is not None and attempt.invoice_id != invoice.id:
         return _billing_redirect(err="شناسه پیگیری درگاه تکراری است و ثبت نشد.")
+    if attempt is None:
+        db.add(ZibalPaymentAttempt(track_id=track_id, invoice_id=invoice.id))
 
     invoice.zibal_track_id = track_id
     invoice.updated_at = now_utc()
@@ -231,68 +231,56 @@ def zibal_payment_callback(
         track_id = int(str(raw_track).strip())
     except ValueError:
         return _billing_redirect(err="شناسه پیگیری درگاه پرداخت نامعتبر است.")
-    if track_id <= 0:
+    if not 0 < track_id <= (2**63 - 1):
         return _billing_redirect(err="شناسه پیگیری درگاه پرداخت نامعتبر است.")
 
-    invoice_id_val: Optional[uuid.UUID] = None
-    expected_rials = 0
-    merchant = ""
-    already_paid_ref: Optional[str] = None
-    precheck_error: Optional[str] = None
-    is_already_paid = False
     show_feedback = False
 
     def _callback_feedback(*, msg: Optional[str] = None, err: Optional[str] = None) -> RedirectResponse:
         # Settlement does not require a browser session. Only the invoice owner receives details.
         return _billing_redirect(msg=msg, err=err) if show_feedback else _billing_redirect()
 
-    with session_scope(request.app) as db:
-        matched_rows = list(
-            db.execute(
-                select(Invoice).where(Invoice.zibal_track_id == track_id).limit(2)
-            ).scalars().all()
-        )
-        if not matched_rows:
-            precheck_error = "صورتحساب مرتبط با این تراکنش یافت نشد."
-        elif len(matched_rows) > 1:
-            precheck_error = "تعارض در شناسه پیگیری تراکنش شناسایی شد."
-        else:
-            invoice = matched_rows[0]
-            token = request.cookies.get(SESSION_COOKIE_NAME)
-            if token:
-                viewer, _ = get_user_and_session_by_token(db, token)
-                show_feedback = viewer is not None and viewer.id == invoice.student_id
-            if raw_order_id and raw_order_id.strip() != str(invoice.id):
-                precheck_error = "شناسه سفارش بازگشتی با صورتحساب مطابقت ندارد."
-            elif invoice.status == InvoiceStatus.PAID.value:
-                is_already_paid = True
-                already_paid_ref = invoice.zibal_ref_number
-            elif invoice.status not in OPEN_INVOICE_STATUSES:
-                precheck_error = "وضعیت این صورتحساب برای تسویه معتبر نیست."
-            elif str(raw_success or "").strip() != "1":
-                status_int: Optional[int] = None
-                if raw_status is not None:
-                    try:
-                        status_int = int(str(raw_status).strip())
-                    except ValueError:
-                        status_int = None
-                precheck_error = describe_zibal_status(status_int)
-            else:
-                billing_cfg = get_or_create_billing_settings(db)
-                merchant = (getattr(billing_cfg, "zibal_merchant", None) or "").strip()
-                if not merchant:
-                    precheck_error = "تنظیمات مرچنت زیبال برای تایید تراکنش ناقص است."
-                else:
-                    invoice_id_val = invoice.id
-                    expected_rials = resolve_invoice_rials(invoice)
-
-    if precheck_error is not None:
-        return _callback_feedback(err=precheck_error)
-
-    # Idempotency: already settled invoices succeed without re-verifying or duplicating WS notifications
-    if is_already_paid:
-        ref_note = f" (شماره پیگیری: {already_paid_ref})" if already_paid_ref else ""
+    def _processed_feedback(outcome: str, ref: Optional[str]) -> RedirectResponse:
+        if outcome == "conflict":
+            return _callback_feedback(err="پرداخت در زیبال تایید شد و برای بررسی به مدرس ارجاع داده شد.")
+        ref_note = f" (شماره پیگیری: {ref})" if ref else ""
         return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
+
+    with session_scope(request.app) as db:
+        attempt = db.get(ZibalPaymentAttempt, track_id)
+        if attempt is not None:
+            invoice = db.get(Invoice, attempt.invoice_id)
+        else:
+            # Supports invoices written by older app versions during rollout.
+            invoices = db.scalars(select(Invoice).where(Invoice.zibal_track_id == track_id).limit(2)).all()
+            invoice = invoices[0] if len(invoices) == 1 else None
+        if invoice is None:
+            return _callback_feedback(err="صورتحساب مرتبط با این تراکنش یافت نشد.")
+
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if token:
+            viewer, _ = get_user_and_session_by_token(db, token)
+            show_feedback = viewer is not None and viewer.id == invoice.student_id
+        if raw_order_id and raw_order_id.strip() != str(invoice.id):
+            return _callback_feedback(err="شناسه سفارش بازگشتی با صورتحساب مطابقت ندارد.")
+        if attempt is not None and attempt.outcome:
+            return _processed_feedback(attempt.outcome, attempt.ref_number)
+        if (invoice.status == InvoiceStatus.PAID.value and invoice.payment_method == PaymentMethod.ZIBAL.value
+                and invoice.zibal_track_id == track_id):
+            return _processed_feedback("settled", invoice.zibal_ref_number)
+        if str(raw_success or "").strip() != "1":
+            try:
+                status_int = int(raw_status) if raw_status is not None else None
+            except ValueError:
+                status_int = None
+            return _callback_feedback(err=describe_zibal_status(status_int))
+
+        billing_cfg = get_or_create_billing_settings(db)
+        merchant = (billing_cfg.zibal_merchant or "").strip()
+        if not merchant:
+            return _callback_feedback(err="تنظیمات مرچنت زیبال برای تایید تراکنش ناقص است.")
+        invoice_id_val = invoice.id
+        expected_rials = resolve_invoice_rials(invoice)
 
     try:
         verify_data = run_async_zibal(
@@ -331,74 +319,54 @@ def zibal_payment_callback(
     except (TypeError, ValueError):
         verified_amount = None
 
-    if (
-        verified_amount is None
-        or verified_amount < ZIBAL_MIN_AMOUNT_RIALS
-        or verified_amount > ZIBAL_MAX_AMOUNT_RIALS
-        or verified_amount != expected_rials
-    ):
-        return _callback_feedback(
-            err="مبلغ تاییدشده در درگاه زیبال با مبلغ صورتحساب مطابقت ندارد و تراکنش ثبت نشد."
-        )
+    if verified_amount is None or not 0 < verified_amount <= (2**63 - 1):
+        return _callback_feedback(err="مبلغ تاییدشده در درگاه زیبال نامعتبر است.")
 
     ref_number = verify_data.get("refNumber")
+    settled_ref = str(ref_number)[:64] if ref_number is not None else None
     card_number = verify_data.get("cardNumber")
-    settled_ref: Optional[str] = None
+    masked_card = str(card_number).strip()[:32] if card_number else None
+
     with session_scope(request.app) as db:
-        inv_stmt = select(Invoice).where(Invoice.id == invoice_id_val)
-        if db.bind is not None and db.bind.dialect.name == "postgresql":
-            inv_stmt = inv_stmt.with_for_update()
-        invoice = db.execute(inv_stmt).scalar_one_or_none()
+        invoice = lock_invoice(db, invoice_id_val)
         if invoice is None:
             return _callback_feedback(err="صورتحساب مرتبط با این تراکنش یافت نشد.")
-        if invoice.zibal_track_id != track_id:
+        attempt = db.get(ZibalPaymentAttempt, track_id, populate_existing=True)
+        if attempt is not None and attempt.invoice_id != invoice.id:
             return _callback_feedback(err="شناسه پیگیری با این صورتحساب همخوانی ندارد.")
-        if invoice.status == InvoiceStatus.PAID.value:
-            ref_note = f" (شماره پیگیری: {invoice.zibal_ref_number})" if invoice.zibal_ref_number else ""
-            return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
-        if invoice.status not in OPEN_INVOICE_STATUSES:
-            return _callback_feedback(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
+        if attempt is not None and attempt.outcome:
+            return _processed_feedback(attempt.outcome, attempt.ref_number)
+        if (invoice.status == InvoiceStatus.PAID.value and invoice.payment_method == PaymentMethod.ZIBAL.value
+                and invoice.zibal_track_id == track_id):
+            return _processed_feedback("settled", invoice.zibal_ref_number)
+        if attempt is None and invoice.zibal_track_id == track_id:
+            attempt = ZibalPaymentAttempt(track_id=track_id, invoice_id=invoice.id)
+            db.add(attempt)
+        if attempt is None:
+            return _callback_feedback(err="شناسه پیگیری با این صورتحساب همخوانی ندارد.")
 
         settled_ts = now_utc()
-        settled_ref_val = str(ref_number) if ref_number is not None else None
-        settled_card_val = str(card_number).strip()[:32] if card_number else None
-        upd_res = db.execute(
-            update(Invoice)
-            .where(
-                Invoice.id == invoice_id_val,
-                Invoice.zibal_track_id == track_id,
-                Invoice.status.in_(OPEN_INVOICE_STATUSES),
-            )
-            .values(
-                status=InvoiceStatus.PAID.value,
-                paid_at=settled_ts,
-                payment_method=PaymentMethod.ZIBAL.value,
-                zibal_ref_number=settled_ref_val,
-                zibal_card_number=settled_card_val,
-                updated_at=settled_ts,
-            )
+        amount_matches = (
+            ZIBAL_MIN_AMOUNT_RIALS <= verified_amount <= ZIBAL_MAX_AMOUNT_RIALS
+            and verified_amount == expected_rials == resolve_invoice_rials(invoice)
         )
-        if upd_res.rowcount != 1:
-            db.rollback()
-            fresh_inv = db.get(Invoice, invoice_id_val)
-            if fresh_inv is not None and fresh_inv.status == InvoiceStatus.PAID.value:
-                ref_note = f" (شماره پیگیری: {fresh_inv.zibal_ref_number})" if fresh_inv.zibal_ref_number else ""
-                return _callback_feedback(msg=f"پرداخت این صورتحساب پیش‌تر تایید شده است{ref_note}.")
-            return _callback_feedback(err="وضعیت این صورتحساب برای تسویه معتبر نیست.")
-
+        settled = amount_matches and transition_open_invoice(
+            db, invoice.id, InvoiceStatus.PAID, paid_at=settled_ts,
+            payment_method=PaymentMethod.ZIBAL.value, zibal_track_id=track_id,
+            zibal_ref_number=settled_ref, zibal_card_number=masked_card,
+        )
+        attempt.outcome = "settled" if settled else "conflict"
+        attempt.verified_at = settled_ts
+        attempt.amount_rials = verified_amount
+        attempt.ref_number = settled_ref
         db.commit()
-        db.expire_all()
-        invoice = db.get(Invoice, invoice_id_val)
-        settled_ref = invoice.zibal_ref_number if invoice is not None else settled_ref_val
 
-        if invoice is not None:
-            emit_tuition_paid_ws_event(invoice)
-            try:
-                from app.services.telegram_service import notify_invoice_paid
+        if not settled:
+            logger.warning("Verified Zibal payment requires reconciliation (invoice=%s, track=%s)", invoice_id_val, track_id)
+            return _processed_feedback("conflict", settled_ref)
 
-                notify_invoice_paid(db, invoice)
-            except Exception:
-                pass
+        db.refresh(invoice)
+        notify_invoice_settled(db, invoice)
 
     ref_note = f" | شماره پیگیری: {settled_ref}" if settled_ref else ""
     return _callback_feedback(

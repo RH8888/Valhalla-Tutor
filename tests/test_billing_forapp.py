@@ -12,6 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import to_ascii_digits
+from app.core.timezone import today_local
 from app.models.billing import (
     BillingMode,
     IncomingPaymentSms,
@@ -162,7 +164,7 @@ def test_unique_offset_generation_and_collision_avoidance(
 
 
 def test_per_student_overrides_bulk_issue_and_due_dates(
-    db_session: Session, student_user: User, extra_students
+    db_session: Session, student_user: User, extra_students, monkeypatch
 ):
     """Default, Custom, and Disabled modes behave accurately during individual and bulk issuance."""
     s2, s3 = extra_students
@@ -190,6 +192,7 @@ def test_per_student_overrides_bulk_issue_and_due_dates(
     )
 
     start_d = date(2026, 12, 1)
+    monkeypatch.setattr("app.services.billing_service.today_local", lambda: start_d)
     res = issue_bulk_invoices(
         db_session,
         title="شهریه آذر ۱۴۰۵",
@@ -306,7 +309,6 @@ def test_webhook_forapp_protocol_auth_match_idempotency_and_withdrawals(
         student_id=student_user.id,
         title="شهریه آزمایشی وبهوک",
         base_amount=500000,
-        start_date=date(2026, 12, 1),
     )
     exact_rials = inv.payable_amount
 
@@ -547,8 +549,8 @@ def test_rial_matching_code_display_matches_forapp_example(
         base_amount=5_000_000,
         unique_offset=575,
         payable_amount=50_000_575,
-        start_date=date(2026, 12, 1),
-        due_date=date(2026, 12, 15),
+        start_date=today_local(),
+        due_date=today_local() + timedelta(days=14),
         status=InvoiceStatus.PENDING.value,
     )
     db_session.add(inv)
@@ -563,7 +565,7 @@ def test_rial_matching_code_display_matches_forapp_example(
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
     tutor_resp = client.get("/tutor/billing?tab=invoices")
     assert tutor_resp.status_code == 200
-    assert "کد تطبیق: 575" in tutor_resp.text
+    assert "کد تطبیق: 575" in to_ascii_digits(tutor_resp.text)
     assert "ریال" in tutor_resp.text
 
     client.cookies.set(SESSION_COOKIE_NAME, student_token)
@@ -572,7 +574,7 @@ def test_rial_matching_code_display_matches_forapp_example(
     assert "مبلغ دقیق قابل واریز (به ریال)" in student_resp.text
     assert 'data-copy-value="50000575"' in student_resp.text
     assert "کپی مبلغ دقیق (تومان)" not in student_resp.text
-    assert "575" in student_resp.text
+    assert "575" in to_ascii_digits(student_resp.text)
 
 
 def test_alembic_migrates_uncompleted_invoices_to_rial_offsets():

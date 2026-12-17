@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import to_ascii_digits
 from app.models.billing import Invoice, InvoiceStatus, PaymentMethod, PaymentProvider
 from app.models.user import User
 from app.services.auth_service import create_session
@@ -269,7 +270,7 @@ def test_zibal_request_and_verify_callback_full_lifecycle(
 
     ws_events: List[Any] = []
     monkeypatch.setattr(
-        "app.routers.student_billing.emit_tuition_paid_ws_event",
+        "app.services.billing_service.emit_tuition_paid_ws_event",
         lambda i: ws_events.append(i.id),
     )
 
@@ -555,10 +556,10 @@ def test_student_billing_renders_distinct_ui_for_zibal_forapp_and_none(
     r_receipt = client.get("/student/billing")
     assert r_receipt.status_code == 200
     assert "درگاه زیبال" in r_receipt.text
-    assert "55443322" in r_receipt.text
+    assert "55443322" in to_ascii_digits(r_receipt.text)
 
     client.cookies.set(SESSION_COOKIE_NAME, tutor_token)
     r_tutor = client.get("/tutor/billing?tab=invoices")
     assert r_tutor.status_code == 200
     assert "درگاه زیبال" in r_tutor.text
-    assert "55443322" in r_tutor.text
+    assert "55443322" in to_ascii_digits(r_tutor.text)
