@@ -1,7 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import tempfile
+from threading import Barrier
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -628,4 +630,226 @@ def test_alembic_migrates_uncompleted_invoices_to_rial_offsets():
                 assert p_amt_rev == 5_000_575
         finally:
             engine.dispose()
+
+
+def _create_reused_amount_invoice(db_session: Session, student_id: uuid.UUID, base_amount: int, offset: int, title: str) -> Invoice:
+    inv = Invoice(
+        student_id=student_id,
+        title=title,
+        base_amount=base_amount,
+        unique_offset=offset,
+        payable_amount=(base_amount * 10) + offset,
+        start_date=date(2026, 12, 1),
+        due_date=date(2026, 12, 15),
+        status=InvoiceStatus.PENDING.value,
+    )
+    db_session.add(inv)
+    db_session.commit()
+    db_session.refresh(inv)
+    return inv
+
+
+def test_unidentified_forapp_sms_routes_to_reconciliation_and_delayed_duplicate_never_settles_reused_amount(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    extra_students,
+    monkeypatch,
+):
+    from app.services import billing_service as billing
+
+    s2, _ = extra_students
+    settled_notifications: list[uuid.UUID] = []
+    monkeypatch.setattr(billing, "notify_invoice_settled", lambda _db, inv: settled_notifications.append(inv.id))
+
+    current_time = [datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)]
+    monkeypatch.setattr(billing, "now_utc", lambda: current_time[0])
+
+    settings = get_or_create_billing_settings(db_session)
+    secret = settings.webhook_secret
+
+    inv_a = _create_reused_amount_invoice(db_session, student_user.id, 500_000, 321, "شهریه دانش‌آموز اول")
+    exact_rials = inv_a.payable_amount
+
+    # 1. SMS lacking external_id and received_at/received_at_ms must NOT auto-settle;
+    #    it is preserved for manual reconciliation.
+    unidentified_payload = {
+        "test": False,
+        "sender": "+983000123",
+        "bank": "ملت",
+        "body": f"بانک ملت\nواریز:{exact_rials:,}\nحساب:9812*",
+        "amount": exact_rials,
+        "unit": "rial",
+        "is_deposit": True,
+    }
+    first_resp = client.post(
+        "/api/webhooks/forapp-sms",
+        json=unidentified_payload,
+        headers={"X-API-Key": secret},
+    )
+    assert first_resp.status_code == 200
+    first_data = first_resp.json()
+    assert first_data["status"] == "ok"
+    assert first_data["matched"] is False
+    assert first_data["needs_reconciliation"] is True
+    assert first_data["reconciliation_reason"] == "missing_transaction_identity"
+    sms_id = uuid.UUID(first_data["sms_id"])
+
+    db_session.expire_all()
+    assert db_session.get(Invoice, inv_a.id).status == InvoiceStatus.PENDING.value
+    assert settled_notifications == []
+
+    # 2. Tutor manually reconciles SMS to inv_a
+    _, settled_inv = billing.link_sms_to_invoice(db_session, sms_id=sms_id, invoice_id=inv_a.id)
+    assert settled_inv.status == InvoiceStatus.PAID.value
+    assert settled_notifications == [inv_a.id]
+
+    # 3. Another student reuses the exact same payable amount later; a delayed duplicate
+    #    of the unidentified SMS arriving hours later is deduplicated and leaves inv_b pending.
+    inv_b = _create_reused_amount_invoice(db_session, s2.id, 500_000, 321, "شهریه دانش‌آموز دوم")
+    current_time[0] += timedelta(hours=3, minutes=17)
+
+    delayed_dup = client.post(
+        "/api/webhooks/forapp-sms",
+        json=unidentified_payload,
+        headers={"X-API-Key": secret},
+    )
+    assert delayed_dup.status_code == 200
+    dup_data = delayed_dup.json()
+    assert dup_data["status"] == "duplicate"
+    assert dup_data["idempotent"] is True
+    assert dup_data["sms_id"] == str(sms_id)
+    assert dup_data["matched"] is True
+    assert dup_data["matched_invoice_id"] == str(inv_a.id)
+    assert dup_data["needs_reconciliation"] is False
+
+    db_session.expire_all()
+    assert db_session.get(Invoice, inv_b.id).status == InvoiceStatus.PENDING.value
+    assert db_session.query(IncomingPaymentSms).count() == 1
+    assert settled_notifications == [inv_a.id]
+
+
+def test_timestamped_forapp_sms_deduplicates_delayed_retries_and_allows_legitimate_equal_payments(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    extra_students,
+    monkeypatch,
+):
+    from app.services import billing_service as billing
+
+    s2, _ = extra_students
+    settled_notifications: list[uuid.UUID] = []
+    monkeypatch.setattr(billing, "notify_invoice_settled", lambda _db, inv: settled_notifications.append(inv.id))
+
+    current_time = [datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)]
+    monkeypatch.setattr(billing, "now_utc", lambda: current_time[0])
+
+    settings = get_or_create_billing_settings(db_session)
+    secret = settings.webhook_secret
+
+    inv_a = _create_reused_amount_invoice(db_session, student_user.id, 600_000, 443, "دوره اول")
+    exact_rials = inv_a.payable_amount
+
+    # 1. Timestamped SMS (no external_id, explicit received_at) settles inv_a once
+    ts_payload_1 = {
+        "id": "   ",  # blank id must fall back to timestamp identity, not empty string
+        "test": False,
+        "sender": "+983000123",
+        "bank": "ملت",
+        "body": f"بانک ملت\nواریز:{exact_rials:,}\nحساب:9812*",
+        "amount": exact_rials,
+        "unit": "rial",
+        "is_deposit": True,
+        "received_at": "2026-12-10T11:59:10Z",
+    }
+    resp1 = client.post("/api/webhooks/forapp-sms", json=ts_payload_1, headers={"X-API-Key": secret})
+    assert resp1.status_code == 200
+    assert resp1.json()["matched"] is True
+    assert resp1.json()["matched_invoice_id"] == str(inv_a.id)
+    assert settled_notifications == [inv_a.id]
+
+    # 2. Reuse exact amount on inv_b, then deliver delayed retry of ts_payload_1 hours later -> duplicate
+    inv_b = _create_reused_amount_invoice(db_session, s2.id, 600_000, 443, "دوره دوم")
+    current_time[0] += timedelta(hours=2)
+
+    delayed_retry = client.post("/api/webhooks/forapp-sms", json=ts_payload_1, headers={"X-API-Key": secret})
+    assert delayed_retry.status_code == 200
+    assert delayed_retry.json()["status"] == "duplicate"
+    assert delayed_retry.json()["matched_invoice_id"] == str(inv_a.id)
+    db_session.expire_all()
+    assert db_session.get(Invoice, inv_b.id).status == InvoiceStatus.PENDING.value
+    assert settled_notifications == [inv_a.id]
+
+    # 3. Legitimate second payment with distinct bank SMS timestamp settles inv_b cleanly
+    ts_payload_2 = dict(ts_payload_1, received_at="2026-12-10T14:00:05Z")
+    resp2 = client.post("/api/webhooks/forapp-sms", json=ts_payload_2, headers={"X-API-Key": secret})
+    assert resp2.status_code == 200
+    assert resp2.json()["status"] == "ok"
+    assert resp2.json()["matched"] is True
+    assert resp2.json()["matched_invoice_id"] == str(inv_b.id)
+    db_session.expire_all()
+    assert db_session.get(Invoice, inv_b.id).status == InvoiceStatus.PAID.value
+    assert settled_notifications == [inv_a.id, inv_b.id]
+
+
+def test_concurrent_unidentified_forapp_duplicates_create_single_sms_row(tmp_path: Path, monkeypatch):
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from app.models.base import Base
+    from app.services import billing_service as billing
+
+    db_path = tmp_path / "forapp_concurrent.db"
+    engine = create_engine(
+        f"sqlite:///{db_path}",
+        connect_args={"check_same_thread": False, "timeout": 15},
+    )
+    Base.metadata.create_all(engine)
+    SessionMaker = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    settled_notifications: list[uuid.UUID] = []
+    monkeypatch.setattr(billing, "notify_invoice_settled", lambda _db, inv: settled_notifications.append(inv.id))
+
+    with SessionMaker() as seed:
+        stu = create_student(
+            seed, username="conc_stu", full_name="Conc Student", password="ConcPassword123!"
+        )
+        inv = issue_invoice_for_student(seed, student_id=stu.id, title="Concurrency Invoice", base_amount=400_000)
+        amount = inv.payable_amount
+        inv_id = inv.id
+
+    barrier = Barrier(2, timeout=10)
+
+    def _send_unidentified(_idx: int):
+        with SessionMaker() as s:
+            barrier.wait()
+            return billing.process_forapp_webhook(
+                s,
+                external_id=None,
+                sender="+983000123",
+                bank_name="ملت",
+                raw_text=f"بانک ملت\nواریز:{amount:,}",
+                reported_amount=amount,
+                is_deposit_hint=True,
+                received_at_raw=None,
+                received_at_ms=None,
+            )
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(_send_unidentified, (1, 2)))
+
+        statuses = sorted(r["status"] for r in results)
+        assert statuses == ["duplicate", "ok"]
+        assert all(r["matched"] is False for r in results)
+        assert all(r["needs_reconciliation"] is True for r in results)
+        assert all(r["reconciliation_reason"] == "missing_transaction_identity" for r in results)
+        assert len({r["sms_id"] for r in results}) == 1
+        assert settled_notifications == []
+
+        with SessionMaker() as check:
+            assert len(check.scalars(select(IncomingPaymentSms)).all()) == 1
+            assert check.get(Invoice, inv_id).status == InvoiceStatus.PENDING.value
+    finally:
+        engine.dispose()
 

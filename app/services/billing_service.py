@@ -280,6 +280,16 @@ def allocate_unique_offset(
             )
         ).scalars().all()
     )
+    recent_cutoff = now_utc() - timedelta(hours=24)
+    recent_closed_payables = set(
+        db.execute(
+            select(Invoice.payable_amount).where(
+                Invoice.unique_offset > 0,
+                Invoice.status.notin_(OPEN_INVOICE_STATUSES),
+                Invoice.updated_at >= recent_cutoff,
+            )
+        ).scalars().all()
+    )
     base_rials = int(base_amount) * 10
     extra_excluded = excluded_offsets or set()
     candidates = [
@@ -291,7 +301,10 @@ def allocate_unique_offset(
         raise BillingValidationError(
             "تمام کدهای سه‌رقمی غیررُند برای این مبلغ پایه در صورتحساب‌های باز استفاده شده‌اند."
         )
-    return secrets.choice(candidates)
+    fresh_candidates = [
+        off for off in candidates if (base_rials + off) not in recent_closed_payables
+    ]
+    return secrets.choice(fresh_candidates or candidates)
 
 
 def issue_invoice_for_student(
@@ -569,6 +582,14 @@ def link_sms_to_invoice(
     return sms, inv
 
 
+def has_stable_sms_identity(
+    external_id: Optional[str],
+    sms_timestamp: Optional[datetime],
+) -> bool:
+    """Return True if an SMS carries a stable external ID or source timestamp safe for auto-matching."""
+    return bool((external_id or "").strip()) or sms_timestamp is not None
+
+
 def compute_sms_idempotency_hash(
     *,
     external_id: Optional[str],
@@ -580,12 +601,13 @@ def compute_sms_idempotency_hash(
     ext = (external_id or "").strip()
     norm_sender = normalize_sms_text(sender or "").strip().lower()
     norm_body = normalize_sms_text(raw_text or "").strip()
-    bucket_dt = sms_timestamp or now_utc()
-    minute_bucket = bucket_dt.astimezone(timezone.utc).strftime("%Y%m%d%H%M")
     if ext:
         material = f"id:{ext}|{norm_sender}|{norm_body}"
+    elif sms_timestamp is not None:
+        ts_utc = sms_timestamp.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S.%f")
+        material = f"ts:{norm_sender}|{norm_body}|{ts_utc}"
     else:
-        material = f"sms:{norm_sender}|{norm_body}|{minute_bucket}"
+        material = f"unidentified:{norm_sender}|{norm_body}"
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
@@ -764,6 +786,7 @@ def process_forapp_webhook(
     """
     settings = get_or_create_billing_settings(db)
     sms_ts = _parse_sms_timestamp(received_at_raw, received_at_ms)
+    stable_identity = has_stable_sms_identity(external_id, sms_ts)
     cleaned_raw = (raw_text or "").strip()
     if not cleaned_raw and reported_amount is not None:
         cleaned_raw = f"amount={reported_amount}"
@@ -775,22 +798,37 @@ def process_forapp_webhook(
         sms_timestamp=sms_ts,
     )
 
+    def _duplicate_response(dup_row: IncomingPaymentSms) -> Dict[str, Any]:
+        needs_recon = (
+            not dup_row.is_test
+            and dup_row.transaction_type == SmsTransactionType.DEPOSIT.value
+            and dup_row.matched_invoice_id is None
+        )
+        recon_reason = (
+            "missing_transaction_identity"
+            if needs_recon and not stable_identity
+            else None
+        )
+        return {
+            "status": "duplicate",
+            "idempotent": True,
+            "test": bool(dup_row.is_test),
+            "matched": dup_row.matched_invoice_id is not None,
+            "matched_invoice_id": str(dup_row.matched_invoice_id)
+            if dup_row.matched_invoice_id
+            else None,
+            "sms_id": str(dup_row.id),
+            "transaction_type": dup_row.transaction_type,
+            "parsed_amount_toman": dup_row.parsed_amount_toman,
+            "needs_reconciliation": needs_recon,
+            "reconciliation_reason": recon_reason,
+        }
+
     existing = db.execute(
         select(IncomingPaymentSms).where(IncomingPaymentSms.idempotency_hash == idem_hash)
     ).scalar_one_or_none()
     if existing is not None:
-        return {
-            "status": "duplicate",
-            "idempotent": True,
-            "test": bool(existing.is_test),
-            "matched": existing.matched_invoice_id is not None,
-            "matched_invoice_id": str(existing.matched_invoice_id)
-            if existing.matched_invoice_id
-            else None,
-            "sms_id": str(existing.id),
-            "transaction_type": existing.transaction_type,
-            "parsed_amount_toman": existing.parsed_amount_toman,
-        }
+        return _duplicate_response(existing)
 
     safe_reported_amount: Optional[int] = reported_amount
     if safe_reported_amount is not None and not (_INT64_MIN <= safe_reported_amount <= _INT64_MAX):
@@ -828,20 +866,6 @@ def process_forapp_webhook(
         received_at=now_utc(),
     )
 
-    def _duplicate_response(dup_row: IncomingPaymentSms) -> Dict[str, Any]:
-        return {
-            "status": "duplicate",
-            "idempotent": True,
-            "test": bool(dup_row.is_test),
-            "matched": dup_row.matched_invoice_id is not None,
-            "matched_invoice_id": str(dup_row.matched_invoice_id)
-            if dup_row.matched_invoice_id
-            else None,
-            "sms_id": str(dup_row.id),
-            "transaction_type": dup_row.transaction_type,
-            "parsed_amount_toman": dup_row.parsed_amount_toman,
-        }
-
     db.add(sms_row)
     try:
         db.flush()
@@ -855,6 +879,7 @@ def process_forapp_webhook(
         raise
 
     matched_invoice: Optional[Invoice] = None
+    reconciliation_reason: Optional[str] = None
     amount_is_positive = (
         parsed_rials is not None
         and parsed_rials > 0
@@ -866,34 +891,42 @@ def process_forapp_webhook(
         and parsed.transaction_type == SmsTransactionType.DEPOSIT.value
         and amount_is_positive
     ):
-        # Both pending and overdue invoices are eligible. Keep the SMS insert
-        # and the invoice update in this transaction.
-        # Auto-match strictly against open ForApp invoices (unique_offset > 0, stored in Rials)
-        match_stmt = select(Invoice).where(
-            Invoice.status.in_(OPEN_INVOICE_STATUSES),
-            Invoice.unique_offset > 0,
-            Invoice.payable_amount == parsed_rials,
-        )
-        if db.bind is not None and db.bind.dialect.name == "postgresql":
-            match_stmt = match_stmt.with_for_update(key_share=True)
-
-        candidates = list(db.execute(match_stmt.limit(2)).scalars().all())
-        if len(candidates) > 1:
+        if not stable_identity:
+            reconciliation_reason = "missing_transaction_identity"
             logger.warning(
-                "Ambiguous ForApp SMS auto-match skipped: %d open invoices match %s Rials (sms_id=%s)",
-                len(candidates),
-                parsed_rials,
+                "ForApp SMS lacks stable external ID or source timestamp; routed to manual reconciliation (sms_id=%s)",
                 sms_row.id,
             )
-        elif len(candidates) == 1:
-            candidate = candidates[0]
-            if resolve_invoice_rials(candidate) == parsed_rials:
-                if transition_open_invoice(
-                    db, candidate.id, InvoiceStatus.PAID, paid_at=now_utc(),
-                    payment_method=PaymentMethod.SMS_AUTO.value, matched_sms_id=sms_row.id,
-                ):
-                    sms_row.matched_invoice_id = candidate.id
-                    matched_invoice = candidate
+        else:
+            # Both pending and overdue invoices are eligible. Keep the SMS insert
+            # and the invoice update in this transaction.
+            # Auto-match strictly against open ForApp invoices (unique_offset > 0, stored in Rials)
+            match_stmt = select(Invoice).where(
+                Invoice.status.in_(OPEN_INVOICE_STATUSES),
+                Invoice.unique_offset > 0,
+                Invoice.payable_amount == parsed_rials,
+            )
+            if db.bind is not None and db.bind.dialect.name == "postgresql":
+                match_stmt = match_stmt.with_for_update(key_share=True)
+
+            candidates = list(db.execute(match_stmt.limit(2)).scalars().all())
+            if len(candidates) > 1:
+                reconciliation_reason = "ambiguous_open_invoices"
+                logger.warning(
+                    "Ambiguous ForApp SMS auto-match skipped: %d open invoices match %s Rials (sms_id=%s)",
+                    len(candidates),
+                    parsed_rials,
+                    sms_row.id,
+                )
+            elif len(candidates) == 1:
+                candidate = candidates[0]
+                if resolve_invoice_rials(candidate) == parsed_rials:
+                    if transition_open_invoice(
+                        db, candidate.id, InvoiceStatus.PAID, paid_at=now_utc(),
+                        payment_method=PaymentMethod.SMS_AUTO.value, matched_sms_id=sms_row.id,
+                    ):
+                        sms_row.matched_invoice_id = candidate.id
+                        matched_invoice = candidate
 
     try:
         db.commit()
@@ -920,6 +953,8 @@ def process_forapp_webhook(
         "sms_id": str(sms_row.id),
         "transaction_type": sms_row.transaction_type,
         "parsed_amount_toman": sms_row.parsed_amount_toman,
+        "needs_reconciliation": bool(reconciliation_reason),
+        "reconciliation_reason": reconciliation_reason,
     }
 
 

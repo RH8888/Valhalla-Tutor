@@ -384,3 +384,79 @@ def test_postgres_migration_preserves_existing_zibal_receipts(postgres_database)
         pending = db.get(ZibalPaymentAttempt, 701)
         assert (settled.invoice_id, settled.outcome, settled.ref_number) == (settled_id, "settled", "legacy-receipt")
         assert pending.invoice_id == pending_id and pending.outcome is None
+
+
+def test_delayed_and_concurrent_unidentified_forapp_sms_never_double_settles(
+    postgres, notifications, monkeypatch,
+):
+    from datetime import datetime, timezone
+
+    with Session(postgres) as db:
+        inv_a = issue_invoice(db, provider="forapp")
+        inv_a_id, amount, base_amt, offset = (
+            inv_a.id, inv_a.payable_amount, inv_a.base_amount, inv_a.unique_offset,
+        )
+        stu_b = create_student(
+            db, username=f"billing_b_{uuid4().hex}", full_name="Second Student", password="SyntheticPass#123",
+        )
+
+    current_time = [datetime(2026, 12, 10, 8, 0, 0, tzinfo=timezone.utc)]
+    monkeypatch.setattr(billing, "now_utc", lambda: current_time[0])
+
+    barrier = Barrier(2, timeout=10)
+
+    def send_unidentified(_idx):
+        with Session(postgres) as db:
+            barrier.wait()
+            return billing.process_forapp_webhook(
+                db,
+                external_id=None,
+                sender="SyntheticBank",
+                bank_name=None,
+                raw_text=f"واریز:{amount:,}",
+                reported_amount=amount,
+                is_deposit_hint=True,
+                received_at_raw=None,
+                received_at_ms=None,
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(send_unidentified, (1, 2)))
+
+    assert sorted(r["status"] for r in results) == ["duplicate", "ok"]
+    assert all(r["matched"] is False and r["reconciliation_reason"] == "missing_transaction_identity" for r in results)
+    sms_id = results[0]["sms_id"]
+
+    with Session(postgres) as db:
+        billing.link_sms_to_invoice(db, sms_id=billing.uuid.UUID(sms_id), invoice_id=inv_a_id)
+        inv_b = Invoice(
+            student_id=stu_b.id,
+            title="Reused Amount Invoice",
+            base_amount=base_amt,
+            unique_offset=offset,
+            payable_amount=amount,
+            start_date=billing.today_local(),
+            due_date=billing.today_local() + timedelta(days=14),
+            status=InvoiceStatus.PENDING.value,
+        )
+        db.add(inv_b)
+        db.commit()
+        inv_b_id = inv_b.id
+
+    current_time[0] += timedelta(hours=4)
+    with Session(postgres) as db:
+        delayed = billing.process_forapp_webhook(
+            db,
+            external_id=None,
+            sender="SyntheticBank",
+            bank_name=None,
+            raw_text=f"واریز:{amount:,}",
+            reported_amount=amount,
+            is_deposit_hint=True,
+            received_at_raw=None,
+            received_at_ms=None,
+        )
+        assert delayed["status"] == "duplicate"
+        assert delayed["matched_invoice_id"] == str(inv_a_id)
+        assert db.get(Invoice, inv_b_id).status == InvoiceStatus.PENDING.value
+    assert notifications == ([inv_a_id], [inv_a_id])

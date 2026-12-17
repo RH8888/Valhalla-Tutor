@@ -162,17 +162,22 @@ async def receive_forapp_sms_webhook(
             detail="SMS body or amount is required",
         )
 
-    external_id = (
-        payload.get("id")
-        or request.headers.get("Idempotency-Key")
-        or request.headers.get("X-Idempotency-Key")
+    raw_ext_candidates = (
+        payload.get("id"),
+        request.headers.get("Idempotency-Key"),
+        request.headers.get("X-Idempotency-Key"),
     )
+    external_id: Optional[str] = None
+    for candidate in raw_ext_candidates:
+        if candidate is not None and str(candidate).strip():
+            external_id = str(candidate).strip()
+            break
     is_test = bool(_coerce_bool(payload.get("test"), default=False))
     is_deposit_hint = _coerce_bool(payload.get("is_deposit"), default=None)
 
     result = process_forapp_webhook(
         db,
-        external_id=str(external_id) if external_id is not None else None,
+        external_id=external_id,
         sender=str(payload.get("sender")) if payload.get("sender") is not None else None,
         bank_name=str(payload.get("bank")) if payload.get("bank") is not None else None,
         raw_text=sms_body,
