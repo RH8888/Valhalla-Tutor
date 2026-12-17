@@ -149,6 +149,9 @@
             if (sendBtn) sendBtn.disabled = true;
             renderMessages();
 
+            var controller = typeof AbortController === "function" ? new AbortController() : null;
+            var timeoutId = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+
             fetch("/api/support-chat", {
                 method: "POST",
                 headers: {
@@ -156,6 +159,7 @@
                     "Accept": "application/json",
                     "X-CSRF-Token": csrfToken,
                 },
+                signal: controller ? controller.signal : undefined,
                 body: JSON.stringify({
                     message: text,
                     history: historyBefore.slice(-6),
@@ -178,9 +182,14 @@
                     writeHistory(latest);
                 })
                 .catch(function (err) {
+                    if (err && err.name === "AbortError") {
+                        setError(t("js_ai_error"));
+                        return;
+                    }
                     setError((err && err.message) || t("js_ai_error"));
                 })
                 .finally(function () {
+                    if (timeoutId) clearTimeout(timeoutId);
                     loading = false;
                     if (sendBtn) sendBtn.disabled = false;
                     renderMessages();

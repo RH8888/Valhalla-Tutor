@@ -113,6 +113,21 @@ html[data-theme="dark"] .vt-ai-panel-header {
     background: rgba(148, 163, 184, 0.16);
 }
 
+.vt-ai-disclosure {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.7rem;
+    line-height: 1.45;
+    color: #475569;
+    background: rgba(241, 245, 249, 0.9);
+    border-bottom: 1px solid var(--lg-border-crisp, rgba(15, 23, 42, 0.08));
+}
+
+html[data-theme="dark"] .vt-ai-disclosure {
+    color: #cbd5e1;
+    background: rgba(30, 41, 59, 0.85);
+    border-bottom-color: var(--border-subtle, #334155);
+}
+
 .vt-ai-messages {
     flex: 1 1 auto;
     overflow-y: auto;

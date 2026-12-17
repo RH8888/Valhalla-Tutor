@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import logging
 import secrets
 from typing import Any, Generator, List
 
@@ -12,17 +13,23 @@ from app.core.i18n import get_locale_from_request, translate
 from app.core.rate_limit import (
     get_client_ip,
     support_chat_daily_limiter,
+    support_chat_global_daily_limiter,
     support_chat_minute_limiter,
 )
 from app.services.ai_support_service import (
+    AiSupportBusyError,
     AiSupportDisabledError,
     AiSupportProviderError,
     AiSupportValidationError,
+    acquire_ai_support_slot,
     generate_support_reply,
     load_runtime_ai_support_config,
     normalize_support_user_role,
+    sanitize_chat_payload,
 )
 from app.services.auth_service import get_user_and_session_by_token
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/support-chat",
@@ -121,6 +128,11 @@ def post_support_chat(
 
         user_key = f"user:{user.id}"
         verified_role = normalize_support_user_role(getattr(user, "role", None))
+        if verified_role not in ("STUDENT", "TUTOR"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=translate("Access denied", locale=locale),
+            )
         runtime_config = load_runtime_ai_support_config(db)
 
     if runtime_config.mode == "disabled":
@@ -133,13 +145,15 @@ def post_support_chat(
     limit_keys = [user_key, f"ip:{client_ip}"]
     _check_rate_limit(support_chat_minute_limiter, limit_keys, locale=locale)
     _check_rate_limit(support_chat_daily_limiter, limit_keys, locale=locale)
+    _check_rate_limit(support_chat_global_daily_limiter, ["global"], locale=locale)
 
     try:
-        # Call generate_support_reply AFTER checking disabled status; check keys before recording quota if unconfigured
-        raw_message = str(data.get("message") or "")
+        raw_message = data.get("message")
+        if raw_message is not None and not isinstance(raw_message, str):
+            raise AiSupportValidationError("Please check your input and try again.")
         raw_history = data.get("history") if isinstance(data.get("history"), list) else []
 
-        # Validate credentials presence before charging rate limit
+        # Validate credentials presence and payload bounds before charging rate limits
         if runtime_config.mode == "gemini_only" and not runtime_config.gemini_api_key:
             raise AiSupportDisabledError("Gemini API Key is missing.")
         if runtime_config.mode == "groq_only" and not runtime_config.groq_api_key:
@@ -149,16 +163,24 @@ def post_support_chat(
         ):
             raise AiSupportDisabledError("No AI provider API key is configured.")
 
+        sanitize_chat_payload(
+            raw_message,
+            raw_history,
+            extra_secrets=(runtime_config.gemini_api_key, runtime_config.groq_api_key),
+        )
+
         for k in limit_keys:
             support_chat_minute_limiter.record_attempt(k)
             support_chat_daily_limiter.record_attempt(k)
+        support_chat_global_daily_limiter.record_attempt("global")
 
-        result = generate_support_reply(
-            config=runtime_config,
-            message=raw_message,
-            history=raw_history,
-            user_role=verified_role,
-        )
+        with acquire_ai_support_slot():
+            result = generate_support_reply(
+                config=runtime_config,
+                message=raw_message or "",
+                history=raw_history,
+                user_role=verified_role,
+            )
         return JSONResponse(status_code=200, content={"status": "ok", **result})
     except AiSupportDisabledError:
         return JSONResponse(
@@ -170,7 +192,19 @@ def post_support_chat(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={"detail": translate(str(exc), locale=locale)},
         )
+    except AiSupportBusyError:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": translate("ai_support_provider_err", locale=locale)},
+            headers={"Retry-After": "5"},
+        )
     except AiSupportProviderError:
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            content={"detail": translate("ai_support_provider_err", locale=locale)},
+        )
+    except Exception as exc:
+        logger.error("Unexpected AI support error (%s)", type(exc).__name__)
         return JSONResponse(
             status_code=status.HTTP_502_BAD_GATEWAY,
             content={"detail": translate("ai_support_provider_err", locale=locale)},

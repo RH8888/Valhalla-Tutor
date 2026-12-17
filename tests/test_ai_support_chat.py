@@ -14,12 +14,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import SESSION_COOKIE_NAME
 from app.core.i18n import LOCALE_COOKIE_NAME
-from app.core.rate_limit import support_chat_daily_limiter, support_chat_minute_limiter
+from app.core.rate_limit import (
+    support_chat_daily_limiter,
+    support_chat_global_daily_limiter,
+    support_chat_minute_limiter,
+)
 from app.main import app
 from app.models.settings import AiSupportSettings
 from app.services.ai_support_service import (
     DEFAULT_SYSTEM_PROMPT,
     load_runtime_ai_support_config,
+    reset_provider_circuit_breakers,
     update_ai_support_settings,
 )
 
@@ -28,9 +33,13 @@ from app.services.ai_support_service import (
 def _reset_support_rate_limiters():
     support_chat_minute_limiter.reset()
     support_chat_daily_limiter.reset()
+    support_chat_global_daily_limiter.reset()
+    reset_provider_circuit_breakers()
     yield
     support_chat_minute_limiter.reset()
     support_chat_daily_limiter.reset()
+    support_chat_global_daily_limiter.reset()
+    reset_provider_circuit_breakers()
 
 
 def test_alembic_upgrade_creates_ai_support_settings_table(tmp_path: Path):
@@ -643,3 +652,306 @@ def test_role_scoped_system_prompt_for_student_tutor_and_guest(
     cfg = load_runtime_ai_support_config(db_session)
     generate_support_reply(cfg, "چطور وارد شوم؟", user_role="GUEST")
     assert "مهمان / واردنشده (GUEST)" in captured_system_prompts[-1]
+
+
+def test_outbound_privacy_redaction_and_payload_minimization(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    monkeypatch,
+):
+    from app.services.ai_support_service import MAX_HISTORY_TOTAL_CHARS
+
+    update_ai_support_settings(
+        db_session,
+        mode="groq_only",
+        groq_api_key="custom-nonprefix-groq-secret-9988",
+        system_prompt="Admin note: DB=postgresql://admin:superpass@10.0.0.5/prod email=admin@valhalla.ir",
+    )
+
+    captured = []
+    real_client = httpx.Client
+
+    def _mock_factory(*args, **kwargs):
+        def _handler(request: httpx.Request) -> httpx.Response:
+            captured.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Sanitized OK"}}]})
+
+        kwargs["transport"] = httpx.MockTransport(_handler)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _mock_factory)
+
+    stu_tok, stu_sess = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, stu_tok)
+
+    # Oversized message (> 4000) and oversized history (> 50) return 400 without consuming rate limit
+    too_long = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "a" * 4001},
+    )
+    assert too_long.status_code == 400
+
+    too_many_turns = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "hi", "history": [{"role": "user", "content": "x"}] * 51},
+    )
+    assert too_many_turns.status_code == 400
+
+    # Valid message & history containing sensitive PII/secrets + normal academic numbers (score 7250, rank 1200)
+    res = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={
+            "message": (
+                "My score is 7250 and rank 1200. "
+                "Email: student@example.com phone 09123456789 "
+                "card 6037-9975-1234-5678 iban IR820540102680020817909002 "
+                "password=MySecretPass123 Bearer abcdefghijklmnop "
+                "key custom-nonprefix-groq-secret-9988 AIzaLeakCheck9999"
+            ),
+            "history": [
+                {
+                    "role": "user",
+                    "content": ("old_turn " + ("x" * 600)) + " phone +989121112233",
+                }
+                for _ in range(6)
+            ],
+        },
+    )
+    assert res.status_code == 200
+    payload = captured[-1]
+    sys_content = payload["messages"][0]["content"]
+    user_content = payload["messages"][-1]["content"]
+    history_turns = payload["messages"][1:-1]
+
+    # Sensitive values redacted in system prompt, history, and user message
+    for forbidden in (
+        "superpass",
+        "admin@valhalla.ir",
+        "student@example.com",
+        "09123456789",
+        "+989121112233",
+        "6037-9975-1234-5678",
+        "IR820540102680020817909002",
+        "MySecretPass123",
+        "abcdefghijklmnop",
+        "custom-nonprefix-groq-secret-9988",
+        "AIzaLeakCheck9999",
+    ):
+        assert forbidden not in sys_content
+        assert forbidden not in user_content
+        assert all(forbidden not in turn["content"] for turn in history_turns)
+
+    # Normal academic numbers preserved
+    assert "7250" in user_content
+    assert "1200" in user_content
+
+    # Total history characters strictly capped within MAX_HISTORY_TOTAL_CHARS
+    assert sum(len(t["content"]) for t in history_turns) <= MAX_HISTORY_TOTAL_CHARS
+
+
+def test_support_chat_auth_csrf_and_key_protection(
+    client: TestClient,
+    db_session: Session,
+    student_user,
+    student_session,
+    monkeypatch,
+):
+    update_ai_support_settings(
+        db_session,
+        mode="gemini_with_groq_fallback",
+        gemini_api_key="AIzaAuthCheckKey123",
+        groq_api_key="gsk_AuthFallbackKey456",
+    )
+
+    # Missing CSRF -> 403
+    stu_tok, stu_sess = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, stu_tok)
+    no_csrf = client.post("/api/support-chat", json={"message": "Hello"})
+    assert no_csrf.status_code == 403
+
+    # Inactive user -> 401
+    student_user.is_active = False
+    db_session.commit()
+    inactive_resp = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Hello"},
+    )
+    assert inactive_resp.status_code == 401
+    student_user.is_active = True
+    db_session.commit()
+
+    # Student cannot POST tutor AI settings -> 403
+    stu_post_settings = client.post(
+        "/tutor/settings/ai-support",
+        data={"csrf_token": stu_sess.csrf_token, "mode": "disabled"},
+    )
+    assert stu_post_settings.status_code == 403
+
+    # Verify httpx.Client created with explicit Timeout and follow_redirects=False
+    client_init_kwargs = []
+    real_client = httpx.Client
+
+    def _inspect_client(*args, **kwargs):
+        client_init_kwargs.append(dict(kwargs))
+        kwargs["transport"] = httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Safe reply"}]}}]})
+        )
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _inspect_client)
+    ok = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Where is my plan?"},
+    )
+    assert ok.status_code == 200
+    assert client_init_kwargs[-1]["follow_redirects"] is False
+    assert isinstance(client_init_kwargs[-1]["timeout"], httpx.Timeout)
+    assert "AIzaAuthCheckKey123" not in ok.text
+    assert "gsk_AuthFallbackKey456" not in ok.text
+
+    # Corrupted primary key ciphertext fails safely without 500 and still uses healthy fallback
+    rec = db_session.query(AiSupportSettings).filter(AiSupportSettings.id == 1).first()
+    rec.gemini_api_key_encrypted = "not-valid-fernet-ciphertext"
+    db_session.commit()
+
+    def _fallback_client(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"choices": [{"message": {"content": "Fallback alive"}}]})
+        )
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _fallback_client)
+    res_corrupt = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Still works?"},
+    )
+    assert res_corrupt.status_code == 200
+    assert res_corrupt.json()["provider"] == "groq"
+
+
+def test_external_ai_user_disclosure_rendered_en_and_fa(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    tutor_session,
+):
+    update_ai_support_settings(
+        db_session,
+        mode="gemini_only",
+        gemini_api_key="AIzaDisclosureRenderKey",
+    )
+
+    stu_tok, _ = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, stu_tok)
+
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
+    en_dash = client.get("/student/dashboard")
+    assert en_dash.status_code == 200
+    assert 'id="vt-ai-support-disclosure"' in en_dash.text
+    assert "external AI provider" in en_dash.text
+
+    client.cookies.set(LOCALE_COOKIE_NAME, "fa")
+    fa_dash = client.get("/student/dashboard")
+    assert fa_dash.status_code == 200
+    assert 'id="vt-ai-support-disclosure"' in fa_dash.text
+    assert "هوش مصنوعی خارجی" in fa_dash.text
+
+    tut_tok, _ = tutor_session
+    client.cookies.set(SESSION_COOKIE_NAME, tut_tok)
+    client.cookies.set(LOCALE_COOKIE_NAME, "en")
+    settings_page = client.get("/tutor/settings/ai-support")
+    assert settings_page.status_code == 200
+    assert "External AI Privacy &amp; Data Scope" in settings_page.text
+
+
+def test_global_quota_concurrency_saturation_and_circuit_breaker_isolation(
+    client: TestClient,
+    db_session: Session,
+    student_session,
+    monkeypatch,
+):
+    from app.services import ai_support_service
+
+    update_ai_support_settings(
+        db_session,
+        mode="gemini_with_groq_fallback",
+        gemini_api_key="AIzaCircuitGem",
+        groq_api_key="gsk_CircuitGroq",
+    )
+
+    stu_tok, stu_sess = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, stu_tok)
+
+    # 1. Concurrency saturation returns 503 Retry-After while core app endpoints remain 200
+    sems = ai_support_service._ai_concurrency_semaphore
+    acquired = 0
+    while sems.acquire(blocking=False):
+        acquired += 1
+    try:
+        busy = client.post(
+            "/api/support-chat",
+            headers={"X-CSRF-Token": stu_sess.csrf_token},
+            json={"message": "Busy test"},
+        )
+        assert busy.status_code == 503
+        assert busy.headers.get("Retry-After") == "5"
+        assert client.get("/health").status_code == 200
+        assert client.get("/student/dashboard").status_code == 200
+    finally:
+        for _ in range(acquired):
+            sems.release()
+
+    # 2. Circuit breaker opens for Gemini after 3 consecutive failures, skipping Gemini on 4th call
+    observed_urls = []
+    real_client = httpx.Client
+
+    def _gem_down_groq_ok(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        observed_urls.append(url)
+        if "generativelanguage.googleapis.com" in url:
+            return httpx.Response(503, json={"error": "upstream unavailable"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Groq OK"}}]})
+
+    def _mock_factory(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(_gem_down_groq_ok)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.ai_support_service.httpx.Client", _mock_factory)
+
+    for i in range(3):
+        r = client.post(
+            "/api/support-chat",
+            headers={"X-CSRF-Token": stu_sess.csrf_token},
+            json={"message": f"Attempt {i}"},
+        )
+        assert r.status_code == 200
+        assert r.json()["provider"] == "groq"
+
+    observed_urls.clear()
+    r4 = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Attempt 4"},
+    )
+    assert r4.status_code == 200
+    assert r4.json()["provider"] == "groq"
+    assert r4.json()["fallback_used"] is True
+    assert all("api.groq.com" in u for u in observed_urls)
+
+    # 3. Global daily limit blocks with 429
+    for _ in range(support_chat_global_daily_limiter.max_requests):
+        support_chat_global_daily_limiter.record_attempt("global")
+    glob_blocked = client.post(
+        "/api/support-chat",
+        headers={"X-CSRF-Token": stu_sess.csrf_token},
+        json={"message": "Over global quota"},
+    )
+    assert glob_blocked.status_code == 429
+    assert "Retry-After" in glob_blocked.headers

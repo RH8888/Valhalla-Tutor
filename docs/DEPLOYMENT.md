@@ -218,7 +218,16 @@ docker compose exec web alembic history
 
 ---
 
-## 6. Pre-Launch Full Test Verification (Docker + PostgreSQL 16)
+## 6. AI Support Privacy & Reliability
+
+* **Data Minimization & Redaction**: When enabled in **Tutor → Settings → AI Support**, `/api/support-chat` transmits only the user's current support message (capped at 1,000 chars), up to 6 recent support-widget turns (500 chars/turn, 2,400 chars total), and role-scoped platform instructions. Common credentials, tokens, DB URLs, emails, Iranian phone numbers, IBANs, and card numbers are redacted before transmission. Student grades, private chat history, and internal DB records are never sent.
+* **Server-Side Secrets & Transport**: Gemini/Groq API keys are encrypted at rest with `SECRET_KEY`, never returned to browsers or logs, and sent over outbound `httpx` clients configured with `follow_redirects=False` and bounded timeouts (4s connect, 10s read).
+* **User Disclosure**: Both the floating support widget (`#vt-ai-support-disclosure`) and the tutor settings page display clear notices that messages are processed by an external AI provider.
+* **Quotas, Concurrency & Circuit Breaking**: Requests require an authenticated student/tutor session + CSRF token and are bounded by per-user/IP limits (5/min, 25/day), a global daily cap (500/day), 4 concurrent in-flight AI slots (HTTP 503 when saturated), and a per-provider circuit breaker (3 retryable failures -> 60s cooldown) so AI outages never disrupt core endpoints.
+
+---
+
+## 7. Pre-Launch Full Test Verification (Docker + PostgreSQL 16)
 
 Before going live on the Linux VPS, run the entire pytest suite (including all `TestClient` route tests and `test_postgres_integration.py` against real PostgreSQL 16):
 

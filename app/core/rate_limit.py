@@ -180,6 +180,12 @@ support_chat_daily_limiter = LoginRateLimiter(
     db_path=_DEFAULT_RATE_LIMIT_DB,
     namespace="support_chat_day",
 )
+support_chat_global_daily_limiter = LoginRateLimiter(
+    max_requests=500,
+    window_seconds=86400,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="support_chat_global_day",
+)
 
 
 def _clean_ip_str(raw: str) -> str:
