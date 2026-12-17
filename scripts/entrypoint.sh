@@ -79,8 +79,9 @@ if [ "${SKIP_SCHEMA_CHECK:-false}" != "true" ]; then
     "$PYTHON_BIN" -m app.cli check-schema
 fi
 
-# Set default web worker concurrency if unset
+# Set default web worker concurrency and explicit trusted proxy list for Uvicorn
 export WEB_CONCURRENCY="${WEB_CONCURRENCY:-1}"
+export FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-${TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8}}"
 
 # Hand over to the primary command (e.g. uvicorn)
 exec "$@"

@@ -155,12 +155,46 @@ class LoginRateLimiter:
         with self.lock:
             self.attempts.clear()
 
+    def clear_key(self, key: str) -> None:
+        """Clear rate limit entries for a single key within this namespace."""
+        if self.db_path:
+            with self.lock:
+                conn = self._connect()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute(
+                        "DELETE FROM rate_limit_attempts WHERE namespace = ? AND key = ?",
+                        (self.namespace, key),
+                    )
+                    conn.execute("COMMIT")
+                except Exception:
+                    conn.execute("ROLLBACK")
+                    raise
+                finally:
+                    conn.close()
+            return
+
+        with self.lock:
+            self.attempts.pop(key, None)
+
 
 login_limiter = LoginRateLimiter(
     max_requests=5,
     window_seconds=60,
     db_path=_DEFAULT_RATE_LIMIT_DB,
     namespace="login",
+)
+two_factor_challenge_limiter = LoginRateLimiter(
+    max_requests=5,
+    window_seconds=300,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="2fa_challenge",
+)
+two_factor_account_limiter = LoginRateLimiter(
+    max_requests=10,
+    window_seconds=900,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="2fa_account",
 )
 message_limiter = LoginRateLimiter(
     max_requests=30,
@@ -202,7 +236,7 @@ def _parse_trusted_proxies(trusted_proxies_str: str) -> tuple[ipaddress.IPv4Netw
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
     for item in trusted_proxies_str.split(","):
         item = item.strip()
-        if not item:
+        if not item or item == "*":
             continue
         try:
             networks.append(ipaddress.ip_network(item, strict=False))

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
+from app.core.rate_limit import two_factor_account_limiter
 from app.models.user import User
 
 TOTP_ISSUER = "Valhalla Tutor"
@@ -295,6 +296,7 @@ def reset_user_two_factor(db: Session, user: User) -> bool:
     user.totp_recovery_codes_hash = None
     db.commit()
     db.refresh(user)
+    two_factor_account_limiter.clear_key(f"user:{user.id}")
     return had_any
 
 
@@ -350,12 +352,12 @@ def create_pending_2fa_token(
     return f"{payload_b64}.{sig}"
 
 
-def verify_pending_2fa_token(
+def verify_pending_2fa_challenge(
     token: Optional[str],
     *,
     now: Optional[int] = None,
-) -> Optional[Tuple[uuid.UUID, bool]]:
-    """Verify pending-2FA token signature & expiry. Returns (user_id, remember_me) or None."""
+) -> Optional[Tuple[uuid.UUID, bool, str]]:
+    """Verify pending-2FA token signature & expiry. Returns (user_id, remember_me, challenge_nonce) or None."""
     if not token or "." not in token:
         return None
     try:
@@ -374,9 +376,25 @@ def verify_pending_2fa_token(
             return None
         uid = uuid.UUID(str(data.get("uid")))
         rem = bool(data.get("rem", True))
-        return uid, rem
+        nonce = data.get("nonce")
+        if not isinstance(nonce, str) or not nonce.strip():
+            return None
+        return uid, rem, nonce.strip()
     except Exception:
         return None
+
+
+def verify_pending_2fa_token(
+    token: Optional[str],
+    *,
+    now: Optional[int] = None,
+) -> Optional[Tuple[uuid.UUID, bool]]:
+    """Verify pending-2FA token signature & expiry. Returns (user_id, remember_me) or None."""
+    parsed = verify_pending_2fa_challenge(token, now=now)
+    if parsed is None:
+        return None
+    uid, rem, _ = parsed
+    return uid, rem
 
 
 def pop_flash_recovery_codes(request: Request) -> Tuple[List[str], bool]:

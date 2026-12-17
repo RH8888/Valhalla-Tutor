@@ -1,3 +1,5 @@
+import pytest
+
 from app.core.config import Settings
 
 
@@ -23,4 +25,22 @@ def test_settings_custom_database_url():
     assert settings.sync_database_url == (
         "postgresql+psycopg2://user:pass@localhost:5432/custom_db"
     )
+
+
+def test_production_settings_reject_wildcard_proxies(monkeypatch):
+    valid_kwargs = {
+        "ENVIRONMENT": "production",
+        "SECRET_KEY": "a" * 32,
+        "POSTGRES_PASSWORD": "StrongSyntheticDbPassword!123",
+        "TRUSTED_PROXIES": "127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8",
+    }
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    Settings(**valid_kwargs).validate_production_settings()
+
+    with pytest.raises(RuntimeError, match="TRUSTED_PROXIES"):
+        Settings(**{**valid_kwargs, "TRUSTED_PROXIES": "*"}).validate_production_settings()
+
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "127.0.0.1, *")
+    with pytest.raises(RuntimeError, match="FORWARDED_ALLOW_IPS"):
+        Settings(**valid_kwargs).validate_production_settings()
 

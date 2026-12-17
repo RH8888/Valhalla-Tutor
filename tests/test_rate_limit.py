@@ -1,5 +1,13 @@
+import asyncio
 from pathlib import Path
-from app.core.rate_limit import LoginRateLimiter
+import ipaddress
+
+from starlette.requests import Request
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+from app.core.config import settings
+from app.core.rate_limit import LoginRateLimiter, get_client_ip, is_trusted_proxy
+from app.main import _is_https_request
 
 
 def test_rate_limiter_allows_and_blocks():
@@ -59,4 +67,70 @@ def test_shared_sqlite_rate_limiter_across_worker_instances(tmp_path: Path):
     # Resetting clears shared state for this namespace
     worker1.reset()
     assert worker2.check_allowed(key)[0] is True
+
+
+def test_rate_limiter_clear_key(tmp_path: Path):
+    mem_limiter = LoginRateLimiter(max_requests=2, window_seconds=60)
+    mem_limiter.record_attempt("user:a")
+    mem_limiter.record_attempt("user:a")
+    mem_limiter.record_attempt("user:b")
+    assert mem_limiter.check_allowed("user:a")[0] is False
+    mem_limiter.clear_key("user:a")
+    assert mem_limiter.check_allowed("user:a")[0] is True
+    assert len(mem_limiter.attempts["user:b"]) == 1
+
+    db_file = str(tmp_path / "clear_key.sqlite3")
+    sql_limiter = LoginRateLimiter(max_requests=2, window_seconds=60, db_path=db_file, namespace="2fa")
+    sql_limiter.record_attempt("user:a")
+    sql_limiter.record_attempt("user:a")
+    sql_limiter.record_attempt("user:b")
+    assert sql_limiter.check_allowed("user:a")[0] is False
+    sql_limiter.clear_key("user:a")
+    assert sql_limiter.check_allowed("user:a")[0] is True
+    sql_limiter.record_attempt("user:b")
+    assert sql_limiter.check_allowed("user:b")[0] is False
+
+
+def test_explicit_trusted_proxy_headers_reject_spoofing_and_wildcard(monkeypatch):
+    def _run_through_uvicorn_proxy(peer_ip: str, xff: str, proto: str):
+        captured = {}
+
+        async def _probe(scope, receive, send):
+            req = Request(scope)
+            captured["ip"] = get_client_ip(req)
+            captured["scheme"] = scope.get("scheme")
+            captured["https"] = _is_https_request(req)
+
+        trusted_hosts = [item.strip() for item in settings.TRUSTED_PROXIES.split(",") if item.strip()]
+        mw = ProxyHeadersMiddleware(_probe, trusted_hosts=trusted_hosts)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/auth/2fa",
+            "scheme": "http",
+            "client": (peer_ip, 54321),
+            "headers": [
+                (b"host", b"valhalla.example.com"),
+                (b"x-forwarded-for", xff.encode("ascii")),
+                (b"x-forwarded-proto", proto.encode("ascii")),
+            ],
+        }
+        asyncio.run(mw(scope, None, None))
+        return captured
+
+    # Trusted Docker bridge proxy: leftmost spoofed XFF is ignored; rightmost real client wins
+    trusted_res = _run_through_uvicorn_proxy(
+        "172.18.0.1", "198.51.100.77, 203.0.113.50", "https"
+    )
+    assert trusted_res == {"ip": "203.0.113.50", "scheme": "https", "https": True}
+
+    # Untrusted peer: forwarded client IP and HTTPS proto headers are both ignored
+    untrusted_res = _run_through_uvicorn_proxy(
+        "198.51.100.99", "203.0.113.50", "https"
+    )
+    assert untrusted_res == {"ip": "198.51.100.99", "scheme": "http", "https": False}
+
+    # Wildcard '*' in TRUSTED_PROXIES is never honored by is_trusted_proxy
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "*")
+    assert is_trusted_proxy(ipaddress.ip_address("203.0.113.50")) is False
 

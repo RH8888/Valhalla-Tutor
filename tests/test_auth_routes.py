@@ -4,10 +4,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.rate_limit import login_limiter, two_factor_account_limiter, two_factor_challenge_limiter
 from app.core.security import hash_session_token
 from app.core.timezone import now_utc
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.two_factor_service import (
+    PENDING_2FA_COOKIE_NAME,
+    compute_totp_code,
+    confirm_two_factor_setup,
+    reset_user_two_factor,
+    start_two_factor_setup,
+)
 
 
 def test_get_login_page(client: TestClient):
@@ -276,5 +284,176 @@ def test_login_disabled_student_shows_disabled_message(
     )
     assert resp_wrong.status_code == 401
     assert "Invalid username/email or password" in resp_wrong.text
+
+
+def _enable_2fa_for_student(db_session: Session, student_user: User):
+    secret = start_two_factor_setup(db_session, student_user)
+    valid_code = compute_totp_code(secret)
+    recovery_codes = confirm_two_factor_setup(db_session, student_user, valid_code)
+    assert recovery_codes is not None
+    return secret, recovery_codes
+
+
+def test_two_factor_login_success_with_totp_and_recovery_code(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+):
+    secret, recovery_codes = _enable_2fa_for_student(db_session, student_user)
+
+    # 1. Login yields pending 2FA challenge cookie
+    login_resp = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert login_resp.status_code == 303
+    assert login_resp.headers["location"] == "/auth/2fa"
+    pending_token = login_resp.cookies.get(PENDING_2FA_COOKIE_NAME)
+    assert pending_token
+
+    # 2. Valid TOTP code completes login, issues session, and clears pending cookie
+    totp_code = compute_totp_code(secret)
+    verify_resp = client.post(
+        "/auth/2fa",
+        data={"code": totp_code},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_token},
+        follow_redirects=False,
+    )
+    assert verify_resp.status_code == 303
+    assert verify_resp.headers["location"] == "/student/dashboard"
+    assert SESSION_COOKIE_NAME in verify_resp.cookies
+    assert "max-age=0" in verify_resp.headers.get("set-cookie", "").lower()
+
+    # 3. Recovery code also works cleanly after fresh login
+    login_resp2 = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    pending_token2 = login_resp2.cookies.get(PENDING_2FA_COOKIE_NAME)
+    assert pending_token2
+    rec_resp = client.post(
+        "/auth/2fa",
+        data={"code": recovery_codes[0]},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_token2},
+        headers={"Accept": "application/json"},
+    )
+    assert rec_resp.status_code == 200
+    assert rec_resp.json()["ok"] is True
+    assert SESSION_COOKIE_NAME in rec_resp.cookies
+
+
+def test_two_factor_challenge_throttling_ignores_ip_rotation(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    monkeypatch,
+):
+    secret, _ = _enable_2fa_for_student(db_session, student_user)
+    login_resp = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    pending_token = login_resp.cookies.get(PENDING_2FA_COOKIE_NAME)
+    assert pending_token
+
+    # Even if attacker rotates client IP per request, challenge-bound limit stops at 5 failures
+    ip_idx = 0
+
+    def _rotating_ip(_request):
+        nonlocal ip_idx
+        ip_idx += 1
+        return f"198.51.100.{ip_idx}"
+
+    monkeypatch.setattr("app.routers.auth.get_client_ip", _rotating_ip)
+
+    for attempt in range(5):
+        resp = client.post(
+            "/auth/2fa",
+            data={"code": "000000"},
+            cookies={PENDING_2FA_COOKIE_NAME: pending_token, "valhalla_locale": "en"},
+            headers={"Accept": "application/json"},
+        )
+        assert resp.status_code == 401
+
+    # 6th attempt returns 429 and clears the exhausted pending challenge cookie
+    blocked = client.post(
+        "/auth/2fa",
+        data={"code": compute_totp_code(secret)},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_token, "valhalla_locale": "en"},
+        headers={"Accept": "application/json"},
+    )
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+    set_cookie_hdr = blocked.headers.get("set-cookie", "").lower()
+    assert f"{PENDING_2FA_COOKIE_NAME}=" in set_cookie_hdr and "max-age=0" in set_cookie_hdr
+
+
+def test_two_factor_account_throttling_and_admin_recovery_reset(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    monkeypatch,
+):
+    secret, _ = _enable_2fa_for_student(db_session, student_user)
+
+    ip_idx = 0
+
+    def _rotating_ip(_request):
+        nonlocal ip_idx
+        ip_idx += 1
+        return f"203.0.113.{ip_idx}"
+
+    monkeypatch.setattr("app.routers.auth.get_client_ip", _rotating_ip)
+
+    # Spend 5 failed attempts on first challenge, 5 on a fresh second challenge -> 10 account failures
+    for _batch in range(2):
+        login_resp = client.post(
+            "/auth/login",
+            data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+            follow_redirects=False,
+        )
+        pending_token = login_resp.cookies.get(PENDING_2FA_COOKIE_NAME)
+        assert pending_token
+        for _ in range(5):
+            resp = client.post(
+                "/auth/2fa",
+                data={"code": "000000"},
+                cookies={PENDING_2FA_COOKIE_NAME: pending_token, "valhalla_locale": "en"},
+                headers={"Accept": "application/json"},
+            )
+            assert resp.status_code == 401
+
+    # A 3rd fresh challenge is now throttled at the account level (11th attempt -> 429)
+    login_resp3 = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    pending_token3 = login_resp3.cookies.get(PENDING_2FA_COOKIE_NAME)
+    assert pending_token3
+    blocked = client.post(
+        "/auth/2fa",
+        data={"code": compute_totp_code(secret)},
+        cookies={PENDING_2FA_COOKIE_NAME: pending_token3, "valhalla_locale": "en"},
+        headers={"Accept": "application/json"},
+    )
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+    assert two_factor_account_limiter.check_allowed(f"user:{student_user.id}")[0] is False
+
+    # Admin/Tutor 2FA reset clears the account-bound throttle immediately and allows recovery login
+    reset_user_two_factor(db_session, student_user)
+    assert two_factor_account_limiter.check_allowed(f"user:{student_user.id}")[0] is True
+    recovery_login = client.post(
+        "/auth/login",
+        data={"identifier": student_user.username, "password": "StudentSecretPassword123!"},
+        follow_redirects=False,
+    )
+    assert recovery_login.status_code == 303
+    assert recovery_login.headers["location"] == "/student/dashboard"
+    assert SESSION_COOKIE_NAME in recovery_login.cookies
 
 

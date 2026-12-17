@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import get_db
-from app.core.rate_limit import login_limiter
+from app.core.rate_limit import (
+    login_limiter,
+    two_factor_account_limiter,
+    two_factor_challenge_limiter,
+)
 from app.main import app
 from app.models.base import Base
 from app.models.user import User, UserRole
@@ -48,9 +52,13 @@ def setup_test_db() -> Generator[None, None, None]:
     """Create all tables before each test and drop them after."""
     Base.metadata.create_all(bind=engine_test)
     login_limiter.reset()
+    two_factor_challenge_limiter.reset()
+    two_factor_account_limiter.reset()
     yield
     Base.metadata.drop_all(bind=engine_test)
     login_limiter.reset()
+    two_factor_challenge_limiter.reset()
+    two_factor_account_limiter.reset()
 
 
 @pytest.fixture

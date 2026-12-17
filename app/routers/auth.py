@@ -12,7 +12,13 @@ from app.core.dependencies import (
     verify_csrf_token,
 )
 from app.core.i18n import get_locale_from_request, translate
-from app.core.rate_limit import enforce_login_rate_limit, get_client_ip, login_limiter
+from app.core.rate_limit import (
+    enforce_login_rate_limit,
+    get_client_ip,
+    login_limiter,
+    two_factor_account_limiter,
+    two_factor_challenge_limiter,
+)
 from app.core.security import MAX_LOGIN_LIFETIME
 from app.core.templates import templates
 from app.models.user import User, UserRole
@@ -27,6 +33,7 @@ from app.services.two_factor_service import (
     PENDING_2FA_COOKIE_NAME,
     PENDING_2FA_TTL_SECONDS,
     create_pending_2fa_token,
+    verify_pending_2fa_challenge,
     verify_pending_2fa_token,
     verify_user_two_factor_code,
 )
@@ -253,7 +260,7 @@ def post_two_factor_challenge(
     wants_json = "application/json" in (request.headers.get("accept") or "").lower()
     locale = get_locale_from_request(request)
     client_ip = get_client_ip(request)
-    pending = verify_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE_NAME))
+    pending = verify_pending_2fa_challenge(request.cookies.get(PENDING_2FA_COOKIE_NAME))
     if not pending:
         if wants_json:
             resp: Response = JSONResponse(
@@ -269,7 +276,7 @@ def post_two_factor_challenge(
         resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
         return resp
 
-    user_id, remember_me = pending
+    user_id, remember_me, challenge_nonce = pending
     user = db.query(User).filter(User.id == user_id, User.is_active.is_(True), User.totp_enabled.is_(True)).first()
     if not user:
         if wants_json:
@@ -286,26 +293,44 @@ def post_two_factor_challenge(
         resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
         return resp
 
-    allowed, retry_after = login_limiter.check_allowed(client_ip)
-    if not allowed:
+    account_key = f"user:{user.id}"
+    challenge_key = f"challenge:{user.id}:{challenge_nonce}"
+    ip_allowed, ip_retry = login_limiter.check_allowed(client_ip)
+    acct_allowed, acct_retry = two_factor_account_limiter.check_allowed(account_key)
+    chal_allowed, chal_retry = two_factor_challenge_limiter.check_allowed(challenge_key)
+    if not (ip_allowed and acct_allowed and chal_allowed):
+        retry_after = max(
+            ip_retry if not ip_allowed else 0,
+            acct_retry if not acct_allowed else 0,
+            chal_retry if not chal_allowed else 0,
+        )
         msg = f"Too many failed login attempts. Please try again in {retry_after} seconds."
+        headers = {"Retry-After": str(retry_after)}
         if wants_json:
-            return JSONResponse(
+            resp = JSONResponse(
                 {"ok": False, "error": translate(msg, locale=locale)},
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers=headers,
             )
-        return templates.TemplateResponse(
-            request=request,
-            name="auth/two_factor.html",
-            context={
-                "error": msg,
-                "username": user.username,
-            },
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
+        else:
+            resp = templates.TemplateResponse(
+                request=request,
+                name="auth/two_factor.html",
+                context={
+                    "error": msg,
+                    "username": user.username,
+                },
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers=headers,
+            )
+        if not chal_allowed:
+            resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
+        return resp
 
     if not verify_user_two_factor_code(db, user, code):
         login_limiter.record_attempt(client_ip)
+        two_factor_account_limiter.record_attempt(account_key)
+        two_factor_challenge_limiter.record_attempt(challenge_key)
         err_msg = "Invalid verification code. Please try again."
         if wants_json:
             return JSONResponse(
@@ -322,6 +347,8 @@ def post_two_factor_challenge(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
+    two_factor_challenge_limiter.clear_key(challenge_key)
+    two_factor_account_limiter.clear_key(account_key)
     redirect_resp = _issue_login_session_response(request, db, user, remember_me)
     redirect_resp.delete_cookie(key=PENDING_2FA_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=True)
     if wants_json:

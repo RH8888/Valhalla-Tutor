@@ -669,7 +669,7 @@ async def add_security_headers(request: Request, call_next):
 
     # HSTS: Only when HTTPS is guaranteed in production deployment
     is_production = settings.ENVIRONMENT.lower() == "production"
-    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    is_https = _is_https_request(request)
     if is_production and is_https and "Strict-Transport-Security" not in response.headers:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 

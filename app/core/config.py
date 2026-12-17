@@ -1,4 +1,5 @@
 from functools import lru_cache
+import os
 from typing import Optional
 from urllib.parse import urlparse
 from pydantic import computed_field
@@ -116,6 +117,16 @@ class Settings(BaseSettings):
             ):
                 raise RuntimeError(
                     "Refusing to start in production with default or empty POSTGRES_PASSWORD."
+                )
+
+        for proxy_var_name, proxy_raw in (
+            ("TRUSTED_PROXIES", self.TRUSTED_PROXIES),
+            ("FORWARDED_ALLOW_IPS", os.getenv("FORWARDED_ALLOW_IPS", "")),
+        ):
+            entries = [item.strip() for item in (proxy_raw or "").split(",") if item.strip()]
+            if "*" in entries:
+                raise RuntimeError(
+                    f"Refusing to start in production with wildcard '*' in {proxy_var_name}."
                 )
 
 
