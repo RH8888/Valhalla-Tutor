@@ -36,6 +36,19 @@ def test_root_browser_landing_page():
         assert "Valhalla Education" in response.text
 
 
+def test_landing_page_language_switch(client):
+    headers = {"Accept": "text/html"}
+    for locale, direction, other in (("fa", "rtl", "en"), ("en", "ltr", "fa")):
+        response = client.get(f"/set-language?lang={locale}&redirect_url=/", headers=headers)
+        assert response.status_code == 200
+        assert f'lang="{locale}" dir="{direction}"' in response.text
+        assert f'data-lang-switch="{other}"' in response.text
+        assert 'href="/auth/login"' in response.text
+        assert 'id="modules"' in response.text
+        assert 'id="workflow"' in response.text
+        assert "Cookie" in response.headers["Vary"]
+
+
 def test_readiness_healthy():
     with patch("app.routers.health.check_db_connectivity", return_value=(True, None)):
         with TestClient(app) as client:
