@@ -205,6 +205,9 @@
                   {% for i in range(60) %}
                   <path d="M150 4v{{ 10 if i % 5 == 0 else 5 }}" transform="rotate({{ i * 6 }} 150 150)"/>
                   {% endfor %}
+                  <g class="dial-strips">
+                    {% for day in range(7) %}<path/>{% endfor %}
+                  </g>
                   <g transform="rotate(-90 150 150)">
                     <circle cx="150" cy="150" r="120"/>
                     <circle cx="150" cy="150" r="98"/>
@@ -244,7 +247,7 @@
                   </defs>
                   <path class="score-grid" d="M0 25H480M0 75H480M0 125H480M0 175H480"/>
                   <path class="score-area" fill="url(#tint)" d="M60 160C110 160 130 91 180 91S250 139 300 139S370 22 420 22V205H60Z"/>
-                  <path class="score-line" pathLength="1" d="M0 180L60 160C110 160 130 91 180 91S250 139 300 139S370 22 420 22"/>
+                  <path class="score-line" d="M60 160C110 160 130 91 180 91S250 139 300 139S370 22 420 22"/>
                   {% for y in [160, 91, 139, 22] %}
                   <circle cx="{{ 60 + loop.index0 * 120 }}" cy="{{ y }}" r="5"/>
                   {% endfor %}
@@ -270,7 +273,14 @@
 
     <section id="modules" class="resources" aria-labelledby="features-title">
       <div class="wrap resource-layout">
-        <h2 id="features-title">{{ 'ابزارهای مطالعه و ارتباط' if rtl else 'Study Tools & Communication' }}</h2>
+        <div>
+          <h2 id="features-title">{{ 'ابزارهای مطالعه و ارتباط' if rtl else 'Study Tools & Communication' }}</h2>
+          <svg class="resource-drawing" viewBox="0 0 440 120" aria-hidden="true">
+            {% for i in range(41) %}
+            <path d="M{{ 10 + i * 10 }} 10v100"/>
+            {% endfor %}
+          </svg>
+        </div>
         <div class="resource-list">
           <details open>
             <summary>{{ 'کتاب و ویدیو' if rtl else 'Books & Video Lessons' }}</summary>
@@ -300,14 +310,10 @@
     {% endif %}
 
     <section class="closing" aria-labelledby="closing-title">
-      <svg viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true" class="closing-lines">
-        {% for line in range(28) %}
-        <path d="M0 {{ line*8+50 }} Q365 {{ 430-line*6 }} 720 220 Q1075 {{ 430-line*6 }} 1440 {{ line*8+50 }}"/>
-        {% endfor %}
-      </svg>
       <div class="wrap closing-inner">
         <h2 id="closing-title">{{ 'برنامهٔ خودتان را ببینید' if rtl else 'Open Your Study Plan' }}</h2>
         <a href="/auth/login" class="btn">{{ 'ورود به وال‌هالا' if rtl else 'Sign In to Valhalla' }} {{ arrow() }}</a>
+        <canvas class="closing-book" width="640" height="320" aria-hidden="true" hidden></canvas>
       </div>
     </section>
   </main>

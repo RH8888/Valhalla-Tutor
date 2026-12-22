@@ -20,6 +20,9 @@
     <span>{{ 'نمونه · هفتهٔ اول' if rtl else 'Sample · Week 1' }}</span>
   </header>
   <div class="days" role="group" aria-label="{{ 'انتخاب روز' if rtl else 'Choose a day' }}">
+    <svg class="page-grid" aria-hidden="true" viewBox="0 0 700 100" preserveAspectRatio="none">
+      {% for day in days %}<path/>{% endfor %}
+    </svg>
     {% for day in days %}
     <button disabled type="button" aria-pressed="{{ 'true' if loop.index == 3 else 'false' }}">
       <span class="weekday">{{ day }}</span>

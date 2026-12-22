@@ -224,9 +224,10 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   justify-items: center;
   font-size: clamp(.85rem, 1.2vw, 1.2rem);
   color: var(--muted);
-  opacity: clamp(0, 1 - var(--turn, 0) * 6, 1);
+  opacity: calc(1 - var(--week, 0));
+  transform: translateY(calc(-12px * var(--week, 0)));
 }
-.preview-week { opacity: clamp(0, var(--turn, 0) * 6 - 2.5, 1); white-space: nowrap; }
+.preview-week { opacity: var(--week, 0); transform: translateY(calc(12px * (1 - var(--week, 0)))); white-space: nowrap; }
 .orbit-value strong {
   font-size: clamp(3.8rem, 6.35vw, 7.5rem);
   font-weight: 570;
@@ -308,10 +309,10 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
   align-items: center;
   gap: clamp(2rem, 7vw, 8rem);
-  padding-block: clamp(3rem, 6vw, 7rem);
+  padding-block: clamp(2.5rem, 4.25vw, 5rem);
   border-bottom: 1px solid var(--line);
   scroll-margin-top: 38px;
-  min-height: min(81svh, 900px);
+
 }
 .chapter-copy p, .resource-list dd {
   margin-block-start: 1rem;
@@ -361,13 +362,28 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.app-frame .page-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  fill: var(--wash);
+  opacity: var(--paper, 0);
+}
 .days {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin-block: 1rem .5rem;
 }
 .days button {
+  position: relative;
+  opacity: var(--days, 1);
   min-height: 51px;
   padding: 3px 0;
   color: var(--muted);
@@ -376,6 +392,8 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   border-radius: 2px;
   font-size: clamp(.62rem, 1vw, .81rem);
 }
+.days:is(:hover, :focus-within) button { opacity: 1; }
+.days:is(:hover, :focus-within) .page-grid { opacity: 0; }
 .days button:hover { border-color: var(--ink); }
 .days button b { display: block; font-size: 1rem; line-height: 1.3; }
 .days button[aria-pressed=true] { color: var(--canvas); background: var(--ink); border-color: var(--ink); }
@@ -437,6 +455,9 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
 .log-panel { border: 0; background: none; padding-block: 0; }
 .clock-demo { position: relative; width: min(84%, 390px); margin: 1rem auto; }
 .dial { width: 100%; height: auto; stroke: var(--muted); }
+.dial-strips { stroke-width: 10; stroke: var(--ink); }
+.dial-strips path:nth-child(even) { stroke: var(--logged); }
+.dial > path, .dial > g:last-child, .clock-reading { opacity: var(--dial, 1); }
 .dial circle { stroke: var(--wash); stroke-width: 12; }
 .dial .planned { stroke: var(--ink); }
 .dial .logged { stroke: var(--logged); }
@@ -477,7 +498,7 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
 }
 [dir=rtl] .score-plot { transform: scaleX(-1); }
 .score-grid { stroke: var(--line); }
-.score-line { stroke: currentColor; stroke-width: 2.5; stroke-dasharray: 1; }
+.score-line { stroke: currentColor; stroke-width: 2.5; }
 .score-plot circle { fill: currentColor; }
 .score-cursor { stroke: currentColor; transition: transform .55s var(--ease); }
 .score-cursor circle { fill-opacity: .18; }
@@ -503,6 +524,20 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   align-items: start;
   gap: clamp(2rem, 7vw, 8rem);
 }
+.resource-drawing {
+  display: block;
+  width: min(100%, 440px);
+  margin-block-start: 1.5rem;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+.resource-drawing path {
+  transform-origin: center;
+  transform-box: fill-box;
+  transition: transform .6s var(--ease);
+  transform: scaleY(var(--amplitude, .25)) rotate(var(--angle, 0deg));
+}
 .resources h2 { font-size: clamp(2.2rem, 4.3vw, 4.5rem); }
 .resource-list summary {
   display: flex;
@@ -526,19 +561,19 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
 .resource-list details, .resource-list > div { padding-block: 1.1rem; border-block-start: 1px solid var(--line); }
 .resource-list dt { font-weight: 700; font-size: 1.12rem; }
 .resource-list dd { margin-block-start: .3rem; }
-.achievements { padding-block: 5rem; }
+.achievements { padding-block: clamp(3rem, 6vw, 6rem); }
+.achievements h2 { margin-block-end: 2rem; }
+.achievements .resource-list > div {
+  clip-path: inset(0 0 calc((1 - var(--reveal, 1)) * 100%) 0);
+  transform: perspective(900px) rotateX(calc((1 - var(--reveal, 1)) * -28deg));
+  transform-origin: top;
+}
+.achievements dt { font-size: clamp(1.5rem, 3vw, 3rem); }
 .closing { position: relative; overflow: clip; background: var(--canvas); color: var(--ink); }
-.closing-lines {
-  position: absolute;
-  width: 100%;
-  height: 75%;
-  bottom: 0;
+.closing-book {
+  width: min(100%, 560px);
+  height: auto;
   pointer-events: none;
-  stroke: var(--ink);
-  opacity: .35;
-  fill: none;
-  transform-origin: bottom;
-  transform: scaleY(var(--unfold,1));
 }
 .closing-inner {
   position: relative;
@@ -546,7 +581,7 @@ h3 { font-size: clamp(1.95rem, 3.25vw, 3.75rem); }
   justify-items: center;
   text-align: center;
   gap: 1.75rem;
-  padding-block: clamp(5rem, 9vw, 10rem) clamp(9rem, 15vw, 18rem);
+  padding-block: clamp(4rem, 7vw, 8rem) 1.5rem;
 }
 footer { border-top: 1px solid var(--line); }
 footer .wrap { min-height: 90px; padding-block-end: env(safe-area-inset-bottom); }
@@ -586,7 +621,7 @@ footer .wrap { min-height: 90px; padding-block-end: env(safe-area-inset-bottom);
   .orbit-value strong { font-size: 4.25rem; }
   .lead { max-width: 52ch; }
   .hero-index { margin-block-start: .5rem; font-size: .82rem; }
-  .chapter { grid-template-columns: 1fr; gap: 2rem; padding-block: 3.75rem; min-height: auto; }
+  .chapter { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 2.75rem; }
   .chapter-copy p { margin-block-start: .65rem; max-width: 55ch; }
   .brand { font-size: 1.2rem; }
   .nav nav { font-size: .94rem; }
@@ -627,7 +662,7 @@ footer .wrap { min-height: 90px; padding-block-end: env(safe-area-inset-bottom);
   .subject span, .duration, .panel-heading span, .completion, .time-key, .scores button { font-size: .77rem; }
   .days button { font-size: .76rem; }
   .clock-demo { width: 87%; max-width: 315px; }
-  .closing-lines { height: 48%; }
+  .resource-drawing { width: min(80%, 300px); margin-block-start: .8rem; }
   footer .wrap { min-height: 76px; }
 }
 @container (max-width: 455px) {
@@ -645,7 +680,7 @@ footer .wrap { min-height: 90px; padding-block-end: env(safe-area-inset-bottom);
   .actions .btn { padding-inline: .55rem; }
 }
 @media (min-width: 851px) {
-  .chapter-copy { position: sticky; top: calc(var(--nav-height) + 18svh); align-self: start; margin-top: 12%; }
+  .chapter-copy { position: sticky; top: calc(var(--nav-height) + 95px); }
   .hero .lead { max-width: 48ch; }
 }
 @media (max-width: 700px) {
