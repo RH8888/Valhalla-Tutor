@@ -122,159 +122,243 @@
     scores[Math.min(scores.length - 1, Math.floor(clamp(rtl ? 1 - relative : relative) * scores.length))].click();
   });
 
-  const voyage = document.querySelector('.voyage');
-  const horizon = voyage.querySelector('.horizon');
-  const sky = voyage.querySelector('.sky');
-  const sun = voyage.querySelector('.sun');
-  const ship = sun.querySelector('svg');
-  const passage = voyage.querySelector('.passage');
-  const pause = voyage.querySelector('.motion-control');
+  const book = document.querySelector('.orbital-visual');
+  const canvas = book.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const pause = book.querySelector('.motion-control');
   const pauseLabel = pause.getAttribute('aria-label');
   const meta = document.querySelector('meta[name="theme-color"]');
-  const sea = voyage.querySelector('canvas').getContext('2d');
-  const closing = document.querySelector('.closing');
-  const home = closing.querySelector('.home-ship');
-  const wake = closing.querySelector('canvas').getContext('2d');
+  const closing = document.querySelector('.closing-book');
+  const endContext = closing.getContext('2d');
+  closing.hidden = !endContext;
+  let lastUnfold = -1;
+  const narrow = matchMedia('(max-width: 700px)');
   const lightDevice = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 2;
-  const tall = matchMedia('(min-height: 740px) and (min-width: 360px)');
-  const tau = 2 * Math.PI;
-  let ink, paper, frame, last = 0, clock = 0, paused = false;
-  let position = 0, target = 0, lean = 0, visible = true, dirty = true;
-  let width, height, radius, endWidth, endHeight, travel, header;
+  let paused = false;
+  let frame = 0;
+  let visible = true;
+  let scrollPending = true;
+  let clock = 0;
+  let previous = 0;
+  let needsPaint = true;
+  let turn = 0;
+  let pointer = 0;
+  let target = 0;
+  let theme;
 
-  function size(context, w, h) {
-    if (!context) return;
-    const ratio = Math.min(devicePixelRatio, lightDevice || w > 1800 ? 1.15 : 1.65);
-    context.canvas.width = Math.round(w * ratio);
-    context.canvas.height = Math.round(h * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  function requestFrame() {
+    if (!frame && !document.hidden) frame = requestAnimationFrame(render);
   }
 
-  function resize() {
-    root.classList.toggle('sailing', Boolean(sea && tall.matches && !reduced.matches));
-    width = horizon.clientWidth;
-    height = horizon.clientHeight;
-    radius = sun.offsetWidth / 2;
-    endWidth = closing.clientWidth;
-    endHeight = closing.clientHeight;
-    travel = voyage.offsetHeight - height;
-    header = nav.offsetHeight;
-    size(sea, width, height);
-    size(wake, endWidth, endHeight);
-    onScroll();
+  function resizeBook() {
+    const ratio = Math.min(devicePixelRatio, lightDevice ? 1.25 : 2);
+    if (endContext) {
+      closing.width = Math.round(closing.clientWidth * ratio);
+      closing.height = closing.width / 2;
+      endContext.setTransform(closing.width / 640, 0, 0, closing.width / 640, 0, -180 * closing.width / 640);
+      lastUnfold = -1;
+    }
+    if (!ctx) return;
+    canvas.width = Math.round(book.clientWidth * ratio);
+    canvas.height = Math.round(book.clientHeight * ratio);
+    needsPaint = true;
+    ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 540, 0, 0);
+    requestFrame();
   }
 
-  // The compass and the tide share the same vanishing point. Each contour
-  // is sampled once, then bent from a wave into a ring and back into a line.
-  function drawSea(ctx, w, h, p, returning = false) {
-    const dive = returning ? 0 : phaseAt(p, .29, .64);
-    const land = returning ? 0 : phaseAt(p, .73, 1);
-    const time = returning ? p * 3 : clock;
-    const rows = lightDevice || w < 700 ? 42 : 84;
-    const samples = w < 700 ? 88 : 144;
-    const cx = w * .5;
-    const cy = h * .5;
-    const shift = returning ? 0 : lean * (1 - dive);
-    ctx.clearRect(0, 0, w, h);
-    if (!returning && dive < 1) {
+  // Each half has seven leaves. Project a curved page from its spine to its
+  // fore edge, using the same curve for the paper and the printed rulings.
+  function drawBook(ctx, unfold = null) {
+    const finale = unfold !== null;
+    const fan = finale ? unfold : 1;
+    const idle = finale || reduced.matches ? 0 : 1 - ease(clamp(turn * 5));
+    const lean = pointer * idle;
+    const dark = theme === 'dark';
+    const phase = finale ? 0 : clock * .001;
+    const sweep = .5 - .5 * idle * Math.cos(phase * .86);
+    const open = finale ? unfold : ease(clamp(1 - turn));
+    const spread = .5 + .5 * Math.sin(phase * 1.45);
+    const flip = ease(clamp(turn * 1.65 + .21 * spread * idle));
+    const wave = idle * Math.sin(phase * 1.35);
+    const ink = dark ? '#fff' : '#000';
+    ctx.clearRect(0, 0, 640, 540);
+    ctx.save();
+    ctx.translate(320, 0);
+    ctx.transform(1, lean * .035, 0, 1, 0, 0);
+    ctx.lineJoin = 'round';
+    for (const side of [-1, 1]) {
       ctx.save();
-      ctx.translate(cx, h * .59);
-      ctx.rotate(.045 * time + p * 2);
-      ctx.strokeStyle = ink;
-      ctx.globalAlpha = .5 * (1 - dive);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let i = 0; i < 168; i++) {
-        const a = i * tau / 168;
-        const r = radius + 9;
-        const length = i % 14 ? 4 : 15;
-        ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        ctx.lineTo(Math.cos(a) * (r + length), Math.sin(a) * (r + length));
+      ctx.scale(side, 1);
+      const tilt = side * lean;
+      for (let page = 0; page < 7; page++) {
+        const f = page / 6;
+        const lift = f * (open * 88 + 11) + f * (idle * Math.sin(phase * 1.65 + f * 3 + side) * 11 + tilt * 16);
+        const width = 294 - f * (open * 68 + 7) + tilt * 8;
+        const edge = 450 - lift - (1 - fan) * f * 82;
+        const curl = 54 + lift * .66 + (wave * 12 + tilt * 16) * f;
+        const depth = 96 + 17 * f;
+        // The narrow rear edge and the broad front edge share a vanishing point.
+        function curve(z, reverse) {
+          const x = width * (1 - .22 * z * fan);
+          const y = edge - z * depth * fan;
+          const spine = 468 - z * 130 * fan - 3 * page;
+          if (reverse) {
+            ctx.lineTo(x, y);
+            ctx.bezierCurveTo(x * .70, y - 10, x * .26, spine - curl, 0, spine);
+          } else {
+            ctx.moveTo(0, spine);
+            ctx.bezierCurveTo(x * .26, spine - curl, x * .70, y - 10, x, y);
+          }
+        }
+        const shade = ctx.createLinearGradient(0, 0, width, 0);
+        shade.addColorStop(0, dark ? '#090909' : '#222');
+        shade.addColorStop(.21, `hsl(0 0% ${(dark ? 9 : 18) + f * 22}%)`);
+        shade.addColorStop(.77, `hsl(0 0% ${(dark ? 20 : 32) + f * 31}%)`);
+        shade.addColorStop(1, dark ? '#ddd' : '#f5f5f5');
+        ctx.fillStyle = shade;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        curve(0, false);
+        curve(1, true);
+        ctx.closePath();
+        ctx.globalAlpha = fan;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.stroke();
+        if (fan < .03) continue;
+        const lines = page === 6 ? 14 : 6;
+        ctx.beginPath();
+        for (let j = 1; j < lines; j++) curve(j / lines, false);
+        ctx.strokeStyle = '#ffffff99';
+        ctx.lineWidth = .86;
+        ctx.stroke();
+
+        if (page === 6) {
+          ctx.beginPath();
+          for (let k = 1; k < 18; k++) {
+            const t = k / 18;
+            const x = width * (3 * (1 - t) ** 2 * t * .26 + 3 * (1 - t) * t * t * .70 + t ** 3);
+            const y = 450 - 3 * (1 - t) ** 2 * t * curl - t * t * (3 - 2 * t) * lift - 30 * (1 - t) * t * t;
+            ctx.moveTo(x, y);
+            ctx.lineTo(x * .78, y - 130 + (130 - depth) * t * t * (3 - 2 * t));
+          }
+          ctx.strokeStyle = '#ffffff88';
+          ctx.stroke();
+        }
       }
+      ctx.restore();
+    }
+
+    if (finale) {
+      ctx.restore();
+      return;
+    }
+
+    // A curling leaf travels over the binding. Its two edges follow the same
+    // changing angle, with a shorter radius along the far edge.
+    if (flip > .001 && flip < .999) {
+      ctx.save();
+      ctx.scale(rtl ? -1 : 1, 1);
+      const bend = Math.sin(flip * Math.PI);
+      const side = Math.cos(flip * Math.PI);
+      const height = 97 + 60 * bend;
+      const paper = ctx.createLinearGradient(0, 425, 0, 195);
+      paper.addColorStop(0, '#383838');
+      paper.addColorStop(.7, dark ? '#bbb' : '#b0b0b0');
+      paper.addColorStop(1, '#fff');
+      const leaf = (z, back) => {
+        const radius = 218 - 48 * z;
+        const y = 450 - z * 130;
+        const end = y - height + 17 * z;
+        const x = radius * side;
+        const control = radius * (.26 * side + .28 * bend);
+        if (back) {
+          ctx.lineTo(x, end);
+          ctx.bezierCurveTo(x * .7 + bend * 18, end - 10, control, y - height - 23, 0, y);
+        } else {
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(control, y - height - 23, x * .7 + bend * 18, end - 10, x, end);
+        }
+      };
+      ctx.beginPath();
+      leaf(0, false);
+      leaf(1, true);
+      ctx.closePath();
+      ctx.globalAlpha = Math.min(1, flip * 18, (1 - flip) * 18);
+      ctx.fillStyle = paper;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      ctx.beginPath();
+      for (let k = 1; k < 14; k++) leaf(k / 14, false);
+      ctx.strokeStyle = '#ffffffac';
       ctx.stroke();
       ctx.restore();
     }
 
-    const horizonY = returning ? .86 - p * .085 : .66;
+    // One point crosses the fourteen day marks. On scroll it retraces the arc.
+    const position = clamp(sweep * (1 - turn) + turn);
+    const a = Math.PI * (rtl ? 2 - position : 1 + position);
+    const x = Math.cos(a) * 250;
+    const y = 274 + Math.sin(a) * 250;
+    ctx.translate(x, y);
     ctx.fillStyle = ink;
-    ctx.strokeStyle = paper;
-    ctx.lineJoin = 'round';
-    for (let i = 0; i < rows; i++) {
-      const z = i / (rows - 1);
-      const depth = z * z;
-      const t = z * 7 + time * .74;
-      const r = Math.min(w, h) * .265 + depth * Math.hypot(w, h) * .54;
-      const bend = .24 * Math.sin(t * .7) + p * 3.8;
-      const drift = Math.sin(t * .52) * z * w * .075;
-      ctx.beginPath();
-      for (let j = 0; j <= samples; j++) {
-        const u = j / samples;
-        const x = u - .5;
-        const side = Math.abs(x * 2);
-        const swell = Math.sin(10 * x + t + shift) * .078 +
-          Math.sin(19 * x - t * .63) * .048 + Math.cos(x * 6 - t * .48) * .074;
-        const ridge = side * (swell - .175) * (1 - z) + .018 * Math.sin(t + x * 8);
-        let y = h * (horizonY + depth * .49 + ridge * (returning ? .29 : 1));
-        let px = w * u;
-        if (dive > 0) {
-          const a = tau * u + bend;
-          const ripple = 1 + .095 * Math.sin(3 * a + t) + .058 * Math.cos(5 * a - t);
-          px = mix(px, cx + drift + r * ripple * Math.sin(a), dive);
-          y = mix(y, cy + r * ripple * Math.cos(a), dive);
-          px = mix(px, w * u, land);
-          y = mix(y, h * (.31 + z * .48 + .065 * Math.sin(t + u * tau)), land);
-        }
-        ctx.lineTo(px, y);
-      }
-      // Fill the silhouette once. The remaining lines engrave the surface.
-      if (!dive && i === 0) {
-        ctx.lineTo(w + 2, h + 2);
-        ctx.lineTo(-2, h + 2);
-        ctx.globalAlpha = 1;
-        ctx.fill();
-        continue;
-      }
-      ctx.lineWidth = .65 + depth * 1.6;
-      ctx.globalAlpha = (.18 + .74 * Math.pow(.5 + .5 * Math.cos(t * 2.8), 2)) *
-        (1 - phaseAt(z, .42, .69) * (1 - dive)) * (1 - land);
-      ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 3.2 : 14;
+      ctx.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r);
     }
-    ctx.globalAlpha = 1;
-    if (returning) return;
-
-    // Keep the type and controls clear as the contours sweep past.
-    if (dive > 0) {
-      const unit = Math.min(w, h);
-      const shade = ctx.createRadialGradient(cx, cy, unit * .18, cx, cy, unit * .34);
-      shade.addColorStop(0, ink);
-      shade.addColorStop(1, 'transparent');
-      ctx.globalAlpha = dive;
-      ctx.fillStyle = shade;
-      ctx.fillRect(0, 0, w, h);
-    }
-    const foot = ctx.createLinearGradient(0, h * .79, 0, h * .91);
-    foot.addColorStop(0, 'transparent');
-    foot.addColorStop(1, ink);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = foot;
-    ctx.fillRect(0, h * .79, w, h * .21);
-    if (!land) return;
-
-    // Split the timeline into the two weeks. The first seven markers remain lit.
-    const spacing = Math.min(w / 18, h / 13);
-    ctx.fillStyle = paper;
-    for (let i = 0; i < 14; i++) {
-      const offset = (i - 6.5 + (i < 7 ? -.35 : .35)) * (rtl ? -1 : 1);
-      const progress = phaseAt(land, i * .035, .54 + i * .035);
-      ctx.globalAlpha = progress * (i < 7 ? 1 : .35);
-      ctx.fillRect(cx + offset * spacing - 1, h * .77, 2, -spacing * .75 * progress);
-    }
-    ctx.globalAlpha = 1;
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    if (!book.classList.contains('painted')) book.classList.add('painted');
   }
 
+  function syncMotion() {
+    pause.hidden = reduced.matches || !ctx;
+    pause.setAttribute('aria-label', paused ? pause.dataset.play : pauseLabel);
+    pause.classList.toggle('paused', paused);
+    previous = 0;
+    needsPaint = true;
+    scrollPending = true;
+    requestFrame();
+  }
+  function syncTheme() {
+    theme = root.dataset.theme;
+    lastUnfold = -1;
+    scrollPending = true;
+    needsPaint = true;
+    meta.content = theme === 'dark' ? '#000000' : '#ffffff';
+    requestFrame();
+  }
+  new MutationObserver(syncTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  syncTheme();
+  pause.addEventListener('click', () => {
+    paused = !paused;
+    syncMotion();
+  });
+  reduced.addEventListener('change', syncMotion);
+  book.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || reduced.matches || paused) return;
+    const bounds = book.getBoundingClientRect();
+    target = 2 * (event.clientX - bounds.left) / bounds.width - 1;
+  });
+  book.addEventListener('pointerleave', () => { target = 0; });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      needsPaint = true;
+      previous = 0;
+      requestFrame();
+    }).observe(book);
+  }
   const planBounds = plan.querySelector('.tasks');
   const clockFace = document.querySelector('.clock-demo');
   const scoreArea = chart.querySelector('.score-area');
+  const index = document.querySelector('.hero-index');
+  const hero = document.querySelector('.hero');
   const nav = document.querySelector('.nav');
   const pages = dayPicker.querySelectorAll('.page-grid path');
   const strips = clockFace.querySelectorAll('.dial-strips path');
@@ -377,7 +461,8 @@
     const height = innerHeight;
     const top = nav.offsetHeight;
     const positions = chapters.map(chapter => chapter.getBoundingClientRect().top);
-    const start = voyage.getBoundingClientRect().top;
+    const art = book.getBoundingClientRect();
+    const heroBox = hero.getBoundingClientRect();
     const rows = planBounds.getBoundingClientRect();
     const week = dayPicker.getBoundingClientRect();
     const records = achievements.map(item => item.getBoundingClientRect());
@@ -393,23 +478,17 @@
       activeChapter = current;
     }
     const still = reduced.matches;
-    visible = start + travel + horizon.clientHeight > top && start < height;
-    position = travel > 0 && !still ? clamp((header - start) / travel) : 0;
-    const departure = phaseAt(position, 0, .22);
-    const eclipse = phaseAt(position, .07, .285);
-    const arrival = phaseAt(position, .37, .65);
-    const zoom = Math.hypot(width / 2, horizon.clientHeight * .6) / Math.max(1, radius) + .1;
-    sky.style.opacity = 1 - departure;
-    sky.style.transform = 'translateY(' + (-90 * departure) + '%) scale(' + (1 + departure * .38) + ')';
-    sun.style.transform = 'scale(' + mix(1, zoom, eclipse) + ')';
-    ship.style.opacity = 1 - phaseAt(position, .04, .16);
-    passage.style.opacity = arrival;
-    passage.style.transform = 'scale(' + mix(.15, 1, arrival) + ')';
+    const travel = Math.max(1, heroBox.height - height + top);
+    const pinned = innerWidth > 850 && height >= 740;
+    if (still) turn = 0;
+    else if (!paused) turn = pinned
+      ? clamp((top - heroBox.top) / (travel + art.height * .56))
+      : clamp((top - art.top + art.height * .35) / art.height);
+    book.style.setProperty('--week', phaseAt(turn, .18, .34));
+    book.style.setProperty('--sweep', (turn * (rtl ? -68 : 68)) + 'deg');
+    index.style.setProperty('--index', still ? 1 : Math.min(1, .5 + turn));
+    // Each transition is a function of position, including on anchor jumps and reverse scroll.
     const enter = rect => still ? 1 : clamp((height - rect.top) / Math.min(height * .62, rect.height + height * .18));
-    positions.forEach((y, i) => {
-      const tilt = still ? 0 : phaseAt(y / height, .26, 1);
-      stages[i].style.transform = 'perspective(1300px) rotateX(' + tilt * 26 + 'deg) rotateY(' + (rtl ? -1 : 1) * tilt * 14 + 'deg)';
-    });
     unfoldWeek(dayPicker.contains(document.activeElement) ? 1 : enter(week));
     plan.style.setProperty('--fold', (1 - ease(enter(rows))) * 44 + 'deg');
     windDial(time === document.activeElement ? 1 : enter(dialBox));
@@ -417,70 +496,47 @@
     records.forEach((rect, i) => {
       achievements[i].style.setProperty('--reveal', ease(enter(rect)));
     });
-    if (wake && end.top < height && end.bottom > 0) {
-      const progress = still ? 1 : phaseAt(height - end.top, 0, Math.min(height, end.height));
-      home.style.transform = 'translate(' + ((rtl ? 1 : -1) * (1 - progress) * 32) + 'vw,' +
-        (1 - progress) * -10 + 'vh) rotate(' + (1 - progress) * -16 + 'deg)';
-      drawSea(wake, endWidth, endHeight, progress, true);
+    const unfold = still ? 1 : phaseAt(height - end.top, 0, end.height);
+    if (endContext && end.top < height && end.bottom > 0 && lastUnfold !== unfold) {
+      drawBook(endContext, unfold);
+      lastUnfold = unfold;
     }
-  }
-
-  const stages = chapters.map(chapter => chapter.querySelector('.stage'));
-  function requestFrame() {
-    if (!frame && !document.hidden) frame = requestAnimationFrame(render);
-  }
-  function onScroll() {
-    dirty = true;
-    requestFrame();
   }
   function render(now) {
     frame = 0;
-    const changed = dirty;
-    if (dirty) scrollStep();
-    dirty = false;
-    if (!sea || !visible) return;
-    const moving = !paused && !reduced.matches && position < 1;
-    const dt = now - last;
-    if (moving) requestFrame();
-    if (!changed && (!moving || dt < (lightDevice || width < 700 ? 32 : 15))) return;
-    last = now;
-    if (moving) {
-      clock += Math.min(dt, 50) * .001;
-      lean += (target - lean) * .09;
+    if (scrollPending) {
+      scrollStep();
+      scrollPending = false;
     }
-    const bob = reduced.matches ? 0 : Math.sin(clock * 1.65);
-    ship.style.transform = 'translateY(' + bob * 4 + '%) rotate(' + (bob * 5 + lean * 7) + 'deg)';
-    drawSea(sea, width, height, position);
+    if (!ctx || !visible) return;
+    const animate = !paused && !reduced.matches;
+    if (!animate && !needsPaint) return;
+    needsPaint = false;
+    const elapsed = previous ? now - previous : 0;
+    if (animate && previous && (narrow.matches || lightDevice) && elapsed < 31) {
+      requestFrame();
+      return;
+    }
+    previous = now;
+    if (animate) clock += Math.min(elapsed, 50);
+    if (animate) pointer += (target - pointer) * .1;
+    else if (reduced.matches) pointer = 0;
+    drawBook(ctx);
+    if (animate) requestFrame();
   }
-  function syncTheme() {
-    ink = root.dataset.theme === 'dark' ? '#fff' : '#000';
-    paper = ink === '#fff' ? '#000' : '#fff';
-    meta.content = paper;
-    onScroll();
+
+  function onScroll() {
+    scrollPending = true;
+    requestFrame();
   }
-  function syncMotion() {
-    pause.hidden = !sea || reduced.matches;
-    pause.classList.toggle('paused', paused);
-    pause.setAttribute('aria-label', paused ? pause.dataset.play : pauseLabel);
-    resize();
-  }
-  if (wake) wake.canvas.hidden = false;
-  pause.addEventListener('click', () => {
-    paused = !paused;
-    syncMotion();
-  });
-  horizon.addEventListener('pointermove', event => {
-    if (event.pointerType === 'mouse') target = event.clientX / width * 2 - 1;
-  });
-  horizon.addEventListener('pointerleave', () => { target = 0; });
-  new MutationObserver(syncTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-  reduced.addEventListener('change', syncMotion);
-  document.addEventListener('visibilitychange', onScroll);
   document.addEventListener('focusin', onScroll);
   document.addEventListener('focusout', onScroll);
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', resize);
-  document.fonts.ready.then(resize);
-  syncTheme();
+  window.addEventListener('resize', () => {
+    resizeBook();
+    onScroll();
+  });
+  document.addEventListener('visibilitychange', syncMotion);
+  resizeBook();
   syncMotion();
 })();
