@@ -206,7 +206,10 @@ def verify_bundle(bundle: Path, destination: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "--extract-paths-stdin":
+    if len(sys.argv) >= 2 and sys.argv[1] == "--extract-paths-sql-stdin":
+        for rel_path in sorted(extract_referenced_upload_paths_from_sql(sys.stdin)):
+            print(rel_path)
+    elif len(sys.argv) >= 2 and sys.argv[1] == "--extract-paths-stdin":
         fd, tmp_name = tempfile.mkstemp(prefix="valhalla_verify_", suffix=".dump")
         tmp_dump = Path(tmp_name)
         try:

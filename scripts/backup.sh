@@ -300,8 +300,25 @@ subprocess.run([pg_restore_bin, '--list'], check=True)
     tar -tzf "$STAGING_DIR/uploads.tar.gz" >/dev/null || die "uploads.tar.gz failed tar listing check"
 
     log "Verifying DB-to-uploads reference consistency..."
-    run_web_py scripts/verify_backup.py --extract-paths-stdin < "$STAGING_DIR/db.dump" > "$STAGING_DIR/referenced_uploads.txt" \
-        || die "Failed to inspect database dump upload references"
+    (
+        run_web_py -c "
+import shutil, subprocess, sys
+pg_restore_bin = None
+try:
+    from app.core.db_runtime import select_pg_tool_for_server
+    pg_restore_bin, _, err = select_pg_tool_for_server('pg_restore', None)
+    if err:
+        pg_restore_bin = None
+except Exception:
+    pass
+pg_restore_bin = pg_restore_bin or shutil.which('pg_restore')
+if not pg_restore_bin:
+    print('pg_restore not found', file=sys.stderr)
+    sys.exit(1)
+subprocess.run([pg_restore_bin, '--data-only', '--file=-'], check=True)
+" < "$STAGING_DIR/db.dump" \
+        | python3 "$SCRIPT_DIR/verify_backup.py" --extract-paths-sql-stdin > "$STAGING_DIR/referenced_uploads.txt"
+    ) || die "Failed to inspect database dump upload references"
 
     if python3 "$SCRIPT_DIR/verify_backup.py" --check-paths "$STAGING_DIR/uploads.tar.gz" "$STAGING_DIR/referenced_uploads.txt"; then
         CONSISTENCY_OK=1

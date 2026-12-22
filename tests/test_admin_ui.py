@@ -193,7 +193,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     )
     assert rev_resp.status_code == 303
     db_session.refresh(staff_sess)
-    assert staff_sess.revoked_at is not None
+    assert staff_sess.is_revoked is True
 
     # 7. Password reset revokes sessions and never leaks password in HTML
     _, _, staff_sess2 = _auth(db_session, staff)
@@ -206,7 +206,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     )
     assert pw_resp.status_code == 303
     db_session.refresh(staff_sess2)
-    assert staff_sess2.revoked_at is not None
+    assert staff_sess2.is_revoked is True
     detail_html = client.get(f"/tutor/admin/staff/{staff.id}", cookies=cookies).text
     assert new_pw not in detail_html
     assert "InitPassword123!" not in detail_html
@@ -302,7 +302,7 @@ def test_role_builder_create_duplicate_edit_safe_delete(client: TestClient, db_s
     dup = client.post(
         f"/tutor/admin/roles/{roles['exam_manager'].id}/duplicate",
         cookies=cookies,
-        data={"csrf_token": csrf},
+        data={"csrf_token": csrf, "name": "Exam Manager Copy", "slug": "exam_manager_copy"},
         follow_redirects=False,
     )
     assert dup.status_code == 303
@@ -386,10 +386,15 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     assert 'href="/tutor/settings/backup"' not in fin_settings
     assert 'href="/tutor/settings/database"' not in fin_settings
 
-    # Finance staff denied direct access to admin UI
+    # Finance staff denied direct access to staff/roles management; audit.view is granted by template
     assert client.get("/tutor/admin/staff", cookies=fin_cookies).status_code == 403
     assert client.get("/tutor/admin/roles", cookies=fin_cookies).status_code == 403
-    assert client.get("/tutor/admin/audit", cookies=fin_cookies).status_code == 403
+    assert client.get("/tutor/admin/audit", cookies=fin_cookies).status_code == 200
+
+    # Role without audit.view is denied access to audit logs
+    assistant = _make_staff(db_session, tutor_user, "asst_ui_staff", "assistant_advisor", scope_type="assigned")
+    asst_cookies, _, _ = _auth(db_session, assistant)
+    assert client.get("/tutor/admin/audit", cookies=asst_cookies).status_code == 403
 
     exam_cookies, _, _ = _auth(db_session, exam)
     exam_html = client.get("/tutor/exams", cookies={**exam_cookies, "valhalla_lang": "en"}).text
