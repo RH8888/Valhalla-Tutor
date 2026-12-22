@@ -8,15 +8,27 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, verify_csrf_token
+from app.core.dependencies import (
+    get_current_session,
+    get_current_user,
+    require_permission,
+    verify_csrf_token,
+)
 from app.core.storage import (
     FilePathTraversalError,
     build_safe_attachment_response,
     get_absolute_file_path,
 )
 from app.core.templates import templates
+from app.core.timezone import to_local
 from app.models.qa import QaQuestion, TeacherProfile, TeacherSubjectAssignment
+from app.models.session import UserSession
 from app.models.user import User, UserRole
+from app.services.meeting_service import (
+    MeetingNotFoundError,
+    dismiss_reminder,
+    get_due_reminders,
+)
 from app.services.notification_service import (
     count_unread_notifications,
     list_user_notifications,
@@ -24,9 +36,54 @@ from app.services.notification_service import (
     mark_notification_read,
 )
 from app.services.qa_service import get_student_qa_eligible_subjects
-from app.services.rbac_service import user_has_any_permission
+from app.services.rbac_service import user_has_any_permission, user_has_permission
 
 router = APIRouter(tags=["notifications"])
+
+
+def _get_meeting_reminders_for_user(db: Session, user: User) -> list[dict]:
+    if user.role != UserRole.TUTOR:
+        return []
+    if not (user.is_owner or user_has_permission(db, user, "meetings.view")):
+        return []
+    reminders = get_due_reminders(db, user.id)
+    out = []
+    for r in reminders:
+        local_start = to_local(r.meeting.start_time, user.timezone)
+        out.append(
+            {
+                "reminder": r,
+                "meeting": r.meeting,
+                "time_str": local_start.strftime("%b %d, %H:%M"),
+            }
+        )
+    return out
+
+
+def _render_notifications_dropdown(
+    request: Request,
+    db: Session,
+    current_user: User,
+    current_session: UserSession,
+) -> HTMLResponse:
+    items = list_user_notifications(db, current_user.id, limit=15)
+    unread_count = count_unread_notifications(db, current_user.id)
+    reminders = _get_meeting_reminders_for_user(db, current_user)
+    can_dismiss = current_user.role == UserRole.TUTOR and (
+        current_user.is_owner or user_has_permission(db, current_user, "meetings.edit")
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="qa/notifications_dropdown.html",
+        context={
+            "notifications": items,
+            "unread_count": unread_count,
+            "reminders": reminders,
+            "can_dismiss_reminders": can_dismiss,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
 
 
 @router.get("/notifications/unread-badge", response_class=HTMLResponse)
@@ -35,7 +92,9 @@ def get_notifications_unread_badge(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    count = count_unread_notifications(db, current_user.id)
+    count = count_unread_notifications(db, current_user.id) + len(
+        _get_meeting_reminders_for_user(db, current_user)
+    )
     if count <= 0:
         return HTMLResponse(
             '<span id="vt-notif-badge" class="hidden"></span>'
@@ -53,18 +112,9 @@ def get_notifications_dropdown(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
 ):
-    items = list_user_notifications(db, current_user.id, limit=15)
-    unread_count = count_unread_notifications(db, current_user.id)
-    return templates.TemplateResponse(
-        request=request,
-        name="qa/notifications_dropdown.html",
-        context={
-            "notifications": items,
-            "unread_count": unread_count,
-            "current_user": current_user,
-        },
-    )
+    return _render_notifications_dropdown(request, db, current_user, current_session)
 
 
 @router.post("/notifications/{notification_id}/read", response_class=HTMLResponse)
@@ -73,20 +123,11 @@ def post_mark_notification_read(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
     _csrf: None = Depends(verify_csrf_token),
 ):
     mark_notification_read(db, current_user.id, notification_id)
-    items = list_user_notifications(db, current_user.id, limit=15)
-    unread_count = count_unread_notifications(db, current_user.id)
-    return templates.TemplateResponse(
-        request=request,
-        name="qa/notifications_dropdown.html",
-        context={
-            "notifications": items,
-            "unread_count": unread_count,
-            "current_user": current_user,
-        },
-    )
+    return _render_notifications_dropdown(request, db, current_user, current_session)
 
 
 @router.post("/notifications/read-all", response_class=HTMLResponse)
@@ -94,19 +135,27 @@ def post_mark_all_notifications_read(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
     _csrf: None = Depends(verify_csrf_token),
 ):
     mark_all_notifications_read(db, current_user.id)
-    items = list_user_notifications(db, current_user.id, limit=15)
-    return templates.TemplateResponse(
-        request=request,
-        name="qa/notifications_dropdown.html",
-        context={
-            "notifications": items,
-            "unread_count": 0,
-            "current_user": current_user,
-        },
-    )
+    return _render_notifications_dropdown(request, db, current_user, current_session)
+
+
+@router.post("/notifications/reminders/{reminder_id}/dismiss", response_class=HTMLResponse)
+def post_dismiss_notification_reminder(
+    reminder_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("meetings.edit")),
+    current_session: UserSession = Depends(get_current_session),
+    _csrf: None = Depends(verify_csrf_token),
+):
+    try:
+        dismiss_reminder(db, reminder_id, current_user.id)
+    except MeetingNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reminder not found")
+    return _render_notifications_dropdown(request, db, current_user, current_session)
 
 
 @router.get("/qa/teachers/{teacher_id}/avatar")

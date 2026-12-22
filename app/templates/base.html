@@ -308,6 +308,9 @@
                     return;
                 }
                 document.querySelectorAll(`[data-sync-badge="${target.id}"]`).forEach((mirror) => {
+                    if (target.id === 'vt-notif-badge') {
+                        mirror.className = target.className;
+                    }
                     const clones = Array.from(target.childNodes, (node) => node.cloneNode(true));
                     mirror.replaceChildren(...clones);
                 });
@@ -889,15 +892,11 @@
                         <span id="vt-notif-badge" hx-get="/notifications/unread-badge" hx-trigger="load, every 30s" hx-swap="outerHTML" class="hidden"></span>
                     </button>
                     <div data-nav-dropdown-panel class="absolute end-0 top-full pt-1.5 w-80 z-50 hidden">
-                        <div id="vt-notif-panel" class="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <div id="vt-notif-panel" data-vt-notif-panel class="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
                             <div class="p-4 text-xs text-slate-500 text-center">...</div>
                         </div>
                     </div>
                 </div>
-                {% endif %}
-                {% if current_user and current_user.role == "TUTOR" and has_permission('meetings.view') %}
-                <div id="tutor-reminders-container" hx-get="/tutor/reminders/unread" hx-trigger="load"
-                    hx-swap="innerHTML"></div>
                 {% endif %}
                 {% if current_user %}
                 {% if current_user.role == "STUDENT" %}
@@ -958,11 +957,23 @@
                     <span>🇮🇷</span><span>FA</span>
                 </a>
                 {% endif %}
-                {% if current_user and current_user.role == "TUTOR" %}
-                {% if has_permission('meetings.view') %}
-                <div id="tutor-reminders-mobile" hx-get="/tutor/reminders/unread" hx-trigger="load" hx-swap="innerHTML">
+                {% if current_user %}
+                <div class="relative inline-block text-start" data-nav-dropdown>
+                    <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                        aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
+                        hx-get="/notifications/dropdown" hx-target="#vt-notif-panel-mobile" hx-trigger="click" hx-swap="innerHTML"
+                        class="relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                        <span class="text-base">🔔</span>
+                        <span id="vt-notif-badge-mobile" data-sync-badge="vt-notif-badge" class="hidden"></span>
+                    </button>
+                    <div data-nav-dropdown-panel class="absolute end-0 top-full pt-1.5 w-72 sm:w-80 max-w-[calc(100vw-2rem)] z-50 hidden">
+                        <div id="vt-notif-panel-mobile" data-vt-notif-panel class="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                            <div class="p-4 text-xs text-slate-500 text-center">...</div>
+                        </div>
+                    </div>
                 </div>
                 {% endif %}
+                {% if current_user and current_user.role == "TUTOR" %}
                 {% if has_permission('chat.view') %}
                 <a href="/tutor/messages"
                     aria-label="{{ _('messages') }}"

@@ -3,7 +3,7 @@
     {% if unread_count > 0 %}
     <button type="button"
         hx-post="/notifications/read-all"
-        hx-target="#vt-notif-panel"
+        hx-target="closest [data-vt-notif-panel]"
         hx-swap="innerHTML"
         class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
         {{ _('Mark all read') }}
@@ -11,6 +11,43 @@
     {% endif %}
 </div>
 <div class="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+    {% if reminders %}
+    <div class="bg-amber-50/60 dark:bg-amber-950/20">
+        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300 flex items-center justify-between">
+            <span>{{ _('Upcoming Meeting Reminders') }}</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 tnum">{{ reminders | length | fa_digits }}</span>
+        </div>
+        {% for item in reminders %}
+        {% set m = item.meeting %}
+        <div class="px-3 py-2.5 flex items-start justify-between gap-2 text-xs hover:bg-amber-100/50 dark:hover:bg-amber-900/20 transition border-t border-amber-100 dark:border-amber-900/40">
+            <div class="cursor-pointer flex-1 min-w-0"
+                hx-get="/tutor/meetings/{{ m.id }}"
+                hx-target="#modal-container"
+                onclick="this.closest('[data-nav-dropdown]')?.classList.remove('is-open')">
+                <div class="flex items-center gap-1 font-bold text-slate-900 dark:text-slate-100 truncate">
+                    <span>{% if m.meeting_type == 'ONLINE' %}🌐{% else %}📍{% endif %}</span>
+                    <span class="truncate">{{ m.student.full_name }}</span>
+                </div>
+                <div class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5 tnum">{{ item.time_str | fa_digits }}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {% if m.meeting_type == 'ONLINE' %}{{ _('online_meeting_label') }}{% else %}{{ m.location or _('in_person_meeting_label') }}{% endif %}
+                </div>
+            </div>
+            {% if can_dismiss_reminders %}
+            <button type="button"
+                hx-post="/notifications/reminders/{{ item.reminder.id }}/dismiss"
+                hx-target="closest [data-vt-notif-panel]"
+                hx-swap="innerHTML"
+                class="text-slate-400 hover:text-red-600 font-bold px-1.5 py-0.5 text-sm leading-none transition cursor-pointer shrink-0"
+                title="{{ _('dismiss_reminder_title') }}">
+                &times;
+            </button>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     {% if notifications %}
     {% for n in notifications %}
     <div class="p-3 flex items-start gap-2.5 {% if not n.is_read %}bg-indigo-50/50 dark:bg-indigo-950/30{% endif %} hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
@@ -31,7 +68,7 @@
                 {% if not n.is_read %}
                 <button type="button"
                     hx-post="/notifications/{{ n.id }}/read"
-                    hx-target="#vt-notif-panel"
+                    hx-target="closest [data-vt-notif-panel]"
                     hx-swap="innerHTML"
                     class="text-[10px] font-semibold text-indigo-600 hover:underline cursor-pointer">
                     {{ 'خوانده شد' if is_rtl() else 'Read' }}
@@ -41,7 +78,9 @@
         </div>
     </div>
     {% endfor %}
-    {% else %}
+    {% endif %}
+
+    {% if not reminders and not notifications %}
     <div class="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
         {{ _('No notifications') }}
     </div>
