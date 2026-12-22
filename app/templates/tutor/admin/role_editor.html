@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ _('Create Role') if is_create else role.name }} &mdash; {{ _('Role Builder') }}{% endblock %}
+{% block title %}{{ _('Create Role') if is_create else _(role.name) }} &mdash; {{ _('Role Builder') }}{% endblock %}
 
 {% block content %}
 <div class="max-w-5xl mx-auto space-y-6">
@@ -11,7 +11,7 @@
         <div>
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-lg sm:text-xl font-black text-slate-900">
-                    {% if is_create %}{{ _('Create Custom Role') }}{% else %}{{ role.name }}{% endif %}
+                    {% if is_create %}{{ _('Create Custom Role') }}{% else %}{{ _(role.name) }}{% endif %}
                 </h2>
                 {% if not is_create %}
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if role.is_owner_role %}bg-rose-100 text-rose-800{% elif role.is_system %}bg-slate-100 text-slate-700{% else %}bg-indigo-100 text-indigo-800{% endif %}">
@@ -20,7 +20,7 @@
                 {% endif %}
             </div>
             {% if duplicated_source_name %}
-            <p class="text-xs text-indigo-700 mt-1">{{ _('Duplicated from:') }} <strong>{{ duplicated_source_name }}</strong></p>
+            <p class="text-xs text-indigo-700 mt-1">{{ _('Duplicated from:') }} <strong>{{ _(duplicated_source_name) }}</strong></p>
             {% endif %}
         </div>
         <div class="flex items-center gap-2">

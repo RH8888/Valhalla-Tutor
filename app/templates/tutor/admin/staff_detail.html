@@ -152,8 +152,8 @@
                     <input type="checkbox" name="role_ids" value="{{ r.id }}" {% if (r.id | string) in target_role_ids %}checked{% endif %}
                         class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600">
                     <div class="min-w-0">
-                        <div class="text-xs font-bold text-slate-900">{{ r.name }}</div>
-                        <div class="text-[10px] text-slate-500 line-clamp-2">{{ r.description }}</div>
+                        <div class="text-xs font-bold text-slate-900">{{ _(r.name) }}</div>
+                        <div class="text-[10px] text-slate-500 line-clamp-2">{{ _(r.description) }}</div>
                     </div>
                 </label>
                 {% endfor %}
@@ -172,7 +172,7 @@
         {% else %}
         <div class="flex flex-wrap gap-2">
             {% for r in target_roles %}
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ r.name }}</span>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ _(r.name) }}</span>
             {% else %}
             <span class="text-xs text-slate-400">{{ _('No roles assigned.') }}</span>
             {% endfor %}
@@ -210,7 +210,7 @@
                         {% for g in supported_grades %}
                         <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
                             <input type="checkbox" name="allowed_grades" value="{{ g }}" {% if g in selected_grades %}checked{% endif %} class="rounded text-indigo-600">
-                            <span>{{ g }}</span>
+                            <span>{{ _('Graduate') if g == 'Konkur' else _('grade_n', grade=(g | fa_digits)) }}</span>
                         </label>
                         {% endfor %}
                     </div>
@@ -254,7 +254,7 @@
                 <select data-ss-grade class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
                     <option value="">{{ _('All Grades') }}</option>
                     {% for g in supported_grades %}
-                    <option value="{{ g }}">{{ g }}</option>
+                    <option value="{{ g }}">{{ _('Graduate') if g == 'Konkur' else _('grade_n', grade=(g | fa_digits)) }}</option>
                     {% endfor %}
                 </select>
                 <select data-ss-track class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
@@ -305,7 +305,7 @@
                     {% for p in granted %}
                     <span title="{{ perm_sources.get(p.key, []) | join(', ') }}"
                         class="px-2 py-0.5 rounded text-[10px] font-semibold border {% if p.is_owner_only %}bg-rose-50 text-rose-700 border-rose-200{% elif p.is_sensitive %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
-                        {{ p.label }}
+                        {{ _(p.label) }}
                     </span>
                     {% endfor %}
                 </div>
@@ -356,7 +356,7 @@
                     <div class="text-[11px] text-slate-500">
                         {% if row.actor %}@{{ row.actor.username }}{% else %}System{% endif %}
                         {% if row.target_user %} &rarr; @{{ row.target_user.username }}{% endif %}
-                        {% if row.target_role %} &middot; {{ row.target_role.name }}{% endif %}
+                        {% if row.target_role %} &middot; {{ _(row.target_role.name) }}{% endif %}
                     </div>
                 </div>
                 {% else %}

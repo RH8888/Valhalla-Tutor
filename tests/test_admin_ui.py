@@ -403,3 +403,57 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     assert 'href="/tutor/admin/staff"' not in exam_html
     assert 'href="/tutor/settings/backup"' not in exam_html
     assert len(PERMISSION_REGISTRY) > 0
+
+
+def test_rbac_persian_i18n_roles_and_permissions(client: TestClient, db_session: Session, tutor_user: User):
+    sync_permissions_and_builtin_roles(db_session)
+    cookies, csrf, _ = _auth(db_session, tutor_user)
+
+    # Create a custom role whose name should stay verbatim in FA mode
+    cr = client.post(
+        "/tutor/admin/roles/create",
+        cookies=cookies,
+        data={
+            "csrf_token": csrf,
+            "name": "Custom Ops Alpha",
+            "slug": "custom_ops_alpha",
+            "description": "Custom team role",
+            "default_scope_type": "assigned",
+            "permissions": ["students.view"],
+        },
+        follow_redirects=False,
+    )
+    assert cr.status_code == 303
+
+    # /tutor/admin/staff/create in Persian must show Persian built-in role names & no raw English leaks
+    create_fa = client.get("/tutor/admin/staff/create", cookies={**cookies, "valhalla_lang": "fa"}).text
+    assert "مدیر کل" in create_fa
+    assert "مشاور تحصیلی" in create_fa
+    assert "مدیر مالی" in create_fa
+    assert "Custom Ops Alpha" in create_fa
+    assert "General Administrator" not in create_fa
+    assert "Academic Advisor" not in create_fa
+
+    # /tutor/admin/roles in Persian
+    roles_fa = client.get("/tutor/admin/roles", cookies={**cookies, "valhalla_lang": "fa"}).text
+    assert "مدیر آزمون‌ها" in roles_fa
+    assert "تحلیل‌گر (فقط خواندنی)" in roles_fa
+    assert "Custom Ops Alpha" in roles_fa
+
+    # /tutor/admin/roles/create in Persian must show corrected domain labels & Persian permission labels
+    matrix_fa = client.get("/tutor/admin/roles/create", cookies={**cookies, "valhalla_lang": "fa"}).text
+    assert "مدیریت نقش‌ها" in matrix_fa
+    assert "سیستم و نگهداری" in matrix_fa
+    assert "صفحه اصلی و افتخارات" in matrix_fa
+    assert "مشاهده دانش‌آموزان" in matrix_fa
+    assert "مدیریت کلیدهای پاسخ محرمانه" in matrix_fa
+
+    # English mode must retain English role & permission labels
+    create_en = client.get("/tutor/admin/staff/create", cookies={**cookies, "valhalla_lang": "en"}).text
+    assert "General Administrator" in create_en
+    assert "Academic Advisor" in create_en
+    matrix_en = client.get("/tutor/admin/roles/create", cookies={**cookies, "valhalla_lang": "en"}).text
+    assert "View students" in matrix_en
+    assert "Role Management" in matrix_en
+    assert "System & Maintenance" in matrix_en
+

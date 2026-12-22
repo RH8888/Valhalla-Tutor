@@ -54,7 +54,7 @@
                         </td>
                         <td class="px-4 py-3 text-slate-700">
                             {% if row.target_user %}{{ row.target_user.full_name }} <span class="text-slate-400 bidi-ltr" dir="ltr">(@{{ row.target_user.username }})</span>{% endif %}
-                            {% if row.target_role %}<span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold">{{ row.target_role.name }}</span>{% endif %}
+                            {% if row.target_role %}<span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold">{{ _(row.target_role.name) }}</span>{% endif %}
                             {% if not row.target_user and not row.target_role %}—{% endif %}
                         </td>
                         <td class="px-4 py-3 text-slate-500 max-w-xs truncate font-mono text-[11px] bidi-ltr" dir="ltr">{{ e.details | tojson if e.details else '—' }}</td>

@@ -80,14 +80,14 @@
                         class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs font-bold text-slate-900">{{ r.name }}</span>
+                            <span class="text-xs font-bold text-slate-900">{{ _(r.name) }}</span>
                             {% if r.is_system %}
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-600">{{ _('Built-in') }}</span>
                             {% else %}
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-100 text-indigo-700">{{ _('Custom') }}</span>
                             {% endif %}
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">{{ r.description }}</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">{{ _(r.description) }}</p>
                     </div>
                 </label>
                 {% endfor %}
@@ -127,7 +127,7 @@
                         {% for g in supported_grades %}
                         <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
                             <input type="checkbox" name="allowed_grades" value="{{ g }}" {% if g in selected_grades %}checked{% endif %} class="rounded text-indigo-600">
-                            <span>{{ g }}</span>
+                            <span>{{ _('Graduate') if g == 'Konkur' else _('grade_n', grade=(g | fa_digits)) }}</span>
                         </label>
                         {% endfor %}
                     </div>
@@ -160,7 +160,7 @@
                     <select data-ss-grade class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
                         <option value="">{{ _('All Grades') }}</option>
                         {% for g in supported_grades %}
-                        <option value="{{ g }}">{{ g }}</option>
+                        <option value="{{ g }}">{{ _('Graduate') if g == 'Konkur' else _('grade_n', grade=(g | fa_digits)) }}</option>
                         {% endfor %}
                     </select>
                     <select data-ss-track class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">

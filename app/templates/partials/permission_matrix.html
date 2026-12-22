@@ -93,7 +93,7 @@
                 {% set is_checked = (perm.key in selected_permissions) %}
                 {% set is_disabled = is_readonly or (not is_grantable) %}
                 <label data-pm-item
-                    data-pm-search="{{ perm.key }} {{ perm.label }} {{ perm.description }} {{ group.label }} {{ group.domain }}"
+                    data-pm-search="{{ perm.key }} {{ perm.label }} {{ _(perm.label) }} {{ perm.description }} {{ _(perm.description) }} {{ group.label }} {{ group.domain }}"
                     class="flex items-start gap-2.5 p-2.5 rounded-lg border transition {% if is_checked %}border-indigo-200 bg-indigo-50/40{% else %}border-slate-200 bg-white{% endif %} {% if is_disabled %}opacity-75 cursor-not-allowed{% else %}hover:border-indigo-300 cursor-pointer{% endif %}">
                     <input type="checkbox"
                         name="permissions"
@@ -107,7 +107,7 @@
                         class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0">
                     <div class="min-w-0 flex-1 space-y-0.5">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="text-xs font-bold text-slate-900">{{ perm.label }}</span>
+                            <span class="text-xs font-bold text-slate-900">{{ _(perm.label) }}</span>
                             {% if perm.is_owner_only %}
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800">{{ _('Owner Only') }}</span>
                             {% elif perm.is_sensitive %}
@@ -120,7 +120,7 @@
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-200 text-slate-700">🔒 {{ _('Locked') }}</span>
                             {% endif %}
                         </div>
-                        <p class="text-[11px] text-slate-500 leading-snug">{{ perm.description }}</p>
+                        <p class="text-[11px] text-slate-500 leading-snug">{{ _(perm.description) }}</p>
                         <div class="text-[10px] font-mono text-slate-400 bidi-ltr text-start" dir="ltr">{{ perm.key }}</div>
                     </div>
                 </label>

@@ -260,7 +260,7 @@ def jinja_get_staff_badge_label(context: Any) -> str:
     if request is not None and hasattr(request, "state"):
         names = getattr(request.state, "rbac_role_names", None)
         if names:
-            return names[0]
+            return translate(names[0], locale)
     role_val = getattr(user, "role", "")
     if hasattr(role_val, "value"):
         role_val = role_val.value

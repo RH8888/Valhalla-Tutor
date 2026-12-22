@@ -60,7 +60,7 @@
             <select id="staff-role-filter" name="role_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white">
                 <option value="">{{ _('All Roles') }}</option>
                 {% for r in all_roles %}
-                <option value="{{ r.id }}" {% if selected_role_id == (r.id | string) %}selected{% endif %}>{{ r.name }}</option>
+                <option value="{{ r.id }}" {% if selected_role_id == (r.id | string) %}selected{% endif %}>{{ _(r.name) }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -124,7 +124,7 @@
                                 {% endif %}
                                 {% for r in item.roles %}
                                 {% if not (u.is_owner and r.is_owner_role) %}
-                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ r.name }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ _(r.name) }}</span>
                                 {% endif %}
                                 {% endfor %}
                                 {% if not u.is_owner and not item.roles %}
@@ -203,7 +203,7 @@
                 {% endif %}
                 {% for r in item.roles %}
                 {% if not (u.is_owner and r.is_owner_role) %}
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700">{{ r.name }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700">{{ _(r.name) }}</span>
                 {% endif %}
                 {% endfor %}
             </div>

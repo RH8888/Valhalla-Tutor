@@ -21,7 +21,7 @@ from app.core.dependencies import (
     require_tutor,
     verify_csrf_token,
 )
-from app.core.i18n import get_locale_from_request
+from app.core.i18n import get_locale_from_request, translate
 from app.core.permissions import (
     OWNER_ONLY_PERMISSIONS,
     PERMISSION_REGISTRY,
@@ -87,9 +87,11 @@ _DOMAIN_META: Dict[str, Dict[str, str]] = {
     "meetings": {"icon": "🗓️", "en": "Meetings & Scheduling", "fa": "جلسات و زمان‌بندی"},
     "curriculum": {"icon": "📚", "en": "Books & Curriculum", "fa": "منابع و سرفصل‌ها"},
     "ai_support": {"icon": "🤖", "en": "AI Support", "fa": "پشتیبانی هوشمند"},
-    "public_content": {"icon": "🌐", "en": "Landing Page & Achievements", "fa": "صفحه اصلی و افتخارات"},
-    "staff": {"icon": "🛡️", "en": "Staff & Role Management", "fa": "مدیریت مدیران و نقش‌ها"},
-    "integrations": {"icon": "🔌", "en": "Integrations & System", "fa": "اتصالات و تنظیمات سیستم"},
+    "landing": {"icon": "🌐", "en": "Landing Page & Achievements", "fa": "صفحه اصلی و افتخارات"},
+    "staff": {"icon": "👤", "en": "Staff Management", "fa": "مدیریت مدیران"},
+    "roles": {"icon": "🛡️", "en": "Role Management", "fa": "مدیریت نقش‌ها"},
+    "integrations": {"icon": "🔌", "en": "Integrations", "fa": "اتصالات و یکپارچه‌سازی"},
+    "system": {"icon": "🖥️", "en": "System & Maintenance", "fa": "سیستم و نگهداری"},
     "audit": {"icon": "📋", "en": "Audit Logs", "fa": "تاریخچه رویدادها"},
     "system_owner": {"icon": "🔒", "en": "Owner-Only System Operations", "fa": "عملیات حساس مخصوص مالک"},
 }
@@ -159,10 +161,10 @@ def _assignable_roles_for_actor(db: Session, actor: User) -> List[Role]:
     return assignable
 
 
-def _role_permissions_json(roles: List[Role]) -> str:
+def _role_permissions_json(roles: List[Role], locale: str = "fa") -> str:
     payload = {
         str(r.id): {
-            "name": r.name,
+            "name": translate(r.name, locale),
             "slug": r.slug,
             "default_scope": r.default_scope_type,
             "permissions": sorted(rp.permission_key for rp in r.role_permissions),
@@ -178,7 +180,7 @@ def _perm_meta_json(locale: str) -> str:
         meta = _DOMAIN_META.get(defn.domain, {})
         dom_label = meta.get("fa" if locale == "fa" else "en") or defn.domain.replace("_", " ").title()
         payload[key] = {
-            "label": defn.label,
+            "label": translate(defn.label, locale),
             "domain": defn.domain,
             "domain_label": dom_label,
             "is_sensitive": defn.is_sensitive,
@@ -315,7 +317,7 @@ def get_create_staff_page(
         name="tutor/admin/staff_create.html",
         context={
             "assignable_roles": assignable_roles,
-            "role_perms_json": _role_permissions_json(assignable_roles),
+            "role_perms_json": _role_permissions_json(assignable_roles, locale),
             "perm_meta_json": _perm_meta_json(locale),
             "tracks": tracks,
             "students": students,
@@ -386,7 +388,7 @@ def post_create_staff_page(
             name="tutor/admin/staff_create.html",
             context={
                 "assignable_roles": assignable_roles,
-                "role_perms_json": _role_permissions_json(assignable_roles),
+                "role_perms_json": _role_permissions_json(assignable_roles, locale),
                 "perm_meta_json": _perm_meta_json(locale),
                 "tracks": list_tracks(db),
                 "students": list_students(db, include_inactive=True),
@@ -452,7 +454,7 @@ def get_staff_detail_page(
             role_obj = get_role_by_id(db, r.id)
             if role_obj:
                 for rp in role_obj.role_permissions:
-                    perm_sources.setdefault(rp.permission_key, []).append(role_obj.name)
+                    perm_sources.setdefault(rp.permission_key, []).append(translate(role_obj.name, locale))
 
     sessions = list_active_sessions_for_user(db, target.id)
     activity = list_staff_activity(db, target.id, limit=40)
@@ -474,7 +476,7 @@ def get_staff_detail_page(
             "perm_sources": perm_sources,
             "domain_groups": _build_domain_groups(locale),
             "assignable_roles": assignable_roles,
-            "role_perms_json": _role_permissions_json(assignable_roles),
+            "role_perms_json": _role_permissions_json(assignable_roles, locale),
             "perm_meta_json": _perm_meta_json(locale),
             "tracks": list_tracks(db),
             "students": list_students(db, include_inactive=True),
@@ -920,9 +922,9 @@ def get_role_detail_page(
             "perm_meta_json": _perm_meta_json(locale),
             "scope_labels": _SCOPE_LABELS,
             "form_values": {
-                "name": role.name,
+                "name": translate(role.name, locale) if role.is_system else role.name,
                 "slug": role.slug,
-                "description": role.description,
+                "description": translate(role.description, locale) if (role.is_system and role.description) else role.description,
                 "default_scope_type": role.default_scope_type,
             },
             "msg": msg,
