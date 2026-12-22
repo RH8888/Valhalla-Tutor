@@ -434,9 +434,9 @@
                     {% set nav_schedule = current_path.startswith('/tutor/calendar') or current_path.startswith('/tutor/scheduler') or current_path.startswith('/tutor/meetings') %}
                     {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') %}
                     {% set nav_curriculum = current_path.startswith('/tutor/tracks') or current_path.startswith('/tutor/subjects') or current_path.startswith('/tutor/books') %}
-                    {% set nav_messages = current_path.startswith('/tutor/messages') %}
+                    {% set nav_comms = current_path.startswith('/tutor/messages') or current_path.startswith('/tutor/admin/qa') or current_path.startswith('/tutor/admin/teachers') or current_path.startswith('/teacher') %}
                     {% set nav_billing = current_path.startswith('/tutor/billing') %}
-                    {% set nav_admin = current_path.startswith('/tutor/admin') %}
+                    {% set nav_admin = current_path.startswith('/tutor/admin') and not current_path.startswith('/tutor/admin/teachers') and not current_path.startswith('/tutor/admin/qa') %}
                     {% set nav_settings = current_path.startswith('/tutor/settings') %}
                     {% if has_permission('students.view') %}
                     <a href="/tutor/students" {% if nav_students %}aria-current="page"{% endif %}
@@ -581,18 +581,10 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if has_permission('chat.view') %}
-                    <a href="/tutor/messages" {% if nav_messages %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_messages %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        <span>{{ _('messages') }}</span>
-                        <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
-                            hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
-                    </a>
-                    {% endif %}
-                    {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('students.view', 'staff.view', 'teachers.view', 'qa.view_all') %}
-                    {% set nav_teacher_qa = current_path.startswith('/teacher') %}
-                    <a href="/teacher/dashboard" {% if nav_teacher_qa and not current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_teacher_qa and not current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                    {% set has_qa_or_teacher = has_any_permission('teachers.view', 'qa.view_all', 'qa.configure', 'qa.view_assigned', 'qa.answer') %}
+                    {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('chat.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
+                    <a href="/teacher/dashboard" {% if current_path.startswith('/teacher') and not current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/teacher') and not current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('Teacher Panel') }}</span>
                         <span id="teacher-qa-unread-badge" data-unread-badge="1" hx-get="/teacher/unread-count"
                             hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
@@ -603,6 +595,86 @@
                         {{ _('Answer Templates') }}
                     </a>
                     {% endif %}
+                    {% elif has_any_permission('chat.view', 'teachers.view', 'qa.view_all', 'qa.configure', 'qa.view_assigned', 'qa.answer') %}
+                    {% if has_permission('chat.view') and not has_qa_or_teacher %}
+                    <a href="/tutor/messages" {% if nav_comms %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_comms %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        <span>{{ _('messages') }}</span>
+                        <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
+                            hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                    </a>
+                    {% else %}
+                    <div class="relative group inline-block text-start" data-nav-dropdown>
+                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                            class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_comms %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                            <span>{{ _('messages') }}</span>
+                            {% if has_permission('chat.view') %}
+                            <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
+                                hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+                            {% endif %}
+                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div data-nav-dropdown-panel
+                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
+                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                {% if has_permission('chat.view') %}
+                                <a href="/tutor/messages"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">💬</span>
+                                    <div>
+                                        <div class="font-bold">{{ 'گفت‌وگوی مستقیم' if is_rtl() else 'Direct Messages' }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'پیام با دانش‌آموزان' if is_rtl() else 'Chat with students' }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_permission('qa.view_all') %}
+                                <a href="/tutor/admin/qa"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition {% if has_permission('chat.view') %}border-t border-slate-100{% endif %}">
+                                    <span class="me-2.5 text-base">❓</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Academic Q&A') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_qa_admin') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_permission('teachers.view') %}
+                                <a href="/tutor/admin/teachers"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">👨‍🏫</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Teacher Management') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_permission('qa.configure') %}
+                                <a href="/tutor/admin/qa/settings"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">⚙️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Q&A Settings') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'محدودیت‌ها و تخصیص' if is_rtl() else 'Limits & assignment rules' }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+                                <a href="/teacher/dashboard"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
+                                    <span class="me-2.5 text-base">🎓</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Teacher Panel') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'صف پرسش‌های دبیر' if is_rtl() else 'Assigned question queue' }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
                     {% endif %}
                     {% if has_permission('billing.view') %}
                     <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
@@ -610,7 +682,7 @@
                         {{ 'شهریه' if is_rtl() else 'Tuition' }}
                     </a>
                     {% endif %}
-                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
+                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view') %}
                     <div class="relative group inline-block text-start" data-nav-dropdown>
                         <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                             class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_admin %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
@@ -624,36 +696,6 @@
                         <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                {% if has_permission('teachers.view') %}
-                                <a href="/tutor/admin/teachers"
-                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <span class="me-2.5 text-base">👨‍🏫</span>
-                                    <div>
-                                        <div class="font-bold">{{ _('Teacher Management') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('qa.view_all') %}
-                                <a href="/tutor/admin/qa"
-                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <span class="me-2.5 text-base">❓</span>
-                                    <div>
-                                        <div class="font-bold">{{ _('Academic Q&A') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_qa_admin') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
-                                <a href="/teacher/dashboard"
-                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <span class="me-2.5 text-base">🎓</span>
-                                    <div>
-                                        <div class="font-bold">{{ _('Teacher Panel') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
                                 {% if has_permission('staff.view') %}
                                 <a href="/tutor/admin/staff"
                                     class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">

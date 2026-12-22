@@ -1,0 +1,44 @@
+{# Teachers & Academic Q&A Section Tabs #}
+<div class="border-b border-slate-200 dark:border-slate-800 mb-6 pb-0">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-2">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">{{ 'رفع اشکال علمی' if is_rtl() else 'Academic Support' }}</span>
+            <h1 class="text-xl font-black text-slate-900 dark:text-white tracking-tight">{{ 'دبیران و رفع اشکال علمی' if is_rtl() else 'Teachers & Academic Q&A' }}</h1>
+        </div>
+        {% if has_permission('students.view') %}
+        <a href="/tutor/students" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('back_to_directory') }}
+        </a>
+        {% endif %}
+    </div>
+    <nav class="-mb-px flex gap-3 sm:gap-6 overflow-x-auto pb-0.5 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
+        {% if has_permission('teachers.view') %}
+        <a href="/tutor/admin/teachers"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'teachers' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>👨‍🏫</span>
+            <span>{{ _('Teacher Management') }}</span>
+        </a>
+        {% endif %}
+        {% if has_permission('qa.view_all') %}
+        <a href="/tutor/admin/qa"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'qa' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>❓</span>
+            <span>{{ 'صف و تحلیل رفع اشکال' if is_rtl() else 'Q&A Queue & Analytics' }}</span>
+        </a>
+        {% endif %}
+        {% if has_permission('qa.configure') %}
+        <a href="/tutor/admin/qa/settings"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'qa_settings' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>⚙️</span>
+            <span>{{ _('Q&A Settings') }}</span>
+        </a>
+        {% endif %}
+        {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+        <a href="/teacher/dashboard"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+            <span>🎓</span>
+            <span>{{ _('Teacher Panel') }}</span>
+        </a>
+        {% endif %}
+    </nav>
+</div>

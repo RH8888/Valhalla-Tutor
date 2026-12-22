@@ -66,18 +66,18 @@
                 <span>👥</span> {{ _('students') }}
             </a>
             {% endif %}
-            {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+            {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('teachers.view', 'qa.view_all', 'qa.configure') %}
             <a href="/teacher/dashboard" {% if current_path.startswith('/teacher') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/teacher') %}vt-drawer-active{% endif %}">
                 <span class="flex items-center gap-2"><span>🎓</span> {{ _('Teacher Panel') }}</span>
                 <span data-sync-badge="teacher-qa-unread-badge"></span>
             </a>
-            {% endif %}
             {% if has_permission('qa.templates') %}
             <a href="/teacher/templates" {% if current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/teacher/templates') %}vt-drawer-active{% endif %}">
                 <span>🧩</span> {{ _('Answer Templates') }}
             </a>
+            {% endif %}
             {% endif %}
             {% if has_permission('chat.view') %}
             <a href="/tutor/messages" {% if current_path.startswith('/tutor/messages') %}aria-current="page"{% endif %}
@@ -98,20 +98,11 @@
             </a>
         </div>
 
-        {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
-        <!-- Multi-Admin Domain -->
+        {% if has_any_permission('teachers.view', 'qa.view_all', 'qa.configure') %}
+        <!-- Teachers & Academic Q&A Domain -->
         <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">🛡️ {{ _('Admins') }}</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">🎓 {{ 'دبیران و رفع اشکال' if is_rtl() else 'Teachers & Q&A' }}</span>
             <div class="grid grid-cols-1 gap-1.5">
-                {% if has_permission('teachers.view') %}
-                <a href="/tutor/admin/teachers"
-                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>👨‍🏫 {{ _('Teacher Management') }}</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                </a>
-                {% endif %}
                 {% if has_permission('qa.view_all') %}
                 <a href="/tutor/admin/qa"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
@@ -121,6 +112,42 @@
                     </svg>
                 </a>
                 {% endif %}
+                {% if has_permission('teachers.view') %}
+                <a href="/tutor/admin/teachers"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>👨‍🏫 {{ _('Teacher Management') }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+                {% endif %}
+                {% if has_permission('qa.configure') %}
+                <a href="/tutor/admin/qa/settings"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>⚙️ {{ _('Q&A Settings') }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+                {% endif %}
+                {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+                <a href="/teacher/dashboard"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>🎓 {{ _('Teacher Panel') }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if has_any_permission('staff.view', 'roles.view', 'audit.view') %}
+        <!-- Multi-Admin Domain -->
+        <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">🛡️ {{ _('Admins') }}</span>
+            <div class="grid grid-cols-1 gap-1.5">
                 {% if has_permission('staff.view') %}
                 <a href="/tutor/admin/staff"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
