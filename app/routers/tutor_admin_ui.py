@@ -309,7 +309,7 @@ def get_staff_list_page(
     q: str = "",
     role_id: Optional[str] = None,
     status_filter: str = "all",
-    scope_filter: str = "all",
+    scope_filter: str = "",
     page: int = 1,
     per_page: int = 20,
     msg: Optional[str] = None,

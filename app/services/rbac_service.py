@@ -1936,7 +1936,7 @@ def list_staff_with_metadata(
     search: str = "",
     role_id: Optional[uuid.UUID] = None,
     status_filter: str = "all",
-    scope_filter: str = "all",
+    scope_filter: str = "",
     page: int = 1,
     per_page: int = 20,
 ) -> Dict[str, Any]:
@@ -1970,12 +1970,13 @@ def list_staff_with_metadata(
         query = query.join(StaffUserRole, StaffUserRole.user_id == User.id).filter(
             StaffUserRole.role_id == role_id
         )
-    if scope_filter in VALID_SCOPE_TYPES:
-        if scope_filter == AccessScopeType.ALL.value:
+    clean_scope = (scope_filter or "").strip().lower()
+    if clean_scope in VALID_SCOPE_TYPES:
+        if clean_scope == AccessScopeType.ALL.value:
             query = query.outerjoin(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
                 or_(User.is_owner.is_(True), StaffAccessScope.scope_type == AccessScopeType.ALL.value)
             )
-        elif scope_filter == AccessScopeType.NONE.value:
+        elif clean_scope == AccessScopeType.NONE.value:
             query = query.outerjoin(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
                 User.is_owner.is_(False),
                 or_(StaffAccessScope.scope_type == AccessScopeType.NONE.value, StaffAccessScope.id.is_(None)),
@@ -1983,7 +1984,7 @@ def list_staff_with_metadata(
         else:
             query = query.join(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
                 User.is_owner.is_(False),
-                StaffAccessScope.scope_type == scope_filter,
+                StaffAccessScope.scope_type == clean_scope,
             )
 
     filtered_total = int(query.count() or 0)
