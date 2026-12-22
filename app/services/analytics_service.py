@@ -773,6 +773,7 @@ def get_tutor_cohort_analytics(
     locale: str = "fa",
     *,
     force_refresh: bool = False,
+    accessible_student_ids: Optional[Set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
     """
     Compute cohort-wide trends, at-risk/declining students, and weakest topics across students.
@@ -786,8 +787,14 @@ def get_tutor_cohort_analytics(
     ttl_seconds = thresholds["cache_ttl_seconds"]
 
     bind_key = id(db.get_bind()) if db.get_bind() is not None else 0
+    scope_cache_key = (
+        "all"
+        if accessible_student_ids is None
+        else tuple(sorted(str(sid) for sid in accessible_student_ids))
+    )
     cache_key = (
         bind_key,
+        scope_cache_key,
         subject_filter or "all",
         locale,
         weak_t,
@@ -801,12 +808,20 @@ def get_tutor_cohort_analytics(
             if cached and (now_mono - cached[0]) < ttl_seconds:
                 return dict(cached[1])
 
-    student_rows = (
-        db.query(User.id, User.full_name, User.username, User.grade)
-        .filter(User.role == UserRole.STUDENT, User.is_active.is_(True))
-        .order_by(User.full_name.asc())
-        .all()
+    student_query = db.query(User.id, User.full_name, User.username, User.grade).filter(
+        User.role == UserRole.STUDENT, User.is_active.is_(True)
     )
+    if accessible_student_ids is not None:
+        if not accessible_student_ids:
+            student_rows = []
+        else:
+            student_rows = (
+                student_query.filter(User.id.in_(list(accessible_student_ids)))
+                .order_by(User.full_name.asc())
+                .all()
+            )
+    else:
+        student_rows = student_query.order_by(User.full_name.asc()).all()
     if not student_rows:
         empty_payload = {
             "selected_subject": subject_filter or "all",

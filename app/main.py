@@ -41,6 +41,7 @@ from app.routers import (
     tutor_messages,
     tutor_plans,
     tutor_practice_exams,
+    tutor_rbac,
     tutor_settings,
     tutor_subjects,
     tutor_tracks,
@@ -165,6 +166,15 @@ async def _run_supervised_worker(name: str, worker_fn, stop_event: asyncio.Event
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_settings()
+    try:
+        from app.core.database import SessionLocal, ensure_current_engine
+        from app.services.rbac_service import ensure_rbac_initialized
+
+        ensure_current_engine()
+        with SessionLocal() as init_db:
+            ensure_rbac_initialized(init_db)
+    except Exception as exc:
+        _logger.debug("Non-fatal RBAC startup sync skipped (%s).", type(exc).__name__)
     stop_event = asyncio.Event()
     scheduler_task = asyncio.create_task(
         _run_supervised_worker("telegram_backup_scheduler", _telegram_backup_scheduler_loop, stop_event)
@@ -564,12 +574,15 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
                 if maintenance_enabled:
                     request.state.maintenance_active = True
                     if not is_maintenance_bypass:
+                        from app.services.rbac_service import user_has_permission
+
                         token = request.cookies.get(SESSION_COOKIE_NAME)
                         user_obj, _ = get_user_and_session_by_token(mw_db, token) if token else (None, None)
-                        if not user_obj or user_obj.role != UserRole.TUTOR:
-                            is_tutor = False
-                        else:
-                            is_tutor = True
+                        is_tutor = bool(
+                            user_obj
+                            and user_obj.role == UserRole.TUTOR
+                            and (user_obj.is_owner or user_has_permission(mw_db, user_obj, "system.maintenance"))
+                        )
                     else:
                         is_tutor = True
                 else:
@@ -586,9 +599,15 @@ async def database_migration_maintenance_middleware(request: Request, call_next)
                 if maintenance_enabled:
                     request.state.maintenance_active = True
                     if not is_maintenance_bypass:
+                        from app.services.rbac_service import user_has_permission
+
                         token = request.cookies.get(SESSION_COOKIE_NAME)
                         user_obj, _ = get_user_and_session_by_token(mw_db, token) if token else (None, None)
-                        is_tutor = bool(user_obj and user_obj.role == UserRole.TUTOR)
+                        is_tutor = bool(
+                            user_obj
+                            and user_obj.role == UserRole.TUTOR
+                            and (user_obj.is_owner or user_has_permission(mw_db, user_obj, "system.maintenance"))
+                        )
                     else:
                         is_tutor = True
                 else:
@@ -693,6 +712,7 @@ app.include_router(tutor_books.router)
 app.include_router(tutor_messages.router)
 app.include_router(tutor_billing.router)
 app.include_router(tutor_settings.router)
+app.include_router(tutor_rbac.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
 app.include_router(student_billing.callback_router)
@@ -866,7 +886,9 @@ def root_index(request: Request, format: Optional[str] = None):
             user, session_obj = get_user_and_session_by_token(db, token)
             if user and session_obj:
                 if user.role == UserRole.TUTOR:
-                    return RedirectResponse(url="/tutor/students", status_code=303)
+                    from app.services.rbac_service import resolve_staff_landing_url
+
+                    return RedirectResponse(url=resolve_staff_landing_url(db, user), status_code=303)
                 else:
                     return RedirectResponse(url="/student/dashboard", status_code=303)
 

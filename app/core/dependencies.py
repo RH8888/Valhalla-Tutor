@@ -1,5 +1,6 @@
 import secrets
-from typing import Any, Optional, Tuple
+import uuid
+from typing import Any, FrozenSet, Optional, Tuple
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
@@ -84,6 +85,100 @@ def require_student(user: User = Depends(get_current_user)) -> User:
             detail="Student privileges required",
         )
     return user
+
+
+def get_request_permissions(
+    request: Request,
+    db: Session,
+    user: User,
+) -> FrozenSet[str]:
+    """Resolve effective RBAC permissions fresh from DB once per request."""
+    cached = getattr(request.state, "rbac_permissions", None)
+    cached_uid = getattr(request.state, "rbac_permissions_user_id", None)
+    cached_ver = getattr(request.state, "rbac_permissions_version", None)
+    cur_ver = getattr(user, "rbac_version", 1)
+    if cached is not None and cached_uid == user.id and cached_ver == cur_ver:
+        return cached
+    from app.services.rbac_service import get_effective_permissions
+
+    perms = get_effective_permissions(db, user)
+    request.state.rbac_permissions = perms
+    request.state.rbac_permissions_user_id = user.id
+    request.state.rbac_permissions_version = cur_ver
+    return perms
+
+
+def require_permission(permission_key: str):
+    """Dependency factory enforcing a single registered RBAC permission (default-deny)."""
+
+    def _checker(
+        request: Request,
+        user: User = Depends(require_tutor),
+        db: Session = Depends(get_db),
+    ) -> User:
+        perms = get_request_permissions(request, db, user)
+        if not user.is_owner and permission_key not in perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission denied: '{permission_key}' required.",
+            )
+        return user
+
+    return _checker
+
+
+def require_any_permission(*permission_keys: str):
+    """Dependency factory enforcing at least one of the listed RBAC permissions."""
+
+    def _checker(
+        request: Request,
+        user: User = Depends(require_tutor),
+        db: Session = Depends(get_db),
+    ) -> User:
+        perms = get_request_permissions(request, db, user)
+        if not user.is_owner and not any(key in perms for key in permission_keys):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: insufficient privileges.",
+            )
+        return user
+
+    return _checker
+
+
+def require_owner(
+    request: Request,
+    user: User = Depends(require_tutor),
+    db: Session = Depends(get_db),
+) -> User:
+    """Dependency enforcing protected Owner status server-side."""
+    get_request_permissions(request, db, user)
+    if not user.is_owner:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner privileges required.",
+        )
+    return user
+
+
+def enforce_student_scope(
+    db: Session,
+    user: User,
+    student_id: uuid.UUID,
+) -> User:
+    """Verify student exists (404) and is within `user`'s record-level access scope (403)."""
+    from app.services.rbac_service import can_access_student
+    from app.services.user_service import get_student_by_id
+
+    student = get_student_by_id(db, student_id)
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    if not can_access_student(db, user, student.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: student is outside your assigned scope.",
+        )
+    return student
 
 
 async def verify_csrf_token(

@@ -47,6 +47,14 @@ def handle_chat_send(
 
     has_upload = bool(attachment is not None and getattr(attachment, "filename", None))
     if has_upload:
+        from app.models.user import UserRole
+        from app.services.rbac_service import user_has_permission
+
+        if sender.role == UserRole.TUTOR and not user_has_permission(db, sender, "chat.attachments"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: 'chat.attachments' required.",
+            )
         assert attachment is not None
         att_path, att_name, att_mime, att_size, att_kind = save_chat_attachment(
             attachment,
@@ -102,7 +110,10 @@ def handle_chat_send(
     except MessageValidationError as exc:
         delete_stored_file(att_path)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
-    except (ConversationNotFoundError, MessagePermissionError) as exc:
+    except MessagePermissionError as exc:
+        delete_stored_file(att_path)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except ConversationNotFoundError as exc:
         delete_stored_file(att_path)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except Exception:

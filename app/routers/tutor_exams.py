@@ -19,7 +19,16 @@ OptionalUUIDQuery = Annotated[Optional[uuid.UUID], BeforeValidator(_empty_str_to
 
 from app.core.database import get_db
 from app.core.timezone import today_local
-from app.core.dependencies import get_current_session, get_current_user, get_form_data, require_tutor, verify_csrf_token
+from app.core.dependencies import (
+    enforce_student_scope,
+    get_current_session,
+    get_current_user,
+    get_form_data,
+    require_permission,
+    require_tutor,
+    verify_csrf_token,
+)
+from app.services.rbac_service import get_accessible_student_ids
 from app.core.templates import templates
 from app.models.session import UserSession
 from app.models.user import User
@@ -91,7 +100,7 @@ def get_tutor_exams(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     safe_per_page = max(10, min(100, per_page))
@@ -133,7 +142,7 @@ def get_profile_change_alerts_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     alerts = get_all_series_incompatible_students(db)
@@ -154,7 +163,7 @@ def get_profile_change_alerts_page(
 def post_dismiss_profile_alert(
     assignment_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     dismiss_series_incompatible_assignment(db, assignment_id)
     return RedirectResponse(
@@ -167,7 +176,7 @@ def post_dismiss_profile_alert(
 def get_create_exam_form(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     return templates.TemplateResponse(
@@ -191,7 +200,7 @@ def post_create_exam(
     recurrence_interval_weeks: Optional[str] = Form(None),
     recurrence_weekday: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -240,7 +249,7 @@ def get_exam_series_detail(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -264,7 +273,7 @@ def get_edit_exam_form(
     request: Request,
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -294,7 +303,7 @@ def post_edit_exam(
     recurrence_interval_weeks: Optional[str] = Form(None),
     recurrence_weekday: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -339,7 +348,7 @@ def get_configure_grade_track_form(
     request: Request,
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -365,7 +374,7 @@ def post_configure_grade_track(
     exam_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -438,7 +447,7 @@ def post_delete_grade_track(
     exam_id: uuid.UUID,
     config_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         delete_exam_grade_track_config(db, config_id, exam_id=exam_id)
@@ -459,7 +468,7 @@ def post_delete_grade_track(
 def post_generate_schedule(
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         sessions = generate_series_sessions(db, exam_id, actor_id=current_user.id)
@@ -482,7 +491,7 @@ def post_skip_session(
     reason: Optional[str] = Form(None),
     force: bool = Form(False),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         session = skip_exam_session(db, session_id, actor_id=current_user.id, reason=reason, force_if_results=force)
@@ -503,7 +512,7 @@ def post_skip_session(
 def post_restore_session(
     session_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         session = restore_exam_session(db, session_id, actor_id=current_user.id)
@@ -528,7 +537,7 @@ def post_add_manual_session(
     manual_date: str = Form(...),
     title: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
 ):
     try:
         d = date.fromisoformat(manual_date)
@@ -549,14 +558,18 @@ def get_assign_students_page(
     request: Request,
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam series not found")
 
-    all_students = db.query(User).filter(User.role == "STUDENT", User.is_active == True).order_by(User.full_name).all()
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    student_q = db.query(User).filter(User.role == "STUDENT", User.is_active == True)
+    if accessible_ids is not None:
+        student_q = student_q.filter(User.id.in_(list(accessible_ids))) if accessible_ids else student_q.filter(User.id.is_(None))
+    all_students = student_q.order_by(User.full_name).all()
     student_ids = [s.id for s in all_students]
     eval_result = evaluate_students_eligibility(db, exam_id, student_ids)
 
@@ -583,7 +596,7 @@ def post_assign_students(
     exam_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -591,8 +604,14 @@ def post_assign_students(
         raise HTTPException(status_code=404, detail="Exam series not found")
 
     student_ids_raw = form_data.getlist("student_ids")
+    accessible_ids = get_accessible_student_ids(db, current_user)
     try:
         student_ids = [uuid.UUID(str(sid)) for sid in student_ids_raw if sid]
+        if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: one or more students are outside your assigned scope.",
+            )
         res = assign_exam_series_to_students(db, exam_id, student_ids, sync_omitted=True, actor_id=current_user.id)
         return RedirectResponse(
             url=f"/tutor/exams/{exam_id}?msg=Series assignments updated ({res['assigned_count']} added, {res['revoked_count']} revoked)",
@@ -623,7 +642,7 @@ def post_assign_students(
 def get_create_session_form(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     active_exams = list_exams(db, include_inactive=False)
@@ -647,7 +666,7 @@ def post_create_session(
     request: Request,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam_id_raw = form_data.get("exam_id")
@@ -727,7 +746,7 @@ def get_session_detail(
     session_id: uuid.UUID,
     msg: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     session = get_exam_session_by_id(db, session_id)
@@ -753,9 +772,10 @@ def get_tutor_student_analytics_page(
     request: Request,
     student_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         data = get_tutor_student_analytics(db, student_id)
     except ExamValidationError as exc:
@@ -777,11 +797,12 @@ def get_tutor_student_analytics_page(
 def download_tutor_exam_report_card(
     result_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
 ):
     result = get_student_exam_result_by_id(db, result_id)
     if not result:
         raise HTTPException(status_code=404, detail="Result not found.")
+    enforce_student_scope(db, current_user, result.student_id)
     if not result.report_card_file_path:
         raise HTTPException(status_code=404, detail="No report card attachment uploaded.")
 
@@ -802,8 +823,11 @@ def post_review_result(
     result_id: uuid.UUID,
     notes: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.grade")),
 ):
+    existing_res = get_student_exam_result_by_id(db, result_id)
+    if existing_res:
+        enforce_student_scope(db, current_user, existing_res.student_id)
     try:
         res = mark_exam_result_reviewed(db, result_id, actor_id=current_user.id, notes=notes)
         return RedirectResponse(
@@ -819,8 +843,11 @@ def post_reopen_result(
     result_id: uuid.UUID,
     reason: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.grade")),
 ):
+    existing_res = get_student_exam_result_by_id(db, result_id)
+    if existing_res:
+        enforce_student_scope(db, current_user, existing_res.student_id)
     try:
         res = reopen_exam_result(db, result_id, actor_id=current_user.id, reason=reason)
         return RedirectResponse(
@@ -837,11 +864,12 @@ def post_correct_result(
     result_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.grade")),
 ):
     result = get_student_exam_result_by_id(db, result_id)
     if not result:
         raise HTTPException(status_code=404, detail="Result not found.")
+    enforce_student_scope(db, current_user, result.student_id)
 
     taraz_raw = form_data.get("taraz")
     notes = form_data.get("notes")
@@ -924,7 +952,7 @@ def post_archive_series(
     exam_id: uuid.UUID,
     reason: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.delete")),
 ):
     try:
         archive_exam(db, exam_id, actor_id=current_user.id, reason=reason)
@@ -941,7 +969,7 @@ def post_restore_archive_series(
     exam_id: uuid.UUID,
     reason: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.delete")),
 ):
     try:
         restore_archived_exam_series(db, exam_id, actor_id=current_user.id, reason=reason)
@@ -957,7 +985,7 @@ def post_restore_archive_series(
 def post_delete_series(
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.delete")),
 ):
     try:
         safe_delete_exam_series(db, exam_id, actor_id=current_user.id)
@@ -979,7 +1007,7 @@ def post_cancel_session(
     session_id: uuid.UUID,
     reason: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         sess = cancel_exam_session(db, session_id, actor_id=current_user.id, reason=reason)
@@ -995,7 +1023,7 @@ def post_cancel_session(
 def post_delete_session(
     session_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.delete")),
 ):
     sess = get_exam_session_by_id(db, session_id)
     if not sess:
@@ -1021,7 +1049,7 @@ def post_bulk_session_action(
     request: Request,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     action = form_data.get("bulk_action")
     session_ids_raw = form_data.getlist("session_ids")
@@ -1060,7 +1088,7 @@ def post_extend_series_schedule(
     exam_id: uuid.UUID,
     new_end_date: str = Form(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         new_last_date = date.fromisoformat(new_end_date)
@@ -1079,13 +1107,19 @@ def post_bulk_remove_students(
     exam_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     student_ids_raw = form_data.getlist("student_ids")
     try:
         student_ids = [uuid.UUID(str(sid)) for sid in student_ids_raw if sid]
     except ValueError:
         return RedirectResponse(url=f"/tutor/exams/{exam_id}?err=Invalid+student+identifier", status_code=status.HTTP_303_SEE_OTHER)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: one or more students are outside your assigned scope.",
+        )
     if not student_ids:
         return RedirectResponse(url=f"/tutor/exams/{exam_id}?err=No students selected", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -1104,7 +1138,7 @@ def get_submission_overview_page(
     request: Request,
     exam_id: OptionalUUIDQuery = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     overview = get_bulk_series_submission_overview(db, exam_id=exam_id)
@@ -1127,7 +1161,7 @@ def get_series_audit_logs_page(
     request: Request,
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("audit.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_exam_by_id(db, exam_id)
@@ -1153,7 +1187,7 @@ def get_session_student_comparison_page(
     grade: Optional[str] = None,
     track_id: OptionalUUIDQuery = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     session = get_exam_session_by_id(db, session_id)

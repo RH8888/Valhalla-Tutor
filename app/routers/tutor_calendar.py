@@ -9,10 +9,16 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import (
+    enforce_student_scope,
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
+)
+from app.services.rbac_service import (
+    get_accessible_student_ids,
+    resolve_staff_landing_url,
 )
 from app.core.i18n import (
     format_jalali,
@@ -297,7 +303,7 @@ def get_calendar(
     msg: Optional[str] = Query(None),
     err: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     current_date = parse_date_or_today(date_str, current_user.timezone)
@@ -333,7 +339,7 @@ def post_calendar_sync_now(
     view: str = Form("month"),
     date_str: Optional[str] = Form(None, alias="date"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     safe_view = view if view in ("month", "week", "day") else "month"
     target_date = parse_date_or_today(date_str, current_user.timezone).strftime("%Y-%m-%d")
@@ -350,7 +356,7 @@ def get_external_event_modal(
     event_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     ev = get_external_event_by_id(db, event_id, tutor_id=current_user.id)
@@ -384,8 +390,8 @@ def get_tutor_dashboard(
     current_user: User = Depends(get_current_user),
     current_session: UserSession = Depends(get_current_session),
 ):
-    """Tutor dashboard showing student overview and upcoming meetings."""
-    return RedirectResponse(url="/tutor/students", status_code=303)
+    """Tutor dashboard redirecting to the staff member's first permitted workspace."""
+    return RedirectResponse(url=resolve_staff_landing_url(db, current_user), status_code=303)
 
 
 @router.get("/meetings/new", response_class=HTMLResponse)
@@ -395,11 +401,12 @@ def get_create_meeting_modal(
     time_str: Optional[str] = Query(None, alias="time"),
     student_id: Optional[uuid.UUID] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     target_date = parse_date_or_today(date_str, current_user.timezone)
-    students = list_students(db, include_inactive=False)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     return templates.TemplateResponse(
         request=request,
@@ -433,10 +440,12 @@ def post_create_meeting(
     reminder_minutes: Optional[str] = Form(None),
     view: str = Form("month"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    students = list_students(db, include_inactive=False)
+    enforce_student_scope(db, current_user, student_id)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    students = list_students(db, include_inactive=False, student_ids=accessible_ids)
     parsed_date = parse_date_or_today(meeting_date, current_user.timezone)
     parsed_time = parse_time_or_default(start_time)
 
@@ -501,13 +510,14 @@ def get_meeting_modal(
     meeting_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
         meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
+    enforce_student_scope(db, current_user, meeting.student_id)
 
     local_start = to_local(meeting.start_time, current_user.timezone)
     local_end = to_local(meeting.end_time, current_user.timezone)
@@ -534,14 +544,15 @@ def get_edit_meeting_modal(
     meeting_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
         meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    students = list_students(db, include_inactive=True)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     local_start = to_local(meeting.start_time, current_user.timezone)
 
     return templates.TemplateResponse(
@@ -572,7 +583,7 @@ def post_edit_meeting(
     notes: Optional[str] = Form(None),
     reminder_minutes: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     m_type = MeetingType.OFFLINE if meeting_type == "OFFLINE" else MeetingType.ONLINE
@@ -635,7 +646,7 @@ def post_reschedule_meeting(
     new_duration_minutes: int = Form(...),
     reason: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     parsed_date = parse_date_or_today(new_date, current_user.timezone)
@@ -687,7 +698,7 @@ def post_meeting_status(
     request: Request,
     new_status: str = Form(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
 ):
     try:
         status_enum = MeetingStatus(new_status)
@@ -712,7 +723,7 @@ def post_sync_single_meeting(
     meeting_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -746,7 +757,7 @@ def post_sync_single_meeting(
 def get_unread_reminders(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Return active reminder badge and dropdown for navbar."""
@@ -778,7 +789,7 @@ def post_dismiss_reminder(
     reminder_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Dismiss reminder and re-render the indicator."""

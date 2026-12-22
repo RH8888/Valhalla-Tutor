@@ -14,9 +14,11 @@ from app.core.db_runtime import VALID_SSL_MODES
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
+from app.services.rbac_service import resolve_settings_landing_url
 from app.core.security import resolve_safe_prefixed_redirect
 from app.core.storage import build_safe_attachment_response
 from app.core.templates import templates
@@ -115,9 +117,12 @@ router = APIRouter(
 
 @router.get("", include_in_schema=False)
 @router.get("/")
-def get_tutor_settings_index():
+def get_tutor_settings_index(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_tutor),
+):
     return RedirectResponse(
-        url="/tutor/settings/backup",
+        url=resolve_settings_landing_url(db, current_user),
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -128,7 +133,7 @@ def get_telegram_backup_settings(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.backups")),
     current_session: UserSession = Depends(get_current_session),
 ):
     tg_settings = get_or_create_telegram_settings(db)
@@ -159,6 +164,7 @@ def post_save_telegram_backup_settings(
     interval_unit: str = Form("hours"),
     daily_time: Optional[str] = Form("00:00"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("system.backups")),
 ):
     is_enabled = enabled in ("1", "true", "on", "yes")
     should_clear = clear_bot_token in ("1", "true", "on", "yes")
@@ -214,7 +220,11 @@ def post_save_telegram_backup_settings(
 
 
 @router.post("/backup/test")
-def post_test_telegram_connection(request: Request, db: Session = Depends(get_db)):
+def post_test_telegram_connection(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("system.backups")),
+):
     ok, message = test_saved_telegram_connection(db)
     if ok:
         try:
@@ -235,7 +245,10 @@ def post_test_telegram_connection(request: Request, db: Session = Depends(get_db
 
 
 @router.post("/backup/run-now")
-def post_run_telegram_backup_now(db: Session = Depends(get_db)):
+def post_run_telegram_backup_now(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("system.backups")),
+):
     try:
         res = create_and_deliver_manual_backup(db)
     except Exception as exc:
@@ -258,7 +271,7 @@ def get_captcha_settings_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("integrations.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     captcha_settings = get_captcha_settings(db)
@@ -289,6 +302,7 @@ def post_save_captcha_settings(
     recaptcha_secret_key: Optional[str] = Form(None),
     clear_recaptcha_secret: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("integrations.configure")),
 ):
     should_clear_hcaptcha = clear_hcaptcha_secret in ("1", "true", "on", "yes")
     should_clear_recaptcha = clear_recaptcha_secret in ("1", "true", "on", "yes")
@@ -340,7 +354,7 @@ def get_calendar_integration_settings_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
     current_session: UserSession = Depends(get_current_session),
 ):
     cal_settings = get_or_create_calendar_settings(db, current_user.id)
@@ -397,7 +411,7 @@ def post_save_calendar_integration_settings(
     notion_location_prop: Optional[str] = Form("Location"),
     notion_archive_on_cancel: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     try:
         parsed_interval = (
@@ -461,7 +475,7 @@ def post_save_calendar_integration_settings(
 def get_google_calendar_connect(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -501,7 +515,7 @@ def get_google_calendar_callback(
     state: Optional[str] = None,
     error: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
     current_session: UserSession = Depends(get_current_session),
 ):
     cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME)
@@ -550,7 +564,7 @@ def get_google_calendar_callback(
 @router.post("/calendar/google/disconnect")
 def post_disconnect_google_calendar(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     disconnect_google_calendar(db, current_user.id)
     return RedirectResponse(
@@ -562,7 +576,7 @@ def post_disconnect_google_calendar(
 @router.post("/calendar/google/test")
 def post_test_google_calendar(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message, _ = test_google_connection(db, current_user.id)
     param = "msg" if ok else "err"
@@ -575,7 +589,7 @@ def post_test_google_calendar(
 @router.post("/calendar/google/sync")
 def post_sync_google_calendar(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message = sync_google_for_tutor(db, current_user)
     param = "msg" if ok else "err"
@@ -589,7 +603,7 @@ def post_sync_google_calendar(
 def get_google_calendars_picker(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     cal_settings = get_or_create_calendar_settings(db, current_user.id)
     try:
@@ -613,7 +627,7 @@ def get_google_calendars_picker(
 @router.post("/calendar/notion/test")
 def post_test_notion_calendar(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message, _ = test_notion_connection(db, current_user.id)
     param = "msg" if ok else "err"
@@ -626,7 +640,7 @@ def post_test_notion_calendar(
 @router.post("/calendar/notion/setup-database")
 def post_setup_notion_database(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message = setup_notion_database_columns(db, current_user.id)
     param = "msg" if ok else "err"
@@ -639,7 +653,7 @@ def post_setup_notion_database(
 @router.post("/calendar/notion/sync")
 def post_sync_notion_calendar(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message = sync_notion_for_tutor(db, current_user)
     param = "msg" if ok else "err"
@@ -653,7 +667,7 @@ def post_sync_notion_calendar(
 def get_notion_databases_picker(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     cal_settings = get_or_create_calendar_settings(db, current_user.id)
     try:
@@ -677,7 +691,7 @@ def get_notion_databases_picker(
 @router.post("/calendar/sync-all")
 def post_sync_all_calendar_settings(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.calendar_sync")),
 ):
     ok, message = sync_all_for_tutor(db, current_user)
     param = "msg" if ok else "err"
@@ -739,7 +753,7 @@ def get_database_settings_page(
     request: Request,
     msg: Optional[str] = None,
     err: Optional[str] = None,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.database")),
     current_session: UserSession = Depends(get_current_session),
 ):
     return _render_database_settings_page(
@@ -760,7 +774,7 @@ def post_test_target_database(
     user: str = Form(""),
     password: str = Form(""),
     sslmode: str = Form("require"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.database")),
     current_session: UserSession = Depends(get_current_session),
 ):
     clean_ssl = (sslmode or "require").strip().lower()
@@ -818,7 +832,7 @@ async def post_migrate_database(
     sslmode: str = Form("require"),
     confirm_maintenance: Optional[str] = Form(None),
     confirm_phrase: str = Form(""),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.database")),
     current_session: UserSession = Depends(get_current_session),
 ):
     clean_ssl = (sslmode or "require").strip().lower()
@@ -885,7 +899,7 @@ async def post_migrate_database(
 
 @router.post("/database/snapshot")
 async def post_download_database_snapshot(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.backups")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -922,7 +936,7 @@ async def post_rollback_to_local_database(
     local_user: str = Form(""),
     local_password: str = Form(""),
     local_sslmode: str = Form("disable"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.database")),
     current_session: UserSession = Depends(get_current_session),
 ):
     if not _is_truthy_flag(confirm_rollback_maintenance) or (
@@ -979,7 +993,7 @@ async def get_system_settings_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("system.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     disk_stats = await asyncio.to_thread(collect_disk_and_uploads_stats)
@@ -1016,6 +1030,7 @@ def post_toggle_maintenance_mode(
     enabled: Optional[str] = Form(None),
     message: str = Form(""),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("system.maintenance")),
 ):
     is_enabled = _is_truthy_flag(enabled)
     set_maintenance_state(db, enabled=is_enabled, message=message)
@@ -1033,6 +1048,7 @@ def post_save_analytics_thresholds(
     drop_threshold: float = Form(10.0),
     cache_ttl_seconds: int = Form(120),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("analytics.configure")),
 ):
     try:
         update_analytics_thresholds(
@@ -1271,6 +1287,7 @@ def post_tutor_telegram_sync_webhook(
     request: Request,
     next_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("integrations.configure")),
 ):
     from app.services.telegram_service import ensure_telegram_webhook_for_request
 
@@ -1293,7 +1310,7 @@ def get_ai_support_settings_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai_support.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     ai_settings = get_ai_support_settings(db)
@@ -1327,6 +1344,7 @@ def post_save_ai_support_settings(
     groq_model: Optional[str] = Form(DEFAULT_GROQ_MODEL),
     system_prompt: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("ai_support.configure")),
 ):
     try:
         update_ai_support_settings(

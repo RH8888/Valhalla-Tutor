@@ -7,11 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import (
+    enforce_student_scope,
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
+from app.services.rbac_service import get_accessible_student_ids
 from app.core.security import is_safe_redirect_url  # noqa: F401
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -64,10 +67,11 @@ router = APIRouter(
 def get_students_list(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    students = list_students(db, include_inactive=True)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     online_student_ids = get_online_user_ids(db, [s.id for s in students])
     meeting_dashboard = get_dashboard_meetings(db, current_user)
     return templates.TemplateResponse(
@@ -86,7 +90,7 @@ def get_students_list(
 @router.get("/students/create", response_class=HTMLResponse)
 def get_create_student_page(
     request: Request,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("students.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     return templates.TemplateResponse(
@@ -111,7 +115,7 @@ def post_create_student(
     email: Optional[str] = Form(None),
     timezone: str = Form("Asia/Tehran"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("students.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     clean_grade = (grade or "12").strip()
@@ -175,18 +179,16 @@ def get_student_detail(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
     tracks = list_tracks(db)
     all_subjects = list_subjects(db)
     effective_subjects = get_student_effective_subjects(student)
     custom_subject_ids = {s.id for s in student.custom_subjects}
-    monitoring_data = get_student_monitoring_data(db, student_id, tutor_id=current_user.id)
+    monitoring_data = get_student_monitoring_data(db, student_id, tutor_id=None)
     student_upcoming, student_previous = list_student_meetings(db, student_id, tutor_id=current_user.id)
     student_sessions = list_active_sessions_for_user(db, student.id)
     student_is_online = any(s.get("is_online") for s in student_sessions)
@@ -218,10 +220,9 @@ def get_student_detail(
 def post_revoke_all_student_sessions(
     student_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
     revoked_count = revoke_all_user_sessions(db, student.id)
     return RedirectResponse(
         url=f"/tutor/students/{student_id}?msg={quote(f'Revoked {revoked_count} active session(s) for student.', safe='')}",
@@ -234,10 +235,9 @@ def post_revoke_single_student_session(
     student_id: uuid.UUID,
     session_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
     ok = revoke_session_by_id(db, session_id=session_id, user_id=student.id)
     if not ok:
         return RedirectResponse(
@@ -255,7 +255,9 @@ def post_update_student_grade(
     student_id: uuid.UUID,
     grade: str = Form(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.edit")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         update_student_grade(db, student_id=student_id, grade=grade)
         return RedirectResponse(
@@ -274,7 +276,9 @@ def post_assign_student_track(
     student_id: uuid.UUID,
     track_id: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.edit")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         t_id = uuid.UUID(track_id.strip()) if track_id and track_id.strip() else None
         assign_student_track(db, student_id=student_id, track_id=t_id)
@@ -294,7 +298,9 @@ def post_customize_student_subjects(
     student_id: uuid.UUID,
     subject_ids: List[uuid.UUID] = Form(default=[]),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.edit")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         customize_student_subjects(db, student_id=student_id, subject_ids=subject_ids)
         return RedirectResponse(
@@ -312,7 +318,9 @@ def post_customize_student_subjects(
 def post_reset_student_subjects(
     student_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.edit")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         reset_student_subjects_to_track(db, student_id=student_id)
         return RedirectResponse(
@@ -330,10 +338,9 @@ def post_reset_student_subjects(
 def post_toggle_student_status(
     student_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
     new_status = not student.is_active
     set_student_active_status(db, student_id, new_status)
@@ -349,7 +356,9 @@ def post_reset_student_password(
     student_id: uuid.UUID,
     new_password: str = Form(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.manage_status")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     if not new_password or not new_password.strip():
         return RedirectResponse(
             url=f"/tutor/students/{student_id}?err=Password cannot be empty",
@@ -378,18 +387,19 @@ def post_reset_assignment_completion(
     note: Optional[str] = Form(None),
     redirect_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.edit")),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     student_id = assignment.student_id
     try:
         reset_assignment_completion(
             db=db,
             assignment_id=assignment_id,
-            tutor_id=current_user.id,
+            tutor_id=None,
             note=note,
         )
     except PlanValidationError as exc:
@@ -410,14 +420,15 @@ def get_assignment_audits_view(
     assignment_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("audit.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
-    audits = get_assignment_audit_logs(db, assignment_id, tutor_id=current_user.id)
+    audits = get_assignment_audit_logs(db, assignment_id, tutor_id=None)
     return templates.TemplateResponse(
         request=request,
         name="tutor/plans/assignment_audits.html",
@@ -434,10 +445,9 @@ def get_assignment_audits_view(
 def post_reset_student_two_factor(
     student_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
     reset_user_two_factor(db, student)
     return RedirectResponse(

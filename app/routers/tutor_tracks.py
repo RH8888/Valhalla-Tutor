@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
@@ -43,7 +44,7 @@ def get_tracks_list(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     tracks = list_tracks(db)
@@ -64,7 +65,7 @@ def get_tracks_list(
 def get_create_track_page(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     all_subjects = list_subjects(db)
@@ -86,7 +87,7 @@ def post_create_track(
     description: Optional[str] = Form(None),
     subject_ids: List[uuid.UUID] = Form(default=[]),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -119,7 +120,7 @@ def get_track_detail(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     track = get_track_by_id(db, track_id)
@@ -152,6 +153,7 @@ def post_edit_track(
     name: str = Form(...),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         update_track(db, track_id=track_id, name=name, description=description)
@@ -172,6 +174,7 @@ def post_add_subject_to_track(
     subject_id: uuid.UUID = Form(...),
     weight: float = Form(0.0),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         add_subject_to_track(db, track_id=track_id, subject_id=subject_id, weight=weight)
@@ -192,6 +195,7 @@ def post_update_track_subject_weight(
     subject_id: uuid.UUID,
     weight: float = Form(0.0),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         update_track_subject_weight(db, track_id=track_id, subject_id=subject_id, weight=weight)
@@ -211,6 +215,7 @@ def post_remove_subject_from_track(
     track_id: uuid.UUID,
     subject_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         remove_subject_from_track(db, track_id=track_id, subject_id=subject_id)
@@ -229,6 +234,7 @@ def post_remove_subject_from_track(
 def post_delete_track(
     track_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.delete")),
 ):
     try:
         delete_track(db, track_id)

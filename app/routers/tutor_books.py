@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
@@ -43,7 +44,7 @@ def get_books_dashboard(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     subjects = list_subjects(db)
@@ -72,7 +73,7 @@ def get_create_book_page(
     request: Request,
     subject_id: Optional[uuid.UUID] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     subjects = list_subjects(db)
@@ -99,6 +100,7 @@ def post_create_book(
     academic_track_id: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.create")),
 ):
     try:
         parsed_track_id = (
@@ -132,7 +134,7 @@ def get_book_detail(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     book = get_book_by_id(db, book_id)
@@ -162,6 +164,7 @@ def post_edit_book(
     academic_track_id: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         parsed_track_id = (
@@ -192,6 +195,7 @@ def post_edit_book(
 def post_delete_book(
     book_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.delete")),
 ):
     try:
         delete_book(db, book_id)
@@ -214,6 +218,7 @@ def post_add_book_chapter(
     description: Optional[str] = Form(None),
     display_order: int = Form(1),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.create")),
 ):
     try:
         create_book_chapter(
@@ -244,6 +249,7 @@ def post_edit_book_chapter(
     description: Optional[str] = Form(None),
     display_order: int = Form(1),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.edit")),
 ):
     try:
         update_book_chapter(
@@ -270,6 +276,7 @@ def post_delete_book_chapter(
     chapter_id: uuid.UUID,
     book_id: uuid.UUID = Form(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.delete")),
 ):
     try:
         delete_book_chapter(db, chapter_id)

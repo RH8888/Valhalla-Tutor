@@ -67,6 +67,16 @@ from app.models.calendar_integration import (
     ExternalCalendarEvent,
 )
 from app.models.exam_analysis import ExamQuestionAnalysis
+from app.models.rbac import (
+    AccessScopeType,
+    Permission,
+    Role,
+    RolePermission,
+    StaffUserRole,
+    StaffAccessScope,
+    StaffStudentAssignment,
+    RbacAuditLog,
+)
 
 __all__ = [
     "Base",
@@ -138,4 +148,12 @@ __all__ = [
     "CalendarMeetingSyncLink",
     "ExternalCalendarEvent",
     "ExamQuestionAnalysis",
+    "AccessScopeType",
+    "Permission",
+    "Role",
+    "RolePermission",
+    "StaffUserRole",
+    "StaffAccessScope",
+    "StaffStudentAssignment",
+    "RbacAuditLog",
 ]

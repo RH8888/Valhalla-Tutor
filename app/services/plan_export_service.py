@@ -201,7 +201,13 @@ def build_plan_export_sheet_data(
     elif viewer_user.role == UserRole.TUTOR:
         if plan_id is None:
             return None
-        plan = get_study_plan(db, plan_id, tutor_id=viewer_user.id)
+        from app.services.rbac_service import can_access_student, user_has_permission
+
+        if not user_has_permission(db, viewer_user, "plans.export"):
+            return None
+        plan = get_study_plan(db, plan_id)
+        if plan and not can_access_student(db, viewer_user, plan.student_id):
+            return None
     else:
         return None
 

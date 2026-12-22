@@ -12,6 +12,12 @@ from app.services.db_migration_service import rollback_to_local_database
 from app.services.system_service import disable_maintenance_mode
 from app.services.tutor_provision import provision_tutor
 from app.services.academic_service import seed_default_academic_data
+from app.services.rbac_service import (
+    AmbiguousOwnershipError,
+    RbacError,
+    designate_owner,
+    initialize_rbac_and_ownership,
+)
 
 
 def main() -> None:
@@ -53,6 +59,25 @@ def main() -> None:
     subparsers.add_parser(
         "migration-plan",
         help="Inspect pending Alembic migrations and potentially destructive operations",
+    )
+    init_rbac_parser = subparsers.add_parser(
+        "init-rbac",
+        help="Seed built-in RBAC permissions and roles and safely initialize Owner",
+    )
+    init_rbac_parser.add_argument(
+        "--owner-username",
+        default=None,
+        help="Explicitly designate this tutor username as Owner",
+    )
+    owner_parser = subparsers.add_parser(
+        "designate-owner",
+        help="Explicitly designate or transfer protected Owner status to a tutor account",
+    )
+    owner_parser.add_argument("--username", required=True, help="Target tutor username")
+    owner_parser.add_argument(
+        "--force-transfer",
+        action="store_true",
+        help="Transfer ownership if another Owner is already designated",
     )
 
     args = parser.parse_args()
@@ -140,6 +165,41 @@ def main() -> None:
         if res.status in ("ahead", "diverged"):
             print(f"ERROR: {res.message}", file=sys.stderr)
             sys.exit(2)
+    elif args.command == "init-rbac":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            res = initialize_rbac_and_ownership(
+                db,
+                owner_username=args.owner_username,
+                strict=True,
+                commit=True,
+            )
+            print(f"status={res['status']}")
+            print(f"owner_username={res['owner_username'] or 'none'}")
+            print(f"permissions_created={res['permissions_created']}")
+            print(f"roles_created={res['roles_created']}")
+        except (AmbiguousOwnershipError, RbacError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            db.close()
+    elif args.command == "designate-owner":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            owner = designate_owner(
+                db,
+                username=args.username,
+                force_transfer=args.force_transfer,
+                commit=True,
+            )
+            print(f"Owner designated successfully: '{owner.username}' (ID: {owner.id}).")
+        except RbacError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            db.close()
     else:
         parser.print_help()
         sys.exit(1)

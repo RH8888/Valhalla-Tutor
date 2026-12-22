@@ -107,7 +107,12 @@ def _send_chat_message(db: Session, user: User, data: dict):
     elif user.role == UserRole.STUDENT:
         conversation = get_or_create_conversation(db, student_id=user.id)
     elif user.role == UserRole.TUTOR and student_id:
-        conversation = get_or_create_conversation(db, student_id=uuid.UUID(str(student_id)), tutor_id=user.id)
+        conversation = get_or_create_conversation(
+            db,
+            student_id=uuid.UUID(str(student_id)),
+            tutor_id=user.id,
+            actor=user,
+        )
     else:
         raise ConversationNotFoundError("Conversation not found")
 
@@ -135,6 +140,12 @@ async def websocket_messages(websocket: WebSocket):
         if user is None:
             await websocket.close(code=1008)
             return
+        if user.role == UserRole.TUTOR:
+            from app.services.rbac_service import user_has_permission
+
+            if not user_has_permission(db, user, "chat.view"):
+                await websocket.close(code=1008)
+                return
         user_id = user.id
         unread = get_user_total_unread_count(db, user)
 
@@ -169,6 +180,12 @@ async def websocket_messages(websocket: WebSocket):
                     if user is None or user.id != user_id:
                         await ws_manager.close_socket(user_id, websocket, 1008)
                         return
+                    if user.role == UserRole.TUTOR:
+                        from app.services.rbac_service import user_has_permission
+
+                        if not user_has_permission(db, user, "chat.view"):
+                            await ws_manager.close_socket(user_id, websocket, 1008)
+                            return
                     if message_type == "ping":
                         response = {"type": "pong"}
                     elif message_type == "presence":

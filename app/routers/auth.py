@@ -82,7 +82,12 @@ def get_login_page(request: Request, db: Session = Depends(get_db)):
         user, session_rec = get_user_and_session_by_token(db, token)
         if user and session_rec:
             if user.role == UserRole.TUTOR:
-                return RedirectResponse(url="/tutor/students", status_code=status.HTTP_303_SEE_OTHER)
+                from app.services.rbac_service import resolve_staff_landing_url
+
+                return RedirectResponse(
+                    url=resolve_staff_landing_url(db, user),
+                    status_code=status.HTTP_303_SEE_OTHER,
+                )
             return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
         had_invalid_cookie = True
 
@@ -121,7 +126,9 @@ def _issue_login_session_response(
         user_agent=request.headers.get("user-agent"),
     )
 
-    redirect_url = "/tutor/students" if user.role == UserRole.TUTOR else "/student/dashboard"
+    from app.services.rbac_service import resolve_staff_landing_url
+
+    redirect_url = resolve_staff_landing_url(db, user) if user.role == UserRole.TUTOR else "/student/dashboard"
     resp = RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)
 
     cookie_max_age = int(MAX_LOGIN_LIFETIME.total_seconds()) if remember_me else None

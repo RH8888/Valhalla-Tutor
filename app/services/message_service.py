@@ -31,13 +31,31 @@ class MessageNotFoundError(MessageError):
     pass
 
 
+def _staff_can_access_conversation(
+    db: Session,
+    staff: User,
+    student_id: uuid.UUID,
+    permission_key: str,
+) -> bool:
+    from app.services.rbac_service import can_access_student, user_has_permission
+
+    if not user_has_permission(db, staff, permission_key):
+        return False
+    return can_access_student(db, staff, student_id)
+
+
 def get_or_create_conversation(
     db: Session,
     student_id: uuid.UUID,
     tutor_id: Optional[uuid.UUID] = None,
     commit: bool = True,
+    actor: Optional[User] = None,
 ) -> Conversation:
     """Retrieve existing conversation for student, or create a new one."""
+    if actor is not None and actor.role == UserRole.TUTOR:
+        if not _staff_can_access_conversation(db, actor, student_id, "chat.view"):
+            raise MessagePermissionError("Access denied to this student's conversation.")
+
     conv = db.execute(
         select(Conversation)
         .where(Conversation.student_id == student_id)
@@ -45,7 +63,7 @@ def get_or_create_conversation(
     ).scalar_one_or_none()
 
     if conv:
-        if tutor_id and conv.tutor_id and conv.tutor_id != tutor_id:
+        if actor is None and tutor_id and conv.tutor_id and conv.tutor_id != tutor_id:
             raise MessagePermissionError("Conversation is owned by another tutor.")
         if tutor_id and not conv.tutor_id:
             conv.tutor_id = tutor_id
@@ -91,7 +109,15 @@ def get_conversation_by_id(
         if user.role == UserRole.STUDENT:
             query = query.where(Conversation.student_id == user.id)
         elif user.role == UserRole.TUTOR:
-            query = query.where(or_(Conversation.tutor_id == user.id, Conversation.tutor_id.is_(None)))
+            from app.services.rbac_service import get_accessible_student_ids, user_has_permission
+
+            if not user_has_permission(db, user, "chat.view"):
+                return None
+            accessible = get_accessible_student_ids(db, user)
+            if accessible is not None:
+                if not accessible:
+                    return None
+                query = query.where(Conversation.student_id.in_(list(accessible)))
     return db.execute(query).scalar_one_or_none()
 
 
@@ -143,8 +169,9 @@ def send_message(
     if sender.role == UserRole.STUDENT and sender.id != conv.student_id:
         raise MessagePermissionError("Students cannot send messages to other conversations.")
 
-    if sender.role == UserRole.TUTOR and conv.tutor_id is not None and conv.tutor_id != sender.id:
-        raise MessagePermissionError("Tutors cannot send messages to another tutor's conversation.")
+    if sender.role == UserRole.TUTOR:
+        if not _staff_can_access_conversation(db, sender, conv.student_id, "chat.send"):
+            raise MessagePermissionError("Permission denied or student is outside your assigned scope.")
 
     # If tutor sends message and conversation has no tutor assigned yet, assign them
     if sender.role == UserRole.TUTOR and not conv.tutor_id:
@@ -192,8 +219,12 @@ def get_message_for_user(
     conv = msg.conversation
     if user.role == UserRole.STUDENT and conv.student_id != user.id:
         raise MessagePermissionError("Access denied to message.")
-    if user.role == UserRole.TUTOR and conv.tutor_id is not None and conv.tutor_id != user.id:
-        raise MessagePermissionError("Access denied to message.")
+    if user.role == UserRole.TUTOR:
+        required_perm = "chat.attachments" if msg.attachment_path else "chat.view"
+        if not _staff_can_access_conversation(db, user, conv.student_id, required_perm) and not (
+            msg.attachment_path and _staff_can_access_conversation(db, user, conv.student_id, "chat.send") and msg.sender_id == user.id
+        ):
+            raise MessagePermissionError("Access denied to message.")
     return msg
 
 
@@ -308,7 +339,7 @@ def list_messages(
             raise ConversationNotFoundError("Conversation does not exist.")
         if user.role == UserRole.STUDENT and conv.student_id != user.id:
             raise MessagePermissionError("Access denied to conversation.")
-        if user.role == UserRole.TUTOR and conv.tutor_id is not None and conv.tutor_id != user.id:
+        if user.role == UserRole.TUTOR and not _staff_can_access_conversation(db, user, conv.student_id, "chat.view"):
             raise MessagePermissionError("Access denied to conversation.")
 
     query = (
@@ -352,7 +383,7 @@ def mark_messages_as_read(
         raise ConversationNotFoundError("Conversation does not exist.")
     if reader.role == UserRole.STUDENT and conv.student_id != reader.id:
         raise MessagePermissionError("Access denied to conversation.")
-    if reader.role == UserRole.TUTOR and conv.tutor_id is not None and conv.tutor_id != reader.id:
+    if reader.role == UserRole.TUTOR and not _staff_can_access_conversation(db, reader, conv.student_id, "chat.view"):
         raise MessagePermissionError("Access denied to conversation.")
 
     read_now = now_utc()
@@ -394,8 +425,14 @@ def get_student_unread_count(db: Session, student_id: uuid.UUID) -> int:
     return count or 0
 
 
-def get_tutor_unread_count(db: Session, tutor_id: Optional[uuid.UUID] = None) -> int:
-    """Return total count of unread student messages across all conversations."""
+def get_tutor_unread_count(
+    db: Session,
+    tutor_id: Optional[uuid.UUID] = None,
+    accessible_student_ids: Optional[set[uuid.UUID]] = None,
+) -> int:
+    """Return total count of unread student messages across authorized conversations."""
+    if accessible_student_ids is not None and len(accessible_student_ids) == 0:
+        return 0
     stmt = (
         select(func.count(Message.id))
         .join(Conversation, Message.conversation_id == Conversation.id)
@@ -404,7 +441,9 @@ def get_tutor_unread_count(db: Session, tutor_id: Optional[uuid.UUID] = None) ->
             Message.is_read.is_(False),
         )
     )
-    if tutor_id is not None:
+    if accessible_student_ids is not None:
+        stmt = stmt.where(Conversation.student_id.in_(list(accessible_student_ids)))
+    elif tutor_id is not None:
         stmt = stmt.where(or_(Conversation.tutor_id == tutor_id, Conversation.tutor_id.is_(None)))
     count = db.execute(stmt).scalar()
     return count or 0
@@ -414,17 +453,22 @@ def list_tutor_conversations(
     db: Session,
     tutor_id: Optional[uuid.UUID] = None,
     search_query: Optional[str] = None,
+    accessible_student_ids: Optional[set[uuid.UUID]] = None,
 ) -> List[dict]:
     """
-    List all student conversations for tutor inbox with latest message preview and unread count.
+    List authorized student conversations for staff inbox with latest message preview and unread count.
     Sorted by last_message_at DESC NULLS LAST, updated_at DESC.
     """
+    if accessible_student_ids is not None and len(accessible_student_ids) == 0:
+        return []
     query = (
         select(Conversation)
         .join(User, Conversation.student_id == User.id)
         .options(joinedload(Conversation.student))
     )
-    if tutor_id is not None:
+    if accessible_student_ids is not None:
+        query = query.where(Conversation.student_id.in_(list(accessible_student_ids)))
+    elif tutor_id is not None:
         query = query.where(or_(Conversation.tutor_id == tutor_id, Conversation.tutor_id.is_(None)))
 
     if search_query and search_query.strip():

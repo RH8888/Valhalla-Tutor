@@ -10,8 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.timezone import today_local
 from app.core.dependencies import (
+    enforce_student_scope,
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
@@ -62,14 +64,12 @@ def get_student_plans_page(
     request: Request,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
-    plans = list_student_plans(db, student_id, tutor_id=current_user.id)
+    plans = list_student_plans(db, student_id, tutor_id=None)
     today = today_local(getattr(current_user, "timezone", None))
     default_start_date = today.isoformat()
 
@@ -93,11 +93,9 @@ def post_create_plan(
     start_date: str = Form(...),
     title: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.create")),
 ):
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
     try:
         parsed_start = date.fromisoformat(start_date)
@@ -122,12 +120,13 @@ def get_plan_view(
     plan_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
+    plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan.student_id)
 
     student = plan.student
     effective_subjects = get_student_effective_subjects(student)
@@ -179,8 +178,12 @@ def export_tutor_plan_sheet(
     mode: Optional[str] = None,
     preset: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_tutor),
+    current_user: User = Depends(require_permission("plans.export")),
 ):
+    plan_row = get_study_plan(db, plan_id, tutor_id=None)
+    if not plan_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
+    enforce_student_scope(db, current_user, plan_row.student_id)
     locale = get_locale_from_request(request)
     sheet = build_plan_export_sheet_data(
         db,
@@ -216,13 +219,16 @@ def get_resources_for_subject(
     subject_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.view")),
 ):
     """Return HTML snippet of books for a subject across all grades (matching student grade first)."""
     locale = get_locale_from_request(request)
     is_fa = locale == "fa"
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
-    student = plan.student if plan else None
+    plan = get_study_plan(db, plan_id, tutor_id=None)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan.student_id)
+    student = plan.student
     student_grade = student.grade if student else None
     student_track_id = student.academic_track_id if student else None
 
@@ -264,13 +270,14 @@ def get_chapters_for_book(
     book_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.view")),
 ):
     locale = get_locale_from_request(request)
     is_fa = locale == "fa"
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
+    plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan.student_id)
 
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
@@ -296,13 +303,14 @@ def get_test_estimate_badge(
     test_start: int = Query(1),
     test_end: int = Query(1),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.view")),
 ):
     locale = get_locale_from_request(request)
     is_fa = locale == "fa"
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
+    plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan or not book_id:
         return HTMLResponse("")
+    enforce_student_scope(db, current_user, plan.student_id)
 
     resolved_count = test_count if test_count is not None else (test_end - test_start + 1)
     if resolved_count <= 0:
@@ -333,7 +341,7 @@ def get_test_estimate_badge(
                 f'{btn_txt}</button></div>'
             )
 
-    est = estimate_test_duration(db, plan.student_id, book_id, resolved_count, tutor_id=current_user.id)
+    est = estimate_test_duration(db, plan.student_id, book_id, resolved_count, tutor_id=None)
     if est.is_historical and est.suggested_duration_minutes:
         lbl = "تخمین هوشمند سوابق:" if is_fa else "Historical Estimate:"
         mins_txt = f"{to_persian_digits(est.suggested_duration_minutes)} دقیقه ({to_persian_digits(resolved_count)} تست)" if is_fa else f"{est.suggested_duration_minutes} minutes ({resolved_count} tests)"
@@ -370,10 +378,14 @@ def get_test_estimate_badge(
 def post_publish_plan(
     plan_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.publish")),
 ):
+    plan_row = get_study_plan(db, plan_id, tutor_id=None)
+    if not plan_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan_row.student_id)
     try:
-        plan = publish_study_plan(db, plan_id, tutor_id=current_user.id)
+        plan = publish_study_plan(db, plan_id, tutor_id=None)
     except PlanNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
     except PlanValidationError as exc:
@@ -388,10 +400,14 @@ def post_publish_plan(
 def post_archive_plan(
     plan_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.publish")),
 ):
+    plan_row = get_study_plan(db, plan_id, tutor_id=None)
+    if not plan_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan_row.student_id)
     try:
-        plan = archive_study_plan(db, plan_id, tutor_id=current_user.id)
+        plan = archive_study_plan(db, plan_id, tutor_id=None)
     except PlanNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
     return RedirectResponse(
@@ -404,14 +420,15 @@ def post_archive_plan(
 def post_delete_plan(
     plan_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.delete")),
 ):
-    plan = get_study_plan(db, plan_id, tutor_id=current_user.id)
+    plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan.student_id)
     student_id = plan.student_id
     try:
-        delete_study_plan(db, plan_id, tutor_id=current_user.id)
+        delete_study_plan(db, plan_id, tutor_id=None)
     except PlanNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except PlanValidationError as exc:
@@ -451,8 +468,12 @@ def post_create_assignment(
     test_count: Optional[int] = Form(None),
     confirm_exceed_remaining: bool = Form(False),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.create")),
 ):
+    plan_row = get_study_plan(db, plan_id, tutor_id=None)
+    if not plan_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    enforce_student_scope(db, current_user, plan_row.student_id)
     try:
         parsed_date = date.fromisoformat(scheduled_date)
     except ValueError:
@@ -484,7 +505,7 @@ def post_create_assignment(
             test_end_num=test_end_num,
             test_count=test_count,
             confirm_exceed_remaining=confirm_exceed_remaining,
-            tutor_id=current_user.id,
+            tutor_id=None,
         )
     except PlanNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
@@ -502,12 +523,13 @@ def get_edit_assignment_modal(
     assignment_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     plan = assignment.study_plan
     effective_subjects = get_student_effective_subjects(plan.student)
@@ -534,11 +556,12 @@ def post_edit_assignment(
     recommended_duration_minutes: Optional[int] = Form(None),
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.edit")),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     plan_id = assignment.study_plan_id
     try:
@@ -552,7 +575,7 @@ def post_edit_assignment(
                 else (recommended_duration_minutes or 0)
             ),
             description=description,
-            tutor_id=current_user.id,
+            tutor_id=None,
         )
     except PlanValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -569,11 +592,12 @@ def post_move_assignment(
     new_date: str = Form(...),
     new_subject_id: uuid.UUID = Form(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.edit")),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     if assignment.is_completed:
         raise HTTPException(
@@ -592,7 +616,7 @@ def post_move_assignment(
             assignment_id=assignment_id,
             scheduled_date=parsed_date,
             subject_id=new_subject_id,
-            tutor_id=current_user.id,
+            tutor_id=None,
         )
     except PlanValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -608,15 +632,16 @@ def post_reorder_assignment(
     assignment_id: uuid.UUID,
     direction: str = Form(...),  # 'up' or 'down'
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.edit")),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     plan_id = assignment.study_plan_id
     try:
-        reorder_assignment(db, assignment_id, direction, tutor_id=current_user.id)
+        reorder_assignment(db, assignment_id, direction, tutor_id=None)
     except PlanValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return RedirectResponse(
@@ -629,15 +654,16 @@ def post_reorder_assignment(
 def post_delete_assignment(
     assignment_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("plans.delete")),
 ):
-    assignment = get_assignment(db, assignment_id, tutor_id=current_user.id)
+    assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    enforce_student_scope(db, current_user, assignment.student_id)
 
     plan_id = assignment.study_plan_id
     try:
-        delete_assignment(db, assignment_id, tutor_id=current_user.id)
+        delete_assignment(db, assignment_id, tutor_id=None)
     except PlanValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return RedirectResponse(

@@ -12,9 +12,11 @@ from app.core.dependencies import (
     get_current_session,
     get_current_user,
     get_form_data,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
+from app.services.rbac_service import get_accessible_student_ids
 from app.core.templates import templates
 from app.core.timezone import get_timezone, now_utc, to_local
 from app.models.meeting import (
@@ -67,11 +69,12 @@ DAY_KEYS = [
 def get_scheduler_dashboard(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     target_week_start = get_target_week_start(tz_name=current_user.timezone)
-    students = list_students(db, include_inactive=False)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     # Attach learned preference info for each student
     student_preferences = []
@@ -136,7 +139,7 @@ def post_generate_schedule(
     request: Request,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     target_week_str = form_data.get("target_week_start")
@@ -147,10 +150,16 @@ def post_generate_schedule(
             target_week = get_target_week_start(tz_name=current_user.timezone)
 
         selected_student_ids = form_data.getlist("selected_students")
+        accessible_ids = get_accessible_student_ids(db, current_user)
         student_selections = []
 
         for s_id_str in selected_student_ids:
             s_id = uuid.UUID(s_id_str)
+            if accessible_ids is not None and s_id not in accessible_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied: one or more students are outside your assigned scope.",
+                )
             days = form_data.getlist(f"days_{s_id_str}")
             if not days:
                 days = ["saturday"]
@@ -222,7 +231,7 @@ def post_generate_schedule(
         )
         return RedirectResponse(url=f"/tutor/scheduler/proposals/{proposal.id}", status_code=303)
     except SchedulerError as e:
-        students = list_students(db, include_inactive=False)
+        students = list_students(db, include_inactive=False, student_ids=accessible_ids)
         student_preferences = [
             {"student": s, "pref": learn_student_preferred_hour(db, s.id, current_user.timezone)}
             for s in students
@@ -264,7 +273,7 @@ def get_proposal_review(
     request: Request,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     proposal = (
@@ -302,7 +311,7 @@ def post_update_proposal_item(
     meeting_type: str = Form("ONLINE"),
     notes: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
 ):
     try:
         p_date = datetime.strptime(scheduled_date, "%Y-%m-%d").date()
@@ -337,7 +346,7 @@ def post_update_proposal_item(
 def post_regenerate_proposal(
     proposal_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
 ):
     try:
         regenerate_unadjusted_items(db, proposal_id, current_user)
@@ -355,7 +364,7 @@ def post_regenerate_proposal(
 def post_approve_proposal(
     proposal_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.approve")),
 ):
     proposal = db.get(WeeklyScheduleProposal, proposal_id)
     if not proposal or proposal.tutor_id != current_user.id:
@@ -381,7 +390,7 @@ def post_quick_move(
     target_time: str = Form(...),
     notify: bool = Form(True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("meetings.edit")),
 ):
     """
     Handle drag-and-drop or quick time swap for a meeting,

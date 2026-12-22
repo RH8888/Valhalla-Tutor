@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.core.dependencies import (
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
@@ -39,7 +40,7 @@ def get_subjects_list(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     subjects = list_subjects(db)
@@ -64,7 +65,7 @@ def post_create_subject(
     description: Optional[str] = Form(None),
     grades: List[str] = Form(default=[]),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -96,7 +97,7 @@ def get_edit_subject_page(
     request: Request,
     subject_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     sub = get_subject_by_id(db, subject_id)
@@ -123,7 +124,7 @@ def post_edit_subject(
     description: Optional[str] = Form(None),
     grades: List[str] = Form(default=[]),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("curriculum.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -152,6 +153,7 @@ def post_edit_subject(
 def post_delete_subject(
     subject_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("curriculum.delete")),
 ):
     try:
         delete_subject(db, subject_id)

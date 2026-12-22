@@ -13,13 +13,23 @@ def provision_tutor(
     email: Optional[str] = None,
     timezone: str = "Asia/Tehran",
 ) -> User:
-    """Securely provision the tutor account without hardcoding credentials."""
+    """Securely provision the primary tutor/owner account without hardcoding credentials."""
+    from app.services.rbac_service import designate_owner, ensure_rbac_initialized, get_current_owner
+
     clean_username = username.strip().lower()
     clean_email = email.strip().lower() if email and email.strip() else None
 
+    ensure_rbac_initialized(db)
+    existing_tutors = db.query(User).filter(User.role == UserRole.TUTOR).all()
+    existing_owner = get_current_owner(db)
+
     tutor = db.query(User).filter(User.username == clean_username).first()
-    if not tutor:
-        tutor = db.query(User).filter(User.role == UserRole.TUTOR).first()
+    if not tutor and len(existing_tutors) == 1:
+        tutor = existing_tutors[0]
+
+    is_fresh_primary = existing_owner is None and (
+        len(existing_tutors) == 0 or (tutor is not None and len(existing_tutors) == 1)
+    )
 
     if tutor:
         tutor.username = clean_username
@@ -39,10 +49,15 @@ def provision_tutor(
             full_name=full_name,
             timezone=timezone,
             is_active=True,
+            is_owner=False,
         )
         db.add(tutor)
 
     db.commit()
     db.refresh(tutor)
-    return tutor
 
+    if is_fresh_primary:
+        designate_owner(db, username=tutor.username, commit=True)
+        db.refresh(tutor)
+
+    return tutor

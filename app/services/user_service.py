@@ -1,6 +1,6 @@
 import re
 import uuid
-from typing import List, Optional
+from typing import Collection, List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
@@ -18,11 +18,19 @@ class UserNotFoundError(Exception):
     pass
 
 
-def list_students(db: Session, include_inactive: bool = True) -> List[User]:
-    """Retrieve all students ordered by full name."""
+def list_students(
+    db: Session,
+    include_inactive: bool = True,
+    student_ids: Optional[Collection[uuid.UUID]] = None,
+) -> List[User]:
+    """Retrieve students ordered by full name, optionally filtered to `student_ids`."""
+    if student_ids is not None and len(student_ids) == 0:
+        return []
     query = db.query(User).filter(User.role == UserRole.STUDENT)
     if not include_inactive:
         query = query.filter(User.is_active.is_(True))
+    if student_ids is not None:
+        query = query.filter(User.id.in_(list(student_ids)))
     return query.order_by(User.full_name.asc()).all()
 
 

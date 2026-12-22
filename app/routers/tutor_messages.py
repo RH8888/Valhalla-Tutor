@@ -7,7 +7,15 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_session, get_current_user, require_tutor, verify_csrf_token
+from app.core.dependencies import (
+    enforce_student_scope,
+    get_current_session,
+    get_current_user,
+    require_permission,
+    require_tutor,
+    verify_csrf_token,
+)
+from app.services.rbac_service import can_access_student, get_accessible_student_ids
 from app.core.rate_limit import enforce_message_rate_limit
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -47,12 +55,13 @@ def get_tutor_inbox(
     student_id: Optional[uuid.UUID] = None,
     q: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Tutor messaging inbox view with conversations list and active chat pane."""
-    conversations = list_tutor_conversations(db, tutor_id=current_user.id, search_query=q)
-    all_students = list_students(db, include_inactive=False)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    conversations = list_tutor_conversations(db, search_query=q, accessible_student_ids=accessible_ids)
+    all_students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     active_conv = None
     active_student = None
@@ -66,8 +75,15 @@ def get_tutor_inbox(
     if target_student_id:
         active_student = db.get(User, target_student_id)
         if active_student and active_student.role == UserRole.STUDENT:
+            if not can_access_student(db, current_user, target_student_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied: student is outside your assigned scope.",
+                )
             try:
-                active_conv = get_or_create_conversation(db, student_id=target_student_id, tutor_id=current_user.id)
+                active_conv = get_or_create_conversation(
+                    db, student_id=target_student_id, tutor_id=current_user.id, actor=current_user
+                )
                 if mark_messages_as_read(db, conversation_id=active_conv.id, reader=current_user) > 0:
                     notify_messages_read_sync(db, active_conv.id, current_user)
                 messages, has_older = list_messages(db, conversation_id=active_conv.id, limit=50, user=current_user)
@@ -100,10 +116,11 @@ def get_conversations_partial(
     q: Optional[str] = None,
     active_student_id: Optional[uuid.UUID] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
 ):
     """Return HTMX partial for conversations list (used by search and auto-refresh)."""
-    conversations = list_tutor_conversations(db, tutor_id=current_user.id, search_query=q)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    conversations = list_tutor_conversations(db, search_query=q, accessible_student_ids=accessible_ids)
     return templates.TemplateResponse(
         request=request,
         name="tutor/messages/partials/conversation_list.html",
@@ -120,16 +137,14 @@ def get_student_conversation_pane(
     student_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Load conversation thread pane for a specific student."""
-    student = db.get(User, student_id)
-    if not student or student.role != UserRole.STUDENT:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    student = enforce_student_scope(db, current_user, student_id)
 
     try:
-        conv = get_or_create_conversation(db, student_id=student_id, tutor_id=current_user.id)
+        conv = get_or_create_conversation(db, student_id=student_id, tutor_id=current_user.id, actor=current_user)
     except MessagePermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
@@ -161,7 +176,7 @@ def send_tutor_message(
     attachment_kind: Optional[str] = Form(None),
     voice_duration_seconds: Optional[int] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.send")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Send a text, file, image, or voice reply to the student in this conversation."""
@@ -195,7 +210,7 @@ def edit_tutor_message(
     request: Request,
     content: str = Form(""),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.send")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Edit an existing message sent by this tutor."""
@@ -224,7 +239,7 @@ def edit_tutor_message(
 def delete_tutor_message(
     message_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.send")),
 ):
     """Delete an existing message sent by this tutor."""
     try:
@@ -241,7 +256,7 @@ def download_tutor_chat_attachment(
     message_id: uuid.UUID,
     download: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.attachments")),
 ):
     """Securely stream a file, image, or voice attachment from a student conversation."""
     return build_attachment_download_response(
@@ -257,7 +272,7 @@ def sync_tutor_chat_state(
     conversation_id: uuid.UUID,
     ids: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
 ):
     """Return JSON read-receipt, edit, and deletion state for visible messages in conversation."""
     msg_ids = parse_uuid_list(ids)
@@ -274,7 +289,7 @@ def poll_tutor_messages(
     request: Request,
     after: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """HTMX poll for incoming messages in this conversation."""
@@ -314,7 +329,7 @@ def load_older_tutor_messages(
     request: Request,
     before: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Load older messages prior to a given timestamp."""
@@ -353,10 +368,11 @@ def load_older_tutor_messages(
 @router.get("/unread-count", response_class=HTMLResponse)
 def get_tutor_unread_badge(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("chat.view")),
 ):
     """Return total unread message count badge for tutor navbar."""
-    count = get_tutor_unread_count(db, tutor_id=current_user.id)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    count = get_tutor_unread_count(db, accessible_student_ids=accessible_ids)
     if count > 0:
         return HTMLResponse(
             f'<span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="every 15s" hx-swap="outerHTML">'

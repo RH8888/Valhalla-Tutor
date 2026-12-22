@@ -37,6 +37,7 @@ def _seed_sample_data(db: Session):
         hashed_password=hash_password("Pass1234!"),
         role=UserRole.TUTOR,
         is_active=True,
+        is_owner=True,
     )
     track = AcademicTrack(name="ریاضی فیزیک", is_default=True)
     subj = Subject(name="حسابان")

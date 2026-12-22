@@ -7,7 +7,16 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.timezone import today_local
-from app.core.dependencies import get_current_session, get_current_user, get_form_data, require_tutor, verify_csrf_token
+from app.core.dependencies import (
+    enforce_student_scope,
+    get_current_session,
+    get_current_user,
+    get_form_data,
+    require_permission,
+    require_tutor,
+    verify_csrf_token,
+)
+from app.services.rbac_service import can_access_student, get_accessible_student_ids
 from app.core.storage import (
     REPORT_CARD_ALLOWED_EXTENSIONS,
     REPORT_CARD_ALLOWED_MIMES,
@@ -42,11 +51,19 @@ def get_historical_exams_list(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    if student_id is not None and not can_access_student(db, current_user, student_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: student is outside your assigned scope.",
+        )
     results = list_historical_exam_results(db, student_id=student_id)
-    students = list_students(db)
+    if accessible_ids is not None:
+        results = [r for r in results if r.student_id in accessible_ids]
+    students = list_students(db, student_ids=accessible_ids)
     return templates.TemplateResponse(
         request=request,
         name="tutor/historical_exams/list.html",
@@ -66,11 +83,12 @@ def get_historical_exams_list(
 def download_historical_report_card(
     result_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
 ):
     res = get_historical_exam_result_by_id(db, result_id)
     if not res:
         raise HTTPException(status_code=404, detail="Historical exam record not found.")
+    enforce_student_scope(db, current_user, res.student_id)
 
     if not res.report_card_file_path:
         raise HTTPException(status_code=404, detail="No report card attachment for this exam.")
@@ -91,10 +109,16 @@ def get_create_historical_exam_form(
     request: Request,
     student_id: Optional[uuid.UUID] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    students = list_students(db)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    if student_id is not None and not can_access_student(db, current_user, student_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: student is outside your assigned scope.",
+        )
+    students = list_students(db, student_ids=accessible_ids)
     tracks = list_tracks(db)
     subjects = list_subjects(db)
     return templates.TemplateResponse(
@@ -126,9 +150,10 @@ def post_create_historical_exam(
     report_card_file: Optional[UploadFile] = File(None),
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
+    enforce_student_scope(db, current_user, student_id)
     file_path: Optional[str] = None
     file_name: Optional[str] = None
     try:
@@ -182,7 +207,8 @@ def post_create_historical_exam(
                     abs_path.unlink()
             except (OSError, ValueError):
                 pass
-        students = list_students(db)
+        accessible_ids = get_accessible_student_ids(db, current_user)
+        students = list_students(db, student_ids=accessible_ids)
         tracks = list_tracks(db)
         subjects = list_subjects(db)
         if isinstance(exc, HTTPException):

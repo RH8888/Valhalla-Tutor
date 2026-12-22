@@ -420,20 +420,27 @@ def issue_bulk_invoices(
     start_date: Optional[date] = None,
     due_days: Optional[int] = None,
     skip_existing_same_title: bool = True,
+    accessible_student_ids: Optional[set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
-    """Issue invoices for all active non-exempt students according to their billing settings."""
+    """Issue invoices for all active non-exempt students within scope."""
     eff_start = start_date or today_local()
     eff_title = (title or "").strip() or default_invoice_title(eff_start)
     if len(eff_title) > 150:
         eff_title = eff_title[:150]
 
-    students = list(
-        db.execute(
-            select(User)
-            .where(User.role == UserRole.STUDENT, User.is_active.is_(True))
-            .order_by(User.full_name.asc())
-        ).scalars().all()
+    student_stmt = (
+        select(User)
+        .where(User.role == UserRole.STUDENT, User.is_active.is_(True))
+        .order_by(User.full_name.asc())
     )
+    if accessible_student_ids is not None:
+        if not accessible_student_ids:
+            students = []
+        else:
+            student_stmt = student_stmt.where(User.id.in_(list(accessible_student_ids)))
+            students = list(db.execute(student_stmt).scalars().all())
+    else:
+        students = list(db.execute(student_stmt).scalars().all())
 
     existing_student_ids: set[uuid.UUID] = set()
     if skip_existing_same_title:
@@ -1052,27 +1059,39 @@ def get_tutor_billing_workspace(
     status_filter: str = "all",
     sms_filter: str = "all",
     search: str = "",
+    accessible_student_ids: Optional[set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
     """Load complete Tutor Billing hub context: settings, student overrides, invoices, and SMS log."""
     sync_overdue_invoices(db)
     settings = get_or_create_billing_settings(db)
     today = today_local()
 
-    students = list(
-        db.execute(
-            select(User)
-            .options(joinedload(User.academic_track))
-            .where(User.role == UserRole.STUDENT)
-            .order_by(User.is_active.desc(), User.full_name.asc())
-        ).scalars().unique().all()
+    student_stmt = (
+        select(User)
+        .options(joinedload(User.academic_track))
+        .where(User.role == UserRole.STUDENT)
+        .order_by(User.is_active.desc(), User.full_name.asc())
     )
+    if accessible_student_ids is not None:
+        if not accessible_student_ids:
+            students = []
+        else:
+            student_stmt = student_stmt.where(User.id.in_(list(accessible_student_ids)))
+            students = list(db.execute(student_stmt).scalars().unique().all())
+    else:
+        students = list(db.execute(student_stmt).scalars().unique().all())
 
     open_by_student: Dict[uuid.UUID, int] = {}
-    for st_id, cnt in db.execute(
+    open_cnt_stmt = (
         select(Invoice.student_id, func.count(Invoice.id))
         .where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
         .group_by(Invoice.student_id)
-    ).all():
+    )
+    if accessible_student_ids is not None and accessible_student_ids:
+        open_cnt_stmt = open_cnt_stmt.where(Invoice.student_id.in_(list(accessible_student_ids)))
+    elif accessible_student_ids is not None:
+        open_cnt_stmt = open_cnt_stmt.where(Invoice.id.is_(None))
+    for st_id, cnt in db.execute(open_cnt_stmt).all():
         open_by_student[st_id] = int(cnt or 0)
 
     student_rows = []
@@ -1093,6 +1112,11 @@ def get_tutor_billing_workspace(
         .options(joinedload(Invoice.student), joinedload(Invoice.matched_sms))
         .order_by(Invoice.created_at.desc())
     )
+    if accessible_student_ids is not None:
+        if not accessible_student_ids:
+            inv_stmt = inv_stmt.where(Invoice.id.is_(None))
+        else:
+            inv_stmt = inv_stmt.where(Invoice.student_id.in_(list(accessible_student_ids)))
     valid_statuses = {s.value for s in InvoiceStatus}
     cleaned_status = (status_filter or "all").strip().lower()
     if cleaned_status in valid_statuses:
@@ -1115,14 +1139,18 @@ def get_tutor_billing_workspace(
     invoice_items = [_enrich_invoice_display(inv, today) for inv in invoices]
 
     # Always provide open invoices for 1-click linking inside the SMS Inspector
-    open_invoices_for_linking = list(
-        db.execute(
-            select(Invoice)
-            .options(joinedload(Invoice.student))
-            .where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
-            .order_by(Invoice.due_date.asc())
-        ).scalars().unique().all()
+    open_link_stmt = (
+        select(Invoice)
+        .options(joinedload(Invoice.student))
+        .where(Invoice.status.in_(OPEN_INVOICE_STATUSES))
+        .order_by(Invoice.due_date.asc())
     )
+    if accessible_student_ids is not None:
+        if not accessible_student_ids:
+            open_link_stmt = open_link_stmt.where(Invoice.id.is_(None))
+        else:
+            open_link_stmt = open_link_stmt.where(Invoice.student_id.in_(list(accessible_student_ids)))
+    open_invoices_for_linking = list(db.execute(open_link_stmt).scalars().unique().all())
 
     sms_stmt = (
         select(IncomingPaymentSms)

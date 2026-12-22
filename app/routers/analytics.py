@@ -6,11 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import (
+    enforce_student_scope,
     get_current_session,
     get_current_user,
+    require_permission,
     require_student,
     require_tutor,
 )
+from app.services.rbac_service import get_accessible_student_ids
 from app.core.i18n import get_locale_from_request
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -74,11 +77,18 @@ def api_get_tutor_cohort_overview(
     subject: Optional[str] = None,
     refresh: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_tutor),
+    current_user: User = Depends(require_permission("analytics.view")),
 ):
-    """Return cohort analytics, at-risk students, and weakest topics across students."""
+    """Return cohort analytics, at-risk students, and weakest topics across authorized students."""
     locale = get_locale_from_request(request)
-    return get_tutor_cohort_analytics(db, subject=subject, locale=locale, force_refresh=refresh)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    return get_tutor_cohort_analytics(
+        db,
+        subject=subject,
+        locale=locale,
+        force_refresh=refresh,
+        accessible_student_ids=accessible_ids,
+    )
 
 
 @router.get("/api/tutor/analytics/students/{student_id}")
@@ -87,12 +97,10 @@ def api_get_tutor_student_progress(
     request: Request,
     subject: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_tutor),
+    current_user: User = Depends(require_permission("analytics.view")),
 ):
-    """Return detailed progress timeline and topic breakdown for a specific student (tutor-only)."""
-    student = get_student_by_id(db, student_id)
-    if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+    """Return detailed progress timeline and topic breakdown for an authorized student."""
+    student = enforce_student_scope(db, current_user, student_id)
     locale = get_locale_from_request(request)
     analytics = get_student_progress_analytics(
         db,
@@ -119,18 +127,25 @@ def get_tutor_analytics_page(
     subject: Optional[str] = None,
     refresh: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_tutor),
+    current_user: User = Depends(require_permission("analytics.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     """Render Tutor cohort & individual student progress analytics workspace."""
     locale = get_locale_from_request(request)
-    cohort = get_tutor_cohort_analytics(db, subject=subject, locale=locale, force_refresh=refresh)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    cohort = get_tutor_cohort_analytics(
+        db,
+        subject=subject,
+        locale=locale,
+        force_refresh=refresh,
+        accessible_student_ids=accessible_ids,
+    )
 
     selected_student = None
     if student_id and student_id.strip():
         try:
             parsed_id = uuid.UUID(student_id.strip())
-            selected_student = get_student_by_id(db, parsed_id)
+            selected_student = enforce_student_scope(db, current_user, parsed_id)
         except ValueError:
             selected_student = None
 

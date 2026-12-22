@@ -654,16 +654,12 @@ def notify_invoice_paid(db: Session, inv: Invoice) -> str:
         preference_attr="tg_notify_billing",
     )
 
-    # Also notify linked tutors who opted into billing alerts
+    # Also notify linked staff with billing.view and student scope who opted into billing alerts
     try:
-        linked_tutors = list(
-            db.execute(
-                select(User).where(
-                    User.role == UserRole.TUTOR,
-                    User.is_active.is_(True),
-                    User.telegram_chat_id.is_not(None),
-                )
-            ).scalars().all()
+        from app.services.rbac_service import get_staff_users_with_permission
+
+        linked_tutors = get_staff_users_with_permission(
+            db, "billing.view", student_id=student.id, require_telegram_linked=True
         )
         if linked_tutors:
             tutor_billing_url = build_public_url("/tutor/billing?tab=invoices")
@@ -894,15 +890,22 @@ def notify_offline_student_message(
     if sender.role != UserRole.STUDENT:
         return "skipped"
 
+    from app.services.rbac_service import can_access_student, get_staff_users_with_permission, user_has_permission
+
     if tutor_id is not None:
         tutor_obj = db.get(User, tutor_id)
-        tutors = [tutor_obj] if tutor_obj and tutor_obj.role == UserRole.TUTOR and tutor_obj.is_active else []
+        if (
+            tutor_obj
+            and tutor_obj.role == UserRole.TUTOR
+            and tutor_obj.is_active
+            and user_has_permission(db, tutor_obj, "chat.view")
+            and can_access_student(db, tutor_obj, sender.id)
+        ):
+            tutors = [tutor_obj]
+        else:
+            tutors = []
     else:
-        tutors = list(
-            db.execute(
-                select(User).where(User.role == UserRole.TUTOR, User.is_active.is_(True))
-            ).scalars().all()
-        )
+        tutors = get_staff_users_with_permission(db, "chat.view", student_id=sender.id)
     if not tutors:
         return "skipped"
 
@@ -1026,14 +1029,10 @@ def run_billing_due_reminders_tick(
                 due_48h_sent += 1
 
         delay_days = max(0, int(getattr(billing_settings, "overdue_after_days", 5) or 0)) if billing_settings else 5
-        linked_tutors = list(
-            db.execute(
-                select(User).where(
-                    User.role == UserRole.TUTOR,
-                    User.is_active.is_(True),
-                    User.telegram_chat_id.is_not(None),
-                )
-            ).scalars().all()
+        from app.services.rbac_service import can_access_student, get_staff_users_with_permission
+
+        linked_tutors = get_staff_users_with_permission(
+            db, "billing.view", require_telegram_linked=True
         )
         tutor_billing_url = build_public_url("/tutor/billing?tab=invoices&status=overdue")
         tutor_overdue_sent = 0
@@ -1075,6 +1074,8 @@ def run_billing_due_reminders_tick(
                     f"🔗 مشاهده معوقه‌ها: {html.escape(tutor_billing_url)}"
                 )
                 for tutor_obj in linked_tutors:
+                    if not can_access_student(db, tutor_obj, student.id):
+                        continue
                     t_res = send_idempotent_telegram_notification(
                         db,
                         user=tutor_obj,

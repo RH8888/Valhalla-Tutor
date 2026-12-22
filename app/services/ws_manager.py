@@ -114,7 +114,14 @@ class ConnectionManager:
     def _has_valid_session(self, user_id: Any, websocket: WebSocket) -> bool:
         with session_scope(websocket.app) as db:
             user = get_websocket_user(db, websocket)
-            return user is not None and str(user.id) == str(user_id)
+            if user is None or str(user.id) != str(user_id):
+                return False
+            if user.role == UserRole.TUTOR:
+                from app.services.rbac_service import user_has_permission
+
+                if not user_has_permission(db, user, "chat.view"):
+                    return False
+            return True
 
     async def close_socket(self, user_id: Any, websocket: WebSocket, code: int) -> None:
         self.disconnect(user_id, websocket)
@@ -187,7 +194,12 @@ def get_thread_unread_count(
 def get_user_total_unread_count(db: Session, user: User) -> int:
     if user.role == UserRole.STUDENT:
         return int(get_student_unread_count(db, student_id=user.id))
-    return int(get_tutor_unread_count(db, tutor_id=user.id))
+    from app.services.rbac_service import get_accessible_student_ids, user_has_permission
+
+    if not user_has_permission(db, user, "chat.view"):
+        return 0
+    accessible = get_accessible_student_ids(db, user)
+    return int(get_tutor_unread_count(db, accessible_student_ids=accessible))
 
 
 def serialize_ws_message(msg: Message, sender: User) -> Dict[str, Any]:
@@ -215,17 +227,9 @@ def _resolve_recipients_for_conversation(
 ) -> List[User]:
     """Return recipient User(s) for a conversation message."""
     if sender.id == conv.student_id:
-        if conv.tutor is not None:
-            return [conv.tutor]
-        if conv.tutor_id is not None:
-            t = db.get(User, conv.tutor_id)
-            return [t] if t else []
-        tutors = list(
-            db.execute(
-                select(User).where(User.role == UserRole.TUTOR, User.is_active.is_(True))
-            ).scalars().all()
-        )
-        return tutors
+        from app.services.rbac_service import get_staff_users_with_permission
+
+        return get_staff_users_with_permission(db, "chat.view", student_id=conv.student_id)
     student = conv.student or db.get(User, conv.student_id)
     return [student] if student else []
 

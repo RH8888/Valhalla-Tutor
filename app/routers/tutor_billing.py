@@ -3,17 +3,20 @@ from datetime import date
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import (
+    enforce_student_scope,
     get_current_session,
     get_current_user,
+    require_permission,
     require_tutor,
     verify_csrf_token,
 )
+from app.services.rbac_service import get_accessible_student_ids
 from app.core.i18n import to_ascii_digits
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -105,16 +108,18 @@ def get_tutor_billing_page(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("billing.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     valid_tabs = ("students", "invoices", "sms", "settings")
     active_tab = tab if tab in valid_tabs else "students"
+    accessible_ids = get_accessible_student_ids(db, current_user)
     workspace = get_tutor_billing_workspace(
         db,
         status_filter=status_filter,
         sms_filter=sms_filter,
         search=search,
+        accessible_student_ids=accessible_ids,
     )
     webhook_url = _resolve_webhook_url(request)
     zibal_callback_url = _resolve_zibal_callback_url(request)
@@ -146,6 +151,7 @@ def post_save_billing_settings(
     card_holder_name: Optional[str] = Form(None),
     sms_amount_in_rials: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.configure")),
 ):
     try:
         parsed_amount = _parse_int_field(default_tuition_amount)
@@ -178,7 +184,10 @@ def post_save_billing_settings(
 
 
 @router.post("/settings/rotate-secret")
-def post_rotate_webhook_secret(db: Session = Depends(get_db)):
+def post_rotate_webhook_secret(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.configure")),
+):
     rotate_webhook_secret(db)
     return _billing_redirect(
         "settings",
@@ -193,7 +202,9 @@ def post_update_student_billing_override(
     custom_tuition_amount: Optional[str] = Form(None),
     custom_due_days: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.issue")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         parsed_amount = _parse_int_field(custom_tuition_amount)
         parsed_due = _parse_int_field(custom_due_days)
@@ -222,7 +233,9 @@ def post_issue_single_invoice(
     start_date: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.issue")),
 ):
+    enforce_student_scope(db, current_user, student_id)
     try:
         parsed_amount = _parse_int_field(base_amount)
         parsed_due = _parse_int_field(due_days)
@@ -252,16 +265,19 @@ def post_issue_bulk_invoices(
     due_days: Optional[str] = Form(None),
     start_date: Optional[str] = Form(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.issue")),
 ):
     try:
         parsed_due = _parse_int_field(due_days)
         parsed_start = _parse_date_field(start_date)
+        accessible_ids = get_accessible_student_ids(db, current_user)
         res = issue_bulk_invoices(
             db,
             title=title,
             start_date=parsed_start,
             due_days=parsed_due,
             skip_existing_same_title=True,
+            accessible_student_ids=accessible_ids,
         )
     except (BillingError, ValueError) as exc:
         return _billing_redirect("students", err=str(exc))
@@ -277,7 +293,13 @@ def post_issue_bulk_invoices(
 def post_mark_invoice_paid_manual(
     invoice_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.settle")),
 ):
+    from app.models.billing import Invoice
+
+    inv_row = db.get(Invoice, invoice_id)
+    if inv_row is not None:
+        enforce_student_scope(db, current_user, inv_row.student_id)
     try:
         inv = mark_invoice_paid_manual(db, invoice_id)
     except BillingError as exc:
@@ -289,7 +311,13 @@ def post_mark_invoice_paid_manual(
 def post_cancel_invoice(
     invoice_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.cancel")),
 ):
+    from app.models.billing import Invoice
+
+    inv_row = db.get(Invoice, invoice_id)
+    if inv_row is not None:
+        enforce_student_scope(db, current_user, inv_row.student_id)
     try:
         inv = cancel_invoice(db, invoice_id)
     except BillingError as exc:
@@ -301,6 +329,7 @@ def post_cancel_invoice(
 def post_remind_invoice_telegram(
     invoice_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.settle")),
 ):
     from app.models.billing import Invoice, InvoiceStatus
     from app.services.telegram_service import send_manual_invoice_reminder
@@ -308,6 +337,7 @@ def post_remind_invoice_telegram(
     inv = db.get(Invoice, invoice_id)
     if inv is None:
         return _billing_redirect("invoices", err="صورتحساب یافت نشد.")
+    enforce_student_scope(db, current_user, inv.student_id)
     if inv.status not in (InvoiceStatus.PENDING.value, InvoiceStatus.OVERDUE.value):
         return _billing_redirect("invoices", err="فقط برای صورتحساب‌های باز می‌توان یادآوری ارسال کرد.")
     ok, feedback = send_manual_invoice_reminder(db, inv)
@@ -321,7 +351,13 @@ def post_link_sms_to_invoice(
     sms_id: uuid.UUID,
     invoice_id: uuid.UUID = Form(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("billing.settle")),
 ):
+    from app.models.billing import Invoice
+
+    inv_row = db.get(Invoice, invoice_id)
+    if inv_row is not None:
+        enforce_student_scope(db, current_user, inv_row.student_id)
     try:
         _, inv = link_sms_to_invoice(db, sms_id=sms_id, invoice_id=invoice_id)
     except BillingError as exc:

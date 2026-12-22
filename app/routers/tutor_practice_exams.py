@@ -7,7 +7,16 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_session, get_current_user, get_form_data, require_tutor, verify_csrf_token
+from app.core.dependencies import (
+    enforce_student_scope,
+    get_current_session,
+    get_current_user,
+    get_form_data,
+    require_permission,
+    require_tutor,
+    verify_csrf_token,
+)
+from app.services.rbac_service import get_accessible_student_ids, user_has_permission
 from app.core.storage import (
     BOOKLET_ALLOWED_EXTENSIONS,
     BOOKLET_ALLOWED_MIMES,
@@ -83,7 +92,7 @@ def get_tutor_practice_exams(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exams = list_practice_exams(db, grade=grade, track_id=track_id)
@@ -108,7 +117,7 @@ def get_tutor_practice_exams(
 def get_create_practice_exam_form(
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     tracks = list_tracks(db)
@@ -138,7 +147,7 @@ def post_create_practice_exam(
     starts_at: Optional[str] = Form(None),
     deadline_at: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -188,7 +197,7 @@ def get_practice_exam_detail(
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_practice_exam_by_id(db, exam_id)
@@ -199,14 +208,16 @@ def get_practice_exam_detail(
         if att.status == "IN_PROGRESS":
             finalize_expired_attempt_if_needed(db, att, exam=exam, commit=True)
 
-    all_students = list_students(db)
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    all_students = list_students(db, student_ids=accessible_ids)
     eligible_students = [
         s for s in all_students
         if s.grade == exam.grade and s.academic_track_id == exam.academic_track_id
     ]
 
     max_q = max((b.question_end for b in exam.booklets), default=0)
-    q_map = {q.question_number: q for q in exam.questions}
+    can_view_answer_keys = user_has_permission(db, current_user, "exams.answer_keys")
+    q_map = {q.question_number: q for q in exam.questions} if can_view_answer_keys else {}
     starts_local_value = to_local(exam.starts_at).strftime("%Y-%m-%dT%H:%M") if exam.starts_at else ""
     deadline_local_value = to_local(exam.deadline_at).strftime("%Y-%m-%dT%H:%M") if exam.deadline_at else ""
     now = now_utc()
@@ -248,7 +259,7 @@ def post_update_practice_exam_deadline(
     deadline_at: Optional[str] = Form(None),
     starts_at: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         parsed_deadline = _parse_deadline_local(deadline_at)
@@ -281,7 +292,7 @@ def post_process_sealed_exam(
     passkey: str = Form(...),
     solution_file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.answer_keys")),
 ):
     rel_path: Optional[str] = None
     orig_name: Optional[str] = None
@@ -327,7 +338,7 @@ def post_upload_solution_pdf(
     exam_id: uuid.UUID,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.answer_keys")),
 ):
     rel_path: Optional[str] = None
     try:
@@ -363,7 +374,7 @@ def post_upload_solution_pdf(
 def download_tutor_solution_pdf(
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.answer_keys")),
 ):
     exam = get_practice_exam_by_id(db, exam_id)
     if not exam:
@@ -387,7 +398,7 @@ def download_tutor_solution_pdf(
 def post_toggle_practice_exam_resume(
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
     try:
         exam = toggle_practice_exam_resume(db, exam_id)
@@ -414,7 +425,7 @@ def post_upload_booklet(
     duration_minutes: Optional[int] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_practice_exam_by_id(db, exam_id)
@@ -474,7 +485,7 @@ def download_practice_booklet(
     exam_id: uuid.UUID,
     booklet_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
 ):
     exam = get_practice_exam_by_id(db, exam_id)
     if not exam:
@@ -501,7 +512,7 @@ def post_create_reporting_group(
     exam_id: uuid.UUID,
     title: str = Form(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -523,7 +534,7 @@ def post_configure_questions(
     exam_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.answer_keys")),
     current_session: UserSession = Depends(get_current_session),
 ):
     exam = get_practice_exam_by_id(db, exam_id)
@@ -600,7 +611,7 @@ def post_assign_practice_exam(
     exam_id: uuid.UUID,
     form_data=Depends(get_form_data),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
     student_ids_raw = form_data.getlist("student_ids")
@@ -610,6 +621,12 @@ def post_assign_practice_exam(
         return RedirectResponse(
             url=f"/tutor/practice-exams/{exam_id}?err={quote('Invalid student identifier.', safe='')}",
             status_code=status.HTTP_303_SEE_OTHER,
+        )
+    accessible_ids = get_accessible_student_ids(db, current_user)
+    if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: one or more students are outside your assigned scope.",
         )
 
     try:
@@ -632,7 +649,7 @@ def get_practice_attempt_results(
     request: Request,
     attempt_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
     try:
@@ -641,6 +658,7 @@ def get_practice_attempt_results(
         raise HTTPException(status_code=404, detail=str(exc))
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    enforce_student_scope(db, current_user, data["attempt"].student_id)
     return templates.TemplateResponse(
         request=request,
         name="tutor/practice_exams/attempt_result.html",
@@ -658,8 +676,14 @@ def get_practice_attempt_results(
 def post_reset_attempt_device_lock(
     attempt_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("exams.edit")),
 ):
+    from app.models.practice_exam import StudentPracticeAttempt
+
+    att_row = db.get(StudentPracticeAttempt, attempt_id)
+    if not att_row:
+        raise HTTPException(status_code=404, detail="Attempt not found.")
+    enforce_student_scope(db, current_user, att_row.student_id)
     try:
         attempt = reset_practice_attempt_device_lock(db, attempt_id)
         return RedirectResponse(

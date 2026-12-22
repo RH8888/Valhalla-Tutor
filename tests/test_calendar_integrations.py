@@ -769,6 +769,14 @@ def test_external_busy_conflicts_and_scheduler_and_calendar_views(
     db_session.add(other_tutor)
     db_session.commit()
     db_session.refresh(other_tutor)
+    from app.models.rbac import AccessScopeType, Role, StaffAccessScope, StaffUserRole
+    from app.services.rbac_service import ensure_rbac_initialized
+    ensure_rbac_initialized(db_session)
+    sched_role = db_session.query(Role).filter(Role.slug == "scheduling_manager").first()
+    assert sched_role is not None
+    db_session.add(StaffUserRole(user_id=other_tutor.id, role_id=sched_role.id))
+    db_session.add(StaffAccessScope(user_id=other_tutor.id, scope_type=AccessScopeType.ALL.value))
+    db_session.commit()
     from app.services.auth_service import create_session
     other_tok, _ = create_session(db_session, other_tutor)
     assert (
