@@ -1,26 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-COMPOSE_FILE="${COMPOSE_FILE:-$PROJECT_ROOT/docker-compose.yml}"
-ENV_FILE="${ENV_FILE:-$PROJECT_ROOT/.env}"
-
-log_step() {
-    printf '\n==> %s\n' "$1"
-}
-
-log_info() {
-    printf '    %s\n' "$1"
-}
+# Share deploy state and routing with manage.sh, including on repeated setup.
+source "$(dirname "${BASH_SOURCE[0]}")/manage.sh"
+umask 077
 
 log_warn() {
     printf '    WARNING: %s\n' "$1" >&2
-}
-
-fail() {
-    printf '\nERROR: %s\n' "$1" >&2
-    exit 1
 }
 
 TMP_ENV=""
@@ -31,10 +17,6 @@ cleanup_setup() {
 }
 trap cleanup_setup EXIT
 trap 'printf "\nERROR: Setup interrupted or failed at line %d.\n" "$LINENO" >&2' ERR
-
-compose() {
-    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
-}
 
 url_encode() {
     local raw="$1"
@@ -80,7 +62,7 @@ read_existing_env_var() {
         return 1
     fi
     local val
-    val="$(grep -E "^${key}=" "$ENV_FILE" | tail -n 1 | cut -d '=' -f 2- || true)"
+    val="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n 1)"
     val="${val%$'\r'}"
     val="${val#\"}"
     val="${val%\"}"
@@ -285,18 +267,8 @@ prompt_database_mode() {
                 validate_no_ws_no_dash "PostgreSQL database name" "$PG_DB" && break
             done
 
-            if existing_pw="$(read_existing_env_var POSTGRES_PASSWORD)" && [[ "$existing_pw" != "replace_with_strong_random_db_password" ]]; then
-                local reuse_pw=""
-                read -r -p "Existing POSTGRES_PASSWORD found in .env. Reuse it (recommended if data volume already exists)? [Y/n]: " reuse_pw
-                if [[ "${reuse_pw,,}" != "n" && "${reuse_pw,,}" != "no" ]]; then
-                    PG_PASSWORD="$existing_pw"
-                fi
-            fi
-
-            if [[ -z "$PG_PASSWORD" ]]; then
-                PG_PASSWORD="$(gen_db_password)"
-                log_info "Generated strong random POSTGRES_PASSWORD."
-            fi
+            PG_PASSWORD="$(gen_db_password)"
+            log_info "Generated strong random POSTGRES_PASSWORD."
 
             local enc_user enc_pw enc_db
             enc_user="$(url_encode "$PG_USER")"
@@ -358,10 +330,7 @@ prompt_database_mode() {
                 done
 
                 local preflight_rc=0
-                set +e
-                test_external_postgres "$PG_HOST" "$PG_PORT" "$PG_DB" "$PG_USER" "$PG_PASSWORD" "$PG_SSLMODE"
-                preflight_rc=$?
-                set -e
+                test_external_postgres "$PG_HOST" "$PG_PORT" "$PG_DB" "$PG_USER" "$PG_PASSWORD" "$PG_SSLMODE" || preflight_rc=$?
 
                 if [[ "$preflight_rc" -eq 0 ]]; then
                     DB_MODE="external"
@@ -394,52 +363,82 @@ prompt_database_mode() {
     done
 }
 
-check_prereqs
-prompt_database_mode
-
-log_step "Deployment Configuration"
-APP_ENV="$(prompt_default "Environment (production / development)" "production")"
-APP_DEBUG="$(prompt_default "Debug mode (True / False)" "False")"
-APP_TZ="$(prompt_default "Default timezone" "Asia/Tehran")"
-while true; do
-    APP_PORT="$(prompt_default "Host HTTP port" "8000")"
-    if [[ "$APP_PORT" =~ ^[0-9]+$ ]] && (( APP_PORT >= 1 && APP_PORT <= 65535 )); then
-        break
+# Only bootstrap an incomplete configuration. Never source dotenv as shell code.
+write_initial_config() {
+    local key line backup template="$ENV_FILE"
+    local -A changes=(
+        [POSTGRES_SERVER]="$PG_HOST" [POSTGRES_PORT]="$PG_PORT"
+        [POSTGRES_USER]="$PG_USER" [POSTGRES_DB]="$PG_DB"
+        [POSTGRES_PASSWORD]="" [DATABASE_URL]="$DB_URL_VAL"
+        [COMPOSE_PROFILES]="$COMPOSE_PROFILES_VAL"
+        [ENVIRONMENT]="$APP_ENV" [DEBUG]="$APP_DEBUG" [DEFAULT_TIMEZONE]="$APP_TZ"
+        [BLUE_PORT]="$BLUE_PORT" [GREEN_PORT]="$GREEN_PORT"
+    )
+    if [[ "$DB_MODE" == local ]]; then
+        changes[POSTGRES_PASSWORD]="$PG_PASSWORD"
     fi
-    log_warn "Port must be between 1 and 65535."
-done
-
-SECRET_KEY_VAL=""
-BACKUP_KEY_VAL=""
-if [[ -f "$ENV_FILE" ]]; then
-    if existing_sk="$(read_existing_env_var SECRET_KEY)" && [[ ${#existing_sk} -ge 32 && "$existing_sk" != replace_with_* && "$existing_sk" != dev-secret-key* ]]; then
-        reuse_sk=""
-        read -r -p "Existing strong SECRET_KEY detected in .env. Keep existing application keys? [Y/n]: " reuse_sk
-        if [[ "${reuse_sk,,}" != "n" && "${reuse_sk,,}" != "no" ]]; then
-            SECRET_KEY_VAL="$existing_sk"
-            BACKUP_KEY_VAL="$(read_existing_env_var BACKUP_ENCRYPTION_KEY || true)"
+    if [[ -z "$existing_secret" || "$existing_secret" == replace_with_* ]]; then
+        changes[SECRET_KEY]="$(gen_hex_secret)"
+        if ! read_existing_env_var BACKUP_ENCRYPTION_KEY >/dev/null; then
+            changes[BACKUP_ENCRYPTION_KEY]="$(gen_hex_secret)"
         fi
     fi
+    TMP_ENV="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
+    [[ -f "$template" ]] || template="$PROJECT_ROOT/.env.example"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z_0-9]*)[[:space:]]*= ]]; then
+            key="${BASH_REMATCH[2]}"
+            [[ ! -v "changes[$key]" ]] || continue
+        fi
+        printf '%s\n' "$line"
+    done < "$template" > "$TMP_ENV"
+    for key in "${!changes[@]}"; do
+        printf '%s=%s\n' "$key" "${changes[$key]}"
+    done >> "$TMP_ENV"
+    if [[ -f "$ENV_FILE" ]]; then
+        backup="$(mktemp "${ENV_FILE}.bak.XXXXXX")"
+        cat "$ENV_FILE" > "$backup"
+        log_info "Saved original configuration to $backup"
+    fi
+    mv "$TMP_ENV" "$ENV_FILE"
+    TMP_ENV=""
+}
+
+check_prereqs
+require_prereqs
+command -v nginx >/dev/null || fail "Install and start Nginx before running setup."
+acquire_deploy_lock
+acquire_compose_lock
+
+existing_secret="$(read_existing_env_var SECRET_KEY || true)"
+existing_password="$(read_existing_env_var POSTGRES_PASSWORD || true)"
+configured=false
+if read_existing_env_var DATABASE_URL >/dev/null || [[ -n "$existing_password" && "$existing_password" != replace_with_* ]]; then
+    configured=true
+    [[ -n "$existing_secret" && "$existing_secret" != replace_with_* ]] || fail "Restore the original SECRET_KEY before continuing with an existing database."
+    log_info "Reusing existing configuration, including database credentials and encryption keys."
+    APP_TZ="$(read_env_var DEFAULT_TIMEZONE Asia/Tehran)"
+else
+    prompt_database_mode
+    log_step "Deployment Configuration"
+    APP_ENV="$(prompt_default "Environment (production / development)" "$(read_existing_env_var ENVIRONMENT || echo production)")"
+    APP_DEBUG="$(prompt_default "Debug mode (True / False)" "$(read_existing_env_var DEBUG || echo False)")"
+    APP_TZ="$(prompt_default "Default timezone" "$(read_existing_env_var DEFAULT_TIMEZONE || echo Asia/Tehran)")"
+    BLUE_PORT="$(prompt_default "Blue loopback port" "$BLUE_PORT")"
 fi
-if [[ -z "$SECRET_KEY_VAL" ]]; then
-    SECRET_KEY_VAL="$(gen_hex_secret)"
-    log_info "Generated strong random SECRET_KEY."
-fi
-if [[ -z "$BACKUP_KEY_VAL" || "$BACKUP_KEY_VAL" == replace_with_* ]]; then
-    BACKUP_KEY_VAL="$(gen_hex_secret)"
-    log_info "Generated strong random BACKUP_ENCRYPTION_KEY."
-fi
+for port in "$BLUE_PORT" "$GREEN_PORT"; do
+    [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || fail "Invalid blue/green port."
+done
+[[ "$BLUE_PORT" != "$GREEN_PORT" ]] || fail "Blue and green ports must differ."
 
 PROVISION_TUTOR="no"
 TUTOR_USER=""
 TUTOR_PASS=""
 TUTOR_NAME=""
 
-if [[ ! -f "$ENV_FILE" && ( "$DB_MODE" == "local" || "$EXT_EXISTING_TABLE_COUNT" -eq 0 ) ]]; then
+if [[ "$configured" == false && "$EXT_EXISTING_TABLE_COUNT" -eq 0 ]]; then
     PROVISION_TUTOR="yes"
-elif [[ "$DB_MODE" == "external" && "$EXT_EXISTING_TABLE_COUNT" -eq 0 ]]; then
-    PROVISION_TUTOR="yes"
-else
+elif [[ -t 0 ]]; then
     create_tutor_prompt=""
     read -r -p "Create or update initial tutor account now? [y/N]: " create_tutor_prompt
     if [[ "${create_tutor_prompt,,}" == "y" || "${create_tutor_prompt,,}" == "yes" ]]; then
@@ -471,87 +470,60 @@ if [[ "$PROVISION_TUTOR" == "yes" ]]; then
     done
 fi
 
-log_step "Writing .env configuration"
-if [[ -f "$ENV_FILE" ]]; then
-    backup_ts="$(date -u '+%Y%m%dT%H%M%SZ')"
-    backup_env="${ENV_FILE}.bak.${backup_ts}"
-    cp "$ENV_FILE" "$backup_env"
-    chmod 600 "$backup_env" 2>/dev/null || true
-    log_info "Backed up previous .env to $backup_env"
+if [[ "$configured" == false ]]; then
+    write_initial_config
 fi
-
-TMP_ENV="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
-chmod 600 "$TMP_ENV"
-{
-    printf 'APP_NAME="Valhalla Tutor"\n'
-    printf 'ENVIRONMENT=%s\n' "$APP_ENV"
-    printf 'DEBUG=%s\n' "$APP_DEBUG"
-    printf 'DEFAULT_TIMEZONE=%s\n' "$APP_TZ"
-    printf 'PORT=%s\n' "$APP_PORT"
-    printf 'WEB_CONCURRENCY=1\n'
-    printf 'AUTO_MIGRATE=false\n'
-    printf 'TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8\n'
-    printf '\n'
-    printf 'COMPOSE_PROFILES=%s\n' "$COMPOSE_PROFILES_VAL"
-    printf 'POSTGRES_SERVER=%s\n' "$PG_HOST"
-    printf 'POSTGRES_PORT=%s\n' "$PG_PORT"
-    printf 'POSTGRES_USER=%s\n' "$PG_USER"
-    if [[ "$DB_MODE" == "local" ]]; then
-        printf 'POSTGRES_PASSWORD=%s\n' "$PG_PASSWORD"
-    else
-        printf 'POSTGRES_PASSWORD=\n'
+compose --profile blue --profile green config --quiet
+running="$(compose --profile '*' ps --services --status running --status restarting --status paused)"
+slot="$(read_saved_or_default_slot)"
+case "$slot" in
+    blue|green) ;;
+    *) fail "Use manage.sh update to transition an existing legacy service." ;;
+esac
+svc="$(slot_service "$slot")"
+port="$(slot_port "$slot")"
+for writer in web web_blue web_green; do
+    if [[ "$writer" != "$svc" ]] && grep -qx "$writer" <<< "$running"; then
+        fail "Unexpected writer $writer. Resolve the active slot before setup."
     fi
-    printf 'POSTGRES_DB=%s\n' "$PG_DB"
-    printf 'DATABASE_URL=%s\n' "$DB_URL_VAL"
-    printf '\n'
-    printf 'SECRET_KEY=%s\n' "$SECRET_KEY_VAL"
-    printf 'BACKUP_ENCRYPTION_KEY=%s\n' "$BACKUP_KEY_VAL"
-} > "$TMP_ENV"
-mv "$TMP_ENV" "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-log_info "Wrote $ENV_FILE cleanly (permissions 0600)."
-
-log_step "Building images and running initial database migrations"
-if [[ "$DB_MODE" == "local" ]]; then
-    compose up -d db
-fi
-compose --profile legacy build web
-compose --profile legacy run --rm -T --no-deps --entrypoint "" web alembic upgrade head
-
-log_step "Starting web service"
-compose --profile legacy up -d --no-deps web
-
-log_step "Waiting for /health/ready check"
-HEALTH_URL="http://127.0.0.1:${APP_PORT}/health/ready"
-HEALTH_OK=0
-for attempt in $(seq 1 45); do
-    if command -v curl >/dev/null 2>&1; then
-        if curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
-            HEALTH_OK=1
-            break
-        fi
-    elif compose --profile legacy exec -T web curl -fsS "http://localhost:8000/health/ready" >/dev/null 2>&1; then
-        HEALTH_OK=1
-        break
-    fi
-    sleep 2
 done
-
-if [[ "$HEALTH_OK" -ne 1 ]]; then
-    compose --profile legacy ps >&2 || true
-    compose --profile legacy logs --tail=40 web >&2 || true
-    fail "Application did not report HTTP 200 on /health/ready within 90 seconds."
+if grep -qx "$svc" <<< "$running"; then
+    log_info "Keeping the existing $slot service. Use manage.sh update for upgrades."
+    assert_no_incomplete_markers "$slot"
+else
+    log_step "Preparing $slot service"
+    compose --profile "$slot" build "$svc"
+    assert_no_incomplete_markers "$slot"
+    wait_for_db
+    run_migration_plan "$slot" || fail "Cannot verify the current database schema."
+    case "$PLAN_STATUS" in
+        uninitialized)
+            # Missing revision metadata alone does not establish an empty database.
+            run_helper_in_slot "$slot" python -c '
+from sqlalchemy import inspect
+from app.core.database import ensure_current_engine
+if set(inspect(ensure_current_engine()).get_table_names()) - {"alembic_version"}:
+    raise SystemExit("Existing tables without a schema revision. Inspect the database before setup.")
+'
+            run_helper_in_slot "$slot" alembic upgrade head
+            ;;
+        ok) ;;
+        *) fail "Existing database requires a guarded upgrade. Use manage.sh update." ;;
+    esac
+    run_helper_in_slot "$slot" python -m app.cli check-schema
+    compose --profile "$slot" up -d --no-deps --no-build "$svc"
 fi
-log_info "/health/ready returned HTTP 200 OK."
+wait_for_slot_health "$slot" "$HEALTH_WAIT_SECONDS" 0 || fail "Slot $slot failed readiness."
+HEALTH_URL="http://127.0.0.1:$port/health/ready"
 
 if [[ "$PROVISION_TUTOR" == "yes" ]]; then
     log_step "Provisioning initial tutor account & seeding default academic data"
-    compose --profile legacy exec -T \
+    compose --profile "$slot" exec -T \
         -e VALHALLA_TUTOR_USER="$TUTOR_USER" \
         -e VALHALLA_TUTOR_PASS="$TUTOR_PASS" \
         -e VALHALLA_TUTOR_NAME="$TUTOR_NAME" \
         -e VALHALLA_TUTOR_TZ="$APP_TZ" \
-        web python -c "
+        "$svc" python -c "
 import os
 from app.core.database import SessionLocal, ensure_current_engine
 from app.services.academic_service import seed_default_academic_data
@@ -574,10 +546,11 @@ finally:
 "
 fi
 
+switch_nginx_upstream "$port"
+record_active_slot "$slot"
 log_step "Valhalla Tutor Setup Complete"
-printf '  Database Mode : %s\n' "$DB_MODE"
-printf '  Database Host : %s:%s/%s (sslmode=%s)\n' "$PG_HOST" "$PG_PORT" "$PG_DB" "$PG_SSLMODE"
-printf '  Application   : http://127.0.0.1:%s\n' "$APP_PORT"
+printf '  Active slot   : %s (127.0.0.1:%s)\n' "$slot" "$port"
 printf '  Health Check  : %s\n' "$HEALTH_URL"
-printf '  Management    : ./scripts/manage.sh status | update | logs\n'
-printf '  Backups       : ./scripts/backup.sh\n'
+printf '  Management    : bash scripts/manage.sh status | update | logs\n'
+printf '  Backups       : bash scripts/backup.sh\n'
+log_info "Configure the Nginx site and TLS, PUBLIC_BASE_URL and BACKUP_AGE_RECIPIENT before enabling external integrations."

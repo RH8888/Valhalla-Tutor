@@ -8,6 +8,12 @@ venv/
 .venv/
 .env
 .env.local
+/.env.bak.*
+/.env.tmp.*
+/.deploy.lock
+/.active_slot
+/.previous_web_image
+/.last_deploy_backup
 *.log
 .pytest_cache/
 backups/

@@ -63,6 +63,9 @@ class _DockerHarness:
         self.env_file.write_text("POSTGRES_USER=postgres\nPOSTGRES_DB=valhalla_db\n", encoding="utf-8")
 
         shutil.copy2(ROOT / "scripts" / "manage.sh", self.scripts_dir / "manage.sh")
+        shutil.copy2(ROOT / "scripts" / "setup.sh", self.scripts_dir / "setup.sh")
+        for name in (".gitignore", ".env.example"):
+            shutil.copy2(ROOT / name, self.project / name)
         shutil.copy2(ROOT / "scripts" / "entrypoint.sh", self.scripts_dir / "entrypoint.sh")
         (self.scripts_dir / "manage.sh").chmod(0o755)
         (self.scripts_dir / "entrypoint.sh").chmod(0o755)
@@ -166,6 +169,12 @@ class _DockerHarness:
             timeout=30,
         )
 
+    def run_setup(self, answers=""):
+        return subprocess.run(
+            ["bash", str(self.scripts_dir / "setup.sh")], cwd=self.project,
+            input=answers, env=self.env(), capture_output=True, text=True, timeout=30,
+        )
+
     def _write_stubs(self) -> None:
         docker_stub = self.bin_dir / "docker"
         docker_stub.write_text(
@@ -234,7 +243,7 @@ if argv[0] != "compose":
     sys.exit(0)
 
 args = argv[1:]
-while args and args[0] in ("--project-directory", "-f", "--profile"):
+while args and args[0] in ("--project-directory", "--env-file", "-f", "--profile"):
     args = args[2:]
 
 if not args:
@@ -367,6 +376,8 @@ if cmd in ("run", "exec"):
 
     if inner[:2] == ["python", "-c"]:
         code = inner[2]
+        if "provision_tutor" in code:
+            log_trace(f"provision tutor {svc}")
         if "get_effective_db_info" in code and "info.mode == 'external'" in code:
             sys.exit(1)
         if "rollback_check" in code:
@@ -393,6 +404,8 @@ s = json.loads(Path(os.environ["STUB_STATE_FILE"]).read_text(encoding="utf-8"))
 with Path(os.environ["STUB_TRACE_FILE"]).open("a", encoding="utf-8") as f:
     f.write("nginx " + " ".join(sys.argv[1:]) + "\\n")
 if sys.argv[1:] == ["-t"] and s.get("nginx_fail_test"):
+    sys.exit(1)
+if sys.argv[1:] == ["-s", "reload"] and s.get("nginx_fail_reload"):
     sys.exit(1)
 sys.exit(0)
 """,
@@ -454,6 +467,120 @@ class DeploymentScriptsTests(unittest.TestCase):
     def tearDown(self):
         self.h.close()
         self._tmp.cleanup()
+
+    @unittest.skipUnless(shutil.which("git"), "Git required")
+    def test_default_update_ignores_only_runtime_state(self):
+        project, git = self.h.project, shutil.which("git")
+        subprocess.run([git, "init", "-q"], cwd=project, check=True)
+        # Exclude only harness inputs. Real git status checks the runtime files.
+        (project / ".git/info/exclude").write_text(
+            "/scripts/\n/docker-compose.yml\n/.gitignore\n/.env.example\n"
+        )
+        wrapper = self.h.bin_dir / "git"
+        wrapper.write_text(
+            '#!/bin/sh\nif [ "$3" = pull ] && [ "$4" = --ff-only ]; then\n'
+            '  echo pull >> "$STUB_TRACE_FILE"\n  exit 0\nfi\n'
+            f'exec "{git}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        for name in (".env.bak.123456", ".env.tmp.123456", ".previous_web_image", ".last_deploy_backup"):
+            (project / name).touch()
+        res = self.h.run_manage("update")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(subprocess.check_output([git, "status", "--porcelain"], cwd=project), b"")
+        (project / "admin-change.txt").write_text("keep")
+        for staged in (False, True):
+            if staged:
+                subprocess.run([git, "add", "admin-change.txt"], cwd=project, check=True)
+            res = self.h.run_manage("update")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Uncommitted local changes", res.stderr)
+        self.assertEqual(self.h.read_trace().count("pull"), 1)
+
+    def test_initial_setup_and_repeat(self):
+        self.h.env_file.unlink()
+        self.h.upstream_file.unlink()
+        active = self.h.project / ".active_slot"
+        active.unlink()
+        self.h.update_state(running=[], db_rev="none", plan_status="uninitialized")
+        res = self.h.run_setup("\n" * 9 + "SyntheticPass123!\n" * 2)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        config = self.h.env_file.read_bytes()
+        self.assertIn(b"PUBLIC_BASE_URL=", config)
+        self.assertIn(b"BACKUP_AGE_RECIPIENT=", config)
+        self.assertNotIn(b"replace_with_strong", config)
+        self.assertEqual(stat.S_IMODE(self.h.env_file.stat().st_mode), 0o600)
+        self.assertEqual(active.read_text().strip(), "blue")
+        self.assertIn(f"127.0.0.1:{self.h.blue_port};", self.h.upstream_file.read_text())
+        res = self.h.run_setup()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(config, self.h.env_file.read_bytes())
+        trace = self.h.read_trace()
+        self.assertEqual(sum(line.startswith("alembic_upgrade") for line in trace), 1)
+        self.assertEqual(sum(line.startswith("compose up web") for line in trace), 1)
+        self.assertEqual(trace.count("provision tutor web_blue"), 1)
+        self.assertLess(trace.index("nginx -t"), trace.index("nginx -s reload"))
+
+    def test_repeat_setup_preserves_external_config_and_green(self):
+        self.h.update_state(running=["web_green"])
+        self.h.env_file.write_text(
+            "DATABASE_URL='postgresql://test:synthetic@db.invalid/tutor?sslmode=require'\n"
+            "SECRET_KEY='synthetic-key-for-repeated-setup-123456'\n"
+            "BACKUP_ENCRYPTION_KEY='a$quoted#key=123'\nPUBLIC_BASE_URL=https://example.invalid\n"
+            "BACKUP_AGE_RECIPIENT=age1synthetic\nCUSTOM_SETTING='keep this'\n"
+        )
+        config = self.h.env_file.read_bytes()
+        res = self.h.run_setup()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(config, self.h.env_file.read_bytes())
+        self.assertEqual((self.h.project / ".active_slot").read_text().strip(), "green")
+        self.assertIn(f"127.0.0.1:{self.h.green_port};", self.h.upstream_file.read_text())
+        self.assertFalse(any(line.startswith(("compose up", "compose build", "alembic_upgrade", "provision"))
+                             for line in self.h.read_trace()))
+
+    def test_setup_retains_upstream_and_slot_on_nginx_failure(self):
+        self.h.env_file.write_text("POSTGRES_PASSWORD=synthetic\nSECRET_KEY=" + "a" * 40 + "\n")
+        original = self.h.upstream_file.read_bytes()
+        for check in (True, False):
+            self.h.update_state(running=["web_green"], nginx_fail_test=check, nginx_fail_reload=not check)
+            res = self.h.run_setup()
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("reverted upstream", res.stderr)
+            self.assertEqual(original, self.h.upstream_file.read_bytes())
+            self.assertEqual((self.h.project / ".active_slot").read_text().strip(), "blue")
+
+    def test_setup_completes_template_without_replacing_custom_settings(self):
+        template = (self.h.project / ".env.example").read_text()
+        custom = (
+            "SECRET_KEY=" + "s" * 64 + "\nBACKUP_ENCRYPTION_KEY='keep$backup=key'\n"
+            "PUBLIC_BASE_URL=https://example.invalid\nBACKUP_AGE_RECIPIENT=age1fake\n"
+            "CUSTOM_OPTION='keep this too'\n"
+        )
+        replaced = {line.split("=")[0] for line in custom.splitlines()}
+        original = "".join(line for line in template.splitlines(True) if line.split("=")[0] not in replaced) + custom
+        self.h.env_file.write_text(original)
+        self.h.update_state(running=[], db_rev="none", plan_status="uninitialized")
+        res = self.h.run_setup("\n" * 9 + "SyntheticPass123!\n" * 2)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        config = self.h.env_file.read_text()
+        self.assertIn(custom, config)
+        self.assertEqual(config.count("\nSECRET_KEY="), 1)
+        backup, = self.h.project.glob(".env.bak.*")
+        self.assertEqual(backup.read_text(), original)
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+
+    def test_setup_refuses_pending_upgrade_or_incomplete_restore(self):
+        self.h.env_file.write_text("POSTGRES_PASSWORD=synthetic\nSECRET_KEY=" + "a" * 40 + "\n")
+        self.h.update_state(running=[])
+        res = self.h.run_setup()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("guarded upgrade", res.stderr)
+        (self.h.data_dir / ".restore-in-progress").mkdir()
+        res = self.h.run_setup()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("Incomplete restore", res.stderr)
+        self.assertFalse(any(line.startswith(("alembic_upgrade", "compose up web", "nginx "))
+                             for line in self.h.read_trace()))
 
     def test_migration_update_stops_old_slot_backs_up_migrates_once_and_switches(self):
         res = self.h.run_manage("update", "--no-pull")

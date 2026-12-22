@@ -11,17 +11,17 @@
     ['ساختار اتم', 'جدول تناوبی', 'تست پیوند شیمیایی', 'مرور واکنش‌ها', 'موازنه', 'محلول‌ها', 'مرور فصل'] if rtl else
     ['Atomic structure', 'Periodic table', 'Bonding quiz', 'Reactions', 'Balancing', 'Solutions', 'Chapter review'])
 ] %}
-<aside class="app-frame" aria-labelledby="plan-title">
-  <div class="plan-head">
+<div class="app-frame paper-panel" role="group" aria-labelledby="plan-title">
+  <header class="panel-heading">
     <strong id="plan-title">
       <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>
       {{ 'برنامهٔ مطالعه' if rtl else 'Study Plan' }}
     </strong>
-    <span>{{ 'نمونهٔ یک هفته' if rtl else 'Sample week' }}</span>
-  </div>
+    <span>{{ 'نمونه · هفتهٔ اول' if rtl else 'Sample · Week 1' }}</span>
+  </header>
   <div class="days" role="group" aria-label="{{ 'انتخاب روز' if rtl else 'Choose a day' }}">
     {% for day in days %}
-    <button type="button" aria-pressed="{{ 'true' if loop.index == 3 else 'false' }}">
+    <button disabled type="button" aria-pressed="{{ 'true' if loop.index == 3 else 'false' }}">
       <span class="weekday">{{ day }}</span>
       {% if rtl %}<span class="short-day" aria-hidden="true">{{ day[0] }}</span>{% endif %}
       <b>{{ loop.index | fa_digits }}</b>
@@ -48,13 +48,13 @@
         <span data-topics='{{ topics|tojson }}'>{{ topics[2] }}</span>
       </span>
       <span class="duration">{{ minutes | fa_digits }} {{ 'دقیقه' if rtl else 'min' }}</span>
-      <input type="checkbox" name="{{ icon }}" autocomplete="off" {% if loop.first %}checked{% endif %}>
+      <input type="checkbox" disabled name="{{ icon }}" autocomplete="off" {% if loop.first %}checked{% endif %}>
     </label>
     {% endfor %}
   </div>
   <div class="completion">
     <span>{{ 'پیشرفت روزانه' if rtl else 'Daily progress' }}</span>
-    <output aria-live="polite"></output>
+    <output aria-live="polite">{{ '۱ از ۳ تکلیف' if rtl else '1 of 3 tasks' }}</output>
     <div class="track" aria-hidden="true"></div>
   </div>
-</aside>
+</div>

@@ -6,7 +6,7 @@ x-web-base: &web-base
   image: valhalla-tutor-web:latest
   restart: unless-stopped
   env_file:
-    - .env
+    - ${ENV_FILE:-.env}
   environment:
     - POSTGRES_SERVER=${POSTGRES_SERVER:-db}
     - POSTGRES_PORT=${POSTGRES_PORT:-5432}
@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
     command: ["postgres", "-c", "max_connections=150", "-c", "shared_buffers=256MB"]
     env_file:
-      - .env
+      - ${ENV_FILE:-.env}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}

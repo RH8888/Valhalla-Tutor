@@ -69,7 +69,7 @@ GREEN_PORT="$(read_env_var "GREEN_PORT" "8002")"
 APP_PORT="$(read_env_var "PORT" "8000")"
 
 compose() {
-    docker compose --project-directory "$PROJECT_ROOT" -f "$COMPOSE_FILE" "$@"
+    ENV_FILE="$ENV_FILE" docker compose --project-directory "$PROJECT_ROOT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 run_privileged() {
@@ -417,34 +417,32 @@ EOF
     chmod 644 "$tmp_file"
 
     if ! command -v nginx >/dev/null 2>&1; then
-        log_info "nginx binary not found in PATH; skipping upstream switch for port $target_port."
         rm -f "$tmp_file" "$backup_file"
-        return 0
+        fail "nginx is required to switch the upstream. Check the installation and PATH."
     fi
 
     run_nginx_priv mkdir -p "$upstream_dir"
     if run_nginx_priv test -f "$NGINX_UPSTREAM_FILE"; then
         had_existing=1
-        run_nginx_priv cp "$NGINX_UPSTREAM_FILE" "$backup_file"
+        run_nginx_priv cp -p "$NGINX_UPSTREAM_FILE" "$backup_file"
     fi
 
     run_nginx_priv mv "$tmp_file" "$NGINX_UPSTREAM_FILE"
 
-    if ! run_nginx_priv nginx -t >/dev/null 2>&1; then
+    local -a reload=(nginx -s reload)
+    if [[ "$NGINX_USE_SUDO" != "0" ]] && command -v systemctl >/dev/null 2>&1; then
+        reload=(systemctl reload nginx)
+    fi
+    if ! run_nginx_priv nginx -t || ! run_nginx_priv "${reload[@]}"; then
         if [[ "$had_existing" -eq 1 ]]; then
             run_nginx_priv mv "$backup_file" "$NGINX_UPSTREAM_FILE" || true
         else
             run_nginx_priv rm -f "$NGINX_UPSTREAM_FILE" || true
         fi
-        fail "nginx configuration test failed after updating $NGINX_UPSTREAM_FILE; reverted upstream change."
+        fail "nginx configuration test or reload failed for $NGINX_UPSTREAM_FILE; reverted upstream change."
     fi
 
     rm -f "$backup_file"
-    if [[ "$NGINX_USE_SUDO" != "0" ]] && command -v systemctl >/dev/null 2>&1; then
-        run_nginx_priv systemctl reload nginx
-    else
-        run_nginx_priv nginx -s reload
-    fi
     log_info "Nginx upstream switched to 127.0.0.1:${target_port} and reloaded cleanly."
 }
 
@@ -582,6 +580,7 @@ EOF
     done
 
     require_prereqs
+    command -v nginx >/dev/null || fail "Nginx must be available before updating."
     acquire_deploy_lock
     check_restore_not_running
 
@@ -1147,4 +1146,7 @@ main() {
     esac
 }
 
-main "$@"
+# setup.sh sources the same deployment locks, health checks and upstream switch.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

@@ -1,0 +1,38 @@
+<figure class="orbital-figure">
+  <div class="orbital-visual">
+    <svg viewBox="0 0 640 540" width="640" height="540" aria-hidden="true">
+      <g class="meridian" fill="none" stroke="currentColor">
+        <circle cx="320" cy="274" r="217" stroke-dasharray="1 6"/>
+        <circle cx="320" cy="274" r="196"/>
+        <path d="M56 274H584M320 12V525" stroke-dasharray="2 6"/>
+        {% for i in range(81) %}
+        <path d="M320 40v{{ 12 if i % 5 == 0 else 4 }}" transform="rotate({{ i * 4.5 }} 320 274)"/>
+        {% endfor %}
+      </g>
+      <g class="day-orbit">
+        <path d="M70 274a250 250 0 0 1 500 0" fill="none" stroke="currentColor"/>
+        {% for i in range(14) %}
+        <g transform="rotate({{ (i / 13 * 180 - 90) | round(2) }} 320 274)">
+          <circle cx="320" cy="24" r="4"/>
+        </g>
+        {% endfor %}
+      </g>
+      <g class="book-fallback">
+        {% for i in range(14) %}
+        <path d="M320 440Q225 {{ 402-i*9 }} 54 {{ 395-i*10 }}L118 {{ 288-i*9 }}Q239 {{ 305-i*9 }} 320 344Z"/>
+        <path d="M320 440Q415 {{ 402-i*9 }} 586 {{ 395-i*10 }}L522 {{ 288-i*9 }}Q401 {{ 305-i*9 }} 320 344Z"/>
+        {% endfor %}
+      </g>
+    </svg>
+    <div class="orbit-value"><strong>{{ 14 | fa_digits }}</strong><span>{{ 'روز در هر برنامه' if rtl else 'days per plan' }}</span></div>
+    <div class="orbit-value preview-week" aria-hidden="true"><strong>{{ 7 | fa_digits }}</strong><span>{{ 'روز در پیش‌نمایش' if rtl else 'days in the preview' }}</span></div>
+    <canvas width="640" height="540" aria-hidden="true"></canvas>
+    <button class="motion-control" type="button" hidden aria-label="{{ 'توقف حرکت' if rtl else 'Pause animation' }}"
+            data-play="{{ 'ادامهٔ حرکت' if rtl else 'Play animation' }}">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+        <path class="pause" d="M4 3h3v10H4zm5 0h3v10H9z"/>
+        <path class="play" d="M4 2l10 6-10 6z"/>
+      </svg>
+    </button>
+  </div>
+</figure>

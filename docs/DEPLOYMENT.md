@@ -46,91 +46,48 @@ cd /var/www  # or your preferred deployment directory
 git clone <repository_url> valhalla-tutor
 cd valhalla-tutor
 
-# 2. Prepare environment configuration
-cp .env.example .env
-
-# 3. Generate secure secrets
-# Generate SECRET_KEY
-openssl rand -hex 32
-# Generate POSTGRES_PASSWORD
-openssl rand -base64 24
-
-# 4. Edit .env and configure real credentials
+# First installation only. Keep an existing .env in place.
+test -f .env || (umask 077 && cp .env.example .env)
 nano .env
-# Set ENVIRONMENT=production
-# Set DEBUG=False
-# Set POSTGRES_PASSWORD=<generated_db_password>
-# Set SECRET_KEY=<generated_secret_key>
-
-# 5. Create backups directory on host
 mkdir -p backups
+bash scripts/setup.sh
 ```
 
----
+Set `PUBLIC_BASE_URL` to the public HTTPS origin and `BACKUP_AGE_RECIPIENT` to the public age recipient for Telegram backups. Keep the private recovery identity offline. Leave the database and secret placeholders in place to use the setup prompts. Setup generates secrets for a new installation and prompts for the tutor account. Store a protected copy of the resulting configuration off the VPS.
 
-## 4. Host Nginx & SSL Configuration (Blue/Green Upstream)
+Setup requires running host Nginx and access to sudo or root. It initializes an empty database, starts blue, checks readiness, writes the upstream snippet and records the active slot. A repeat run preserves the configured database and secrets. It keeps an already running slot, including green. Use `bash scripts/manage.sh update` for existing schema upgrades, legacy transitions and application changes.
+
+## 4. Host Nginx and TLS
+
+Point DNS at this server. Obtain a certificate before enabling the TLS site. On a new host with a working default HTTP site, run the following commands after replacing `your-domain.com`.
 
 ```bash
-# 1. Create the initial Blue/Green upstream snippet on the host (one-time setup)
-sudo mkdir -p /etc/nginx/snippets
-sudo tee /etc/nginx/snippets/valhalla-upstream.conf >/dev/null <<'EOF'
-upstream valhalla_backend {
-    server 127.0.0.1:8001;
-    keepalive 32;
-}
-EOF
-
-# 2. Copy Nginx site template
+sudo certbot certonly --nginx -d your-domain.com
 sudo cp nginx/valhalla.conf /etc/nginx/sites-available/valhalla.conf
-
-# 3. Edit domain name in configuration
+# Replace your-domain.com throughout, including certificate paths.
 sudo nano /etc/nginx/sites-available/valhalla.conf
-# Replace 'your-domain.com' with your actual domain
-
-# 4. Enable site configuration
 sudo ln -s /etc/nginx/sites-available/valhalla.conf /etc/nginx/sites-enabled/
-sudo rm -f /etc/nginx/sites-enabled/default
-
-# 5. Obtain SSL certificate with Certbot
-sudo certbot --nginx -d your-domain.com
-
-# 6. Verify Nginx configuration and reload
 sudo nginx -t
 sudo systemctl reload nginx
+curl -f https://your-domain.com/health/ready
 ```
 
----
+Keep the upstream include in the site configuration. Setup and deployment manage `/etc/nginx/snippets/valhalla-upstream.conf` using the active slot's loopback port.
 
-## 5. Operations & Maintenance Runbook
+## 5. Operations and Maintenance Runbook
 
-### Deploy & Start Application
 ```bash
-# Build image and start services in background
-docker compose up -d --build
-
-# Verify container statuses and healthchecks
-docker compose ps
-```
-
-### Inspect Application Status & Health
-```bash
-# View live container logs
-docker compose logs -f web
-
-# Inspect database connectivity endpoint
-curl -f http://127.0.0.1:8000/health/db
-
-# View detailed healthcheck status
-docker inspect --format='{{json .State.Health}}' valhalla_web
+bash scripts/manage.sh status
+bash scripts/manage.sh logs
 ```
 
 ### Safe Blue/Green Management (`scripts/manage.sh`)
 
-For production VPS updates and operations, use `scripts/manage.sh` (`chmod +x scripts/manage.sh`):
+For production VPS updates and operations, use `scripts/manage.sh`:
 
 ```bash
 # Inspect active Blue/Green slot, Nginx upstream target, DB/Alembic revision, and /health/ready
-./scripts/manage.sh status
+bash scripts/manage.sh status
 
 # Locked Blue/Green update:
 # 1. Acquires .deploy.lock (prevents concurrent deployments/restores)
@@ -144,18 +101,18 @@ For production VPS updates and operations, use `scripts/manage.sh` (`chmod +x sc
 #    - Starts target slot and requires consecutive HTTP 200 checks on /health/ready
 # 5. If 0 migrations are pending (code-only update):
 #    - Runs optional backup, starts standby slot, verifies /health/ready, switches Nginx, stops old slot
-./scripts/manage.sh update
-./scripts/manage.sh update --skip-backup   # allowed ONLY when 0 migrations are pending
-./scripts/manage.sh update --no-pull       # deploy already-checked-out commit
+bash scripts/manage.sh update
+bash scripts/manage.sh update --skip-backup   # allowed ONLY when 0 migrations are pending
+bash scripts/manage.sh update --no-pull       # deploy already-checked-out commit
 
 # Guarded rollback to previous compatible image/slot (never downgrades DB automatically)
-./scripts/manage.sh rollback
+bash scripts/manage.sh rollback
 
 # Stack lifecycle & logs
-./scripts/manage.sh start
-./scripts/manage.sh stop
-./scripts/manage.sh restart
-./scripts/manage.sh logs
+bash scripts/manage.sh start
+bash scripts/manage.sh stop
+bash scripts/manage.sh restart
+bash scripts/manage.sh logs
 ```
 
 #### Failure Handling & Rollback Across Schema Migrations
