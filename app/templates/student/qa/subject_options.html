@@ -1,0 +1,62 @@
+<div class="space-y-4">
+    <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'انتخاب دبیر' if is_rtl() else 'Teacher Selection' }}</label>
+        <select name="teacher_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            {% if qa_settings.auto_assignment_enabled %}
+            <option value="">{{ '✨ تخصیص خودکار به بهترین دبیر در دسترس' if is_rtl() else '✨ Auto-assign to best available teacher' }}</option>
+            {% else %}
+            <option value="">{{ '— در انتظار تخصیص مدیر —' if is_rtl() else '— Wait for admin assignment —' }}</option>
+            {% endif %}
+            {% for e in eligible_teachers %}
+            <option value="{{ e.user.id }}">{{ e.user.full_name }}</option>
+            {% endfor %}
+        </select>
+        {% if not eligible_teachers %}
+        <p class="text-[11px] text-amber-700 mt-1">
+            {{ 'در حال حاضر دبیر فعالی برای این درس در دسترس نیست؛ پرسش شما با وضعیت «در انتظار تخصیص» ثبت شده و مدیر مطلع می‌شود.' if is_rtl() else 'No eligible teacher is currently available; your question will be queued for admin assignment.' }}
+        </p>
+        {% endif %}
+    </div>
+
+    <!-- Safe Academic Reference -->
+    <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-3 bg-slate-50/70 dark:bg-slate-800/40">
+        <div class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ 'ارجاع علمی اختیاری (تکلیف، کتاب یا آزمون منتشرشده)' if is_rtl() else 'Optional Academic Reference' }}</div>
+        <select id="qa-ref-type" name="reference_type"
+            onchange="document.querySelectorAll('[data-qa-ref-box]').forEach(el => el.classList.toggle('hidden', el.getAttribute('data-qa-ref-box') !== this.value))"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+            <option value="none">{{ 'بدون ارجاع' if is_rtl() else 'None' }}</option>
+            {% if references.assignments %}<option value="assignment">{{ 'تکلیف برنامه مطالعاتی' if is_rtl() else 'Study Plan Assignment' }}</option>{% endif %}
+            {% if references.books %}<option value="book">{{ 'کتاب درسی / فصل' if is_rtl() else 'Book / Chapter' }}</option>{% endif %}
+            {% if references.practice_exams %}<option value="exam_question">{{ 'سوال آزمون تمرینی منتشرشده' if is_rtl() else 'Released Practice Exam Question' }}</option>{% endif %}
+        </select>
+
+        <div data-qa-ref-box="assignment" class="hidden">
+            <select name="reference_assignment_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="">{{ 'انتخاب تکلیف...' if is_rtl() else 'Select assignment...' }}</option>
+                {% for a in references.assignments %}<option value="{{ a.id }}">{{ a.label }}</option>{% endfor %}
+            </select>
+        </div>
+
+        <div data-qa-ref-box="book" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select name="reference_book_id" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="">{{ 'انتخاب کتاب...' if is_rtl() else 'Select book...' }}</option>
+                {% for b in references.books %}<option value="{{ b.id }}">{{ b.title }}</option>{% endfor %}
+            </select>
+            <select name="reference_chapter_id" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="">{{ 'انتخاب فصل (اختیاری)...' if is_rtl() else 'Select chapter (optional)...' }}</option>
+                {% for b in references.books %}
+                {% for c in b.chapters %}<option value="{{ c.id }}">{{ b.title }} — {{ c.title }}</option>{% endfor %}
+                {% endfor %}
+            </select>
+        </div>
+
+        <div data-qa-ref-box="exam_question" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select name="reference_practice_exam_id" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="">{{ 'انتخاب آزمون...' if is_rtl() else 'Select exam...' }}</option>
+                {% for ex in references.practice_exams %}<option value="{{ ex.id }}">{{ ex.title }}</option>{% endfor %}
+            </select>
+            <input type="number" name="reference_question_number" min="1" placeholder="{{ 'شماره سوال (مثلاً 12)' if is_rtl() else 'Question number' }}"
+                class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+        </div>
+    </div>
+</div>

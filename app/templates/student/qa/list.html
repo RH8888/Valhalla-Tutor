@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Academic Q&A') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6 pb-12">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">{{ _('Academic Q&A') }}</span>
+            <h1 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">{{ 'رفع اشکال علمی من' if is_rtl() else 'My Questions' }}</h1>
+            <p class="text-xs text-slate-500 mt-0.5 tnum">
+                {{ 'سقف روزانه:' if is_rtl() else 'Daily limit:' }} {{ qa_settings.daily_question_limit_per_student | fa_digits }} &bull;
+                {{ 'سقف پرسش باز همزمان:' if is_rtl() else 'Max open:' }} {{ qa_settings.max_open_questions_per_student | fa_digits }}
+            </p>
+        </div>
+        {% if qa_settings.qa_enabled %}
+        <a href="/student/qa/new" class="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition">
+            + {{ _('Ask a Question') }}
+        </a>
+        {% endif %}
+    </div>
+
+    {% if not qa_settings.qa_enabled %}
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+        {{ 'ثبت پرسش جدید در حال حاضر موقتاً غیرفعال است.' if is_rtl() else 'New questions are temporarily disabled.' }}
+    </div>
+    {% endif %}
+    {% if msg %}<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ msg }}</div>{% endif %}
+    {% if err %}<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>{% endif %}
+
+    <!-- Filters -->
+    <form method="GET" action="/student/qa" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+        <input type="search" name="q" value="{{ search_query }}" placeholder="{{ 'جستجو در پرسش‌ها...' if is_rtl() else 'Search questions...' }}"
+            class="lg:col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        <select name="subject_id" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            <option value="">{{ 'همه دروس' if is_rtl() else 'All Subjects' }}</option>
+            {% for s in subjects %}
+            <option value="{{ s.id }}" {% if selected_subject_id == (s.id | string) %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="status_filter" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            <option value="all">{{ 'همه وضعیت‌ها' if is_rtl() else 'All Statuses' }}</option>
+            <option value="open" {% if selected_status == 'open' %}selected{% endif %}>{{ 'باز' if is_rtl() else 'Open' }}</option>
+            {% for st in all_statuses %}
+            <option value="{{ st }}" {% if selected_status == st %}selected{% endif %}>{{ st | fa_status }}</option>
+            {% endfor %}
+        </select>
+        <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"><input type="checkbox" name="bookmarked" value="1" {% if bookmarked_only %}checked{% endif %}> 🔖</label>
+            <button type="submit" class="ms-auto px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer">{{ 'فیلتر' if is_rtl() else 'Filter' }}</button>
+        </div>
+    </form>
+
+    <!-- Questions List -->
+    <div class="space-y-2.5">
+        {% for q in items %}
+        <a href="/student/qa/{{ q.id }}" class="block bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 p-4 transition shadow-2xs">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        {% if q.student_unread_count > 0 %}
+                        <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold tnum">{{ q.student_unread_count | fa_digits }} {{ 'پاسخ جدید' if is_rtl() else 'new' }}</span>
+                        {% endif %}
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">{{ q.title }}</h3>
+                        {% if q.id in bookmarked_ids %}<span>🔖</span>{% endif %}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">{{ q.subject.name if q.subject else '' }}</span>
+                        <span>{{ 'دبیر:' if is_rtl() else 'Teacher:' }} {{ q.assigned_teacher.full_name if q.assigned_teacher else ('در انتظار تخصیص' if is_rtl() else 'Pending assignment') }}</span>
+                        {% if q.rating %}<span class="text-amber-600 font-bold">⭐ {{ q.rating | fa_digits }}</span>{% endif %}
+                    </div>
+                </div>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                    {% with status_val=q.status %}{% include "qa/status_badge.html" %}{% endwith %}
+                    <span class="text-[11px] text-slate-400 tnum">{{ q.last_message_at | chat_time(current_user.timezone) }}</span>
+                </div>
+            </div>
+        </a>
+        {% else %}
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
+            <p class="text-sm text-slate-500">{{ 'هنوز پرسشی ثبت نکرده‌اید.' if is_rtl() else 'No questions yet.' }}</p>
+            {% if qa_settings.qa_enabled %}
+            <a href="/student/qa/new" class="inline-flex px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ {{ _('Ask a Question') }}</a>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

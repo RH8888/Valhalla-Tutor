@@ -91,6 +91,7 @@
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
     <script src="{{ static_url('/static/js/i18n.js') }}"></script>
     <script src="{{ static_url('/static/js/theme.js') }}"></script>
+    {% block extra_head %}{% endblock %}
     <script>
         let vtLastModalTrigger = null;
 
@@ -208,11 +209,11 @@
 
             function isBackgroundPollElement(elt) {
                 if (!elt || !elt.matches) return false;
-                if (elt.matches('#tutor-unread-badge, #student-unread-badge, #tutor-reminders-container, #tutor-reminders-mobile, [hx-trigger*="every"]')) {
+                if (elt.matches('#tutor-unread-badge, #student-unread-badge, #teacher-qa-unread-badge, #student-qa-unread-badge, #vt-notif-badge, #tutor-reminders-container, #tutor-reminders-mobile, [hx-trigger*="every"]')) {
                     return true;
                 }
                 const hxGet = (elt.getAttribute('hx-get') || '').split('?')[0];
-                return hxGet.endsWith('/unread-count') || hxGet.endsWith('/poll') || hxGet.endsWith('/reminders/unread');
+                return hxGet.endsWith('/unread-count') || hxGet.endsWith('/unread-badge') || hxGet.endsWith('/poll') || hxGet.endsWith('/reminders/unread');
             }
 
             let vtUnloading = false;
@@ -303,7 +304,7 @@
             });
             document.body.addEventListener('htmx:afterSwap', (evt) => {
                 const target = evt.target;
-                if (!target || (target.id !== 'tutor-unread-badge' && target.id !== 'student-unread-badge')) {
+                if (!target || !['tutor-unread-badge', 'student-unread-badge', 'teacher-qa-unread-badge', 'student-qa-unread-badge', 'vt-notif-badge'].includes(target.id)) {
                     return;
                 }
                 document.querySelectorAll(`[data-sync-badge="${target.id}"]`).forEach((mirror) => {
@@ -585,13 +586,22 @@
                             hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
                     </a>
                     {% endif %}
+                    {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+                    {% set nav_teacher_qa = current_path.startswith('/teacher') %}
+                    <a href="/teacher/dashboard" {% if nav_teacher_qa %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_teacher_qa %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        <span>{{ _('Teacher Panel') }}</span>
+                        <span id="teacher-qa-unread-badge" data-unread-badge="1" hx-get="/teacher/unread-count"
+                            hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
+                    </a>
+                    {% endif %}
                     {% if has_permission('billing.view') %}
                     <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         {{ 'شهریه' if is_rtl() else 'Tuition' }}
                     </a>
                     {% endif %}
-                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view') %}
+                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
                     <div class="relative group inline-block text-start" data-nav-dropdown>
                         <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                             class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_admin %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
@@ -605,6 +615,26 @@
                         <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                {% if has_permission('teachers.view') %}
+                                <a href="/tutor/admin/teachers"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">👨‍🏫</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Teacher Management') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_permission('qa.view_all') %}
+                                <a href="/tutor/admin/qa"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">❓</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Academic Q&A') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_qa_admin') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
                                 {% if has_permission('staff.view') %}
                                 <a href="/tutor/admin/staff"
                                     class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
@@ -763,6 +793,12 @@
                     <a href="/student/billing" {% if nav_s_billing %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'شهریه' if
                         is_rtl() else 'Tuition' }}</a>
+                    <a href="/student/qa" {% if current_path.startswith('/student/qa') %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if current_path.startswith('/student/qa') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        <span>{{ _('Q&A') }}</span>
+                        <span id="student-qa-unread-badge" data-unread-badge="1" hx-get="/student/qa/unread-count"
+                            hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
+                    </a>
                     <a href="/student/chat" {% if nav_s_chat %}aria-current="page"{% endif %}
                         class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_chat %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('messages') }}</span>
@@ -827,6 +863,22 @@
                     </div>
                 </div>
 
+                {% if current_user %}
+                <div class="relative inline-block text-start" data-nav-dropdown>
+                    <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                        aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
+                        hx-get="/notifications/dropdown" hx-target="#vt-notif-panel" hx-trigger="click" hx-swap="innerHTML"
+                        class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                        <span class="text-sm">🔔</span>
+                        <span id="vt-notif-badge" hx-get="/notifications/unread-badge" hx-trigger="load, every 30s" hx-swap="outerHTML" class="hidden"></span>
+                    </button>
+                    <div data-nav-dropdown-panel class="absolute end-0 top-full pt-1.5 w-80 z-50 hidden">
+                        <div id="vt-notif-panel" class="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                            <div class="p-4 text-xs text-slate-500 text-center">...</div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
                 {% if current_user and current_user.role == "TUTOR" and has_permission('meetings.view') %}
                 <div id="tutor-reminders-container" hx-get="/tutor/reminders/unread" hx-trigger="load"
                     hx-swap="innerHTML"></div>
@@ -1002,6 +1054,7 @@
     {% include "partials/ai_support_widget.html" %}
     <script src="{{ static_url('/static/js/support_chat.js') }}" defer></script>
     {% endif %}
+    {% block extra_scripts %}{% endblock %}
 </body>
 
 </html>

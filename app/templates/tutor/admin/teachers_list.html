@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Teacher Management') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% with active_tab='teachers' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ 'مدیریت دبیران' if is_rtl() else 'Teacher Management' }}</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ 'تخصیص دروس، پایه‌ها، دانش‌آموزان مجاز، وضعیت در دسترس بودن و پایش بار کاری دبیران.' if is_rtl() else 'Assign subjects, grades, eligible students, availability, and monitor workload.' }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% if has_permission('qa.view_all') %}
+            <a href="/tutor/admin/qa" class="inline-flex items-center justify-center min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition">
+                ❓ {{ 'صف رفع اشکال' if is_rtl() else 'Q&A Queue' }}
+            </a>
+            {% endif %}
+            {% if has_permission('teachers.create') %}
+            <a href="/tutor/admin/teachers/create" class="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                + {{ _('Create Teacher') }}
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ 'کل دبیران' if is_rtl() else 'Total Teachers' }}</div>
+            <div class="text-2xl font-black text-slate-900 dark:text-white mt-1 tnum">{{ kpis.total_teachers | fa_digits }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ 'فعال' if is_rtl() else 'Active' }}</div>
+            <div class="text-2xl font-black text-emerald-600 mt-1 tnum">{{ kpis.active_teachers | fa_digits }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ 'در دسترس' if is_rtl() else 'Available' }}</div>
+            <div class="text-2xl font-black text-indigo-600 mt-1 tnum">{{ kpis.available_teachers | fa_digits }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ 'بدون پاسخ' if is_rtl() else 'Unanswered' }}</div>
+            <div class="text-2xl font-black text-rose-600 mt-1 tnum">{{ kpis.total_unanswered | fa_digits }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ 'در انتظار تخصیص' if is_rtl() else 'Pending Assign' }}</div>
+            <div class="text-2xl font-black text-amber-600 mt-1 tnum">{{ kpis.pending_assignment | fa_digits }}</div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="GET" action="/tutor/admin/teachers" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Search') }}</label>
+            <input type="search" name="q" value="{{ search_query }}" placeholder="{{ 'نام، نام کاربری یا ایمیل...' if is_rtl() else 'Name, username, or email...' }}"
+                class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'درس' if is_rtl() else 'Subject' }}</label>
+            <select name="subject_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                <option value="">{{ 'همه دروس' if is_rtl() else 'All Subjects' }}</option>
+                {% for s in subjects %}
+                <option value="{{ s.id }}" {% if selected_subject_id == (s.id | string) %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'پایه' if is_rtl() else 'Grade' }}</label>
+            <select name="grade" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                <option value="">{{ 'همه' if is_rtl() else 'All' }}</option>
+                {% for g in supported_grades %}
+                <option value="{{ g }}" {% if selected_grade == g %}selected{% endif %}>{{ g }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'وضعیت' if is_rtl() else 'Status' }}</label>
+            <select name="status_filter" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                <option value="all" {% if selected_status == 'all' %}selected{% endif %}>{{ 'همه' if is_rtl() else 'All' }}</option>
+                <option value="active" {% if selected_status == 'active' %}selected{% endif %}>{{ 'فعال' if is_rtl() else 'Active' }}</option>
+                <option value="suspended" {% if selected_status == 'suspended' %}selected{% endif %}>{{ 'تعلیق‌شده' if is_rtl() else 'Suspended' }}</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2">
+            <select name="availability_filter" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm">
+                <option value="all" {% if selected_availability == 'all' %}selected{% endif %}>{{ 'همه' if is_rtl() else 'All' }}</option>
+                <option value="available" {% if selected_availability == 'available' %}selected{% endif %}>{{ _('Available') }}</option>
+                <option value="unavailable" {% if selected_availability == 'unavailable' %}selected{% endif %}>{{ _('Unavailable') }}</option>
+            </select>
+            <button type="submit" class="min-h-[38px] px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">{{ 'فیلتر' if is_rtl() else 'Filter' }}</button>
+        </div>
+    </form>
+
+    <!-- Desktop Table -->
+    <div class="hidden md:block bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase text-slate-500 font-bold">
+                    <tr>
+                        <th class="px-4 py-3 text-start">{{ _('Teacher') }}</th>
+                        <th class="px-4 py-3 text-start">{{ 'دروس' if is_rtl() else 'Subjects' }}</th>
+                        <th class="px-4 py-3 text-start">{{ 'در دسترس بودن / ظرفیت' if is_rtl() else 'Availability / Cap' }}</th>
+                        <th class="px-4 py-3 text-start">{{ 'بار کاری' if is_rtl() else 'Workload' }}</th>
+                        <th class="px-4 py-3 text-start">{{ 'عملکرد' if is_rtl() else 'Performance' }}</th>
+                        <th class="px-4 py-3 text-end">{{ 'مدیریت' if is_rtl() else 'Manage' }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    {% for item in items %}
+                    {% set u = item.user %}{% set p = item.profile %}{% set st = item.stats %}
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2.5">
+                                {% if p and p.avatar_path %}
+                                <img src="/qa/teachers/{{ u.id }}/avatar" alt="{{ u.full_name }}" class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0">
+                                {% else %}
+                                <div class="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-xs shrink-0">{{ u.full_name[:1] }}</div>
+                                {% endif %}
+                                <div>
+                                    <a href="/tutor/admin/teachers/{{ u.id }}" class="font-bold text-slate-900 dark:text-white hover:text-indigo-600">{{ u.full_name }}</a>
+                                    <div class="text-xs text-slate-500 bidi-ltr text-start" dir="ltr">@{{ u.username }}</div>
+                                    {% if not u.is_active %}
+                                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">{{ 'تعلیق‌شده' if is_rtl() else 'Suspended' }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-wrap gap-1">
+                                {% for sa in item.subjects %}
+                                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold border border-indigo-100">{{ sa.subject.name }}</span>
+                                {% else %}
+                                <span class="text-xs text-slate-400">{{ 'بدون درس' if is_rtl() else 'None' }}</span>
+                                {% endfor %}
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-1">
+                                {% if p and p.student_scope_mode == 'assigned_only' %}
+                                {{ 'فقط تخصیص‌یافته' if is_rtl() else 'Assigned only' }} ({{ item.assigned_student_count | fa_digits }})
+                                {% else %}
+                                {{ 'همه واجد شرایط' if is_rtl() else 'All eligible' }}
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-xs">
+                            {% if u.is_active and (not p or p.is_available) %}
+                            <span class="inline-flex px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-700">{{ _('Available') }}</span>
+                            {% else %}
+                            <span class="inline-flex px-2 py-0.5 rounded-full font-bold bg-slate-200 text-slate-700">{{ _('Unavailable') }}</span>
+                            {% endif %}
+                            <div class="text-slate-500 mt-1 tnum">
+                                {{ 'امروز:' if is_rtl() else 'Today:' }} {{ st.today_assigned | fa_digits }}{% if p and p.daily_capacity %} / {{ p.daily_capacity | fa_digits }}{% else %} / ∞{% endif %}
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-xs space-y-0.5 tnum">
+                            <div>{{ 'بدون پاسخ:' if is_rtl() else 'Unanswered:' }} <strong class="text-rose-600">{{ st.unanswered_count | fa_digits }}</strong></div>
+                            <div>{{ 'باز:' if is_rtl() else 'Open:' }} <strong>{{ st.open_count | fa_digits }}</strong></div>
+                            {% if st.overdue_count > 0 %}<div class="text-amber-700 font-bold">{{ 'دارای تأخیر:' if is_rtl() else 'Overdue:' }} {{ st.overdue_count | fa_digits }}</div>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-xs space-y-0.5 tnum">
+                            <div>{{ 'حل‌شده:' if is_rtl() else 'Resolved:' }} <strong>{{ st.resolved_count | fa_digits }}</strong></div>
+                            <div>{{ 'میانگین پاسخ:' if is_rtl() else 'Avg Resp:' }} {% if st.avg_response_hours is not none %}{{ st.avg_response_hours | fa_digits }}h{% else %}—{% endif %}</div>
+                            <div>{{ 'امتیاز:' if is_rtl() else 'Rating:' }} {% if st.avg_rating is not none %}⭐ {{ st.avg_rating | fa_digits }} ({{ st.rating_count | fa_digits }}){% else %}—{% endif %}</div>
+                        </td>
+                        <td class="px-4 py-3 text-end">
+                            <a href="/tutor/admin/teachers/{{ u.id }}" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">
+                                {{ 'مدیریت' if is_rtl() else 'Manage' }}
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="px-4 py-10 text-center text-sm text-slate-500">{{ 'هیچ دبیری یافت نشد.' if is_rtl() else 'No teachers found.' }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div class="md:hidden space-y-3">
+        {% for item in items %}
+        {% set u = item.user %}{% set p = item.profile %}{% set st = item.stats %}
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-xs">{{ u.full_name[:1] }}</div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900 dark:text-white">{{ u.full_name }}</div>
+                        <div class="text-[11px] text-slate-500" dir="ltr">@{{ u.username }}</div>
+                    </div>
+                </div>
+                <a href="/tutor/admin/teachers/{{ u.id }}" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">{{ 'مدیریت' if is_rtl() else 'Manage' }}</a>
+            </div>
+            <div class="flex flex-wrap gap-1">
+                {% for sa in item.subjects %}
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">{{ sa.subject.name }}</span>
+                {% endfor %}
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px] text-center bg-slate-50 dark:bg-slate-800 rounded-lg p-2 tnum">
+                <div><div class="text-slate-500">{{ 'بدون پاسخ' if is_rtl() else 'New' }}</div><div class="font-bold text-rose-600">{{ st.unanswered_count | fa_digits }}</div></div>
+                <div><div class="text-slate-500">{{ 'باز' if is_rtl() else 'Open' }}</div><div class="font-bold">{{ st.open_count | fa_digits }}</div></div>
+                <div><div class="text-slate-500">{{ 'حل‌شده' if is_rtl() else 'Resolved' }}</div><div class="font-bold text-emerald-600">{{ st.resolved_count | fa_digits }}</div></div>
+            </div>
+        </div>
+        {% else %}
+        <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">{{ 'هیچ دبیری یافت نشد.' if is_rtl() else 'No teachers found.' }}</div>
+        {% endfor %}
+    </div>
+
+    {% if total_pages > 1 %}
+    <div class="flex items-center justify-center gap-2">
+        {% for pnum in range(1, total_pages + 1) %}
+        <a href="?page={{ pnum }}&q={{ search_query | urlencode }}&subject_id={{ selected_subject_id }}&grade={{ selected_grade }}&status_filter={{ selected_status }}&availability_filter={{ selected_availability }}"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold border {% if pnum == page %}bg-indigo-600 text-white border-indigo-600{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+            {{ pnum | fa_digits }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

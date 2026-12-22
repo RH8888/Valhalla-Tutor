@@ -1,0 +1,21 @@
+<div class="flex flex-wrap items-center gap-1.5 p-2 rounded-t-xl border border-b-0 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px]">
+    <span class="font-bold text-slate-500 dark:text-slate-400 me-1">{{ 'فرمول:' if is_rtl() else 'Math:' }}</span>
+    {% set snippets = [
+        ('$x$', '$...$'),
+        ('$$x$$', '$$...$$'),
+        ('$\\frac{a}{b}$', 'a/b'),
+        ('$\\sqrt{x}$', '√x'),
+        ('$x^{2}$', 'x²'),
+        ('$\\int_{a}^{b} f(x)\\,dx$', '∫'),
+        ('$\\sum_{i=1}^{n}$', '∑'),
+        ('$\\lim_{x \\to 0}$', 'lim'),
+        ('$\\vec{F} = m\\vec{a}$', 'F=ma'),
+    ] %}
+    {% for snip, label in snippets %}
+    <button type="button" onclick="insertQaMathSnippet('{{ target_textarea_id }}', '{{ snip | replace('\\', '\\\\') }}')"
+        class="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 font-mono transition cursor-pointer" dir="ltr">
+        {{ label }}
+    </button>
+    {% endfor %}
+    <span class="ms-auto text-[10px] text-slate-400 hidden sm:inline">{{ 'از $...$ درون‌خطی و $$...$$ بلوکی استفاده کنید' if is_rtl() else 'Use $...$ inline or $$...$$ block' }}</span>
+</div>

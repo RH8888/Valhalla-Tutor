@@ -1,0 +1,49 @@
+<div class="p-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+    <span class="text-xs font-extrabold text-slate-900 dark:text-white">{{ _('Notifications') }}</span>
+    {% if unread_count > 0 %}
+    <button type="button"
+        hx-post="/notifications/read-all"
+        hx-target="#vt-notif-panel"
+        hx-swap="innerHTML"
+        class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+        {{ _('Mark all read') }}
+    </button>
+    {% endif %}
+</div>
+<div class="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+    {% if notifications %}
+    {% for n in notifications %}
+    <div class="p-3 flex items-start gap-2.5 {% if not n.is_read %}bg-indigo-50/50 dark:bg-indigo-950/30{% endif %} hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+        <span class="mt-1 w-2 h-2 rounded-full shrink-0 {% if not n.is_read %}bg-indigo-600{% else %}bg-slate-300 dark:bg-slate-600{% endif %}"></span>
+        <div class="min-w-0 flex-1 space-y-0.5">
+            {% if n.link_url %}
+            <a href="{{ n.link_url }}" class="block text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-indigo-600 leading-snug">
+                {{ n.title }}
+            </a>
+            {% else %}
+            <div class="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">{{ n.title }}</div>
+            {% endif %}
+            {% if n.body %}
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">{{ n.body }}</div>
+            {% endif %}
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+                <span class="text-[10px] text-slate-400 tnum">{{ n.created_at | chat_time(current_user.timezone) }}</span>
+                {% if not n.is_read %}
+                <button type="button"
+                    hx-post="/notifications/{{ n.id }}/read"
+                    hx-target="#vt-notif-panel"
+                    hx-swap="innerHTML"
+                    class="text-[10px] font-semibold text-indigo-600 hover:underline cursor-pointer">
+                    {{ 'خوانده شد' if is_rtl() else 'Read' }}
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+        {{ _('No notifications') }}
+    </div>
+    {% endif %}
+</div>

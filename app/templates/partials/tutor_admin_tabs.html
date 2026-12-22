@@ -12,6 +12,20 @@
         {% endif %}
     </div>
     <nav class="-mb-px flex gap-3 sm:gap-6 overflow-x-auto pb-0.5 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
+        {% if has_permission('teachers.view') %}
+        <a href="/tutor/admin/teachers"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'teachers' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>👨‍🏫</span>
+            <span>{{ _('Teachers') }}</span>
+        </a>
+        {% endif %}
+        {% if has_permission('qa.view_all') %}
+        <a href="/tutor/admin/qa"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'qa' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>❓</span>
+            <span>{{ _('Academic Q&A') }}</span>
+        </a>
+        {% endif %}
         {% if has_permission('staff.view') %}
         <a href="/tutor/admin/staff"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'staff' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">

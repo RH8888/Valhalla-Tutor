@@ -1,0 +1,12 @@
+<div id="qa-image-modal" onclick="if (event.target === this) qaCloseImageModal()"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+    <div class="relative max-w-4xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/40">
+        <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
+            <span id="qa-image-modal-caption" class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate"></span>
+            <button type="button" onclick="qaCloseImageModal()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">&times;</button>
+        </div>
+        <div class="p-2 flex items-center justify-center bg-slate-950 max-h-[80vh] overflow-auto">
+            <img id="qa-image-modal-img" src="" alt="" class="max-h-[75vh] w-auto object-contain">
+        </div>
+    </div>
+</div>

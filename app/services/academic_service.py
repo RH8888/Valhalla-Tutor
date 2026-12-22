@@ -160,6 +160,18 @@ def delete_subject(db: Session, subject_id: uuid.UUID) -> None:
     if practice_q_count > 0:
         raise SubjectInUseError(f"Subject '{subject.name}' is referenced by {practice_q_count} practice exam question(s).")
 
+    from app.models.qa import QaQuestion, TeacherSubjectAssignment
+
+    teacher_sub_count = (
+        db.query(TeacherSubjectAssignment).filter(TeacherSubjectAssignment.subject_id == subject_id).count()
+    )
+    if teacher_sub_count > 0:
+        raise SubjectInUseError(f"Subject '{subject.name}' is assigned to {teacher_sub_count} teacher(s).")
+
+    qa_q_count = db.query(QaQuestion).filter(QaQuestion.subject_id == subject_id).count()
+    if qa_q_count > 0:
+        raise SubjectInUseError(f"Subject '{subject.name}' is referenced by {qa_q_count} academic Q&A question(s).")
+
     db.delete(subject)
     db.commit()
 

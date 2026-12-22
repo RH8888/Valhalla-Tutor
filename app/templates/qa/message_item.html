@@ -1,0 +1,126 @@
+{% if m.sender_role_label == 'system' %}
+<div class="flex justify-center my-2">
+    <div class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 text-center">
+        ℹ️ {{ m.content }} &bull; <span class="tnum text-slate-400">{{ m.created_at | chat_time(current_user.timezone) }}</span>
+    </div>
+</div>
+{% else %}
+{% set is_own = (m.sender_id == current_user.id) %}
+{% set is_hidden = m.is_hidden_by_moderation %}
+<div class="rounded-2xl border p-3.5 sm:p-4 space-y-2.5 shadow-2xs
+    {% if is_hidden %}
+        bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 opacity-85
+    {% elif m.sender_role_label == 'teacher' %}
+        bg-indigo-50/50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/80
+    {% elif m.sender_role_label == 'admin' %}
+        bg-amber-50/50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/80
+    {% else %}
+        bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800
+    {% endif %}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0
+                {% if m.sender_role_label == 'teacher' %}bg-indigo-600 text-white
+                {% elif m.sender_role_label == 'admin' %}bg-amber-600 text-white
+                {% else %}bg-emerald-600 text-white{% endif %}">
+                {{ (m.sender.full_name[:1] if m.sender else '?') }}
+            </div>
+            <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        {{ m.sender.full_name if m.sender else ('کاربر' if is_rtl() else 'User') }}
+                    </span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold
+                        {% if m.sender_role_label == 'teacher' %}bg-indigo-100 text-indigo-700
+                        {% elif m.sender_role_label == 'admin' %}bg-amber-100 text-amber-800
+                        {% else %}bg-emerald-100 text-emerald-700{% endif %}">
+                        {% if m.sender_role_label == 'teacher' %}{{ 'دبیر' if is_rtl() else 'Teacher' }}
+                        {% elif m.sender_role_label == 'admin' %}{{ 'مدیر' if is_rtl() else 'Admin' }}
+                        {% else %}{{ 'دانش‌آموز' if is_rtl() else 'Student' }}{% endif %}
+                    </span>
+                    {% if m.is_clarification_request %}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-200">
+                        {{ 'درخواست توضیح بیشتر' if is_rtl() else 'Clarification Requested' }}
+                    </span>
+                    {% endif %}
+                    {% if is_hidden %}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        {{ 'مخفی‌شده توسط ناظر' if is_rtl() else 'Hidden by Moderation' }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <span class="text-[11px] text-slate-400 tnum">{{ m.created_at | local_dt(current_user.timezone) }}</span>
+    </div>
+
+    {% if is_hidden and viewer_role == 'student' %}
+    <p class="text-xs italic text-rose-700 dark:text-rose-300">
+        {{ 'این پیام توسط مدیریت محتوا مخفی شده است.' if is_rtl() else 'This message was hidden by moderation.' }}
+    </p>
+    {% else %}
+    {% if m.content %}
+    <div class="text-sm text-slate-800 dark:text-slate-100 leading-7 whitespace-pre-wrap break-words bidi-auto" data-qa-math>{{ m.content }}</div>
+    {% endif %}
+
+    {% if m.attachments %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        {% for att in m.attachments %}
+        {% set att_url = attachment_url_prefix ~ '/' ~ att.id %}
+        {% set att_dl = att_url ~ '?download=1' %}
+        {% if att.attachment_kind == 'image' %}
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800">
+            <button type="button" onclick="qaOpenImageModal('{{ att_url }}', '{{ att.original_name | e }}')" class="block w-full cursor-pointer">
+                <img src="{{ att_url }}" alt="{{ att.original_name }}" loading="lazy" class="max-h-60 w-full object-contain bg-slate-100 dark:bg-slate-950">
+            </button>
+            <div class="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <span class="truncate text-slate-600 dark:text-slate-300">{{ att.original_name }}</span>
+                <a href="{{ att_dl }}" class="font-bold text-indigo-600 hover:underline shrink-0">{{ _('Download') }}</a>
+            </div>
+        </div>
+        {% elif att.attachment_kind == 'voice' %}
+        <div data-qa-voice-wrap class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 space-y-1.5 sm:col-span-2">
+            <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
+                <span class="font-semibold">🎤 {{ 'پیام صوتی' if is_rtl() else 'Voice message' }}{% if att.voice_duration_seconds %} &bull; <span class="tnum">{{ '%02d:%02d' % (att.voice_duration_seconds // 60, att.voice_duration_seconds % 60) }}</span>{% endif %}</span>
+                <a href="{{ att_dl }}" class="font-bold text-indigo-600 hover:underline">{{ _('Download') }}</a>
+            </div>
+            <audio controls preload="metadata" src="{{ att_url }}" class="w-full h-9"></audio>
+            <div class="flex items-center justify-end gap-1 bidi-ltr" dir="ltr">
+                {% for rate_val, rate_label in [('0.5','0.5x'),('1','1x'),('1.5','1.5x'),('2','2x')] %}
+                <button type="button" data-qa-speed-btn onclick="qaSetAudioSpeed(this, '{{ rate_val }}')"
+                    class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-200 cursor-pointer {% if rate_val == '1' %}bg-indigo-600 text-white{% else %}bg-white text-slate-600{% endif %}">
+                    {{ rate_label }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <a href="{{ att_dl }}" class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 transition">
+            <span class="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 text-base">📄</span>
+            <div class="min-w-0 flex-1">
+                <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">{{ att.original_name }}</div>
+                <div class="text-[10px] text-slate-500 tnum">
+                    {% if att.size_bytes >= 1048576 %}{{ '%.1f MB' % (att.size_bytes / 1048576) }}{% else %}{{ '%.1f KB' % (att.size_bytes / 1024) }}{% endif %}
+                </div>
+            </div>
+            <span class="text-[11px] font-bold text-indigo-600 shrink-0">{{ _('Download') }}</span>
+        </a>
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if show_moderation_controls and has_permission('qa.moderate') %}
+    <form method="POST" action="/tutor/admin/qa/questions/{{ question.id }}/messages/{{ m.id }}/moderate" class="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <input type="hidden" name="action" value="{{ 'restore' if is_hidden else 'hide' }}">
+        <input type="text" name="reason" value="{{ m.moderation_reason or '' }}" placeholder="{{ 'دلیل نظارت (اختیاری)' if is_rtl() else 'Moderation reason (optional)' }}"
+            class="flex-1 min-w-[160px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px]">
+        <button type="submit" class="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer {% if is_hidden %}bg-emerald-600 text-white hover:bg-emerald-700{% else %}bg-rose-600 text-white hover:bg-rose-700{% endif %}">
+            {{ ('بازیابی پیام' if is_rtl() else 'Restore') if is_hidden else ('مخفی‌سازی پیام' if is_rtl() else 'Hide Message') }}
+        </button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}

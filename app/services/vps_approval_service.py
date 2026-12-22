@@ -391,6 +391,7 @@ def request_create_staff_approval(
     allowed_grades: Optional[List[str]] = None,
     allowed_track_ids: Optional[List[str]] = None,
     student_ids: Optional[Iterable[uuid.UUID]] = None,
+    teacher_config: Optional[Dict[str, Any]] = None,
     ip_address: Optional[str] = None,
 ) -> StaffApprovalRequest:
     from app.services.rbac_service import (
@@ -420,6 +421,15 @@ def request_create_staff_approval(
     validated_sids = _validate_student_ids_for_actor(db, actor, student_ids)
     effective_perms = sorted({rp.permission_key for r in roles for rp in r.role_permissions})
 
+    normalized_teacher_cfg: Optional[Dict[str, Any]] = None
+    teacher_summary_extra: Dict[str, Any] = {}
+    if teacher_config is not None:
+        from app.services.teacher_service import validate_and_normalize_teacher_config
+
+        normalized_teacher_cfg, teacher_summary_extra = validate_and_normalize_teacher_config(
+            db, teacher_config
+        )
+
     payload = {
         "username": clean_username,
         "full_name": clean_name,
@@ -432,6 +442,8 @@ def request_create_staff_approval(
         "allowed_track_ids": sorted(norm_tracks) if norm_tracks else [],
         "student_ids": sorted(str(s) for s in validated_sids),
     }
+    if normalized_teacher_cfg is not None:
+        payload["teacher_config"] = normalized_teacher_cfg
     summary = {
         "username": clean_username,
         "full_name": clean_name,
@@ -444,6 +456,7 @@ def request_create_staff_approval(
         "allowed_grades": payload["allowed_grades"],
         "allowed_track_ids": payload["allowed_track_ids"],
         "assigned_student_count": len(validated_sids),
+        **teacher_summary_extra,
     }
     return _create_request_record(
         db,
@@ -1349,6 +1362,7 @@ def execute_vps_approval_decision(
                 allowed_grades=p.get("allowed_grades") or None,
                 allowed_track_ids=p.get("allowed_track_ids") or None,
                 student_ids=[uuid.UUID(sid) for sid in (p.get("student_ids") or [])],
+                teacher_config=p.get("teacher_config"),
                 ip_address=req.requester_ip,
                 _vps_approval=proof,
                 _commit=False,

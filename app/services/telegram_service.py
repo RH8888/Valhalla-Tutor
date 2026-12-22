@@ -827,6 +827,36 @@ def notify_exam_graded(
     )
 
 
+def send_qa_telegram_notification(
+    db: Session,
+    *,
+    user: User,
+    event_type: str,
+    idempotency_key: str,
+    title_fa: str,
+    subject_name: str,
+    target_path: str,
+    preference_attr: str = "tg_notify_academic",
+) -> str:
+    """Send a privacy-preserving Q&A Telegram notification without exposing private question content."""
+    if not user or not user.is_active or not user.telegram_chat_id:
+        return "skipped"
+    url = build_public_url(target_path)
+    msg = (
+        f"🎓 <b>{html.escape(title_fa)}</b>\n\n"
+        f"• درس: <b>{html.escape(subject_name)}</b>\n\n"
+        f"🔗 مشاهده در پنل: {html.escape(url)}"
+    )
+    return send_idempotent_telegram_notification(
+        db,
+        user=user,
+        event_type=event_type,
+        idempotency_key=idempotency_key,
+        text=msg,
+        preference_attr=preference_attr,
+    )
+
+
 def notify_offline_tutor_message(
     db: Session,
     *,

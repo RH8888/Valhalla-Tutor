@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Create Teacher') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    {% with active_tab='teachers' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ _('Create Teacher') }}</h2>
+            <p class="text-xs text-slate-500 mt-0.5">{{ 'حساب دبیر جدید با نقش ایزوله‌شده «دبیر» و نیازمند تأیید مستقل VPS ایجاد می‌شود.' if is_rtl() else 'New teacher accounts use the isolated Teacher role and require independent VPS approval.' }}</p>
+        </div>
+        <a href="/tutor/admin/teachers" class="text-xs font-semibold text-indigo-600 hover:underline">&larr; {{ 'بازگشت' if is_rtl() else 'Back' }}</a>
+    </div>
+
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900 font-medium">
+        🔐 {{ 'ایجاد حساب دبیر نیازمند تأیید امضای Ed25519 از طریق SSH روی سرور VPS است.' if is_rtl() else 'Teacher creation requires Ed25519 VPS SSH approval before the account becomes active.' }}
+        {% if not vps_configured %}
+        <strong class="block mt-1 text-rose-700">{{ 'هشدار: کلید عمومی VPS_APPROVAL_PUBLIC_KEY هنوز تنظیم نشده است.' if is_rtl() else 'Warning: VPS_APPROVAL_PUBLIC_KEY is not configured yet.' }}</strong>
+        {% endif %}
+    </div>
+
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <form method="POST" action="/tutor/admin/teachers/create" class="space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'اطلاعات حساب و معرفی' if is_rtl() else 'Account & Biography' }}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'نام و نام خانوادگی' if is_rtl() else 'Full Name' }} *</label>
+                    <input type="text" name="full_name" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'نام کاربری' if is_rtl() else 'Username' }} *</label>
+                    <input type="text" name="username" required dir="ltr" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'ایمیل (اختیاری)' if is_rtl() else 'Email (optional)' }}</label>
+                    <input type="email" name="email" dir="ltr" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'منطقه زمانی' if is_rtl() else 'Timezone' }}</label>
+                    <input type="text" name="timezone" value="Asia/Tehran" dir="ltr" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'رمز عبور' if is_rtl() else 'Password' }} *</label>
+                    <input type="password" name="password" required minlength="8" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'تکرار رمز عبور' if is_rtl() else 'Confirm Password' }} *</label>
+                    <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'بیوگرافی کوتاه' if is_rtl() else 'Short Biography' }}</label>
+                    <textarea name="bio" rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"></textarea>
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'دروس، پایه‌ها و رشته‌های مجاز' if is_rtl() else 'Teaching Subjects, Grades & Tracks' }}</h3>
+            <p class="text-xs text-slate-500">{{ 'اگر هیچ پایه یا رشته‌ای برای یک درس تیک نخورد، همه پایه‌ها و رشته‌ها مجاز هستند.' if is_rtl() else 'Leave grades/tracks unchecked for a subject to allow all.' }}</p>
+            <div class="space-y-3">
+                {% for s in subjects %}
+                <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                    <label class="flex items-center gap-2 font-bold text-sm cursor-pointer">
+                        <input type="checkbox" name="subject_ids" value="{{ s.id }}" class="h-4 w-4 rounded text-indigo-600">
+                        <span>{{ s.name }}</span>
+                    </label>
+                    <div class="flex flex-wrap gap-3 ps-6 text-xs">
+                        <span class="font-semibold text-slate-500">{{ 'پایه‌ها:' if is_rtl() else 'Grades:' }}</span>
+                        {% for g in supported_grades %}
+                        <label class="inline-flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" name="grades_{{ s.id }}" value="{{ g }}" class="rounded text-indigo-600">
+                            <span>{{ g }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% if tracks %}
+                    <div class="flex flex-wrap gap-3 ps-6 text-xs">
+                        <span class="font-semibold text-slate-500">{{ 'رشته‌ها:' if is_rtl() else 'Tracks:' }}</span>
+                        {% for t in tracks %}
+                        <label class="inline-flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" name="tracks_{{ s.id }}" value="{{ t.id }}" class="rounded text-indigo-600">
+                            <span>{{ t.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% else %}
+                <p class="text-xs text-amber-700">{{ 'ابتدا در بخش سرفصل‌ها درس تعریف کنید.' if is_rtl() else 'No subjects defined yet.' }}</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'دانش‌آموزان مجاز، در دسترس بودن و ظرفیت' if is_rtl() else 'Student Eligibility, Availability & Capacity' }}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'محدوده دانش‌آموزان' if is_rtl() else 'Student Scope' }}</label>
+                    <select name="student_scope_mode" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                        <option value="all_eligible">{{ _('All eligible students') }}</option>
+                        <option value="assigned_only">{{ _('Assigned students only') }}</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'ظرفیت روزانه (خالی = نامحدود)' if is_rtl() else 'Daily Capacity (blank = unlimited)' }}</label>
+                    <input type="number" name="daily_capacity" min="1" max="500" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <label class="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer sm:col-span-2">
+                    <input type="checkbox" name="is_available" value="1" checked class="h-4 w-4 rounded text-indigo-600">
+                    <span>{{ 'آماده دریافت پرسش‌های جدید' if is_rtl() else 'Available to receive new questions' }}</span>
+                </label>
+            </div>
+            {% if students %}
+            <div>
+                <div class="text-xs font-semibold text-slate-600 mb-2">{{ 'دانش‌آموزان تخصیص‌یافته (در صورت انتخاب حالت «فقط دانش‌آموزان تخصیص‌یافته»):' if is_rtl() else 'Assigned students (used when scope is Assigned only):' }}</div>
+                <div class="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                    {% for stu in students %}
+                    <label class="flex items-center gap-2 text-xs cursor-pointer">
+                        <input type="checkbox" name="assigned_student_ids" value="{{ stu.id }}" class="rounded text-indigo-600">
+                        <span class="truncate">{{ stu.full_name }} ({{ stu.grade or '-' }})</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </section>
+
+        <div class="flex justify-end gap-2">
+            <a href="/tutor/admin/teachers" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700">{{ 'انصراف' if is_rtl() else 'Cancel' }}</a>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">
+                🔐 {{ 'ثبت درخواست تأیید VPS' if is_rtl() else 'Submit VPS Approval Request' }}
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}

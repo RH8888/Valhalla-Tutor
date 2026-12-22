@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Ask a Question') }} &mdash; {{ _('Academic Q&A') }}{% endblock %}
+{% block extra_head %}{% include "qa/katex_head.html" %}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 pb-12">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ _('Ask a Question') }}</h1>
+            <p class="text-xs text-slate-500 mt-0.5">{{ 'درس خود را انتخاب کنید، سوال را دقیق توضیح دهید و در صورت نیاز تصویر، PDF یا پیام صوتی ضمیمه کنید.' if is_rtl() else 'Choose a subject, describe your question, and attach files or voice.' }}</p>
+        </div>
+        <a href="/student/qa" class="text-xs font-semibold text-indigo-600 hover:underline">&larr; {{ 'بازگشت' if is_rtl() else 'Back' }}</a>
+    </div>
+
+    {% if err %}<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>{% endif %}
+
+    {% if not subjects %}
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
+        {{ 'هیچ درسی برای رفع اشکال در برنامه شما فعال نیست.' if is_rtl() else 'No subjects are currently eligible for Q&A.' }}
+    </div>
+    {% else %}
+    <form id="qa-new-form" method="POST" action="/student/qa/new" enctype="multipart/form-data"
+        class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-xs">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <input type="hidden" id="qa-voice-duration" name="voice_duration_seconds" value="">
+        <input type="file" id="qa-voice-file-input" name="voice_file" class="hidden">
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'انتخاب درس' if is_rtl() else 'Subject' }} *</label>
+            <select name="subject_id" required
+                hx-get="/student/qa/subject-options"
+                hx-target="#qa-subject-options"
+                hx-swap="innerHTML"
+                hx-trigger="change"
+                class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                {% for s in subjects %}
+                <option value="{{ s.id }}" {% if selected_subject_id == (s.id | string) %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div id="qa-subject-options">
+            {% include "student/qa/subject_options.html" %}
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'عنوان پرسش' if is_rtl() else 'Title' }} *</label>
+            <input type="text" name="title" required minlength="3" maxlength="200" placeholder="{{ 'مثلاً: ابهام در مشتق تابع مرکب...' if is_rtl() else 'e.g. Confusion with chain rule...' }}"
+                class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'شرح کامل پرسش' if is_rtl() else 'Detailed Description' }} *</label>
+            {% with target_textarea_id='qa-new-content' %}{% include "qa/math_toolbar.html" %}{% endwith %}
+            <textarea id="qa-new-content" name="content" rows="5" maxlength="10000"
+                oninput="updateQaMathPreview('qa-new-content', 'qa-new-preview')"
+                placeholder="{{ 'سوال و بخشی که دچار ابهام شده‌اید را توضیح دهید...' if is_rtl() else 'Explain your question and where you got stuck...' }}"
+                class="w-full rounded-b-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm leading-7 outline-none focus:ring-2 focus:ring-indigo-500 bidi-auto"></textarea>
+        </div>
+        <div id="qa-new-preview" class="hidden rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/30 p-3 text-sm leading-7 whitespace-pre-wrap"></div>
+
+        <div id="qa-voice-bar" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse"></span> {{ 'در حال ضبط...' if is_rtl() else 'Recording...' }} <span id="qa-voice-timer" class="font-mono">00:00</span></span>
+            <div class="flex gap-2">
+                <button type="button" onclick="qaCancelVoice()" class="px-2.5 py-1 rounded bg-white border border-slate-200 text-slate-700 cursor-pointer">{{ 'لغو' if is_rtl() else 'Cancel' }}</button>
+                <button type="button" onclick="qaStopVoice()" class="px-2.5 py-1 rounded bg-indigo-600 text-white cursor-pointer">{{ 'توقف و پیوست' if is_rtl() else 'Attach' }}</button>
+            </div>
+        </div>
+        <div id="qa-voice-ready" class="hidden text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5"></div>
+        <div id="qa-file-preview" class="hidden flex flex-wrap gap-1.5"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 text-xs font-semibold cursor-pointer">
+                    <span>📎 {{ 'تصویر / PDF' if is_rtl() else 'Attach' }}</span>
+                    <input id="qa-files-input" type="file" name="attachments" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.mp3,.wav,.m4a,.ogg,.webm"
+                        onchange="qaUpdateFileList('qa-files-input', 'qa-file-preview')" class="hidden">
+                </label>
+                {% if 'voice' in qa_settings.allowed_attachment_types %}
+                <button type="button" onclick="qaStartVoice('qa-new-form')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 text-xs font-semibold cursor-pointer">
+                    🎤 {{ 'پیام صوتی' if is_rtl() else 'Voice' }}
+                </button>
+                {% endif %}
+            </div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">
+                {{ 'ثبت پرسش' if is_rtl() else 'Submit Question' }}
+            </button>
+        </div>
+        <p class="text-[11px] text-slate-400 tnum">
+            {{ 'حداکثر حجم هر پیوست:' if is_rtl() else 'Max attachment size:' }} {{ qa_settings.max_attachment_size_mb | fa_digits }} MB
+        </p>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/katex/katex.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/qa-math.js') }}" defer></script>
+<script src="{{ static_url('/static/js/qa-thread.js') }}" defer></script>
+{% endblock %}

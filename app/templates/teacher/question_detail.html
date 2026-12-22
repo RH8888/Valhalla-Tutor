@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ question.title }} &mdash; {{ _('Teacher Panel') }}{% endblock %}
+{% block extra_head %}{% include "qa/katex_head.html" %}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-5 pb-12">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1.5">
+            <a href="/teacher/dashboard" class="text-xs font-semibold text-indigo-600 hover:underline">&larr; {{ 'بازگشت به پنل دبیر' if is_rtl() else 'Back to Dashboard' }}</a>
+            <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ question.title }}</h1>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                {% with status_val=question.status %}{% include "qa/status_badge.html" %}{% endwith %}
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">{{ question.subject.name if question.subject else '' }}</span>
+                <span>{{ 'دانش‌آموز:' if is_rtl() else 'Student:' }} <strong>{{ question.student.full_name }}</strong> ({{ question.student.grade or '-' }})</span>
+                {% if question.reference_label_snapshot %}<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-medium">🔗 {{ question.reference_label_snapshot }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <form method="POST" action="/teacher/questions/{{ question.id }}/bookmark">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit" class="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer {% if is_bookmarked %}bg-amber-50 border-amber-300 text-amber-800{% else %}bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200{% endif %}">
+                    {{ '🔖 نشان‌شده' if is_bookmarked else '☆ نشان‌دار کردن' }}
+                </button>
+            </form>
+            {% if has_permission('qa.answer') and question.status != 'closed' %}
+            <form method="POST" action="/teacher/questions/{{ question.id }}/status">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <select name="status" onchange="this.form.submit()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-bold">
+                    {% for st, label in [('in_progress','در حال بررسی'),('waiting_student','منتظر دانش‌آموز'),('answered','پاسخ داده شده'),('resolved','حل شده')] %}
+                    <option value="{{ st }}" {% if question.status == st %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if msg %}<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ msg }}</div>{% endif %}
+    {% if err %}<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>{% endif %}
+
+    <!-- Thread -->
+    <div class="space-y-3">
+        {% for m in question.messages %}
+            {% with show_moderation_controls=False %}
+                {% include "qa/message_item.html" %}
+            {% endwith %}
+        {% endfor %}
+    </div>
+
+    <!-- Reply Composer -->
+    {% if has_permission('qa.answer') and question.status != 'closed' %}
+    <form id="qa-reply-form" method="POST" action="/teacher/questions/{{ question.id }}/messages" enctype="multipart/form-data"
+        class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3 shadow-xs">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <input type="hidden" id="qa-voice-duration" name="voice_duration_seconds" value="">
+        <input type="file" id="qa-voice-file-input" name="voice_file" class="hidden">
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white">{{ 'ارسال پاسخ علمی' if is_rtl() else 'Write Academic Response' }}</h2>
+            {% if templates_list %}
+            <select id="qa-template-select" onchange="qaApplyTemplate('qa-template-select', 'qa-reply-content')"
+                class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold max-w-xs">
+                <option value="">{{ '🧩 درج از الگوهای آماده...' if is_rtl() else '🧩 Insert template...' }}</option>
+                {% for tpl in templates_list %}
+                <option value="{{ tpl.id }}" data-content="{{ tpl.content | e }}">{{ tpl.title }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+        </div>
+
+        <div>
+            {% with target_textarea_id='qa-reply-content' %}{% include "qa/math_toolbar.html" %}{% endwith %}
+            <textarea id="qa-reply-content" name="content" rows="5" maxlength="10000"
+                oninput="updateQaMathPreview('qa-reply-content', 'qa-reply-preview')"
+                placeholder="{{ 'توضیح کامل و گام‌به‌گام خود را بنویسید... برای فرمول از $x^2$ یا $$\\frac{a}{b}$$ استفاده کنید.' if is_rtl() else 'Write a step-by-step explanation... Use $x^2$ or $$\\frac{a}{b}$$ for math.' }}"
+                class="w-full rounded-b-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm leading-7 focus:ring-2 focus:ring-indigo-500 outline-none bidi-auto"></textarea>
+        </div>
+
+        <div id="qa-reply-preview" class="hidden rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/30 p-3 text-sm leading-7 whitespace-pre-wrap"></div>
+
+        <div id="qa-voice-bar" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse"></span> {{ 'در حال ضبط صدا...' if is_rtl() else 'Recording...' }} <span id="qa-voice-timer" class="font-mono">00:00</span></span>
+            <div class="flex gap-2">
+                <button type="button" onclick="qaCancelVoice()" class="px-2.5 py-1 rounded bg-white border border-slate-200 text-slate-700 cursor-pointer">{{ 'لغو' if is_rtl() else 'Cancel' }}</button>
+                <button type="button" onclick="qaStopVoice()" class="px-2.5 py-1 rounded bg-indigo-600 text-white cursor-pointer">{{ 'توقف و پیوست' if is_rtl() else 'Attach Voice' }}</button>
+            </div>
+        </div>
+        <div id="qa-voice-ready" class="hidden text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5"></div>
+        <div id="qa-file-preview" class="hidden flex flex-wrap gap-1.5"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 text-xs font-semibold cursor-pointer">
+                    <span>📎 {{ 'پیوست فایل' if is_rtl() else 'Attach' }}</span>
+                    <input id="qa-files-input" type="file" name="attachments" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.mp3,.wav,.m4a,.ogg,.webm"
+                        onchange="qaUpdateFileList('qa-files-input', 'qa-file-preview')" class="hidden">
+                </label>
+                <button type="button" onclick="qaStartVoice('qa-reply-form')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 text-xs font-semibold cursor-pointer">
+                    🎤 {{ 'ضبط صدا' if is_rtl() else 'Voice' }}
+                </button>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" name="is_clarification" value="1" class="px-4 py-2 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-bold cursor-pointer">
+                    {{ 'درخواست توضیح بیشتر' if is_rtl() else 'Ask Clarification' }}
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs cursor-pointer">
+                    {{ 'ارسال پاسخ' if is_rtl() else 'Send Answer' }}
+                </button>
+            </div>
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% include "qa/image_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/katex/katex.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/qa-math.js') }}" defer></script>
+<script src="{{ static_url('/static/js/qa-thread.js') }}" defer></script>
+{% endblock %}

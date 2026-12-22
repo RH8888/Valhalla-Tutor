@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}{{ user.full_name }} &mdash; {{ _('Teacher Management') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    {% with active_tab='teachers' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            {% if profile and profile.avatar_path %}
+            <img src="/qa/teachers/{{ user.id }}/avatar" alt="{{ user.full_name }}" class="w-12 h-12 rounded-full object-cover border border-slate-200">
+            {% else %}
+            <div class="w-12 h-12 rounded-full bg-indigo-600 text-white font-black flex items-center justify-center text-lg">{{ user.full_name[:1] }}</div>
+            {% endif %}
+            <div>
+                <h2 class="text-xl font-black text-slate-900 dark:text-white">{{ user.full_name }}</h2>
+                <div class="text-xs text-slate-500 flex items-center gap-2">
+                    <span dir="ltr">@{{ user.username }}</span>
+                    {% if user.is_active %}<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">{{ 'فعال' if is_rtl() else 'Active' }}</span>
+                    {% else %}<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">{{ 'تعلیق‌شده' if is_rtl() else 'Suspended' }}</span>{% endif %}
+                </div>
+            </div>
+        </div>
+        <a href="/tutor/admin/teachers" class="text-xs font-semibold text-indigo-600 hover:underline">&larr; {{ 'بازگشت به لیست دبیران' if is_rtl() else 'Back to Teachers' }}</a>
+    </div>
+
+    {% if msg %}<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ msg }}</div>{% endif %}
+    {% if err %}<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>{% endif %}
+
+    <!-- Performance Overview -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 tnum">
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"><div class="text-[11px] text-slate-500">{{ 'بدون پاسخ' if is_rtl() else 'Unanswered' }}</div><div class="text-xl font-black text-rose-600">{{ stats.unanswered_count | fa_digits }}</div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"><div class="text-[11px] text-slate-500">{{ 'باز' if is_rtl() else 'Open' }}</div><div class="text-xl font-black">{{ stats.open_count | fa_digits }}</div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"><div class="text-[11px] text-slate-500">{{ 'حل‌شده' if is_rtl() else 'Resolved' }}</div><div class="text-xl font-black text-emerald-600">{{ stats.resolved_count | fa_digits }}</div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"><div class="text-[11px] text-slate-500">{{ 'میانگین پاسخ' if is_rtl() else 'Avg Response' }}</div><div class="text-xl font-black">{% if stats.avg_response_hours is not none %}{{ stats.avg_response_hours | fa_digits }}h{% else %}—{% endif %}</div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"><div class="text-[11px] text-slate-500">{{ 'رضایت' if is_rtl() else 'Rating' }}</div><div class="text-xl font-black text-amber-600">{% if stats.avg_rating is not none %}⭐ {{ stats.avg_rating | fa_digits }}{% else %}—{% endif %}</div></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Profile & Bio -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'پروفایل و تصویر دبیر' if is_rtl() else 'Profile & Picture' }}</h3>
+            <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/profile" enctype="multipart/form-data" class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'نام کامل' if is_rtl() else 'Full Name' }}</label>
+                    <input type="text" name="full_name" value="{{ user.full_name }}" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'ایمیل' if is_rtl() else 'Email' }}</label>
+                    <input type="email" name="email" value="{{ user.email or '' }}" dir="ltr" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'بیوگرافی' if is_rtl() else 'Bio' }}</label>
+                    <textarea name="bio" rows="3" maxlength="1000" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">{{ profile.bio if profile and profile.bio else '' }}</textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'تصویر پروفایل (PNG/JPG/WEBP، حداکثر ۳MB)' if is_rtl() else 'Avatar (PNG/JPG/WEBP, max 3MB)' }}</label>
+                    <input type="file" name="avatar" accept=".png,.jpg,.jpeg,.webp" class="w-full text-xs">
+                    {% if profile and profile.avatar_path %}
+                    <label class="inline-flex items-center gap-1.5 text-xs text-rose-600 mt-1 cursor-pointer"><input type="checkbox" name="remove_avatar" value="1"> {{ 'حذف تصویر فعلی' if is_rtl() else 'Remove current avatar' }}</label>
+                    {% endif %}
+                </div>
+                {% if has_permission('teachers.edit') %}
+                <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">{{ 'ذخیره پروفایل' if is_rtl() else 'Save Profile' }}</button>
+                {% endif %}
+            </form>
+        </section>
+
+        <!-- Availability & Suspension -->
+        <div class="space-y-6">
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'در دسترس بودن و ظرفیت روزانه' if is_rtl() else 'Availability & Daily Capacity' }}</h3>
+                <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/availability" class="space-y-3">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <label class="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                        <input type="checkbox" name="is_available" value="1" {% if not profile or profile.is_available %}checked{% endif %} class="h-4 w-4 rounded text-indigo-600">
+                        <span>{{ 'در دسترس برای دریافت پرسش جدید' if is_rtl() else 'Available for new questions' }}</span>
+                    </label>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'ظرفیت روزانه (خالی = نامحدود)' if is_rtl() else 'Daily Capacity (blank = unlimited)' }}</label>
+                        <input type="number" name="daily_capacity" min="1" max="500" value="{{ profile.daily_capacity if profile and profile.daily_capacity else '' }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                    </div>
+                    {% if has_permission('teachers.edit') %}
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">{{ 'ذخیره وضعیت' if is_rtl() else 'Save Availability' }}</button>
+                    {% endif %}
+                </form>
+            </section>
+
+            {% if has_permission('qa.reassign') %}
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'بازتخصیص پرسش‌های باز این دبیر' if is_rtl() else 'Reassign Open Questions' }}</h3>
+                <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/reassign-open" class="flex flex-wrap gap-2 items-end">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <select name="target_teacher_id" class="flex-1 min-w-[180px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                        <option value="">{{ 'تخصیص خودکار به دبیران واجد شرایط' if is_rtl() else 'Auto-assign to eligible teachers' }}</option>
+                        {% for ot in other_teachers %}
+                        <option value="{{ ot.id }}">{{ ot.full_name }} (@{{ ot.username }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">{{ 'بازتخصیص' if is_rtl() else 'Reassign All Open' }}</button>
+                </form>
+            </section>
+            {% endif %}
+
+            {% if has_permission('teachers.suspend') and not user.is_owner and user.id != current_user.id %}
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-900 p-5 space-y-3">
+                <h3 class="text-sm font-bold text-rose-700">{{ 'تعلیق / فعال‌سازی مجدد حساب' if is_rtl() else 'Suspend / Reactivate Account' }}</h3>
+                <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/status" class="space-y-2">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    {% if user.is_active %}
+                    <input type="hidden" name="action" value="suspend">
+                    <label class="inline-flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" name="reassign_open" value="1" checked> {{ 'پرسش‌های باز نیز به‌صورت خودکار بازتخصیص شوند' if is_rtl() else 'Auto-reassign open questions on suspend' }}</label>
+                    <div><button type="submit" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">{{ 'تعلیق دبیر و لغو نشست‌ها' if is_rtl() else 'Suspend Teacher' }}</button></div>
+                    {% else %}
+                    <input type="hidden" name="action" value="reactivate">
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">🔐 {{ 'درخواست فعال‌سازی مجدد (VPS)' if is_rtl() else 'Request Reactivation (VPS)' }}</button>
+                    {% endif %}
+                </form>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Subject Assignments -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+        <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'دروس، پایه‌ها و رشته‌های مجاز' if is_rtl() else 'Subject, Grade & Track Assignments' }}</h3>
+        <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/subjects" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            {% for s in all_subjects %}
+            {% set sa = subject_assignments_map.get(s.id | string) %}
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <label class="flex items-center gap-2 font-bold text-sm cursor-pointer">
+                    <input type="checkbox" name="subject_ids" value="{{ s.id }}" {% if sa and sa.is_active %}checked{% endif %} class="h-4 w-4 rounded text-indigo-600">
+                    <span>{{ s.name }}</span>
+                </label>
+                <div class="flex flex-wrap gap-3 ps-6 text-xs">
+                    <span class="font-semibold text-slate-500">{{ 'پایه‌ها:' if is_rtl() else 'Grades:' }}</span>
+                    {% for g in supported_grades %}
+                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" name="grades_{{ s.id }}" value="{{ g }}" {% if sa and sa.allowed_grades and g in sa.allowed_grades %}checked{% endif %}>
+                        <span>{{ g }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% if tracks %}
+                <div class="flex flex-wrap gap-3 ps-6 text-xs">
+                    <span class="font-semibold text-slate-500">{{ 'رشته‌ها:' if is_rtl() else 'Tracks:' }}</span>
+                    {% for t in tracks %}
+                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" name="tracks_{{ s.id }}" value="{{ t.id }}" {% if sa and sa.allowed_track_ids and (t.id | string) in sa.allowed_track_ids %}checked{% endif %}>
+                        <span>{{ t.name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if has_permission('teachers.edit') %}
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">{{ 'ذخیره دروس' if is_rtl() else 'Save Subjects' }}</button>
+            {% endif %}
+        </form>
+    </section>
+
+    <!-- Student Scope & Roles -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'محدوده دانش‌آموزان مجاز' if is_rtl() else 'Eligible Students Scope' }}</h3>
+            <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/students" class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <select name="student_scope_mode" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                    <option value="all_eligible" {% if not profile or profile.student_scope_mode == 'all_eligible' %}selected{% endif %}>{{ _('All eligible students') }}</option>
+                    <option value="assigned_only" {% if profile and profile.student_scope_mode == 'assigned_only' %}selected{% endif %}>{{ _('Assigned students only') }}</option>
+                </select>
+                <div class="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-1.5">
+                    {% for stu in students %}
+                    <label class="flex items-center gap-2 text-xs cursor-pointer">
+                        <input type="checkbox" name="student_ids" value="{{ stu.id }}" {% if stu.id in assigned_student_ids %}checked{% endif %}>
+                        <span>{{ stu.full_name }} ({{ stu.grade or '-' }})</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% if has_permission('teachers.edit') %}
+                <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">{{ 'ذخیره محدوده دانش‌آموزان' if is_rtl() else 'Save Student Scope' }}</button>
+                {% endif %}
+            </form>
+        </section>
+
+        {% if has_permission('staff.edit') %}
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+            <h3 class="text-sm font-bold border-b border-slate-100 dark:border-slate-800 pb-2">{{ 'نقش‌ها و دسترسی‌ها' if is_rtl() else 'Roles & Permissions' }}</h3>
+            <p class="text-[11px] text-amber-700">{{ 'افزایش دسترسی‌ها نیازمند تأیید VPS است.' if is_rtl() else 'Privilege expansion requires VPS approval.' }}</p>
+            {% set current_role_ids = roles | map(attribute='id') | list %}
+            <form method="POST" action="/tutor/admin/teachers/{{ user.id }}/roles" class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div class="space-y-1.5 max-h-52 overflow-y-auto">
+                    {% for r in all_roles %}
+                    <label class="flex items-center gap-2 text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+                        <input type="checkbox" name="role_ids" value="{{ r.id }}" {% if r.id in current_role_ids %}checked{% endif %}>
+                        <span class="font-bold">{{ _(r.name) }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">{{ 'به‌روزرسانی نقش‌ها' if is_rtl() else 'Update Roles' }}</button>
+            </form>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

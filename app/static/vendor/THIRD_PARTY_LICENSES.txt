@@ -29,3 +29,5 @@ with their original upstream licenses preserved.
 6. Tailwind CSS (v3.4.17 — build-time devDependency)
    - Compiled output: app/static/css/tailwind.css
    - License: MIT
+
+KaTeX v0.19.1 - MIT License - see app/static/vendor/katex/LICENSE

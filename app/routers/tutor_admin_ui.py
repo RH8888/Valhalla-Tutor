@@ -113,6 +113,8 @@ _DOMAIN_META: Dict[str, Dict[str, str]] = {
     "integrations": {"icon": "🔌", "en": "Integrations", "fa": "اتصالات و یکپارچه‌سازی"},
     "system": {"icon": "🖥️", "en": "System & Maintenance", "fa": "سیستم و نگهداری"},
     "audit": {"icon": "📋", "en": "Audit Logs", "fa": "تاریخچه رویدادها"},
+    "teachers": {"icon": "👨‍🏫", "en": "Teacher Management", "fa": "مدیریت دبیران"},
+    "qa": {"icon": "❓", "en": "Academic Q&A", "fa": "رفع اشکال علمی"},
     "system_owner": {"icon": "🔒", "en": "Owner-Only System Operations", "fa": "عملیات حساس مخصوص مالک"},
 }
 
@@ -149,6 +151,10 @@ _AUDIT_ACTION_LABELS: Dict[str, Dict[str, str]] = {
     "VPS_APPROVAL_CANCELLED": {"en": "VPS Approval Cancelled", "fa": "لغو درخواست تأیید"},
     "VPS_APPROVAL_EXPIRED": {"en": "VPS Approval Expired", "fa": "انقضای درخواست تأیید"},
     "VPS_APPROVAL_FAILED_VERIFICATION": {"en": "VPS Verification Failed", "fa": "شکست راستی‌آزمایی امضای VPS"},
+    "TEACHER_PROFILE_UPDATED": {"en": "Teacher Profile Updated", "fa": "ویرایش پروفایل دبیر"},
+    "TEACHER_SUBJECTS_UPDATED": {"en": "Teacher Subjects Updated", "fa": "تغییر دروس دبیر"},
+    "TEACHER_STUDENTS_UPDATED": {"en": "Teacher Students Updated", "fa": "تغییر دانش‌آموزان مجاز دبیر"},
+    "TEACHER_AVAILABILITY_UPDATED": {"en": "Teacher Availability Updated", "fa": "تغییر وضعیت در دسترس بودن دبیر"},
 }
 
 _APPROVAL_STATUS_LABELS: Dict[str, Dict[str, str]] = {

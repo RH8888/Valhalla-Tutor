@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Q&A Settings') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    {% with active_tab='qa' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ _('Q&A Settings') }}</h2>
+            <p class="text-xs text-slate-500 mt-0.5">{{ 'محدودیت‌ها، پیوست‌ها، تخصیص خودکار، مهلت پاسخ‌گویی، بازگشایی، امتیازدهی و دروس فعال.' if is_rtl() else 'Configure limits, attachments, auto-assignment, SLA threshold, reopening, ratings, and subjects.' }}</p>
+        </div>
+        <a href="/tutor/admin/qa" class="text-xs font-semibold text-indigo-600 hover:underline">&larr; {{ 'بازگشت' if is_rtl() else 'Back' }}</a>
+    </div>
+
+    {% if msg %}<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ msg }}</div>{% endif %}
+    {% if err %}<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ err }}</div>{% endif %}
+
+    <form method="POST" action="/tutor/admin/qa/settings" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer font-semibold text-sm sm:col-span-2">
+                <input type="checkbox" name="qa_enabled" value="1" {% if qa_settings.qa_enabled %}checked{% endif %} class="h-4 w-4 rounded text-indigo-600">
+                <span>{{ 'سیستم رفع اشکال برای دانش‌آموزان فعال است' if is_rtl() else 'Academic Q&A system enabled' }}</span>
+            </label>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'حداکثر پرسش روزانه هر دانش‌آموز' if is_rtl() else 'Daily question limit per student' }}</label>
+                <input type="number" name="daily_question_limit_per_student" min="1" max="100" value="{{ qa_settings.daily_question_limit_per_student }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'حداکثر پرسش باز همزمان' if is_rtl() else 'Max open questions per student' }}</label>
+                <input type="number" name="max_open_questions_per_student" min="1" max="100" value="{{ qa_settings.max_open_questions_per_student }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'حداکثر حجم هر پیوست (MB)' if is_rtl() else 'Max attachment size (MB)' }}</label>
+                <input type="number" name="max_attachment_size_mb" min="1" max="25" value="{{ qa_settings.max_attachment_size_mb }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'مهلت پاسخ‌گویی مورد انتظار (ساعت)' if is_rtl() else 'Expected first-response time (hours)' }}</label>
+                <input type="number" name="expected_response_hours" min="1" max="336" value="{{ qa_settings.expected_response_hours }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ 'مهلت بازگشایی توسط دانش‌آموز (روز، ۰=نامحدود)' if is_rtl() else 'Reopen window (days, 0=unlimited)' }}</label>
+                <input type="number" name="reopen_window_days" min="0" max="365" value="{{ qa_settings.reopen_window_days }}" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            </div>
+            <div class="space-y-2 pt-2">
+                <span class="block text-xs font-semibold text-slate-600">{{ 'انواع پیوست مجاز' if is_rtl() else 'Allowed Attachment Types' }}</span>
+                <div class="flex flex-wrap gap-3 text-xs">
+                    {% for tkey, tlabel in [('image', 'تصویر / Image'), ('pdf', 'PDF'), ('voice', 'صوت / Voice')] %}
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" name="allowed_attachment_types" value="{{ tkey }}" {% if tkey in allowed_types_set %}checked{% endif %}>
+                        <span>{{ tlabel }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-semibold">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="auto_assignment_enabled" value="1" {% if qa_settings.auto_assignment_enabled %}checked{% endif %}> {{ 'تخصیص خودکار دبیر' if is_rtl() else 'Auto-assignment enabled' }}</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="allow_student_reopen" value="1" {% if qa_settings.allow_student_reopen %}checked{% endif %}> {{ 'اجازه بازگشایی توسط دانش‌آموز' if is_rtl() else 'Allow student reopen' }}</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="ratings_enabled" value="1" {% if qa_settings.ratings_enabled %}checked{% endif %}> {{ 'امکان امتیازدهی به پاسخ‌ها' if is_rtl() else 'Student ratings enabled' }}</label>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ 'غیرفعال‌سازی رفع اشکال برای دروس انتخابی' if is_rtl() else 'Disable Q&A for specific subjects' }}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                {% for s in subjects %}
+                <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <input type="checkbox" name="disabled_subject_ids" value="{{ s.id }}" {% if (s.id | string) in disabled_set %}checked{% endif %}>
+                    <span class="truncate">{{ s.name }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">{{ 'ذخیره تنظیمات' if is_rtl() else 'Save Settings' }}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

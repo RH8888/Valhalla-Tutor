@@ -109,6 +109,11 @@ _STATUS_LABELS = {
         "SYNCED": "همگام‌سازی شده",
         "ERROR": "خطا",
         "CONFLICT": "تداخل",
+        "PENDING_ASSIGNMENT": "در انتظار تخصیص",
+        "NEW": "جدید",
+        "WAITING_STUDENT": "منتظر پاسخ دانش‌آموز",
+        "ANSWERED": "پاسخ داده شده",
+        "RESOLVED": "حل شده",
     },
     "en": {
         "SCHEDULED": "Scheduled",
@@ -137,6 +142,11 @@ _STATUS_LABELS = {
         "SYNCED": "Synced",
         "ERROR": "Error",
         "CONFLICT": "Conflict",
+        "PENDING_ASSIGNMENT": "Pending Assignment",
+        "NEW": "New",
+        "WAITING_STUDENT": "Waiting for Student",
+        "ANSWERED": "Answered",
+        "RESOLVED": "Resolved",
     },
 }
 

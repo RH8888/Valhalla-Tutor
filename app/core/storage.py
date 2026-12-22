@@ -366,3 +366,148 @@ def build_safe_attachment_response(
         background=background,
     )
 
+
+TEACHER_AVATAR_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+TEACHER_AVATAR_MIMES = {"image/png", "image/jpeg", "image/webp"}
+TEACHER_AVATAR_MAX_BYTES = 3 * 1024 * 1024  # 3 MB
+
+QA_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+QA_PDF_EXTENSIONS = {".pdf"}
+QA_VOICE_EXTENSIONS = {".webm", ".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a", ".mp4", ".aac"}
+
+
+def save_teacher_avatar(file: UploadFile) -> Tuple[str, str]:
+    """Validate and save a teacher profile picture under `teacher_avatars/`.
+
+    Returns `(relative_storage_path, mime_type)`.
+    """
+    raw_name = os.path.basename(file.filename or "avatar")
+    ext = os.path.splitext(raw_name)[1].lower()
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_ct in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Active web scripts or SVG files are not permitted as profile pictures.",
+        )
+    rel_path, _orig = save_uploaded_file(
+        file,
+        subfolder="teacher_avatars",
+        allowed_exts=TEACHER_AVATAR_EXTENSIONS,
+        allowed_mimes=TEACHER_AVATAR_MIMES,
+        max_size=TEACHER_AVATAR_MAX_BYTES,
+    )
+    mime = _EXT_MIME_FALLBACK.get(ext) or mimetypes.guess_type(raw_name)[0] or "image/jpeg"
+    if ext in {".jpg", ".jpeg"}:
+        mime = "image/jpeg"
+    elif ext == ".png":
+        mime = "image/png"
+    elif ext == ".webp":
+        mime = "image/webp"
+    return rel_path, mime
+
+
+def save_qa_attachment(
+    file: UploadFile,
+    *,
+    max_size_mb: int = 10,
+    allowed_types: Optional[list[str]] = None,
+    preferred_kind: Optional[str] = None,
+) -> Tuple[str, str, str, int, str]:
+    """Validate and store a Q&A attachment (image, PDF, or voice note) under `qa_attachments/`.
+
+    Enforces configured size and type restrictions and verifies magic bytes.
+    Returns `(relative_storage_path, original_name, mime_type, size_bytes, kind)`.
+    """
+    types_set = {str(t).strip().lower() for t in (allowed_types or ["image", "pdf", "voice"])}
+    max_mb = max(1, min(25, int(max_size_mb or 10)))
+    max_bytes = max_mb * 1024 * 1024
+
+    allowed_exts: set[str] = set()
+    if "image" in types_set:
+        allowed_exts |= QA_IMAGE_EXTENSIONS
+    if "pdf" in types_set:
+        allowed_exts |= QA_PDF_EXTENSIONS
+    if "voice" in types_set:
+        allowed_exts |= QA_VOICE_EXTENSIONS
+
+    raw_name = os.path.basename(file.filename or "attachment")
+    safe_orig = re.sub(r"[\r\n\x00/\\]+", "_", raw_name).strip() or "attachment"
+    ext = os.path.splitext(safe_orig)[1].lower()
+
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_ct in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Active web scripts, HTML, or SVG files are not permitted in Q&A.",
+        )
+
+    if ext not in allowed_exts:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File type '{ext}' is not allowed by Q&A attachment policy.",
+        )
+
+    if ext in QA_IMAGE_EXTENSIONS:
+        kind = "image"
+    elif ext in QA_PDF_EXTENSIONS:
+        kind = "pdf"
+    elif ext in QA_VOICE_EXTENSIONS or preferred_kind == "voice":
+        kind = "voice"
+    else:
+        kind = "file"
+
+    guessed_mime = (
+        raw_ct
+        if (raw_ct and raw_ct != "application/octet-stream")
+        else (_EXT_MIME_FALLBACK.get(ext) or mimetypes.guess_type(safe_orig)[0] or "application/octet-stream")
+    )
+    if kind == "voice" and guessed_mime.startswith("video/"):
+        guessed_mime = guessed_mime.replace("video/", "audio/", 1)
+
+    subfolder = "qa_attachments"
+    folder_path = get_upload_base_path() / subfolder
+    folder_path.mkdir(parents=True, exist_ok=True)
+
+    safe_filename = f"{uuid.uuid4().hex}{ext}"
+    target_path = folder_path / safe_filename
+
+    chunk_size = 64 * 1024
+    total_bytes = 0
+    checked_magic = False
+
+    try:
+        file.file.seek(0)
+        with open(target_path, "wb") as f:
+            while True:
+                chunk = file.file.read(chunk_size)
+                if not chunk:
+                    break
+                if not checked_magic:
+                    if not validate_chat_magic_bytes(chunk[:1024], ext):
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"File content does not match the '{ext}' file signature.",
+                        )
+                    checked_magic = True
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"File exceeds maximum allowed size of {max_mb} MB.",
+                    )
+                f.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty.",
+            )
+    except Exception:
+        if target_path.exists():
+            try:
+                target_path.unlink()
+            except OSError:
+                pass
+        raise
+
+    return f"{subfolder}/{safe_filename}", safe_orig[:255], guessed_mime[:120], total_bytes, kind
+

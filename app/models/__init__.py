@@ -80,6 +80,21 @@ from app.models.rbac import (
     StaffStudentAssignment,
     RbacAuditLog,
 )
+from app.models.qa import (
+    InAppNotification,
+    QaAnswerTemplate,
+    QaAttachment,
+    QaAuditLog,
+    QaBookmark,
+    QaMessage,
+    QaQuestion,
+    QaQuestionStatus,
+    QaSettings,
+    TeacherProfile,
+    TeacherStudentAssignment,
+    TeacherStudentScopeMode,
+    TeacherSubjectAssignment,
+)
 
 __all__ = [
     "Base",
@@ -162,4 +177,17 @@ __all__ = [
     "StaffAccessScope",
     "StaffStudentAssignment",
     "RbacAuditLog",
+    "TeacherStudentScopeMode",
+    "QaQuestionStatus",
+    "TeacherProfile",
+    "TeacherSubjectAssignment",
+    "TeacherStudentAssignment",
+    "QaSettings",
+    "QaQuestion",
+    "QaMessage",
+    "QaAttachment",
+    "QaBookmark",
+    "QaAnswerTemplate",
+    "QaAuditLog",
+    "InAppNotification",
 ]

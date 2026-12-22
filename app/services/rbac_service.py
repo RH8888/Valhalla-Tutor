@@ -588,6 +588,10 @@ def resolve_staff_landing_url(db: Session, user: User) -> str:
     if user.is_owner or "students.view" in perms:
         return "/tutor/students"
     route_order: Tuple[Tuple[str, str], ...] = (
+        ("qa.view_assigned", "/teacher/dashboard"),
+        ("qa.answer", "/teacher/dashboard"),
+        ("teachers.view", "/tutor/admin/teachers"),
+        ("qa.view_all", "/tutor/admin/qa"),
         ("billing.view", "/tutor/billing"),
         ("exams.view", "/tutor/exams"),
         ("analytics.view", "/tutor/analytics"),
@@ -1242,6 +1246,7 @@ def create_staff_user(
     allowed_grades: Optional[List[str]] = None,
     allowed_track_ids: Optional[List[str]] = None,
     student_ids: Optional[Iterable[uuid.UUID]] = None,
+    teacher_config: Optional[Dict[str, Any]] = None,
     ip_address: Optional[str] = None,
     _vps_approval: Any = None,
     _commit: bool = True,
@@ -1310,6 +1315,11 @@ def create_staff_user(
             )
         )
 
+    if teacher_config is not None:
+        from app.services.teacher_service import apply_teacher_config_on_create
+
+        apply_teacher_config_on_create(db, staff, teacher_config, actor_id=actor.id)
+
     log_rbac_audit(
         db,
         action="STAFF_CREATED",
@@ -1320,6 +1330,7 @@ def create_staff_user(
             "roles": [r.slug for r in roles],
             "scope_type": clean_scope,
             "assigned_student_count": len(validated_student_ids),
+            "is_teacher": teacher_config is not None,
         },
         ip_address=ip_address,
     )

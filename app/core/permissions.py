@@ -336,6 +336,63 @@ _register_many(
             "Transfer protected Owner status to another active staff account.",
             is_owner_only=True, is_sensitive=True,
         ),
+        # 15. Teacher Management
+        PermissionDefinition(
+            "teachers.view", "teachers", "view", "View teachers",
+            "View subject teachers, assignments, workload, and performance overview.",
+        ),
+        PermissionDefinition(
+            "teachers.create", "teachers", "create", "Create teachers",
+            "Request creation of new teacher accounts (requires VPS approval).",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "teachers.edit", "teachers", "edit", "Edit teachers",
+            "Edit teacher profiles, subjects, grades, tracks, student scope, availability, and capacity.",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "teachers.suspend", "teachers", "suspend", "Suspend & activate teachers",
+            "Suspend or reactivate teacher accounts and revoke active sessions.",
+            is_sensitive=True,
+        ),
+        # 16. Academic Q&A
+        PermissionDefinition(
+            "qa.view_assigned", "qa", "view_assigned", "View assigned Q&A questions",
+            "View academic Q&A threads assigned to this teacher and minimal student context.",
+        ),
+        PermissionDefinition(
+            "qa.answer", "qa", "answer", "Answer Q&A questions",
+            "Reply to assigned Q&A threads with text, attachments, or voice, request clarification, update status, and bookmark.",
+        ),
+        PermissionDefinition(
+            "qa.manage_availability", "qa", "manage_availability", "Manage own Q&A availability",
+            "Toggle own availability for receiving new questions and update daily capacity.",
+        ),
+        PermissionDefinition(
+            "qa.templates", "qa", "templates", "Manage own Q&A templates",
+            "Create, edit, and delete personal reusable Q&A answer templates.",
+        ),
+        PermissionDefinition(
+            "qa.view_all", "qa", "view_all", "View all Q&A threads & analytics",
+            "Inspect all academic Q&A threads, unanswered queues, and performance analytics.",
+            supports_scope=True,
+        ),
+        PermissionDefinition(
+            "qa.reassign", "qa", "reassign", "Reassign Q&A questions",
+            "Reassign questions between eligible teachers and assign pending-assignment questions.",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "qa.moderate", "qa", "moderate", "Moderate Q&A content",
+            "Hide/unhide Q&A messages and close or reopen threads with audit logging.",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "qa.configure", "qa", "configure", "Configure Q&A settings",
+            "Manage Q&A limits, attachment rules, auto-assignment, SLA thresholds, reopen policy, ratings, and subject availability.",
+            is_sensitive=True,
+        ),
     ]
 )
 
@@ -388,6 +445,8 @@ _GENERAL_ADMIN_PERMISSIONS: FrozenSet[str] = frozenset(
         "integrations.view", "integrations.configure",
         "system.view", "system.maintenance",
         "audit.view",
+        "teachers.view", "teachers.create", "teachers.edit", "teachers.suspend",
+        "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure",
     }
 )
 
@@ -521,6 +580,20 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "billing.view", "billing.reports",
                 "curriculum.view",
                 "audit.view",
+            }
+        ),
+    ),
+    RoleTemplate(
+        slug="teacher",
+        name="Teacher",
+        description="Subject teacher answering assigned academic Q&A questions with strict privacy isolation.",
+        default_scope_type="none",
+        permissions=frozenset(
+            {
+                "qa.view_assigned",
+                "qa.answer",
+                "qa.manage_availability",
+                "qa.templates",
             }
         ),
     ),

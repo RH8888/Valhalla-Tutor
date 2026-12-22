@@ -47,6 +47,11 @@ from app.routers import (
     tutor_settings,
     tutor_subjects,
     tutor_tracks,
+    tutor_teachers,
+    tutor_qa_admin,
+    teacher_qa,
+    student_qa,
+    notifications,
     student_chat,
     ws,
 )
@@ -112,6 +117,26 @@ async def _billing_due_reminder_loop() -> None:
             raise
         except Exception:
             _logger.exception("Scheduled Telegram billing reminder tick failed")
+
+
+def _run_qa_overdue_check_once() -> None:
+    from app.core.database import SessionLocal, ensure_current_engine
+    from app.services.qa_service import run_qa_overdue_check_tick
+
+    ensure_current_engine()
+    with SessionLocal() as db:
+        run_qa_overdue_check_tick(db)
+
+
+async def _qa_overdue_scheduler_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(900)
+            await asyncio.to_thread(_run_qa_overdue_check_once)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _logger.exception("Scheduled QA overdue check tick failed")
 
 
 async def _startup_register_telegram_webhook() -> None:
@@ -187,14 +212,17 @@ async def lifespan(_app: FastAPI):
     billing_reminder_task = asyncio.create_task(
         _run_supervised_worker("billing_due_reminders", _billing_due_reminder_loop, stop_event)
     )
+    qa_overdue_task = asyncio.create_task(
+        _run_supervised_worker("qa_overdue_checker", _qa_overdue_scheduler_loop, stop_event)
+    )
     tg_webhook_task = asyncio.create_task(_startup_register_telegram_webhook())
     try:
         yield
     finally:
         stop_event.set()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, tg_webhook_task):
             task.cancel()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, tg_webhook_task):
             try:
                 await task
             except asyncio.CancelledError:
@@ -717,6 +745,11 @@ app.include_router(tutor_billing.router)
 app.include_router(tutor_settings.router)
 app.include_router(tutor_rbac.router)
 app.include_router(tutor_admin_ui.router)
+app.include_router(tutor_teachers.router)
+app.include_router(tutor_qa_admin.router)
+app.include_router(teacher_qa.router)
+app.include_router(student_qa.router)
+app.include_router(notifications.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
 app.include_router(student_billing.callback_router)
