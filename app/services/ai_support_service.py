@@ -145,7 +145,7 @@ def _resolve_track_names(db: Session, track_ids: Optional[Sequence[Any]]) -> Tup
     if not track_ids:
         return ()
     import uuid as _uuid
-    from app.models.academic_track import AcademicTrack
+    from app.models.track import AcademicTrack
 
     parsed: List[_uuid.UUID] = []
     for raw in track_ids:

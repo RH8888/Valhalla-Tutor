@@ -6,10 +6,16 @@ import uuid
 from typing import Any, Dict, List
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.rate_limit import (
+    support_chat_daily_limiter,
+    support_chat_global_daily_limiter,
+    support_chat_minute_limiter,
+)
 from app.models.qa import QaQuestion, TeacherProfile
 from app.models.rbac import Role
 from app.models.user import User
@@ -31,6 +37,17 @@ from app.services.rbac_service import (
 from app.services.user_service import create_student
 from app.services.vps_approval_service import request_create_staff_approval
 from tests.conftest import approve_request_via_vps
+
+
+@pytest.fixture(autouse=True)
+def _reset_support_rate_limiters():
+    support_chat_minute_limiter.reset()
+    support_chat_daily_limiter.reset()
+    support_chat_global_daily_limiter.reset()
+    yield
+    support_chat_minute_limiter.reset()
+    support_chat_daily_limiter.reset()
+    support_chat_global_daily_limiter.reset()
 
 
 def _bootstrap_owner(db: Session, tutor_user: User) -> User:
@@ -247,15 +264,18 @@ def test_ai_prompt_dedicated_teacher_is_strictly_scoped_to_own_subjects(
         full_name="Confidential Student Name",
         password="StudentPass!123",
         grade="11",
-        academic_track_id=track.id,
     )
+    stu.academic_track_id = track.id
+    db_session.commit()
+    db_session.refresh(stu)
     q = create_student_question(
         db_session,
-        student=stu,
+        stu,
         subject_id=biology.id,
         title="PRIVATE_THREAD_TITLE_9911",
-        body="PRIVATE_THREAD_BODY_8822",
+        content="PRIVATE_THREAD_BODY_8822",
         teacher_id=other_teacher.id,
+        assignment_mode="manual",
     )
     assert isinstance(q, QaQuestion)
 
@@ -375,6 +395,15 @@ def test_ai_prompt_student_qa_subjects_and_spoof_resistance(
         db_session,
         owner,
         qa_enabled=True,
+        daily_question_limit_per_student=5,
+        max_open_questions_per_student=5,
+        max_attachment_size_mb=10,
+        allowed_attachment_types=["image", "pdf", "voice"],
+        auto_assignment_enabled=True,
+        expected_response_hours=24,
+        allow_student_reopen=True,
+        reopen_window_days=7,
+        ratings_enabled=True,
         disabled_subject_ids=[str(disabled_sub.id)],
     )
     student = create_student(
@@ -383,8 +412,10 @@ def test_ai_prompt_student_qa_subjects_and_spoof_resistance(
         full_name="Student QA",
         password="StudentPassword!123",
         grade="12",
-        academic_track_id=track.id,
     )
+    student.academic_track_id = track.id
+    db_session.commit()
+    db_session.refresh(student)
     assert enabled_sub.id != disabled_sub.id
 
     update_ai_support_settings(
