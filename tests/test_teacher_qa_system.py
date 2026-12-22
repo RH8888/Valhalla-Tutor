@@ -401,7 +401,7 @@ def test_academic_references_limits_templates_attachments_and_notifications(
     released_exam = PracticeExam(title="Released Quiz", grade="12", academic_track_id=track_math.id, is_sealed_exam=True, results_processed_at=now_utc(), sealed_answer_key="SECRET")
     db_session.add_all([sealed_exam, released_exam])
     db_session.flush()
-    db_session.add(PracticeExamQuestion(practice_exam_id=released_exam.id, subject_id=math_subj.id, question_number=3, correct_option=2))
+    db_session.add(PracticeExamQuestion(practice_exam_id=released_exam.id, subject_id=math_subj.id, question_number=3, correct_choice=2))
     db_session.add(StudentPracticeAttempt(practice_exam_id=released_exam.id, student_id=stu_a.id, status="SUBMITTED"))
     db_session.add(StudentPracticeAttempt(practice_exam_id=sealed_exam.id, student_id=stu_a.id, status="SUBMITTED"))
     db_session.commit()

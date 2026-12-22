@@ -15,14 +15,16 @@ from app.core.storage import (
     get_absolute_file_path,
 )
 from app.core.templates import templates
-from app.models.qa import TeacherProfile
-from app.models.user import User
+from app.models.qa import QaQuestion, TeacherProfile, TeacherSubjectAssignment
+from app.models.user import User, UserRole
 from app.services.notification_service import (
     count_unread_notifications,
     list_user_notifications,
     mark_all_notifications_read,
     mark_notification_read,
 )
+from app.services.qa_service import get_student_qa_eligible_subjects
+from app.services.rbac_service import user_has_any_permission
 
 router = APIRouter(tags=["notifications"])
 
@@ -113,6 +115,42 @@ def get_teacher_avatar(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    allowed = False
+    if current_user.is_owner or current_user.id == teacher_id:
+        allowed = True
+    elif current_user.role == UserRole.TUTOR:
+        allowed = user_has_any_permission(db, current_user, ("teachers.view", "qa.view_all"))
+    elif current_user.role == UserRole.STUDENT:
+        teacher_user = db.get(User, teacher_id)
+        if teacher_user is not None and teacher_user.is_active and teacher_user.role == UserRole.TUTOR:
+            has_question = (
+                db.query(QaQuestion.id)
+                .filter(
+                    QaQuestion.student_id == current_user.id,
+                    QaQuestion.assigned_teacher_id == teacher_id,
+                )
+                .first()
+                is not None
+            )
+            if has_question:
+                allowed = True
+            else:
+                eligible_sids = [s.id for s in get_student_qa_eligible_subjects(db, current_user)]
+                if eligible_sids:
+                    has_subj = (
+                        db.query(TeacherSubjectAssignment.id)
+                        .filter(
+                            TeacherSubjectAssignment.teacher_user_id == teacher_id,
+                            TeacherSubjectAssignment.subject_id.in_(eligible_sids),
+                            TeacherSubjectAssignment.is_active.is_(True),
+                        )
+                        .first()
+                        is not None
+                    )
+                    allowed = has_subj
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
     profile = db.get(TeacherProfile, teacher_id)
     if profile is None or not profile.avatar_path:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Avatar not found.")
