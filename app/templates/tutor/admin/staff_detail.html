@@ -91,11 +91,18 @@
                 <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                 <div class="text-xs font-bold text-slate-700">{{ _('Reset Password') }}</div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input type="password" name="new_password" required minlength="8" autocomplete="new-password"
-                        placeholder="{{ _('New password') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-                    <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password"
-                        placeholder="{{ _('Confirm password') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+                    <div class="relative" dir="ltr">
+                        <input id="staff_new_password" type="password" name="new_password" required minlength="8" maxlength="128" dir="ltr" autocomplete="new-password"
+                            placeholder="{{ _('New password') }}" class="w-full rounded-lg border border-slate-300 px-3 pr-10 py-1.5 text-xs">
+                        {% with password_toggle_for="staff_new_password" %}{% include "partials/password_toggle_btn.html" %}{% endwith %}
+                    </div>
+                    <div class="relative" dir="ltr">
+                        <input id="staff_confirm_password" type="password" name="confirm_password" required minlength="8" maxlength="128" dir="ltr" autocomplete="new-password"
+                            placeholder="{{ _('Confirm password') }}" class="w-full rounded-lg border border-slate-300 px-3 pr-10 py-1.5 text-xs">
+                        {% with password_toggle_for="staff_confirm_password" %}{% include "partials/password_toggle_btn.html" %}{% endwith %}
+                    </div>
                 </div>
+                {% with password_input_id="staff_new_password" %}{% include "partials/password_rules.html" %}{% endwith %}
                 <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">
                     {{ _('Reset Password & Revoke Sessions') }}
                 </button>

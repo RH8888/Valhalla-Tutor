@@ -184,8 +184,11 @@
                 <div>
                     <label for="new_password" class="block text-xs font-semibold text-slate-700">{{ _('New Password')
                         }}</label>
-                    <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="128" dir="ltr"
-                        class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                    <div class="relative mt-1" dir="ltr">
+                        <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="128" dir="ltr"
+                            class="block w-full px-3 pr-10 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                        {% with password_toggle_for="new_password" %}{% include "partials/password_toggle_btn.html" %}{% endwith %}
+                    </div>
                     {% with password_input_id="new_password" %}{% include "partials/password_rules.html" %}{% endwith %}
                 </div>
                 <button type="submit"

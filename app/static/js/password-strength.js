@@ -52,9 +52,45 @@
     });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initPasswordStrength);
-  } else {
+  function initPasswordToggles() {
+    document.querySelectorAll("[data-password-toggle]").forEach((btn) => {
+      if (btn.dataset.pwToggleBound === "1") return;
+      const targetId = btn.getAttribute("data-password-toggle");
+      const input = targetId ? document.getElementById(targetId) : null;
+      if (!input) return;
+
+      btn.dataset.pwToggleBound = "1";
+      btn.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.setAttribute("aria-pressed", show ? "true" : "false");
+        const nextLabel = btn.getAttribute(show ? "data-hide-label" : "data-show-label");
+        if (nextLabel) btn.setAttribute("aria-label", nextLabel);
+
+        const openIcon = btn.querySelector("[data-pw-eye-open]");
+        const closedIcon = btn.querySelector("[data-pw-eye-closed]");
+        if (openIcon) openIcon.classList.toggle("hidden", show);
+        if (closedIcon) closedIcon.classList.toggle("hidden", !show);
+      });
+    });
+  }
+
+  function initAll() {
     initPasswordStrength();
+    initPasswordToggles();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAll);
+  } else {
+    initAll();
+  }
+
+  if (document.body) {
+    document.body.addEventListener("htmx:afterSwap", initAll);
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      if (document.body) document.body.addEventListener("htmx:afterSwap", initAll);
+    });
   }
 })();
