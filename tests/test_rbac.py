@@ -40,19 +40,22 @@ from app.services.rbac_service import (
     PrivilegeEscalationError,
     assign_staff_roles,
     create_custom_role,
-    create_staff_user,
     delete_staff_user,
     designate_owner,
     get_effective_permissions,
     initialize_rbac_and_ownership,
     set_staff_access_scope,
     set_staff_active_status,
-    set_staff_student_assignments,
     sync_permissions_and_builtin_roles,
-    transfer_ownership,
+)
+from app.services.vps_approval_service import (
+    request_assign_staff_roles_approval,
+    request_create_staff_approval,
+    request_expand_staff_scope_approval,
 )
 from app.services.tutor_provision import provision_tutor
 from app.services.user_service import create_student
+from tests.conftest import approve_request_via_vps
 
 
 def _login_headers_and_cookies(db: Session, user: User):
@@ -68,6 +71,7 @@ def _make_role_map(db: Session):
 def _create_staff_with_role(
     db: Session,
     owner: User,
+    vps_private_key: str,
     username: str,
     role_slug: str,
     *,
@@ -77,7 +81,7 @@ def _create_staff_with_role(
     student_ids=None,
 ) -> User:
     roles = _make_role_map(db)
-    return create_staff_user(
+    req = request_create_staff_approval(
         db,
         owner,
         username=username,
@@ -90,6 +94,10 @@ def _create_staff_with_role(
         allowed_track_ids=allowed_track_ids,
         student_ids=student_ids,
     )
+    done = approve_request_via_vps(db, req.id, vps_private_key)
+    user = db.query(User).filter(User.id == done.result_user_id).first()
+    assert user is not None
+    return user
 
 
 def test_owner_retains_unrestricted_access(client: TestClient, db_session: Session, tutor_user: User, student_user: User):
@@ -157,8 +165,10 @@ def test_default_deny_for_unassigned_tutor_account(client: TestClient, db_sessio
     assert exc_info.value.code == 1008
 
 
-def test_finance_only_staff_restricted_to_billing(client: TestClient, db_session: Session, tutor_user: User, student_user: User):
-    fin = _create_staff_with_role(db_session, tutor_user, "finance_lead", "financial_manager")
+def test_finance_only_staff_restricted_to_billing(
+    client: TestClient, db_session: Session, tutor_user: User, student_user: User, vps_private_key: str
+):
+    fin = _create_staff_with_role(db_session, tutor_user, vps_private_key, "finance_lead", "financial_manager")
     cookies, headers, _ = _login_headers_and_cookies(db_session, fin)
 
     # Permitted billing access
@@ -190,7 +200,9 @@ def test_finance_only_staff_restricted_to_billing(client: TestClient, db_session
     assert client.post("/tutor/settings/database/snapshot", cookies=cookies, headers=headers).status_code == 403
 
 
-def test_exam_only_staff_restricted_to_exams(client: TestClient, db_session: Session, tutor_user: User, student_user: User):
+def test_exam_only_staff_restricted_to_exams(
+    client: TestClient, db_session: Session, tutor_user: User, student_user: User, vps_private_key: str
+):
     track = AcademicTrack(name="Math RBAC", is_default=False)
     db_session.add(track)
     db_session.flush()
@@ -203,7 +215,7 @@ def test_exam_only_staff_restricted_to_exams(client: TestClient, db_session: Ses
     db_session.add(pexam)
     db_session.commit()
 
-    exam_mgr = _create_staff_with_role(db_session, tutor_user, "exam_mgr", "exam_manager")
+    exam_mgr = _create_staff_with_role(db_session, tutor_user, vps_private_key, "exam_mgr", "exam_manager")
     cookies, headers, _ = _login_headers_and_cookies(db_session, exam_mgr)
 
     assert client.get("/tutor/exams", cookies=cookies).status_code == 200
@@ -227,7 +239,9 @@ def test_exam_only_staff_restricted_to_exams(client: TestClient, db_session: Ses
         assert resp.status_code == 403, f"Expected 403 for exam staff on {denied_path}, got {resp.status_code}"
 
 
-def test_assigned_advisor_and_filtered_scope_isolation(client: TestClient, db_session: Session, tutor_user: User):
+def test_assigned_advisor_and_filtered_scope_isolation(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
     track_math = AcademicTrack(name="Math Scope")
     track_bio = AcademicTrack(name="Bio Scope")
     db_session.add_all([track_math, track_bio])
@@ -265,6 +279,7 @@ def test_assigned_advisor_and_filtered_scope_isolation(client: TestClient, db_se
     advisor = _create_staff_with_role(
         db_session,
         tutor_user,
+        vps_private_key,
         "advisor_one",
         "academic_advisor",
         scope_type=AccessScopeType.ASSIGNED.value,
@@ -305,15 +320,18 @@ def test_assigned_advisor_and_filtered_scope_isolation(client: TestClient, db_se
     assert str(s_assigned.id) in overview_ids
     assert str(s_unassigned.id) not in overview_ids
 
-    # Filtered scope by grade="11" switches access cleanly
-    set_staff_access_scope(
+    # Filtered scope by grade="11" switches access cleanly (non-comparable -> VPS approval)
+    sc_req = request_expand_staff_scope_approval(
         db_session, tutor_user, advisor.id, scope_type=AccessScopeType.FILTERED.value, allowed_grades=["11"]
     )
+    approve_request_via_vps(db_session, sc_req.id, vps_private_key)
     assert client.get(f"/tutor/students/{s_unassigned.id}", cookies=cookies).status_code == 200
     assert client.get(f"/tutor/students/{s_assigned.id}", cookies=cookies).status_code == 403
 
 
-def test_custom_role_mixed_permissions_via_api(client: TestClient, db_session: Session, tutor_user: User, student_user: User):
+def test_custom_role_mixed_permissions_via_api(
+    client: TestClient, db_session: Session, tutor_user: User, student_user: User, vps_private_key: str
+):
     owner_cookies, owner_headers, _ = _login_headers_and_cookies(db_session, tutor_user)
 
     role_resp = client.post(
@@ -343,7 +361,10 @@ def test_custom_role_mixed_permissions_via_api(client: TestClient, db_session: S
             "scope_type": "all",
         },
     )
-    assert staff_resp.status_code == 201
+    assert staff_resp.status_code == 202
+    assert staff_resp.json()["approval_required"] is True
+    assert db_session.query(User).filter(User.username == "mixed_viewer").first() is None
+    approve_request_via_vps(db_session, staff_resp.json()["request"]["id"], vps_private_key)
 
     mixed = db_session.query(User).filter(User.username == "mixed_viewer").first()
     assert mixed is not None
@@ -372,19 +393,24 @@ def test_custom_role_mixed_permissions_via_api(client: TestClient, db_session: S
     assert client.get("/tutor/students", cookies=cookies).status_code == 403
 
 
-def test_immediate_permission_revocation_and_suspension(client: TestClient, db_session: Session, tutor_user: User):
-    staff = _create_staff_with_role(db_session, tutor_user, "revocable_fin", "financial_manager")
+def test_immediate_permission_revocation_and_suspension(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
+    staff = _create_staff_with_role(db_session, tutor_user, vps_private_key, "revocable_fin", "financial_manager")
     cookies, headers, sess = _login_headers_and_cookies(db_session, staff)
 
     assert client.get("/tutor/billing", cookies=cookies).status_code == 200
 
-    # Revoke all roles -> active session immediately loses access
+    # Revoke all roles (immediate reduction) -> active session immediately loses access
     assign_staff_roles(db_session, tutor_user, staff.id, role_ids=[])
     assert client.get("/tutor/billing", cookies=cookies).status_code == 403
 
-    # Re-grant, confirm access, then suspend -> active session immediately returns 401 & revoked in DB
+    # Re-grant (requires VPS approval), confirm access, then suspend (immediate) -> 401 & revoked in DB
     roles = _make_role_map(db_session)
-    assign_staff_roles(db_session, tutor_user, staff.id, role_ids=[roles["financial_manager"].id])
+    regrant_req = request_assign_staff_roles_approval(
+        db_session, tutor_user, staff.id, role_ids=[roles["financial_manager"].id]
+    )
+    approve_request_via_vps(db_session, regrant_req.id, vps_private_key)
     assert client.get("/tutor/billing", cookies=cookies).status_code == 200
 
     set_staff_active_status(db_session, tutor_user, staff.id, is_active=False)
@@ -393,10 +419,12 @@ def test_immediate_permission_revocation_and_suspension(client: TestClient, db_s
     assert sess.is_revoked is True
 
 
-def test_privilege_escalation_and_owner_protection(client: TestClient, db_session: Session, tutor_user: User):
+def test_privilege_escalation_and_owner_protection(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
     roles = _make_role_map(db_session)
-    gen_admin = _create_staff_with_role(db_session, tutor_user, "gen_admin", "general_admin")
-    low_staff = _create_staff_with_role(db_session, tutor_user, "low_staff", "support_agent")
+    gen_admin = _create_staff_with_role(db_session, tutor_user, vps_private_key, "gen_admin", "general_admin")
+    low_staff = _create_staff_with_role(db_session, tutor_user, vps_private_key, "low_staff", "support_agent")
 
     admin_cookies, admin_headers, _ = _login_headers_and_cookies(db_session, gen_admin)
 
@@ -490,7 +518,11 @@ def test_privilege_escalation_and_owner_protection(client: TestClient, db_sessio
         headers=owner_headers,
         json={"new_owner_id": str(gen_admin.id), "current_password": "TutorSecretPassword123!"},
     )
-    assert good_transfer.status_code == 200
+    assert good_transfer.status_code == 202
+    assert good_transfer.json()["approval_required"] is True
+    db_session.refresh(tutor_user)
+    assert tutor_user.is_owner is True  # Still Owner until VPS approves!
+    approve_request_via_vps(db_session, good_transfer.json()["request"]["id"], vps_private_key)
     db_session.refresh(tutor_user)
     db_session.refresh(gen_admin)
     assert gen_admin.is_owner is True

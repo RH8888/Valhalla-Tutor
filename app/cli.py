@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 from app.core.database import SessionLocal, ensure_current_engine
 from app.core.db_runtime import (
@@ -17,6 +18,12 @@ from app.services.rbac_service import (
     RbacError,
     designate_owner,
     initialize_rbac_and_ownership,
+)
+from app.services.vps_approval_service import (
+    VpsApprovalError,
+    execute_vps_approval_decision,
+    inspect_approval_request_for_vps,
+    list_approval_requests,
 )
 
 
@@ -79,6 +86,39 @@ def main() -> None:
         action="store_true",
         help="Transfer ownership if another Owner is already designated",
     )
+
+    approval_list_parser = subparsers.add_parser(
+        "approval-list",
+        help="List VPS approval requests for staff administration",
+    )
+    approval_list_parser.add_argument(
+        "--status",
+        default="pending",
+        choices=["pending", "approved", "rejected", "expired", "cancelled", "all"],
+        help="Filter by approval request status",
+    )
+    approval_list_parser.add_argument("--json", action="store_true", help="Output JSON")
+
+    approval_inspect_parser = subparsers.add_parser(
+        "approval-inspect",
+        help="Output display-safe JSON details for a single VPS approval request",
+    )
+    approval_inspect_parser.add_argument("--code", required=True, help="Request code or UUID")
+
+    approval_exec_parser = subparsers.add_parser(
+        "approval-execute",
+        help="Verify host-signed Ed25519 approval and execute or reject the bound request",
+    )
+    approval_exec_parser.add_argument("--code", required=True, help="Request code or UUID")
+    approval_exec_parser.add_argument(
+        "--decision",
+        required=True,
+        choices=["approve", "reject"],
+        help="Signed decision",
+    )
+    approval_exec_parser.add_argument("--signature", required=True, help="128-char Ed25519 hex signature")
+    approval_exec_parser.add_argument("--decided-by", default="ssh:vps", help="Operator identifier")
+    approval_exec_parser.add_argument("--reason", default=None, help="Optional rejection/approval note")
 
     args = parser.parse_args()
     if args.command == "create-tutor":
@@ -196,6 +236,74 @@ def main() -> None:
             )
             print(f"Owner designated successfully: '{owner.username}' (ID: {owner.id}).")
         except RbacError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            db.close()
+    elif args.command == "approval-list":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            data = list_approval_requests(db, status_filter=args.status, per_page=50)
+            if args.json:
+                print(
+                    json.dumps(
+                        [
+                            {
+                                "id": str(item["request"].id),
+                                "request_code": item["request"].request_code,
+                                "operation_type": item["request"].operation_type,
+                                "status": item["request"].status,
+                                "target_label": item["request"].target_label,
+                                "requester": item["requester"].username if item["requester"] else None,
+                                "expires_at": item["expires_at_iso"],
+                            }
+                            for item in data["items"]
+                        ],
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            elif not data["items"]:
+                print(f"No approval requests found (status={args.status}).")
+            else:
+                for item in data["items"]:
+                    r = item["request"]
+                    req_by = item["requester"].username if item["requester"] else "system"
+                    print(
+                        f"{r.request_code} | {r.status.upper():9s} | {r.operation_type:23s} | "
+                        f"target={r.target_label} | by={req_by} | expires={item['expires_at_iso']}"
+                    )
+        finally:
+            db.close()
+    elif args.command == "approval-inspect":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            info = inspect_approval_request_for_vps(db, args.code)
+            print(json.dumps(info, ensure_ascii=False, indent=2))
+        except (RbacError, VpsApprovalError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            db.close()
+    elif args.command == "approval-execute":
+        ensure_current_engine()
+        db = SessionLocal()
+        try:
+            req = execute_vps_approval_decision(
+                db,
+                code_or_id=args.code,
+                decision=args.decision,
+                signature_hex=args.signature,
+                decided_by=args.decided_by,
+                reason=args.reason,
+            )
+            print(
+                f"status={req.status} request_code={req.request_code} "
+                f"operation={req.operation_type} decided_by={req.decided_by}"
+            )
+        except (RbacError, VpsApprovalError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             sys.exit(1)
         finally:

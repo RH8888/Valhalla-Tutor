@@ -416,6 +416,56 @@
         });
     }
 
+    function initCopyButtons() {
+        document.addEventListener("click", (evt) => {
+            const btn = evt.target && evt.target.closest ? evt.target.closest("[data-copy-cmd]") : null;
+            if (!btn) return;
+            const text = btn.getAttribute("data-copy-cmd") || "";
+            if (!text) return;
+            const origLabel = btn.textContent;
+            const copiedLabel = btn.getAttribute("data-copied-label") || "Copied";
+            const done = () => {
+                btn.textContent = copiedLabel;
+                setTimeout(() => {
+                    btn.textContent = origLabel;
+                }, 1800);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(() => {});
+            } else {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand("copy");
+                    done();
+                } catch (_) {}
+                document.body.removeChild(ta);
+            }
+        });
+    }
+
+    function updateCountdowns() {
+        const nowMs = Date.now();
+        document.querySelectorAll("[data-expires-at]").forEach((el) => {
+            const iso = el.getAttribute("data-expires-at");
+            if (!iso) return;
+            const targetMs = Date.parse(iso);
+            if (!Number.isFinite(targetMs)) return;
+            const diffSec = Math.floor((targetMs - nowMs) / 1000);
+            if (diffSec <= 0) {
+                el.textContent = el.getAttribute("data-expired-label") || "Expired";
+                return;
+            }
+            const mins = Math.floor(diffSec / 60);
+            const secs = diffSec % 60;
+            el.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         document.querySelectorAll("[data-permission-matrix]").forEach(initPermissionMatrix);
         document.querySelectorAll("form[data-role-preview-form]").forEach(initRolePreview);
@@ -424,5 +474,11 @@
         initUnsavedGuard();
         initConfirmForms();
         initSlugAutoFill();
+        initCopyButtons();
+        updateCountdowns();
+        if (document.querySelector("[data-expires-at]")) {
+            setInterval(updateCountdowns, 1000);
+        }
+        document.body.addEventListener("htmx:afterSwap", updateCountdowns);
     });
 })();

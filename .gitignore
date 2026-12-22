@@ -26,5 +26,7 @@ uploads/
 !uploads/report_cards/.gitkeep
 postgres_data/
 node_modules/
+.vps-keys/
+*vps-approval-private*
 
 

@@ -26,6 +26,13 @@
             <span>{{ _('Role Builder') }}</span>
         </a>
         {% endif %}
+        {% if has_any_permission('staff.view', 'staff.create', 'staff.edit', 'staff.suspend', 'roles.manage', 'audit.view') %}
+        <a href="/tutor/admin/approvals"
+           class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'approvals' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
+            <span>🔐</span>
+            <span>{{ _('VPS Approvals') }}</span>
+        </a>
+        {% endif %}
         {% if has_permission('audit.view') %}
         <a href="/tutor/admin/audit"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'audit' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">

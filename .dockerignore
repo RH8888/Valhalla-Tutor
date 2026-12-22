@@ -13,6 +13,8 @@
 *.p12
 *credentials*
 *secret*
+.vps-keys/
+*vps-approval-private*
 
 # Database files and backups
 backups/

@@ -41,7 +41,6 @@ from app.services.rbac_service import (
     RbacValidationError,
     assign_staff_roles,
     create_custom_role,
-    create_staff_user,
     delete_custom_role,
     delete_staff_user,
     duplicate_role,
@@ -58,14 +57,35 @@ from app.services.rbac_service import (
     list_staff_activity,
     list_staff_users,
     list_staff_with_metadata,
-    reset_staff_password,
     revoke_staff_sessions,
     set_staff_access_scope,
     set_staff_active_status,
     set_staff_student_assignments,
-    transfer_ownership,
     update_custom_role,
     update_staff_profile,
+)
+from app.services.vps_approval_service import (
+    VpsApprovalError,
+    _as_utc,
+    cancel_approval_request,
+    does_role_assignment_require_approval,
+    does_role_edit_require_approval,
+    does_scope_change_require_approval,
+    does_student_assignment_require_approval,
+    format_ssh_approval_command,
+    get_approval_request_by_id_or_code,
+    is_vps_approval_configured,
+    list_approval_requests,
+    request_assign_staff_roles_approval,
+    request_create_staff_approval,
+    request_expand_staff_scope_approval,
+    request_expand_staff_students_approval,
+    request_promote_student_approval,
+    request_reactivate_staff_approval,
+    request_reset_staff_2fa_approval,
+    request_reset_staff_password_approval,
+    request_transfer_ownership_approval,
+    request_update_role_permissions_approval,
 )
 from app.services.user_service import list_students
 
@@ -121,6 +141,36 @@ _AUDIT_ACTION_LABELS: Dict[str, Dict[str, str]] = {
     "OWNERSHIP_DESIGNATED": {"en": "Owner Designated", "fa": "تعیین مالک"},
     "OWNERSHIP_TRANSFERRED": {"en": "Ownership Transferred", "fa": "انتقال مالکیت"},
     "PRIVILEGE_ESCALATION_BLOCKED": {"en": "Escalation Blocked", "fa": "مسدودسازی افزایش غیرمجاز سطح دسترسی"},
+    "STUDENT_PROMOTED_TO_STAFF": {"en": "Student Promoted to Staff", "fa": "ارتقای دانش‌آموز به مدیر"},
+    "STAFF_2FA_RESET": {"en": "Staff 2FA Reset", "fa": "بازنشانی ورود دومرحله‌ای مدیر"},
+    "VPS_APPROVAL_REQUESTED": {"en": "VPS Approval Requested", "fa": "ثبت درخواست تأیید VPS"},
+    "VPS_APPROVAL_APPROVED": {"en": "VPS Approval Approved", "fa": "تأیید VPS و اجرا"},
+    "VPS_APPROVAL_REJECTED": {"en": "VPS Approval Rejected", "fa": "رد درخواست در VPS"},
+    "VPS_APPROVAL_CANCELLED": {"en": "VPS Approval Cancelled", "fa": "لغو درخواست تأیید"},
+    "VPS_APPROVAL_EXPIRED": {"en": "VPS Approval Expired", "fa": "انقضای درخواست تأیید"},
+    "VPS_APPROVAL_FAILED_VERIFICATION": {"en": "VPS Verification Failed", "fa": "شکست راستی‌آزمایی امضای VPS"},
+}
+
+_APPROVAL_STATUS_LABELS: Dict[str, Dict[str, str]] = {
+    "pending": {"en": "Pending Approval", "fa": "درخواست‌های در انتظار تأیید"},
+    "approved": {"en": "Approved", "fa": "تأیید شده"},
+    "rejected": {"en": "Rejected", "fa": "رد شده"},
+    "expired": {"en": "Expired", "fa": "منقضی شده"},
+    "cancelled": {"en": "Cancelled", "fa": "لغو شده"},
+    "all": {"en": "All", "fa": "همه"},
+}
+
+_APPROVAL_OP_LABELS: Dict[str, Dict[str, str]] = {
+    "create_staff": {"en": "Create Staff Account", "fa": "ایجاد حساب مدیر جدید"},
+    "promote_student": {"en": "Promote Student to Staff", "fa": "ارتقای دانش‌آموز به مدیر"},
+    "reactivate_staff": {"en": "Reactivate Staff Account", "fa": "فعال‌سازی مجدد حساب مدیر"},
+    "assign_staff_roles": {"en": "Increase Staff Roles/Permissions", "fa": "افزایش نقش‌ها یا دسترسی‌های مدیر"},
+    "expand_staff_scope": {"en": "Expand Student Access Scope", "fa": "گسترش محدوده دسترسی به دانش‌آموزان"},
+    "expand_staff_students": {"en": "Assign Additional Students", "fa": "تخصیص دانش‌آموزان جدید به مدیر"},
+    "update_role_permissions": {"en": "Expand Shared Role Access", "fa": "افزایش دسترسی‌های نقش مشترک"},
+    "reset_staff_password": {"en": "Reset Staff Password", "fa": "بازنشانی رمز عبور مدیر"},
+    "reset_staff_2fa": {"en": "Reset Staff 2FA", "fa": "بازنشانی ورود دومرحله‌ای مدیر"},
+    "transfer_ownership": {"en": "Transfer Ownership", "fa": "انتقال مالکیت سیستم"},
 }
 
 
@@ -360,14 +410,14 @@ def post_create_staff_page(
     try:
         if password != confirm_password:
             raise RbacValidationError("Password and confirmation do not match.")
-        staff = create_staff_user(
+        req = request_create_staff_approval(
             db,
             current_user,
             username=username,
             full_name=full_name,
             password=password,
             email=email,
-            timezone=timezone,
+            timezone_name=timezone,
             role_ids=role_ids,
             scope_type=scope_type,
             allowed_grades=allowed_grades if scope_type == AccessScopeType.FILTERED.value else None,
@@ -376,10 +426,10 @@ def post_create_staff_page(
             ip_address=get_client_ip(request),
         )
         return _redirect(
-            f"/tutor/admin/staff/{staff.id}",
-            msg="Administrator account created successfully.",
+            f"/tutor/admin/approvals/{req.id}",
+            msg="VPS approval request created. Complete SSH confirmation to activate this administrator.",
         )
-    except (RbacError, ValueError) as exc:
+    except (RbacError, VpsApprovalError, ValueError) as exc:
         locale = get_locale_from_request(request)
         assignable_roles = _assignable_roles_for_actor(db, current_user)
         actor_scope = get_staff_access_scope(db, current_user)
@@ -527,6 +577,41 @@ def post_update_staff_profile(
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
+@router.post("/staff/promote-student")
+def post_promote_student_ui(
+    request: Request,
+    form_data=Depends(get_form_data),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff.create")),
+):
+    student_id = _parse_uuid_optional(str(form_data.get("student_id") or ""))
+    if student_id is None:
+        return _redirect("/tutor/admin/staff/create", err="Please select a valid student account.")
+    role_ids = _parse_uuid_list([str(x) for x in form_data.getlist("role_ids")])
+    scope_type = str(form_data.get("scope_type") or "assigned").strip().lower()
+    allowed_grades = [str(g).strip() for g in form_data.getlist("allowed_grades") if str(g).strip()]
+    allowed_track_ids = [str(t).strip() for t in form_data.getlist("allowed_track_ids") if str(t).strip()]
+    student_ids = _parse_uuid_list([str(x) for x in form_data.getlist("student_ids")])
+    try:
+        req = request_promote_student_approval(
+            db,
+            current_user,
+            student_id,
+            role_ids=role_ids,
+            scope_type=scope_type,
+            allowed_grades=allowed_grades if scope_type == AccessScopeType.FILTERED.value else None,
+            allowed_track_ids=allowed_track_ids if scope_type == AccessScopeType.FILTERED.value else None,
+            student_ids=student_ids if scope_type == AccessScopeType.ASSIGNED.value else None,
+            ip_address=get_client_ip(request),
+        )
+        return _redirect(
+            f"/tutor/admin/approvals/{req.id}",
+            msg="VPS approval request created for student promotion.",
+        )
+    except (RbacError, VpsApprovalError, ValueError) as exc:
+        return _redirect("/tutor/admin/staff/create", err=str(exc))
+
+
 @router.post("/staff/{staff_id}/roles")
 def post_update_staff_roles_ui(
     request: Request,
@@ -537,6 +622,19 @@ def post_update_staff_roles_ui(
 ):
     role_ids = _parse_uuid_list([str(x) for x in form_data.getlist("role_ids")])
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        new_roles = db.query(Role).filter(Role.id.in_(role_ids)).all() if role_ids else []
+        needs_approval, _ = does_role_assignment_require_approval(db, target, new_roles)
+        if needs_approval:
+            req = request_assign_staff_roles_approval(
+                db, current_user, staff_id, role_ids=role_ids, ip_address=get_client_ip(request)
+            )
+            return _redirect(
+                f"/tutor/admin/approvals/{req.id}",
+                msg="VPS approval required to increase roles or permissions.",
+            )
         assign_staff_roles(
             db,
             current_user,
@@ -545,7 +643,7 @@ def post_update_staff_roles_ui(
             ip_address=get_client_ip(request),
         )
         return _redirect(f"/tutor/admin/staff/{staff_id}", msg="Administrator roles updated.")
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
@@ -560,18 +658,39 @@ def post_update_staff_scope_ui(
     scope_type = str(form_data.get("scope_type") or "none").strip().lower()
     allowed_grades = [str(g).strip() for g in form_data.getlist("allowed_grades") if str(g).strip()]
     allowed_track_ids = [str(t).strip() for t in form_data.getlist("allowed_track_ids") if str(t).strip()]
+    eff_grades = allowed_grades if scope_type == AccessScopeType.FILTERED.value else None
+    eff_tracks = allowed_track_ids if scope_type == AccessScopeType.FILTERED.value else None
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        cur_scope = get_staff_access_scope(db, target)
+        needs_approval, _ = does_scope_change_require_approval(cur_scope, scope_type, eff_grades, eff_tracks)
+        if needs_approval:
+            req = request_expand_staff_scope_approval(
+                db,
+                current_user,
+                staff_id,
+                scope_type=scope_type,
+                allowed_grades=eff_grades,
+                allowed_track_ids=eff_tracks,
+                ip_address=get_client_ip(request),
+            )
+            return _redirect(
+                f"/tutor/admin/approvals/{req.id}",
+                msg="VPS approval required to expand student access scope.",
+            )
         set_staff_access_scope(
             db,
             current_user,
             staff_id,
             scope_type=scope_type,
-            allowed_grades=allowed_grades if scope_type == AccessScopeType.FILTERED.value else None,
-            allowed_track_ids=allowed_track_ids if scope_type == AccessScopeType.FILTERED.value else None,
+            allowed_grades=eff_grades,
+            allowed_track_ids=eff_tracks,
             ip_address=get_client_ip(request),
         )
         return _redirect(f"/tutor/admin/staff/{staff_id}", msg="Student access scope updated.")
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
@@ -586,6 +705,24 @@ def post_update_staff_students_ui(
     student_ids = _parse_uuid_list([str(x) for x in form_data.getlist("student_ids")])
     rel_type = str(form_data.get("relationship_type") or "advisor").strip() or "advisor"
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        cur_ids = get_assigned_student_ids(db, target.id)
+        needs_approval, _ = does_student_assignment_require_approval(cur_ids, student_ids)
+        if needs_approval:
+            req = request_expand_staff_students_approval(
+                db,
+                current_user,
+                staff_id,
+                student_ids=student_ids,
+                relationship_type=rel_type,
+                ip_address=get_client_ip(request),
+            )
+            return _redirect(
+                f"/tutor/admin/approvals/{req.id}",
+                msg="VPS approval required to assign additional students.",
+            )
         set_staff_student_assignments(
             db,
             current_user,
@@ -598,7 +735,7 @@ def post_update_staff_students_ui(
             f"/tutor/admin/staff/{staff_id}",
             msg=f"Assigned students updated ({len(student_ids)} selected).",
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
@@ -614,16 +751,23 @@ def post_toggle_staff_status_ui(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff account not found.")
     new_active = not bool(target.is_active)
     try:
+        if new_active:
+            req = request_reactivate_staff_approval(
+                db, current_user, staff_id, ip_address=get_client_ip(request)
+            )
+            return _redirect(
+                f"/tutor/admin/approvals/{req.id}",
+                msg="VPS approval required to reactivate a suspended staff account.",
+            )
         set_staff_active_status(
             db,
             current_user,
             staff_id,
-            is_active=new_active,
+            is_active=False,
             ip_address=get_client_ip(request),
         )
-        msg = "Account reactivated successfully." if new_active else "Account suspended and all sessions revoked."
-        return _redirect(f"/tutor/admin/staff/{staff_id}", msg=msg)
-    except RbacError as exc:
+        return _redirect(f"/tutor/admin/staff/{staff_id}", msg="Account suspended and all sessions revoked.")
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
@@ -637,7 +781,7 @@ def post_reset_staff_password_ui(
     current_user: User = Depends(require_permission("staff.edit")),
 ):
     try:
-        revoked = reset_staff_password(
+        req = request_reset_staff_password_approval(
             db,
             current_user,
             staff_id,
@@ -646,10 +790,29 @@ def post_reset_staff_password_ui(
             ip_address=get_client_ip(request),
         )
         return _redirect(
-            f"/tutor/admin/staff/{staff_id}",
-            msg=f"Password reset successfully. Revoked {revoked} active session(s).",
+            f"/tutor/admin/approvals/{req.id}",
+            msg="VPS approval request created for staff password reset.",
         )
-    except (RbacError, ValueError) as exc:
+    except (RbacError, VpsApprovalError, ValueError) as exc:
+        return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
+
+
+@router.post("/staff/{staff_id}/2fa/reset")
+def post_reset_staff_2fa_ui(
+    request: Request,
+    staff_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff.edit")),
+):
+    try:
+        req = request_reset_staff_2fa_approval(
+            db, current_user, staff_id, ip_address=get_client_ip(request)
+        )
+        return _redirect(
+            f"/tutor/admin/approvals/{req.id}",
+            msg="VPS approval request created for staff 2FA reset.",
+        )
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/staff/{staff_id}", err=str(exc))
 
 
@@ -724,19 +887,18 @@ def post_transfer_ownership_ui(
     if target_uuid is None:
         return _redirect("/tutor/admin/staff", err="Please select a valid active administrator.")
     try:
-        new_owner = transfer_ownership(
+        req = request_transfer_ownership_approval(
             db,
             current_user,
             target_uuid,
             current_password=current_password,
-            require_password=True,
             ip_address=get_client_ip(request),
         )
         return _redirect(
-            "/tutor/admin/staff",
-            msg=f"Ownership transferred to '{new_owner.username}'. You are now a General Administrator.",
+            f"/tutor/admin/approvals/{req.id}",
+            msg="VPS approval request created for ownership transfer.",
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect("/tutor/admin/staff", err=str(exc))
 
 
@@ -948,6 +1110,27 @@ def post_edit_role_ui(
     default_scope_type = str(form_data.get("default_scope_type") or "none").strip().lower()
     permission_keys = [str(k).strip() for k in form_data.getlist("permissions") if str(k).strip()]
     try:
+        role_obj = get_role_by_id(db, role_id)
+        if role_obj is None:
+            raise RbacNotFoundError("Role not found.")
+        needs_approval, _ = does_role_edit_require_approval(
+            db, role_obj, permission_keys, default_scope_type
+        )
+        if needs_approval:
+            req = request_update_role_permissions_approval(
+                db,
+                current_user,
+                role_id,
+                name=name,
+                description=description,
+                permission_keys=permission_keys,
+                default_scope_type=default_scope_type,
+                ip_address=get_client_ip(request),
+            )
+            return _redirect(
+                f"/tutor/admin/approvals/{req.id}",
+                msg="VPS approval required to expand permissions on a role currently in use.",
+            )
         update_custom_role(
             db,
             current_user,
@@ -959,7 +1142,7 @@ def post_edit_role_ui(
             ip_address=get_client_ip(request),
         )
         return _redirect(f"/tutor/admin/roles/{role_id}", msg="Role updated successfully.")
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         return _redirect(f"/tutor/admin/roles/{role_id}", err=str(exc))
 
 
@@ -1000,6 +1183,134 @@ def post_delete_role_ui(
         return _redirect("/tutor/admin/roles", msg="Custom role deleted successfully.")
     except RbacError as exc:
         return _redirect(f"/tutor/admin/roles/{role_id}", err=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# 2b. Independent VPS Approval Center (/tutor/admin/approvals)
+# ---------------------------------------------------------------------------
+
+@router.get("/approvals", response_class=HTMLResponse)
+def get_approvals_list_page(
+    request: Request,
+    status_filter: str = "pending",
+    page: int = 1,
+    per_page: int = 20,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage", "audit.view")
+    ),
+    current_session: UserSession = Depends(get_current_session),
+):
+    data = list_approval_requests(db, status_filter=status_filter, page=page, per_page=per_page)
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/admin/approvals_list.html",
+        context={
+            **data,
+            "approval_status_labels": _APPROVAL_STATUS_LABELS,
+            "approval_op_labels": _APPROVAL_OP_LABELS,
+            "scope_labels": _SCOPE_LABELS,
+            "vps_key_configured": is_vps_approval_configured(),
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.get("/approvals/{request_id}", response_class=HTMLResponse)
+def get_approval_detail_page(
+    request: Request,
+    request_id: str,
+    msg: Optional[str] = None,
+    err: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage", "audit.view")
+    ),
+    current_session: UserSession = Depends(get_current_session),
+):
+    from app.services.vps_approval_service import expire_stale_approval_requests
+
+    expire_stale_approval_requests(db, commit=True)
+    req = get_approval_request_by_id_or_code(db, request_id)
+    if req is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found.")
+    requester = db.query(User).filter(User.id == req.requester_id).first() if req.requester_id else None
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/admin/approval_detail.html",
+        context={
+            "approval": req,
+            "summary": req.summary_json or {},
+            "requester": requester,
+            "ssh_command": format_ssh_approval_command(req.request_code),
+            "expires_at_iso": _as_utc(req.expires_at).isoformat(),
+            "approval_status_labels": _APPROVAL_STATUS_LABELS,
+            "approval_op_labels": _APPROVAL_OP_LABELS,
+            "scope_labels": _SCOPE_LABELS,
+            "perm_registry": PERMISSION_REGISTRY,
+            "msg": msg,
+            "err": err,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.get("/approvals/{request_id}/status", response_class=HTMLResponse)
+def get_approval_status_partial(
+    request: Request,
+    request_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage", "audit.view")
+    ),
+    current_session: UserSession = Depends(get_current_session),
+):
+    from app.services.vps_approval_service import expire_stale_approval_requests
+
+    expire_stale_approval_requests(db, commit=True)
+    req = get_approval_request_by_id_or_code(db, request_id)
+    if req is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found.")
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/approval_status_banner.html",
+        context={
+            "approval": req,
+            "expires_at_iso": _as_utc(req.expires_at).isoformat(),
+            "approval_status_labels": _APPROVAL_STATUS_LABELS,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/approvals/{request_id}/cancel")
+def post_cancel_approval_ui(
+    request: Request,
+    request_id: uuid.UUID,
+    reason: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage")
+    ),
+):
+    try:
+        cancel_approval_request(
+            db,
+            current_user,
+            request_id,
+            reason=reason,
+            ip_address=get_client_ip(request),
+        )
+        return _redirect(f"/tutor/admin/approvals/{request_id}", msg="Approval request cancelled.")
+    except (RbacError, VpsApprovalError) as exc:
+        return _redirect(f"/tutor/admin/approvals/{request_id}", err=str(exc))
 
 
 # ---------------------------------------------------------------------------

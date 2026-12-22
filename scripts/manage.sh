@@ -1090,6 +1090,9 @@ Commands:
   detach-local-db                     Stop/remove idle local 'db' container and disable COMPOSE_PROFILES=local-db after migrating to external DB
   start-local-db                      Enable COMPOSE_PROFILES=local-db and start the local PostgreSQL container (valhalla_db)
   rollback-local                      Start local 'db', dump external DB, restore into local 'db', and switch back to local DB
+  init-vps-approval [--write-env]     Generate host-only Ed25519 keypair for independent VPS staff approval
+  vps-approvals [--status STATUS]     List pending (or filtered) VPS staff approval requests
+  vps-approve <REQUEST_CODE>          Review, explicitly confirm, sign on host, and execute/reject a VPS approval request
   logs                                Stream recent logs from the active web slot
   help                                Show this help message
 EOF
@@ -1131,6 +1134,15 @@ main() {
             ;;
         rollback-local)
             cmd_rollback_local "$@"
+            ;;
+        init-vps-approval)
+            python3 "$SCRIPT_DIR/vps_approve.py" --compose-file "$COMPOSE_FILE" init-key "$@"
+            ;;
+        vps-approvals)
+            python3 "$SCRIPT_DIR/vps_approve.py" --compose-file "$COMPOSE_FILE" list "$@"
+            ;;
+        vps-approve)
+            python3 "$SCRIPT_DIR/vps_approve.py" --compose-file "$COMPOSE_FILE" review "$@"
             ;;
         logs)
             cmd_logs "$@"

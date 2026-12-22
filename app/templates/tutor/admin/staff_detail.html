@@ -99,7 +99,18 @@
                 <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">
                     {{ _('Reset Password & Revoke Sessions') }}
                 </button>
+                <p class="text-[11px] text-amber-700">🔐 {{ _('Requires independent VPS SSH approval.') }}</p>
             </form>
+            {% if target.totp_enabled or target.totp_pending_secret_encrypted %}
+            <form method="POST" action="/tutor/admin/staff/{{ target.id }}/2fa/reset"
+                  data-confirm-message="{{ _('Request independent VPS approval to reset 2FA and revoke all sessions for this administrator?') }}"
+                  class="pb-3 border-b border-slate-100">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit" class="px-3.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold cursor-pointer">
+                    🔑 {{ _('Reset Staff 2FA (VPS Approval)') }}
+                </button>
+            </form>
+            {% endif %}
             {% endif %}
 
             <div class="flex flex-wrap gap-2">

@@ -1,0 +1,38 @@
+{# HTMX-polled status banner for VPS approval detail page #}
+{% set r = approval %}
+{% set st_lbl = approval_status_labels.get(r.status, {}).get('fa' if is_rtl() else 'en', r.status) %}
+<div id="vps-approval-status-banner"
+     {% if r.status == 'pending' %}
+     hx-get="/tutor/admin/approvals/{{ r.id }}/status"
+     hx-trigger="every 5s"
+     hx-swap="outerHTML"
+     {% endif %}
+     class="rounded-2xl border p-4 sm:p-5 space-y-2 {% if r.status == 'pending' %}bg-amber-50 border-amber-300 text-amber-900{% elif r.status == 'approved' %}bg-emerald-50 border-emerald-300 text-emerald-900{% elif r.status == 'rejected' %}bg-rose-50 border-rose-300 text-rose-900{% elif r.status == 'expired' %}bg-slate-100 border-slate-300 text-slate-800{% else %}bg-slate-50 border-slate-300 text-slate-700{% endif %}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 font-black text-sm sm:text-base">
+            <span>{% if r.status == 'pending' %}⏳{% elif r.status == 'approved' %}✅{% elif r.status == 'rejected' %}❌{% elif r.status == 'expired' %}⌛{% else %}🚫{% endif %}</span>
+            <span>{{ st_lbl }}</span>
+        </div>
+        {% if r.status == 'pending' %}
+        <span class="text-xs font-bold font-mono tnum" data-expires-at="{{ expires_at_iso }}" data-expired-label="{{ _('منقضی شده' if is_rtl() else 'Expired') }}">—</span>
+        {% elif r.decided_at %}
+        <span class="text-xs font-semibold">{{ r.decided_at | local_dt(current_user.timezone) }}</span>
+        {% endif %}
+    </div>
+    <p class="text-xs leading-relaxed">
+        {% if r.status == 'pending' %}
+            {{ _('Waiting for independent Ed25519 SSH confirmation on the VPS host. No access has been granted yet. This status updates automatically.') }}
+        {% elif r.status == 'approved' %}
+            {{ _('Approved and executed on the VPS host.') }}
+            {% if r.decided_by %}<span class="font-mono bidi-ltr ms-1" dir="ltr">({{ r.decided_by }})</span>{% endif %}
+        {% elif r.status == 'rejected' %}
+            {{ _('Rejected on the VPS host. No changes were applied.') }}
+            {% if r.decision_reason %}&mdash; {{ r.decision_reason }}{% endif %}
+        {% elif r.status == 'expired' %}
+            {{ _('This approval request expired before confirmation. Submit a fresh request if still needed.') }}
+        {% else %}
+            {{ _('This approval request was cancelled. No changes were applied.') }}
+            {% if r.decision_reason %}&mdash; {{ r.decision_reason }}{% endif %}
+        {% endif %}
+    </p>
+</div>

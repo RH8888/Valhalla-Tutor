@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ _('VPS Approvals') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% with active_tab='approvals' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900">{{ _('Independent VPS Approvals') }}</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('All new staff accounts and privilege increases require cryptographic SSH confirmation on the VPS host.') }}</p>
+        </div>
+        {% if not vps_key_configured %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold">
+            ⚠️ {{ _('VPS public key not configured') }}
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+            🔒 {{ _('Ed25519 VPS verification active') }}
+        </span>
+        {% endif %}
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ _(msg) }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    <!-- Status Filter Tabs (required Persian labels) -->
+    <div class="flex flex-wrap gap-2">
+        {% for st_key, st_icon in [('pending', '⏳'), ('approved', '✅'), ('rejected', '❌'), ('expired', '⌛'), ('cancelled', '🚫'), ('all', '📋')] %}
+        <a href="/tutor/admin/approvals?status_filter={{ st_key }}"
+           class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition {% if status_filter == st_key %}border-indigo-600 bg-indigo-600 text-white shadow-xs{% else %}border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700{% endif %}">
+            <span>{{ st_icon }}</span>
+            <span>{{ approval_status_labels[st_key]['fa' if is_rtl() else 'en'] }}</span>
+            <span class="px-1.5 py-0.5 rounded-full text-[10px] tnum {% if status_filter == st_key %}bg-white/20 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">
+                {{ counts.get(st_key, 0) | fa_digits }}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- Requests List -->
+    <div class="space-y-3">
+        {% for item in items %}
+        {% set r = item.request %}
+        {% set op_lbl = approval_op_labels.get(r.operation_type, {}).get('fa' if is_rtl() else 'en', r.operation_type) %}
+        {% set st_lbl = approval_status_labels.get(r.status, {}).get('fa' if is_rtl() else 'en', r.status) %}
+        <div class="bg-white rounded-2xl border {% if r.status == 'pending' %}border-amber-300{% elif r.status == 'approved' %}border-emerald-200{% elif r.status == 'rejected' %}border-rose-200{% else %}border-slate-200{% endif %} p-4 sm:p-5 shadow-2xs space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="space-y-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="/tutor/admin/approvals/{{ r.id }}" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 hover:text-indigo-600 bidi-ltr" dir="ltr">{{ r.request_code }}</a>
+                        <span class="text-sm font-bold text-slate-900">{{ op_lbl }}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if r.status == 'pending' %}bg-amber-100 text-amber-800{% elif r.status == 'approved' %}bg-emerald-100 text-emerald-800{% elif r.status == 'rejected' %}bg-rose-100 text-rose-800{% elif r.status == 'expired' %}bg-slate-200 text-slate-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                            {{ st_lbl }}
+                        </span>
+                    </div>
+                    <div class="text-xs text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
+                        <span><strong>{{ _('Target') }}:</strong> {{ r.target_label }}</span>
+                        <span><strong>{{ _('Requester') }}:</strong> {% if item.requester %}{{ item.requester.full_name }} (<span dir="ltr">@{{ item.requester.username }}</span>){% else %}—{% endif %}</span>
+                        <span><strong>{{ _('Created') }}:</strong> {{ r.created_at | local_dt(current_user.timezone) }}</span>
+                        {% if r.status == 'pending' %}
+                        <span class="text-amber-700 font-semibold">
+                            ⏳ {{ _('Expires in') }}: <span class="font-mono tnum" data-expires-at="{{ item.expires_at_iso }}" data-expired-label="{{ _('منقضی شده' if is_rtl() else 'Expired') }}">—</span>
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a href="/tutor/admin/approvals/{{ r.id }}"
+                       class="px-3.5 py-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">
+                        {{ _('Inspect') }}
+                    </a>
+                    {% if r.status == 'pending' and (is_owner_user() or r.requester_id == current_user.id) %}
+                    <form method="POST" action="/tutor/admin/approvals/{{ r.id }}/cancel"
+                          data-confirm-message="{{ _('Cancel this pending VPS approval request?') }}">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit" class="px-3 py-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer">
+                            {{ _('Cancel Request') }}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if r.status == 'pending' %}
+            <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-900 text-slate-100 text-xs">
+                <code class="flex-1 min-w-0 overflow-x-auto font-mono bidi-ltr text-start" dir="ltr">{{ item.ssh_command }}</code>
+                <button type="button" data-copy-cmd="{{ item.ssh_command }}" data-copied-label="{{ _('Copied') }}"
+                        class="px-2.5 py-1 rounded-md bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-bold shrink-0 cursor-pointer">
+                    {{ _('Copy Command') }}
+                </button>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
+            {{ _('No VPS approval requests found in this category.') }}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if total_pages > 1 %}
+    <div class="flex items-center justify-between text-xs text-slate-600">
+        <span>{{ _('Page') }} {{ page | fa_digits }} / {{ total_pages | fa_digits }} ({{ total | fa_digits }})</span>
+        <div class="flex items-center gap-2">
+            {% if page > 1 %}
+            <a href="/tutor/admin/approvals?status_filter={{ status_filter }}&page={{ page - 1 }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Previous') }}</a>
+            {% endif %}
+            {% if page < total_pages %}
+            <a href="/tutor/admin/approvals?status_filter={{ status_filter }}&page={{ page + 1 }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Next') }}</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

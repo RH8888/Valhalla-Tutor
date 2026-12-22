@@ -21,10 +21,13 @@ from app.core.rate_limit import get_client_ip
 from app.models.rbac import Role
 from app.models.user import User
 from app.schemas.rbac import (
+    ApprovalCancelRequest,
     OwnershipTransferRequest,
+    PromoteStudentRequest,
     RoleCreateRequest,
     RoleUpdateRequest,
     StaffCreateRequest,
+    StaffPasswordResetRequest,
     StaffRolesUpdateRequest,
     StaffScopeUpdateRequest,
     StaffStudentAssignmentsRequest,
@@ -36,11 +39,11 @@ from app.services.rbac_service import (
     RbacValidationError,
     assign_staff_roles,
     create_custom_role,
-    create_staff_user,
     delete_custom_role,
     delete_staff_user,
     get_assigned_student_ids,
     get_effective_permissions,
+    get_role_by_id,
     get_staff_access_scope,
     get_staff_user_by_id,
     get_user_roles,
@@ -50,8 +53,30 @@ from app.services.rbac_service import (
     set_staff_access_scope,
     set_staff_active_status,
     set_staff_student_assignments,
-    transfer_ownership,
     update_custom_role,
+)
+from app.services.vps_approval_service import (
+    VpsApprovalError,
+    VpsApprovalKeyNotConfiguredError,
+    VpsApprovalRequiredError,
+    cancel_approval_request,
+    does_role_assignment_require_approval,
+    does_role_edit_require_approval,
+    does_scope_change_require_approval,
+    does_student_assignment_require_approval,
+    format_ssh_approval_command,
+    get_approval_request_by_id_or_code,
+    list_approval_requests,
+    request_assign_staff_roles_approval,
+    request_create_staff_approval,
+    request_expand_staff_scope_approval,
+    request_expand_staff_students_approval,
+    request_promote_student_approval,
+    request_reactivate_staff_approval,
+    request_reset_staff_2fa_approval,
+    request_reset_staff_password_approval,
+    request_transfer_ownership_approval,
+    request_update_role_permissions_approval,
 )
 
 router = APIRouter(
@@ -61,14 +86,39 @@ router = APIRouter(
 )
 
 
-def _raise_http_for_rbac_error(exc: RbacError) -> None:
-    if isinstance(exc, RbacPermissionError):
+def _raise_http_for_rbac_error(exc: Exception) -> None:
+    if isinstance(exc, (RbacPermissionError, VpsApprovalRequiredError)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    if isinstance(exc, VpsApprovalKeyNotConfiguredError):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     if isinstance(exc, RbacNotFoundError):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    if isinstance(exc, RbacValidationError):
+    if isinstance(exc, (RbacValidationError, VpsApprovalError)):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+def _serialize_approval(req) -> Dict[str, Any]:
+    return {
+        "id": str(req.id),
+        "request_code": req.request_code,
+        "operation_type": req.operation_type,
+        "status": req.status,
+        "requester_id": str(req.requester_id) if req.requester_id else None,
+        "target_user_id": str(req.target_user_id) if req.target_user_id else None,
+        "target_role_id": str(req.target_role_id) if req.target_role_id else None,
+        "target_label": req.target_label,
+        "summary": req.summary_json or {},
+        "payload_sha256": req.payload_sha256,
+        "ssh_command": format_ssh_approval_command(req.request_code),
+        "expires_at": req.expires_at.isoformat() if req.expires_at else None,
+        "decided_at": req.decided_at.isoformat() if req.decided_at else None,
+        "executed_at": req.executed_at.isoformat() if req.executed_at else None,
+        "decided_by": req.decided_by,
+        "decision_reason": req.decision_reason,
+        "result_user_id": str(req.result_user_id) if req.result_user_id else None,
+        "created_at": req.created_at.isoformat() if req.created_at else None,
+    }
 
 
 def _serialize_role(role: Role) -> Dict[str, Any]:
@@ -186,7 +236,29 @@ def api_update_role(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("roles.manage")),
 ):
+    from fastapi.responses import JSONResponse
     try:
+        role_obj = get_role_by_id(db, role_id)
+        if role_obj is None:
+            raise RbacNotFoundError("Role not found.")
+        needs_approval, _ = does_role_edit_require_approval(
+            db, role_obj, payload.permission_keys, payload.default_scope_type
+        )
+        if needs_approval:
+            req = request_update_role_permissions_approval(
+                db,
+                current_user,
+                role_id,
+                name=payload.name,
+                description=payload.description,
+                permission_keys=payload.permission_keys,
+                default_scope_type=payload.default_scope_type,
+                ip_address=get_client_ip(request),
+            )
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content={"approval_required": True, "request": _serialize_approval(req)},
+            )
         role = update_custom_role(
             db,
             current_user,
@@ -197,7 +269,7 @@ def api_update_role(
             default_scope_type=payload.default_scope_type,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
     return _serialize_role(role)
 
@@ -224,7 +296,7 @@ def api_list_staff(
     return [_serialize_staff(db, u) for u in list_staff_users(db)]
 
 
-@router.post("/staff", status_code=status.HTTP_201_CREATED)
+@router.post("/staff", status_code=status.HTTP_202_ACCEPTED)
 def api_create_staff(
     payload: StaffCreateRequest,
     request: Request,
@@ -232,14 +304,14 @@ def api_create_staff(
     current_user: User = Depends(require_permission("staff.create")),
 ):
     try:
-        staff = create_staff_user(
+        req = request_create_staff_approval(
             db,
             current_user,
             username=payload.username,
             full_name=payload.full_name,
             password=payload.password,
             email=payload.email,
-            timezone=payload.timezone,
+            timezone_name=payload.timezone,
             role_ids=payload.role_ids,
             scope_type=payload.scope_type,
             allowed_grades=payload.allowed_grades,
@@ -247,11 +319,11 @@ def api_create_staff(
             student_ids=payload.student_ids,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    return _serialize_staff(db, staff, include_assignments=True)
+    return {"approval_required": True, "request": _serialize_approval(req)}
 
 
 @router.get("/staff/{staff_id}")
@@ -274,7 +346,21 @@ def api_update_staff_roles(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("staff.edit")),
 ):
+    from fastapi.responses import JSONResponse
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        new_roles = db.query(Role).filter(Role.id.in_(payload.role_ids)).all() if payload.role_ids else []
+        needs_approval, _ = does_role_assignment_require_approval(db, target, new_roles)
+        if needs_approval:
+            req = request_assign_staff_roles_approval(
+                db, current_user, staff_id, role_ids=payload.role_ids, ip_address=get_client_ip(request)
+            )
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content={"approval_required": True, "request": _serialize_approval(req)},
+            )
         staff = assign_staff_roles(
             db,
             current_user,
@@ -282,7 +368,7 @@ def api_update_staff_roles(
             role_ids=payload.role_ids,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
     return _serialize_staff(db, staff, include_assignments=True)
 
@@ -295,7 +381,29 @@ def api_update_staff_scope(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("staff.edit")),
 ):
+    from fastapi.responses import JSONResponse
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        cur_scope = get_staff_access_scope(db, target)
+        needs_approval, _ = does_scope_change_require_approval(
+            cur_scope, payload.scope_type, payload.allowed_grades, payload.allowed_track_ids
+        )
+        if needs_approval:
+            req = request_expand_staff_scope_approval(
+                db,
+                current_user,
+                staff_id,
+                scope_type=payload.scope_type,
+                allowed_grades=payload.allowed_grades,
+                allowed_track_ids=payload.allowed_track_ids,
+                ip_address=get_client_ip(request),
+            )
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content={"approval_required": True, "request": _serialize_approval(req)},
+            )
         set_staff_access_scope(
             db,
             current_user,
@@ -305,7 +413,7 @@ def api_update_staff_scope(
             allowed_track_ids=payload.allowed_track_ids,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
     staff = get_staff_user_by_id(db, staff_id)
     assert staff is not None
@@ -320,7 +428,26 @@ def api_update_staff_students(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_permission("students.assign_staff", "staff.edit")),
 ):
+    from fastapi.responses import JSONResponse
     try:
+        target = get_staff_user_by_id(db, staff_id)
+        if target is None:
+            raise RbacNotFoundError("Staff account not found.")
+        cur_ids = get_assigned_student_ids(db, target.id)
+        needs_approval, _ = does_student_assignment_require_approval(cur_ids, payload.student_ids)
+        if needs_approval:
+            req = request_expand_staff_students_approval(
+                db,
+                current_user,
+                staff_id,
+                student_ids=payload.student_ids,
+                relationship_type=payload.relationship_type,
+                ip_address=get_client_ip(request),
+            )
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content={"approval_required": True, "request": _serialize_approval(req)},
+            )
         set_staff_student_assignments(
             db,
             current_user,
@@ -329,7 +456,7 @@ def api_update_staff_students(
             relationship_type=payload.relationship_type,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
     staff = get_staff_user_by_id(db, staff_id)
     assert staff is not None
@@ -356,7 +483,7 @@ def api_suspend_staff(
     return _serialize_staff(db, staff)
 
 
-@router.post("/staff/{staff_id}/activate")
+@router.post("/staff/{staff_id}/activate", status_code=status.HTTP_202_ACCEPTED)
 def api_activate_staff(
     staff_id: uuid.UUID,
     request: Request,
@@ -364,16 +491,75 @@ def api_activate_staff(
     current_user: User = Depends(require_permission("staff.suspend")),
 ):
     try:
-        staff = set_staff_active_status(
+        req = request_reactivate_staff_approval(
+            db, current_user, staff_id, ip_address=get_client_ip(request)
+        )
+    except (RbacError, VpsApprovalError) as exc:
+        _raise_http_for_rbac_error(exc)
+    return {"approval_required": True, "request": _serialize_approval(req)}
+
+
+@router.post("/staff/{staff_id}/reset-password", status_code=status.HTTP_202_ACCEPTED)
+def api_reset_staff_password(
+    staff_id: uuid.UUID,
+    payload: StaffPasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff.edit")),
+):
+    try:
+        req = request_reset_staff_password_approval(
             db,
             current_user,
             staff_id,
-            is_active=True,
+            new_password=payload.new_password,
+            confirm_password=payload.confirm_password,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError, ValueError) as exc:
         _raise_http_for_rbac_error(exc)
-    return _serialize_staff(db, staff)
+    return {"approval_required": True, "request": _serialize_approval(req)}
+
+
+@router.post("/staff/{staff_id}/reset-2fa", status_code=status.HTTP_202_ACCEPTED)
+def api_reset_staff_2fa(
+    staff_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff.edit")),
+):
+    try:
+        req = request_reset_staff_2fa_approval(
+            db, current_user, staff_id, ip_address=get_client_ip(request)
+        )
+    except (RbacError, VpsApprovalError) as exc:
+        _raise_http_for_rbac_error(exc)
+    return {"approval_required": True, "request": _serialize_approval(req)}
+
+
+@router.post("/students/{student_id}/promote-staff", status_code=status.HTTP_202_ACCEPTED)
+def api_promote_student_to_staff(
+    student_id: uuid.UUID,
+    payload: PromoteStudentRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff.create")),
+):
+    try:
+        req = request_promote_student_approval(
+            db,
+            current_user,
+            student_id,
+            role_ids=payload.role_ids,
+            scope_type=payload.scope_type,
+            allowed_grades=payload.allowed_grades,
+            allowed_track_ids=payload.allowed_track_ids,
+            student_ids=payload.student_ids,
+            ip_address=get_client_ip(request),
+        )
+    except (RbacError, VpsApprovalError) as exc:
+        _raise_http_for_rbac_error(exc)
+    return {"approval_required": True, "request": _serialize_approval(req)}
 
 
 @router.delete("/staff/{staff_id}")
@@ -390,7 +576,7 @@ def api_delete_staff(
     return {"deleted": True, "id": str(staff_id)}
 
 
-@router.post("/ownership/transfer")
+@router.post("/ownership/transfer", status_code=status.HTTP_202_ACCEPTED)
 def api_transfer_ownership(
     payload: OwnershipTransferRequest,
     request: Request,
@@ -399,21 +585,69 @@ def api_transfer_ownership(
     _perm: User = Depends(require_permission("system.ownership")),
 ):
     try:
-        new_owner = transfer_ownership(
+        req = request_transfer_ownership_approval(
             db,
             current_user,
             payload.new_owner_id,
             current_password=payload.current_password,
-            require_password=True,
             ip_address=get_client_ip(request),
         )
-    except RbacError as exc:
+    except (RbacError, VpsApprovalError) as exc:
         _raise_http_for_rbac_error(exc)
+    return {"approval_required": True, "request": _serialize_approval(req)}
+
+
+@router.get("/approvals")
+def api_list_vps_approvals(
+    status_filter: str = Query("pending"),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=5, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage", "audit.view")
+    ),
+):
+    data = list_approval_requests(db, status_filter=status_filter, page=page, per_page=per_page)
     return {
-        "transferred": True,
-        "new_owner_id": str(new_owner.id),
-        "new_owner_username": new_owner.username,
+        "items": [_serialize_approval(it["request"]) for it in data["items"]],
+        "counts": data["counts"],
+        "total": data["total"],
+        "page": data["page"],
+        "total_pages": data["total_pages"],
     }
+
+
+@router.get("/approvals/{request_id}")
+def api_get_vps_approval_detail(
+    request_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage", "audit.view")
+    ),
+):
+    req = get_approval_request_by_id_or_code(db, request_id)
+    if req is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found.")
+    return _serialize_approval(req)
+
+
+@router.post("/approvals/{request_id}/cancel")
+def api_cancel_vps_approval(
+    request_id: uuid.UUID,
+    payload: ApprovalCancelRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_any_permission("staff.view", "staff.create", "staff.edit", "staff.suspend", "roles.manage")
+    ),
+):
+    try:
+        req = cancel_approval_request(
+            db, current_user, request_id, reason=payload.reason, ip_address=get_client_ip(request)
+        )
+    except (RbacError, VpsApprovalError) as exc:
+        _raise_http_for_rbac_error(exc)
+    return _serialize_approval(req)
 
 
 @router.get("/audit-logs")

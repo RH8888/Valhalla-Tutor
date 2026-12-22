@@ -53,3 +53,21 @@ class StaffStudentAssignmentsRequest(BaseModel):
 class OwnershipTransferRequest(BaseModel):
     new_owner_id: uuid.UUID
     current_password: str = Field(..., min_length=1)
+
+
+class StaffPasswordResetRequest(BaseModel):
+    new_password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: Optional[str] = None
+
+
+class PromoteStudentRequest(BaseModel):
+    student_id: uuid.UUID
+    role_ids: List[uuid.UUID] = Field(default_factory=list)
+    scope_type: Optional[str] = None
+    allowed_grades: Optional[List[str]] = None
+    allowed_track_ids: Optional[List[str]] = None
+    student_ids: Optional[List[uuid.UUID]] = None
+
+
+class ApprovalCancelRequest(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=500)

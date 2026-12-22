@@ -20,6 +20,7 @@ from app.core.permissions import (
 from app.core.security import hash_password, verify_password
 from app.models.rbac import (
     AccessScopeType,
+    ApprovalOperationType,
     Permission,
     RbacAuditLog,
     Role,
@@ -914,8 +915,18 @@ def update_custom_role(
     permission_keys: Optional[Iterable[str]] = None,
     default_scope_type: Optional[str] = None,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> Role:
-    """Update a custom role's metadata or permission set (built-in roles are immutable)."""
+    """Update a custom role's metadata or permission set (built-in roles are immutable).
+
+    Expanding permissions or default scope on a role assigned to staff requires VPS approval.
+    """
+    from app.services.vps_approval_service import (
+        does_role_edit_require_approval,
+        require_verified_vps_approval,
+    )
+
     role = get_role_by_id(db, role_id)
     if role is None:
         raise RbacNotFoundError("Role not found.")
@@ -924,6 +935,17 @@ def update_custom_role(
 
     existing_keys = {rp.permission_key for rp in role.role_permissions}
     _assert_can_grant_permissions(db, actor, existing_keys, target_role_id=role.id, ip_address=ip_address)
+
+    clean_perms: Optional[List[str]] = None
+    if permission_keys is not None:
+        clean_perms = _assert_can_grant_permissions(
+            db, actor, permission_keys, target_role_id=role.id, ip_address=ip_address
+        )
+    clean_scope = _validate_scope_type(default_scope_type) if default_scope_type is not None else None
+
+    needs_approval, _ = does_role_edit_require_approval(db, role, clean_perms, clean_scope)
+    if needs_approval:
+        require_verified_vps_approval(_vps_approval, ApprovalOperationType.UPDATE_ROLE_PERMISSIONS.value)
 
     changed: Dict[str, Any] = {}
     if name is not None:
@@ -944,15 +966,12 @@ def update_custom_role(
         role.description = description.strip()[:500]
         changed["description"] = role.description
 
-    if default_scope_type is not None:
-        role.default_scope_type = _validate_scope_type(default_scope_type)
+    if clean_scope is not None:
+        role.default_scope_type = clean_scope
         changed["default_scope_type"] = role.default_scope_type
 
-    if permission_keys is not None:
-        new_keys = _assert_can_grant_permissions(
-            db, actor, permission_keys, target_role_id=role.id, ip_address=ip_address
-        )
-        new_set = set(new_keys)
+    if clean_perms is not None:
+        new_set = set(clean_perms)
         for rp in list(role.role_permissions):
             if rp.permission_key not in new_set:
                 db.delete(rp)
@@ -979,7 +998,10 @@ def update_custom_role(
         details={"slug": role.slug, **changed},
         ip_address=ip_address,
     )
-    db.commit()
+    if _commit:
+        db.commit()
+    else:
+        db.flush()
     return get_role_by_id(db, role.id) or role
 
 
@@ -1183,6 +1205,28 @@ def _pick_default_scope_for_roles(roles: Sequence[Role]) -> str:
     return max((r.default_scope_type for r in roles), key=lambda s: rank.get(s, 0))
 
 
+def _validate_student_ids_for_actor(
+    db: Session,
+    actor: User,
+    student_ids: Optional[Iterable[uuid.UUID]],
+) -> List[uuid.UUID]:
+    if not student_ids:
+        return []
+    unique_sids = list(dict.fromkeys(student_ids))
+    found_students = (
+        db.query(User.id)
+        .filter(User.id.in_(unique_sids), User.role == UserRole.STUDENT)
+        .all()
+    )
+    if len(found_students) != len(unique_sids):
+        raise RbacValidationError("One or more assigned student IDs are invalid.")
+    if not actor.is_owner:
+        actor_accessible = get_accessible_student_ids(db, actor)
+        if actor_accessible is not None and not set(unique_sids).issubset(actor_accessible):
+            raise PrivilegeEscalationError("Cannot assign students outside your own access scope.")
+    return unique_sids
+
+
 def create_staff_user(
     db: Session,
     actor: User,
@@ -1190,6 +1234,7 @@ def create_staff_user(
     username: str,
     full_name: str,
     password: str,
+    hashed_password_override: Optional[str] = None,
     email: Optional[str] = None,
     timezone: str = "Asia/Tehran",
     role_ids: Iterable[uuid.UUID] = (),
@@ -1198,9 +1243,19 @@ def create_staff_user(
     allowed_track_ids: Optional[List[str]] = None,
     student_ids: Optional[Iterable[uuid.UUID]] = None,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> User:
-    """Create a new staff account with validated roles, scope, and optional student assignments."""
-    validate_password_strength(password)
+    """Create a new staff account. ALWAYS requires verified independent VPS approval."""
+    from app.services.vps_approval_service import require_verified_vps_approval
+
+    require_verified_vps_approval(_vps_approval, ApprovalOperationType.CREATE_STAFF.value)
+    if hashed_password_override:
+        pw_hash = hashed_password_override
+    else:
+        validate_password_strength(password)
+        pw_hash = hash_password(password)
+
     clean_username = username.strip().lower()
     clean_email = email.strip().lower() if email and email.strip() else None
     clean_name = full_name.strip()
@@ -1216,27 +1271,12 @@ def create_staff_user(
     clean_scope, norm_grades, norm_tracks = _assert_can_grant_scope(
         db, actor, requested_scope, allowed_grades, allowed_track_ids, ip_address=ip_address
     )
-
-    validated_student_ids: List[uuid.UUID] = []
-    if student_ids:
-        unique_sids = list(dict.fromkeys(student_ids))
-        found_students = (
-            db.query(User.id)
-            .filter(User.id.in_(unique_sids), User.role == UserRole.STUDENT)
-            .all()
-        )
-        if len(found_students) != len(unique_sids):
-            raise RbacValidationError("One or more assigned student IDs are invalid.")
-        if not actor.is_owner:
-            actor_accessible = get_accessible_student_ids(db, actor)
-            if actor_accessible is not None and not set(unique_sids).issubset(actor_accessible):
-                raise PrivilegeEscalationError("Cannot assign students outside your own access scope.")
-        validated_student_ids = unique_sids
+    validated_student_ids = _validate_student_ids_for_actor(db, actor, student_ids)
 
     staff = User(
         username=clean_username,
         email=clean_email,
-        hashed_password=hash_password(password),
+        hashed_password=pw_hash,
         role=UserRole.TUTOR,
         full_name=clean_name,
         timezone=timezone or "Asia/Tehran",
@@ -1283,9 +1323,90 @@ def create_staff_user(
         },
         ip_address=ip_address,
     )
-    db.commit()
-    db.refresh(staff)
+    if _commit:
+        db.commit()
+        db.refresh(staff)
+    else:
+        db.flush()
     return staff
+
+
+def promote_student_to_staff(
+    db: Session,
+    actor: User,
+    student_id: uuid.UUID,
+    *,
+    role_ids: Iterable[uuid.UUID] = (),
+    scope_type: Optional[str] = None,
+    allowed_grades: Optional[List[str]] = None,
+    allowed_track_ids: Optional[List[str]] = None,
+    student_ids: Optional[Iterable[uuid.UUID]] = None,
+    ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
+) -> User:
+    """Promote an existing student account to staff/tutor. ALWAYS requires VPS approval."""
+    from app.services.vps_approval_service import require_verified_vps_approval
+
+    require_verified_vps_approval(_vps_approval, ApprovalOperationType.PROMOTE_STUDENT.value)
+    student = db.query(User).filter(User.id == student_id, User.role == UserRole.STUDENT).first()
+    if student is None:
+        raise RbacNotFoundError("Student account not found.")
+
+    roles = _resolve_assignable_roles(db, actor, role_ids, ip_address=ip_address)
+    requested_scope = scope_type if scope_type is not None else _pick_default_scope_for_roles(roles)
+    clean_scope, norm_grades, norm_tracks = _assert_can_grant_scope(
+        db, actor, requested_scope, allowed_grades, allowed_track_ids, ip_address=ip_address
+    )
+    validated_student_ids = _validate_student_ids_for_actor(db, actor, student_ids)
+
+    student.role = UserRole.TUTOR
+    student.is_owner = False
+    student.rbac_version = int(student.rbac_version or 1) + 1
+    revoke_all_user_sessions(db, student.id)
+
+    db.query(StaffUserRole).filter(StaffUserRole.user_id == student.id).delete(synchronize_session=False)
+    for role in roles:
+        db.add(StaffUserRole(user_id=student.id, role_id=role.id, assigned_by_id=actor.id))
+
+    scope = _get_or_create_scope_row(db, student.id, clean_scope)
+    scope.scope_type = clean_scope
+    scope.allowed_grades = norm_grades
+    scope.allowed_track_ids = norm_tracks
+    scope.updated_by_id = actor.id
+
+    db.query(StaffStudentAssignment).filter(StaffStudentAssignment.staff_user_id == student.id).delete(
+        synchronize_session=False
+    )
+    for sid in validated_student_ids:
+        db.add(
+            StaffStudentAssignment(
+                staff_user_id=student.id,
+                student_id=sid,
+                relationship_type="advisor",
+                assigned_by_id=actor.id,
+            )
+        )
+
+    log_rbac_audit(
+        db,
+        action="STUDENT_PROMOTED_TO_STAFF",
+        actor_id=actor.id,
+        target_user_id=student.id,
+        details={
+            "username": student.username,
+            "roles": [r.slug for r in roles],
+            "scope_type": clean_scope,
+            "assigned_student_count": len(validated_student_ids),
+        },
+        ip_address=ip_address,
+    )
+    if _commit:
+        db.commit()
+        db.refresh(student)
+    else:
+        db.flush()
+    return student
 
 
 def assign_staff_roles(
@@ -1295,8 +1416,19 @@ def assign_staff_roles(
     *,
     role_ids: Iterable[uuid.UUID],
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> User:
-    """Replace the assigned RBAC roles for a non-owner staff account."""
+    """Replace the assigned RBAC roles for a non-owner staff account.
+
+    Adding any role or increasing effective permissions requires VPS approval.
+    Strictly removing roles/permissions remains immediate.
+    """
+    from app.services.vps_approval_service import (
+        does_role_assignment_require_approval,
+        require_verified_vps_approval,
+    )
+
     target = get_staff_user_by_id(db, target_user_id)
     if target is None:
         raise RbacNotFoundError("Staff account not found.")
@@ -1305,6 +1437,10 @@ def assign_staff_roles(
     new_roles = _resolve_assignable_roles(
         db, actor, role_ids, target_user_id=target.id, ip_address=ip_address
     )
+    needs_approval, _ = does_role_assignment_require_approval(db, target, new_roles)
+    if needs_approval:
+        require_verified_vps_approval(_vps_approval, ApprovalOperationType.ASSIGN_STAFF_ROLES.value)
+
     old_roles = get_user_roles(db, target.id)
 
     db.query(StaffUserRole).filter(StaffUserRole.user_id == target.id).delete(synchronize_session=False)
@@ -1323,8 +1459,11 @@ def assign_staff_roles(
         },
         ip_address=ip_address,
     )
-    db.commit()
-    db.refresh(target)
+    if _commit:
+        db.commit()
+        db.refresh(target)
+    else:
+        db.flush()
     return target
 
 
@@ -1337,8 +1476,18 @@ def set_staff_access_scope(
     allowed_grades: Optional[List[str]] = None,
     allowed_track_ids: Optional[List[str]] = None,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> StaffAccessScope:
-    """Update record-level student access scope for a non-owner staff account."""
+    """Update record-level student access scope for a non-owner staff account.
+
+    Broadening or non-comparable scope changes require VPS approval. Narrowing is immediate.
+    """
+    from app.services.vps_approval_service import (
+        does_scope_change_require_approval,
+        require_verified_vps_approval,
+    )
+
     target = get_staff_user_by_id(db, target_user_id)
     if target is None:
         raise RbacNotFoundError("Staff account not found.")
@@ -1353,6 +1502,10 @@ def set_staff_access_scope(
         target_user_id=target.id,
         ip_address=ip_address,
     )
+    existing_scope = get_staff_access_scope(db, target)
+    needs_approval, _ = does_scope_change_require_approval(existing_scope, clean_scope, norm_grades, norm_tracks)
+    if needs_approval:
+        require_verified_vps_approval(_vps_approval, ApprovalOperationType.EXPAND_STAFF_SCOPE.value)
 
     scope = _get_or_create_scope_row(db, target.id, clean_scope)
     prev_scope = scope.scope_type
@@ -1375,8 +1528,11 @@ def set_staff_access_scope(
         },
         ip_address=ip_address,
     )
-    db.commit()
-    db.refresh(scope)
+    if _commit:
+        db.commit()
+        db.refresh(scope)
+    else:
+        db.flush()
     return scope
 
 
@@ -1388,8 +1544,18 @@ def set_staff_student_assignments(
     student_ids: Iterable[uuid.UUID],
     relationship_type: str = "advisor",
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> List[StaffStudentAssignment]:
-    """Replace the list of students assigned to `target_user_id`."""
+    """Replace assigned students for `target_user_id`.
+
+    Adding any new student requires VPS approval. Removing students remains immediate.
+    """
+    from app.services.vps_approval_service import (
+        does_student_assignment_require_approval,
+        require_verified_vps_approval,
+    )
+
     target = get_staff_user_by_id(db, target_user_id)
     if target is None:
         raise RbacNotFoundError("Staff account not found.")
@@ -1405,22 +1571,14 @@ def set_staff_student_assignments(
     if not actor.is_owner and target.is_owner:
         raise OwnerProtectionError("Only the Owner can modify Owner student assignments.")
 
-    unique_sids = list(dict.fromkeys(student_ids))
-    if unique_sids:
-        found = (
-            db.query(User.id)
-            .filter(User.id.in_(unique_sids), User.role == UserRole.STUDENT)
-            .all()
-        )
-        if len(found) != len(unique_sids):
-            raise RbacValidationError("One or more student IDs are invalid.")
-        if not actor.is_owner:
-            actor_accessible = get_accessible_student_ids(db, actor)
-            if actor_accessible is not None and not set(unique_sids).issubset(actor_accessible):
-                raise PrivilegeEscalationError("Cannot assign students outside your own access scope.")
+    unique_sids = _validate_student_ids_for_actor(db, actor, student_ids)
+    current_ids = get_assigned_student_ids(db, target.id)
+    needs_approval, _ = does_student_assignment_require_approval(current_ids, unique_sids)
+    if needs_approval:
+        require_verified_vps_approval(_vps_approval, ApprovalOperationType.EXPAND_STAFF_STUDENTS.value)
 
     clean_rel = (relationship_type or "advisor").strip()[:30] or "advisor"
-    prev_ids = sorted(str(sid) for sid in get_assigned_student_ids(db, target.id))
+    prev_ids = sorted(str(sid) for sid in current_ids)
 
     db.query(StaffStudentAssignment).filter(
         StaffStudentAssignment.staff_user_id == target.id
@@ -1450,7 +1608,10 @@ def set_staff_student_assignments(
         },
         ip_address=ip_address,
     )
-    db.commit()
+    if _commit:
+        db.commit()
+    else:
+        db.flush()
     return created
 
 
@@ -1461,8 +1622,15 @@ def set_staff_active_status(
     *,
     is_active: bool,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> User:
-    """Suspend or reactivate a non-owner staff account. Revokes sessions immediately on suspension."""
+    """Suspend or reactivate a non-owner staff account.
+
+    Suspension is immediate and revokes sessions. Reactivation ALWAYS requires VPS approval.
+    """
+    from app.services.vps_approval_service import require_verified_vps_approval
+
     target = get_staff_user_by_id(db, target_user_id)
     if target is None:
         raise RbacNotFoundError("Staff account not found.")
@@ -1473,6 +1641,9 @@ def set_staff_active_status(
         action="activate_staff" if is_active else "suspend_staff",
         ip_address=ip_address,
     )
+
+    if is_active:
+        require_verified_vps_approval(_vps_approval, ApprovalOperationType.REACTIVATE_STAFF.value)
 
     target.is_active = bool(is_active)
     target.rbac_version = int(target.rbac_version or 1) + 1
@@ -1488,8 +1659,11 @@ def set_staff_active_status(
         details={"username": target.username, "sessions_revoked": revoked_count},
         ip_address=ip_address,
     )
-    db.commit()
-    db.refresh(target)
+    if _commit:
+        db.commit()
+        db.refresh(target)
+    else:
+        db.flush()
     return target
 
 
@@ -1527,8 +1701,12 @@ def transfer_ownership(
     current_password: Optional[str] = None,
     require_password: bool = True,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> User:
-    """Atomically transfer protected Owner status to another active staff account."""
+    """Atomically transfer protected Owner status. ALWAYS requires VPS approval."""
+    from app.services.vps_approval_service import require_verified_vps_approval
+
     if not current_owner.is_owner:
         _persist_blocked_escalation_audit(
             db,
@@ -1538,6 +1716,8 @@ def transfer_ownership(
             ip_address=ip_address,
         )
         raise OwnerProtectionError("Only the current Owner can transfer ownership.")
+
+    require_verified_vps_approval(_vps_approval, ApprovalOperationType.TRANSFER_OWNERSHIP.value)
 
     if require_password:
         if not current_password or not verify_password(current_password, current_owner.hashed_password):
@@ -1557,7 +1737,7 @@ def transfer_ownership(
         actor=current_owner,
         force_transfer=True,
         ip_address=ip_address,
-        commit=True,
+        commit=_commit,
     )
 
 
@@ -1617,20 +1797,30 @@ def reset_staff_password(
     target_user_id: uuid.UUID,
     *,
     new_password: str,
+    hashed_password_override: Optional[str] = None,
     confirm_password: Optional[str] = None,
     ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
 ) -> int:
-    """Securely reset a non-owner staff account password and revoke all active sessions."""
+    """Reset a non-owner staff account password and revoke sessions. ALWAYS requires VPS approval."""
+    from app.services.vps_approval_service import require_verified_vps_approval
+
     target = get_staff_user_by_id(db, target_user_id)
     if target is None:
         raise RbacNotFoundError("Staff account not found.")
     _assert_can_manage_target_staff(db, actor, target, action="reset_staff_password", ip_address=ip_address)
+    require_verified_vps_approval(_vps_approval, ApprovalOperationType.RESET_STAFF_PASSWORD.value)
 
-    validate_password_strength(new_password)
-    if confirm_password is not None and new_password != confirm_password:
-        raise RbacValidationError("Password and confirmation do not match.")
+    if hashed_password_override:
+        pw_hash = hashed_password_override
+    else:
+        validate_password_strength(new_password)
+        if confirm_password is not None and new_password != confirm_password:
+            raise RbacValidationError("Password and confirmation do not match.")
+        pw_hash = hash_password(new_password)
 
-    target.hashed_password = hash_password(new_password)
+    target.hashed_password = pw_hash
     target.rbac_version = int(target.rbac_version or 1) + 1
     revoked_count = revoke_all_user_sessions(db, target.id)
 
@@ -1642,8 +1832,53 @@ def reset_staff_password(
         details={"username": target.username, "sessions_revoked": revoked_count},
         ip_address=ip_address,
     )
-    db.commit()
+    if _commit:
+        db.commit()
+    else:
+        db.flush()
     return revoked_count
+
+
+def reset_staff_two_factor(
+    db: Session,
+    actor: User,
+    target_user_id: uuid.UUID,
+    *,
+    ip_address: Optional[str] = None,
+    _vps_approval: Any = None,
+    _commit: bool = True,
+) -> bool:
+    """Reset 2FA for a non-owner staff member and revoke all sessions. ALWAYS requires VPS approval."""
+    from app.services.two_factor_service import reset_user_two_factor
+    from app.services.vps_approval_service import require_verified_vps_approval
+
+    target = get_staff_user_by_id(db, target_user_id)
+    if target is None:
+        raise RbacNotFoundError("Staff account not found.")
+    _assert_can_manage_target_staff(db, actor, target, action="reset_staff_2fa", ip_address=ip_address)
+    require_verified_vps_approval(_vps_approval, ApprovalOperationType.RESET_STAFF_2FA.value)
+
+    was_enabled = bool(reset_user_two_factor(db, target))
+    target.rbac_version = int(target.rbac_version or 1) + 1
+    revoked_count = revoke_all_user_sessions(db, target.id)
+
+    log_rbac_audit(
+        db,
+        action="STAFF_2FA_RESET",
+        actor_id=actor.id,
+        target_user_id=target.id,
+        details={
+            "username": target.username,
+            "was_enabled": was_enabled,
+            "sessions_revoked": revoked_count,
+        },
+        ip_address=ip_address,
+    )
+    if _commit:
+        db.commit()
+    else:
+        db.flush()
+    return was_enabled
 
 
 def revoke_staff_sessions(

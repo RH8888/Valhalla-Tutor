@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     BACKUP_AGE_RECIPIENT: Optional[str] = None
     TRUSTED_PROXIES: str = "127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8"
 
+    # Mandatory Independent VPS Approval (PUBLIC KEY ONLY — private key never lives in web app)
+    VPS_APPROVAL_PUBLIC_KEY: Optional[str] = None
+    VPS_APPROVAL_PUBLIC_KEY_FILE: Optional[str] = None
+    VPS_APPROVAL_TTL_MINUTES: int = 15
+    VPS_APPROVAL_CLI_PREFIX: str = "./scripts/manage.sh vps-approve"
+
     # Persistent Runtime Data & Uploads Configuration
     DATA_DIR: str = "data"
     UPLOAD_DIR: str = "uploads"

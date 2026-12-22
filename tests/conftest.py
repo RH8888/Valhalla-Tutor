@@ -14,6 +14,11 @@ from app.core.rate_limit import (
     two_factor_account_limiter,
     two_factor_challenge_limiter,
 )
+from app.core.vps_crypto import (
+    build_approval_signing_message,
+    generate_ed25519_keypair,
+    sign_ed25519,
+)
 from app.main import app
 from app.models.base import Base
 from app.models.user import User, UserRole
@@ -115,6 +120,55 @@ def tutor_session(db_session: Session, tutor_user: User):
     """Return raw session token and session record for tutor."""
     token, session_rec = create_session(db_session, tutor_user)
     return token, session_rec
+
+
+@pytest.fixture(autouse=True)
+def vps_approval_keypair(monkeypatch) -> str:
+    """Configure an ephemeral Ed25519 public key on settings; return private key for VPS signing."""
+    priv_key, pub_key = generate_ed25519_keypair()
+    monkeypatch.setattr("app.core.config.settings.VPS_APPROVAL_PUBLIC_KEY", pub_key)
+    monkeypatch.setattr("app.core.config.settings.VPS_APPROVAL_PUBLIC_KEY_FILE", None)
+    return priv_key
+
+
+@pytest.fixture
+def vps_private_key(vps_approval_keypair: str) -> str:
+    return vps_approval_keypair
+
+
+def approve_request_via_vps(
+    db: Session,
+    code_or_id: str,
+    private_key: str,
+    *,
+    decision: str = "approve",
+    decided_by: str = "ssh:owner@test-vps",
+    reason: str | None = None,
+):
+    """Sign and execute a pending VPS approval request using the host-only test private key."""
+    from app.services.vps_approval_service import (
+        execute_vps_approval_decision,
+        inspect_approval_request_for_vps,
+    )
+
+    info = inspect_approval_request_for_vps(db, str(code_or_id))
+    msg = build_approval_signing_message(
+        request_id=info["id"],
+        operation_type=info["operation_type"],
+        payload_sha256=info["payload_sha256"],
+        nonce=info["nonce"],
+        expires_at_epoch=int(info["expires_at_epoch"]),
+        decision=decision,
+    )
+    sig = sign_ed25519(private_key, msg)
+    return execute_vps_approval_decision(
+        db,
+        code_or_id=info["request_code"],
+        decision=decision,
+        signature_hex=sig,
+        decided_by=decided_by,
+        reason=reason,
+    )
 
 
 @pytest.fixture

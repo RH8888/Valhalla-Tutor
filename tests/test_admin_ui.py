@@ -15,12 +15,13 @@ from app.models.track import AcademicTrack
 from app.models.user import User
 from app.services.auth_service import create_session
 from app.services.rbac_service import (
-    create_staff_user,
     get_effective_permissions,
     get_staff_access_scope,
     sync_permissions_and_builtin_roles,
 )
+from app.services.vps_approval_service import request_create_staff_approval
 from app.services.user_service import create_student
+from tests.conftest import approve_request_via_vps
 
 
 def _auth(db: Session, user: User):
@@ -33,9 +34,16 @@ def _role_map(db: Session) -> dict[str, Role]:
     return {r.slug: r for r in db.query(Role).all()}
 
 
-def _make_staff(db: Session, owner: User, username: str, role_slug: str, scope_type: str | None = None) -> User:
+def _make_staff(
+    db: Session,
+    owner: User,
+    username: str,
+    role_slug: str,
+    vps_private_key: str,
+    scope_type: str | None = None,
+) -> User:
     roles = _role_map(db)
-    return create_staff_user(
+    req = request_create_staff_approval(
         db,
         owner,
         username=username,
@@ -45,6 +53,10 @@ def _make_staff(db: Session, owner: User, username: str, role_slug: str, scope_t
         role_ids=[roles[role_slug].id],
         scope_type=scope_type,
     )
+    done = approve_request_via_vps(db, req.id, vps_private_key)
+    user = db.query(User).filter(User.id == done.result_user_id).first()
+    assert user is not None
+    return user
 
 
 def test_owner_admin_ui_pages_render_fa_and_en(client: TestClient, db_session: Session, tutor_user: User):
@@ -78,7 +90,9 @@ def test_owner_admin_ui_pages_render_fa_and_en(client: TestClient, db_session: S
         assert f'value="{key}"' in role_form_html
 
 
-def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Session, tutor_user: User):
+def test_owner_full_staff_lifecycle_via_ui(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
     roles = _role_map(db_session)
     s1 = create_student(db_session, username="st_ui_1", full_name="Student One", password="StudentPassword1!", grade="11")
     s2 = create_student(db_session, username="st_ui_2", full_name="Student Two", password="StudentPassword1!", grade="12")
@@ -89,7 +103,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
 
     cookies, csrf, _ = _auth(db_session, tutor_user)
 
-    # 1. Create staff user via web form
+    # 1. Submit staff creation -> redirects to pending VPS approval (no User created yet!)
     create_resp = client.post(
         "/tutor/admin/staff/create",
         cookies=cookies,
@@ -107,16 +121,20 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert create_resp.status_code == 303
+    assert create_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    assert db_session.query(User).filter(User.username == "sara_advisor").first() is None
+    req_id = create_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, req_id, vps_private_key)
+
     staff = db_session.query(User).filter(User.username == "sara_advisor").first()
     assert staff is not None
-    assert create_resp.headers["location"].startswith(f"/tutor/admin/staff/{staff.id}")
 
     # Search & filter on staff list
     list_resp = client.get("/tutor/admin/staff?q=sara_advisor", cookies=cookies)
     assert list_resp.status_code == 200
     assert "Sara Advisor" in list_resp.text
 
-    # 2. Edit profile
+    # 2. Edit profile (immediate non-privilege change)
     prof_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/profile",
         cookies=cookies,
@@ -133,7 +151,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     assert staff.full_name == "Sara Updated"
     assert staff.email == "sara.updated@valhalla.local"
 
-    # 3. Assign role change (switch to financial_manager + filtered scope)
+    # 3. Assign role change (adds financial_manager -> requires VPS approval)
     role_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/roles",
         cookies=cookies,
@@ -141,11 +159,14 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert role_resp.status_code == 303
+    assert role_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    role_req_id = role_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, role_req_id, vps_private_key)
     eff = get_effective_permissions(db_session, staff)
     assert "billing.view" in eff
     assert "exams.answer_keys" not in eff
 
-    # 4. Change scope to filtered grades/tracks
+    # 4. Change scope to filtered grades/tracks (assigned -> filtered requires VPS approval)
     scope_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/scope",
         cookies=cookies,
@@ -158,12 +179,15 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert scope_resp.status_code == 303
+    assert scope_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    scope_req_id = scope_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, scope_req_id, vps_private_key)
     scope = get_staff_access_scope(db_session, staff)
     assert scope.scope_type == AccessScopeType.FILTERED.value
     assert set(scope.allowed_grades or []) == {"11"}
     assert str(track.id) in set(scope.allowed_track_ids or [])
 
-    # 5. Bulk assign students & then remove one
+    # 5. Bulk assign students (expansion requires VPS approval) & remove one (immediate!)
     assign_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/students",
         cookies=cookies,
@@ -171,6 +195,9 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert assign_resp.status_code == 303
+    assert assign_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    st_req_id = assign_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, st_req_id, vps_private_key)
     assigned = db_session.query(StaffStudentAssignment).filter(StaffStudentAssignment.staff_user_id == staff.id).all()
     assert {a.student_id for a in assigned} == {s1.id, s2.id}
 
@@ -181,10 +208,11 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert assign_resp2.status_code == 303
+    assert assign_resp2.headers["location"].startswith(f"/tutor/admin/staff/{staff.id}")
     assigned2 = db_session.query(StaffStudentAssignment).filter(StaffStudentAssignment.staff_user_id == staff.id).all()
     assert {a.student_id for a in assigned2} == {s1.id}
 
-    # 6. Active session revocation
+    # 6. Active session revocation (immediate!)
     staff_cookies, _, staff_sess = _auth(db_session, staff)
     rev_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/sessions/revoke-all",
@@ -196,7 +224,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     db_session.refresh(staff_sess)
     assert staff_sess.is_revoked is True
 
-    # 7. Password reset revokes sessions and never leaks password in HTML
+    # 7. Password reset requires VPS approval, revokes sessions on approval, never leaks password
     _, _, staff_sess2 = _auth(db_session, staff)
     new_pw = "NewUltraSecret99!"
     pw_resp = client.post(
@@ -206,6 +234,9 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert pw_resp.status_code == 303
+    assert pw_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    pw_req_id = pw_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, pw_req_id, vps_private_key)
     db_session.refresh(staff_sess2)
     assert staff_sess2.is_revoked is True
     detail_html = client.get(f"/tutor/admin/staff/{staff.id}", cookies=cookies).text
@@ -213,7 +244,7 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     assert "InitPassword123!" not in detail_html
     assert "Sara Updated" in detail_html
 
-    # 8. Suspend and reactivate
+    # 8. Suspend (immediate!) and reactivate (requires VPS approval!)
     sus_resp = client.post(
         f"/tutor/admin/staff/{staff.id}/toggle-status",
         cookies=cookies,
@@ -231,6 +262,11 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
         follow_redirects=False,
     )
     assert act_resp.status_code == 303
+    assert act_resp.headers["location"].startswith("/tutor/admin/approvals/")
+    db_session.refresh(staff)
+    assert staff.is_active is False  # Still suspended until VPS approves!
+    act_req_id = act_resp.headers["location"].split("/tutor/admin/approvals/")[1].split("?")[0]
+    approve_request_via_vps(db_session, act_req_id, vps_private_key)
     db_session.refresh(staff)
     assert staff.is_active is True
 
@@ -240,7 +276,9 @@ def test_owner_full_staff_lifecycle_via_ui(client: TestClient, db_session: Sessi
     assert "sara_advisor" in audit_page.text
 
 
-def test_role_builder_create_duplicate_edit_safe_delete(client: TestClient, db_session: Session, tutor_user: User):
+def test_role_builder_create_duplicate_edit_safe_delete(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
     roles = _role_map(db_session)
     cookies, csrf, _ = _auth(db_session, tutor_user)
 
@@ -279,8 +317,8 @@ def test_role_builder_create_duplicate_edit_safe_delete(client: TestClient, db_s
     db_session.refresh(custom)
     assert custom.name == "QA Viewer Plus"
 
-    # Assign custom role to a staff user -> cannot delete while in use
-    qa_user = create_staff_user(
+    # Assign custom role to a staff user via VPS approval -> cannot delete while in use
+    qa_req = request_create_staff_approval(
         db_session,
         tutor_user,
         username="qa_staff",
@@ -289,6 +327,9 @@ def test_role_builder_create_duplicate_edit_safe_delete(client: TestClient, db_s
         email="qa@valhalla.local",
         role_ids=[custom.id],
     )
+    qa_done = approve_request_via_vps(db_session, qa_req.id, vps_private_key)
+    qa_user = db_session.query(User).filter(User.id == qa_done.result_user_id).first()
+    assert qa_user is not None
     blocked_del = client.post(
         f"/tutor/admin/roles/{custom.id}/delete",
         cookies=cookies,
@@ -325,9 +366,11 @@ def test_role_builder_create_duplicate_edit_safe_delete(client: TestClient, db_s
     assert qa_user.id is not None
 
 
-def test_security_csrf_and_anti_escalation_on_admin_ui(client: TestClient, db_session: Session, tutor_user: User):
+def test_security_csrf_and_anti_escalation_on_admin_ui(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
     roles = _role_map(db_session)
-    gen_admin = _make_staff(db_session, tutor_user, "gen_admin_ui", "general_admin", scope_type="all")
+    gen_admin = _make_staff(db_session, tutor_user, "gen_admin_ui", "general_admin", vps_private_key, scope_type="all")
     ga_cookies, ga_csrf, _ = _auth(db_session, gen_admin)
 
     # Missing CSRF token rejected
@@ -369,9 +412,11 @@ def test_security_csrf_and_anti_escalation_on_admin_ui(client: TestClient, db_se
     assert blocked >= 1
 
 
-def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_session: Session, tutor_user: User):
-    fin = _make_staff(db_session, tutor_user, "fin_ui_staff", "financial_manager", scope_type="all")
-    exam = _make_staff(db_session, tutor_user, "exam_ui_staff", "exam_manager", scope_type="all")
+def test_permission_aware_navigation_and_settings_tabs(
+    client: TestClient, db_session: Session, tutor_user: User, vps_private_key: str
+):
+    fin = _make_staff(db_session, tutor_user, "fin_ui_staff", "financial_manager", vps_private_key, scope_type="all")
+    exam = _make_staff(db_session, tutor_user, "exam_ui_staff", "exam_manager", vps_private_key, scope_type="all")
 
     fin_cookies, _, _ = _auth(db_session, fin)
     fin_html = client.get("/tutor/billing", cookies={**fin_cookies, LOCALE_COOKIE_NAME: "en"}).text
@@ -393,7 +438,7 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     assert client.get("/tutor/admin/audit", cookies=fin_cookies).status_code == 200
 
     # Role without audit.view is denied access to audit logs
-    assistant = _make_staff(db_session, tutor_user, "asst_ui_staff", "assistant_advisor", scope_type="assigned")
+    assistant = _make_staff(db_session, tutor_user, "asst_ui_staff", "assistant_advisor", vps_private_key, scope_type="assigned")
     asst_cookies, _, _ = _auth(db_session, assistant)
     assert client.get("/tutor/admin/audit", cookies=asst_cookies).status_code == 403
 

@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}{{ approval.request_code }} &mdash; {{ _('VPS Approvals') }}{% endblock %}
+
+{% block content %}
+{% set r = approval %}
+{% set s = summary %}
+{% set op_lbl = approval_op_labels.get(r.operation_type, {}).get('fa' if is_rtl() else 'en', r.operation_type) %}
+<div class="max-w-4xl mx-auto space-y-6">
+    {% with active_tab='approvals' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-black text-slate-900">{{ op_lbl }}</h2>
+                <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 bidi-ltr" dir="ltr">{{ r.request_code }}</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">{{ r.target_label }}</p>
+        </div>
+        <a href="/tutor/admin/approvals" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('Back to Approvals') }}
+        </a>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ _(msg) }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    {% include "partials/approval_status_banner.html" %}
+
+    {% if r.status == 'pending' %}
+    <!-- Copyable SSH Command -->
+    <section class="bg-slate-900 text-slate-100 rounded-2xl p-5 space-y-3 shadow-sm">
+        <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold">{{ _('Run this command independently over SSH on your VPS') }}</h3>
+            <button type="button" data-copy-cmd="{{ ssh_command }}" data-copied-label="{{ _('Copied') }}"
+                    class="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold cursor-pointer">
+                {{ _('Copy Command') }}
+            </button>
+        </div>
+        <pre class="p-3 rounded-xl bg-black/40 border border-slate-700 font-mono text-xs sm:text-sm overflow-x-auto bidi-ltr text-start" dir="ltr">{{ ssh_command }}</pre>
+        <p class="text-[11px] text-slate-300 leading-relaxed">
+            {{ _('The web application does not hold signing keys and cannot approve this request. Confirm the exact account, roles, permissions, and scope shown over SSH.') }}
+        </p>
+    </section>
+    {% endif %}
+
+    <!-- Request Metadata -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+        <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Request Details') }}</h3>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Target') }}</dt>
+                <dd class="font-bold text-slate-900 mt-0.5">{{ r.target_label }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Requester') }}</dt>
+                <dd class="font-bold text-slate-900 mt-0.5">
+                    {% if requester %}{{ requester.full_name }} <span class="text-slate-400 font-normal bidi-ltr" dir="ltr">(@{{ requester.username }})</span>{% else %}—{% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Created') }}</dt>
+                <dd class="text-slate-800 mt-0.5">{{ r.created_at | local_dt(current_user.timezone) }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Expires') }}</dt>
+                <dd class="text-slate-800 mt-0.5">{{ r.expires_at | local_dt(current_user.timezone) }}</dd>
+            </div>
+            {% if r.requester_ip %}
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Requester IP') }}</dt>
+                <dd class="font-mono text-slate-800 mt-0.5 bidi-ltr text-start" dir="ltr">{{ r.requester_ip }}</dd>
+            </div>
+            {% endif %}
+            {% if s.get('scope_type') or s.get('new_scope_type') %}
+            <div>
+                <dt class="text-slate-500 font-semibold">{{ _('Student Scope') }}</dt>
+                <dd class="font-bold text-slate-900 mt-0.5">
+                    {% if s.get('previous_scope_type') %}
+                        {{ scope_labels.get(s.get('previous_scope_type'), {}).get('fa' if is_rtl() else 'en', s.get('previous_scope_type')) }}
+                        &rarr;
+                    {% endif %}
+                    {{ scope_labels.get(s.get('new_scope_type') or s.get('scope_type'), {}).get('fa' if is_rtl() else 'en', s.get('new_scope_type') or s.get('scope_type')) }}
+                </dd>
+            </div>
+            {% endif %}
+            <div class="sm:col-span-2">
+                <dt class="text-slate-500 font-semibold">{{ _('Bound Payload SHA-256') }}</dt>
+                <dd class="font-mono text-[11px] break-all text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2 mt-1 bidi-ltr text-start" dir="ltr">{{ r.payload_sha256 }}</dd>
+            </div>
+        </dl>
+
+        {% if s.get('roles') %}
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-bold text-slate-700">{{ _('Assigned Roles') }}</div>
+            <div class="flex flex-wrap gap-1.5">
+                {% for role_item in s.get('roles') %}
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    {{ _(role_item.get('name')) }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if s.get('added_students') %}
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-bold text-slate-700">{{ _('Added Students') }} ({{ s.get('added_students') | length | fa_digits }})</div>
+            <div class="flex flex-wrap gap-1.5">
+                {% for stu_label in s.get('added_students') %}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-xs">{{ stu_label }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% set display_perms = s.get('added_permissions') or s.get('effective_permissions') or [] %}
+        {% if display_perms %}
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-bold text-slate-700">
+                {{ _('Affected Permissions') }} ({{ display_perms | length | fa_digits }})
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                {% for pk in display_perms %}
+                {% set defn = perm_registry.get(pk) %}
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold border {% if defn and defn.is_owner_only %}bg-rose-50 text-rose-800 border-rose-200{% elif defn and defn.is_sensitive %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-slate-50 text-slate-700 border-slate-200{% endif %}"
+                      title="{{ pk }}">
+                    {{ _(defn.label) if defn else pk }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if s.get('removed_permissions') %}
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-bold text-slate-700">{{ _('Removed Permissions') }} ({{ s.get('removed_permissions') | length | fa_digits }})</div>
+            <div class="flex flex-wrap gap-1.5">
+                {% for pk in s.get('removed_permissions') %}
+                {% set defn = perm_registry.get(pk) %}
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-500 line-through border border-slate-200">
+                    {{ _(defn.label) if defn else pk }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        {% if r.status == 'approved' and r.result_user_id %}
+        <a href="/tutor/admin/staff/{{ r.result_user_id }}"
+           class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+            {{ _('Open Staff Account') }}
+        </a>
+        {% else %}
+        <span></span>
+        {% endif %}
+
+        {% if r.status == 'pending' and (is_owner_user() or r.requester_id == current_user.id) %}
+        <form method="POST" action="/tutor/admin/approvals/{{ r.id }}/cancel"
+              data-confirm-message="{{ _('Cancel this pending VPS approval request?') }}"
+              class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <input type="text" name="reason" maxlength="250" placeholder="{{ _('Optional cancellation reason...') }}"
+                   class="rounded-lg border border-slate-300 px-3 py-2 text-xs">
+            <button type="submit" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                {{ _('Cancel Request') }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

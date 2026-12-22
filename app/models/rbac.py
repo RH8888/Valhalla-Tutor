@@ -186,3 +186,79 @@ class RbacAuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=now_utc, index=True
     )
+
+
+class ApprovalRequestStatus(str, enum.Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+
+
+class ApprovalOperationType(str, enum.Enum):
+    CREATE_STAFF = "create_staff"
+    PROMOTE_STUDENT = "promote_student"
+    REACTIVATE_STAFF = "reactivate_staff"
+    ASSIGN_STAFF_ROLES = "assign_staff_roles"
+    EXPAND_STAFF_SCOPE = "expand_staff_scope"
+    EXPAND_STAFF_STUDENTS = "expand_staff_students"
+    UPDATE_ROLE_PERMISSIONS = "update_role_permissions"
+    RESET_STAFF_PASSWORD = "reset_staff_password"
+    RESET_STAFF_2FA = "reset_staff_2fa"
+    TRANSFER_OWNERSHIP = "transfer_ownership"
+
+
+class StaffApprovalRequest(Base):
+    """Pending or completed independent VPS approval request for privileged staff operations."""
+
+    __tablename__ = "staff_approval_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    request_code: Mapped[str] = mapped_column(
+        String(24), unique=True, nullable=False, index=True
+    )
+    operation_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=ApprovalRequestStatus.PENDING.value,
+        server_default="pending",
+        index=True,
+    )
+    requester_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    target_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    target_role_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("roles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    target_label: Mapped[str] = mapped_column(
+        String(200), nullable=False, default="", server_default=""
+    )
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    nonce: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    requester_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    decided_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    executed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decided_by: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    decision_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    vps_signature: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    result_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, onupdate=now_utc
+    )
