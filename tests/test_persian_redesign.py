@@ -167,7 +167,7 @@ def test_language_switching_persists_and_clears_direction(client: TestClient):
     resp_fa = client.get("/auth/login")
     assert 'lang="fa"' in resp_fa.text
     assert 'dir="rtl"' in resp_fa.text
-    assert "Vazirmatn-font-face.css" in resp_fa.text
+    assert "/static/css/fonts.css" in resp_fa.text
     assert "ورود به سامانه" in resp_fa.text
     assert "سامانه آموزش وال\u200cهالا" in resp_fa.text
 
@@ -313,3 +313,45 @@ def test_calendar_saturday_first_and_all_routes_in_en_and_fa(client: TestClient,
         r_en = client.get(route)
         assert r_en.status_code == 200, f"en failed on {route}"
         assert 'dir="ltr"' in r_en.text and 'lang="en"' in r_en.text
+
+
+def test_multiline_translation_keys_and_tutor_hub_persian(client: TestClient, db_session: Session):
+    from app.core.i18n import translate
+
+    samples = [
+        (
+            "Configure practice exam booklets, external exam schedules, and\n                past results.",
+            "Configure practice exam booklets, external exam schedules, and past results.",
+            "تنظیم دفترچه‌های آزمون تمرینی، زمان‌بندی آزمون‌های آزمایشی و کارنامه‌های گذشته.",
+        ),
+        (
+            "Organize tracks, subjects, video course chapters, and textbook\n                test counts.",
+            "Organize tracks, subjects, video course chapters, and textbook test counts.",
+            "سازماندهی رشته‌ها، دروس، فصول دوره‌های ویدیویی و تعداد تست‌های کتاب‌ها.",
+        ),
+        (
+            "Manage recurring availability, student meeting slots, and\n                calendar events.",
+            "Manage recurring availability, student meeting slots, and calendar events.",
+            "مدیریت زمان‌های در دسترس، بازه‌های جلسات و رویدادهای تقویم.",
+        ),
+        (
+            "At-risk alerts & topic\n                                            mastery",
+            "At-risk alerts & topic mastery",
+            "هشدارهای افت و تسلط مبحثی",
+        ),
+    ]
+    for wrapped, expected_en, expected_fa in samples:
+        assert translate(wrapped, locale="fa") == expected_fa
+        assert translate(wrapped, locale="en") == expected_en
+
+    assert translate("Grade\n   {g}", locale="fa", g="konkur") == "فارغ‌التحصیل"
+    assert translate("Grade\n   {g}", locale="en", g="comprehensive") == "Comprehensive"
+
+    data = _seed_sample_data(db_session)
+    _login_client(client, db_session, data["tutor"])
+    client.cookies.set("valhalla_locale", "fa")
+    resp = client.get("/tutor/students")
+    assert resp.status_code == 200
+    for _, expected_en, expected_fa in samples:
+        assert expected_fa in resp.text
+        assert expected_en not in resp.text

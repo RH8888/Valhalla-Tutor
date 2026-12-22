@@ -357,7 +357,9 @@ _DYNAMIC_PATTERNS = [
 def translate(key: str, locale: str = DEFAULT_LOCALE, **kwargs: Any) -> str:
     if not key:
         return ""
-    if key in ("grade_n", "Grade {g}"):
+    stripped = key.strip()
+    normalized = " ".join(key.split())
+    if key in ("grade_n", "Grade {g}") or normalized == "Grade {g}":
         grade_val = str(kwargs.get("grade") if "grade" in kwargs else kwargs.get("g", "")).strip()
         if grade_val.lower() in ("konkur", "graduate") or grade_val in ("فارغ‌التحصیل", "فارغ التحصیل", "پشت کنکور"):
             return "فارغ‌التحصیل" if locale == "fa" else "Graduate"
@@ -371,18 +373,28 @@ def translate(key: str, locale: str = DEFAULT_LOCALE, **kwargs: Any) -> str:
 
     text = loc_dict.get(key)
     if text is None:
-        stripped = key.strip()
         text = loc_dict.get(stripped)
+    if text is None and normalized != stripped:
+        text = loc_dict.get(normalized)
 
     if text is None and locale == "fa":
-        for pat, fn in _DYNAMIC_PATTERNS:
-            m = pat.match(key.strip())
-            if m:
-                text = fn(m)
+        for candidate in (stripped, normalized) if normalized != stripped else (stripped,):
+            for pat, fn in _DYNAMIC_PATTERNS:
+                m = pat.match(candidate)
+                if m:
+                    text = fn(m)
+                    break
+            if text is not None:
                 break
 
     if text is None:
-        text = default_dict.get(key, default_dict.get(key.strip(), key))
+        text = default_dict.get(key)
+        if text is None:
+            text = default_dict.get(stripped)
+        if text is None and normalized != stripped:
+            text = default_dict.get(normalized)
+        if text is None:
+            text = key
 
     if kwargs and text:
         try:
