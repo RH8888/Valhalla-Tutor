@@ -22,6 +22,7 @@ from app.services.ai_support_service import (
     AiSupportProviderError,
     AiSupportValidationError,
     acquire_ai_support_slot,
+    build_support_user_context,
     generate_support_reply,
     load_runtime_ai_support_config,
     normalize_support_user_role,
@@ -133,6 +134,7 @@ def post_support_chat(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=translate("Access denied", locale=locale),
             )
+        user_context = build_support_user_context(db, user, locale=locale)
         runtime_config = load_runtime_ai_support_config(db)
 
     if runtime_config.mode == "disabled":
@@ -180,6 +182,7 @@ def post_support_chat(
                 message=raw_message or "",
                 history=raw_history,
                 user_role=verified_role,
+                user_context=user_context,
             )
         return JSONResponse(status_code=200, content={"status": "ok", **result})
     except AiSupportDisabledError:
