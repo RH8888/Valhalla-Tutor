@@ -50,6 +50,14 @@ def get_current_user_and_session(
 
     request.state.user = user
     request.state.session = session_obj
+    if user.role == UserRole.TUTOR:
+        get_request_permissions(request, db, user)
+        if not hasattr(request.state, "rbac_role_names"):
+            from app.services.rbac_service import get_user_roles
+
+            roles = get_user_roles(db, user.id)
+            request.state.rbac_role_names = [r.name for r in roles]
+            request.state.rbac_role_slugs = [r.slug for r in roles]
     return user, session_obj
 
 

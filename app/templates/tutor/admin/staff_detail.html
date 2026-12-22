@@ -1,0 +1,370 @@
+{% extends "base.html" %}
+{% block title %}{{ target.full_name }} &mdash; {{ _('Staff Management') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    {% with active_tab='staff' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl sm:text-2xl font-black text-slate-900">{{ target.full_name }}</h2>
+                {% if target.is_owner %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">👑 {{ _('Owner') }}</span>
+                {% endif %}
+                {% if target.is_active %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">{{ _('Active') }}</span>
+                {% else %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">{{ _('Suspended') }}</span>
+                {% endif %}
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+                <span class="bidi-ltr" dir="ltr">@{{ target.username }}</span>
+                {% if target.email %} &middot; <span class="bidi-ltr" dir="ltr">{{ target.email }}</span>{% endif %}
+                &middot; {{ scope_labels[target_scope_type]['fa' if is_rtl() else 'en'] }}
+            </p>
+        </div>
+        <a href="/tutor/admin/staff" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('Back to Staff') }}
+        </a>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ _(msg) }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    {% if target.is_owner %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-xs sm:text-sm text-rose-900 font-medium">
+        🔒 {{ _('This account is the protected Owner. Deletion, demotion, suspension, and scope restriction are disabled.') }}
+    </div>
+    {% elif target.id == current_user.id %}
+    <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs sm:text-sm text-amber-900 font-medium">
+        ℹ️ {{ _('You cannot modify your own roles, access scope, password, or account status from this page.') }}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Profile Edit -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Profile Details') }}</h3>
+            {% if can_edit %}
+            <form method="POST" action="/tutor/admin/staff/{{ target.id }}/profile" data-unsaved-guard class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Full Name') }}</label>
+                    <input type="text" name="full_name" required value="{{ target.full_name }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Email') }}</label>
+                    <input type="email" name="email" dir="ltr" value="{{ target.email or '' }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Timezone') }}</label>
+                    <input type="text" name="timezone" dir="ltr" value="{{ target.timezone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                    {{ _('Save Profile') }}
+                </button>
+            </form>
+            {% else %}
+            <dl class="text-xs space-y-2">
+                <div class="flex justify-between"><dt class="text-slate-500">{{ _('Full Name') }}</dt><dd class="font-semibold text-slate-900">{{ target.full_name }}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">{{ _('Email') }}</dt><dd class="font-semibold text-slate-900 bidi-ltr" dir="ltr">{{ target.email or '—' }}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">{{ _('Timezone') }}</dt><dd class="font-semibold text-slate-900 bidi-ltr" dir="ltr">{{ target.timezone }}</dd></div>
+            </dl>
+            {% endif %}
+        </section>
+
+        <!-- Account Security: Suspend / Password Reset / Delete -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Security & Account Controls') }}</h3>
+            {% if can_edit %}
+            <form method="POST" action="/tutor/admin/staff/{{ target.id }}/reset-password"
+                  data-confirm-message="{{ _('Reset this administrator password and revoke all active sessions?') }}"
+                  class="space-y-2.5 pb-4 border-b border-slate-100">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div class="text-xs font-bold text-slate-700">{{ _('Reset Password') }}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="password" name="new_password" required minlength="8" autocomplete="new-password"
+                        placeholder="{{ _('New password') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+                    <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password"
+                        placeholder="{{ _('Confirm password') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+                </div>
+                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">
+                    {{ _('Reset Password & Revoke Sessions') }}
+                </button>
+            </form>
+            {% endif %}
+
+            <div class="flex flex-wrap gap-2">
+                {% if can_suspend %}
+                <form method="POST" action="/tutor/admin/staff/{{ target.id }}/toggle-status"
+                      data-confirm-message="{{ _('Suspend this administrator and revoke all sessions?') if target.is_active else _('Reactivate this administrator account?') }}">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer {% if target.is_active %}bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100{% else %}bg-emerald-600 text-white hover:bg-emerald-700{% endif %}">
+                        {% if target.is_active %}{{ _('Suspend Account') }}{% else %}{{ _('Activate Account') }}{% endif %}
+                    </button>
+                </form>
+                <form method="POST" action="/tutor/admin/staff/{{ target.id }}/sessions/revoke-all"
+                      data-confirm-message="{{ _('Sign out this administrator from all devices?') }}">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer">
+                        {{ _('Revoke All Sessions') }}
+                    </button>
+                </form>
+                {% endif %}
+                {% if can_delete %}
+                <form method="POST" action="/tutor/admin/staff/{{ target.id }}/delete"
+                      data-confirm-message="{{ _('Permanently delete this administrator account? This cannot be undone.') }}">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                        {{ _('Delete Account') }}
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% if not can_edit and not can_suspend and not can_delete %}
+            <p class="text-xs text-slate-500">{{ _('No account modification actions are available for this user.') }}</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <!-- Role Assignment -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+            <h3 class="text-sm font-bold text-slate-900">{{ _('Role Assignments') }}</h3>
+            <span class="text-xs text-slate-500 tnum">{{ target_roles | length | fa_digits }} {{ _('role(s) assigned') }}</span>
+        </div>
+        {% if can_edit %}
+        <form method="POST" action="/tutor/admin/staff/{{ target.id }}/roles" data-unsaved-guard data-role-preview-form class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <script type="application/json" data-role-perms-json>{{ role_perms_json | safe }}</script>
+            <script type="application/json" data-perm-meta-json>{{ perm_meta_json | safe }}</script>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {% for r in assignable_roles %}
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 cursor-pointer">
+                    <input type="checkbox" name="role_ids" value="{{ r.id }}" {% if (r.id | string) in target_role_ids %}checked{% endif %}
+                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600">
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-900">{{ r.name }}</div>
+                        <div class="text-[10px] text-slate-500 line-clamp-2">{{ r.description }}</div>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                    <span>{{ _('Preview of Effective Permissions') }}</span>
+                    <span class="tnum" data-role-preview-count>0</span>
+                </div>
+                <div data-role-preview data-empty-text="{{ _('No permissions granted (default-deny).') }}" class="space-y-2 max-h-48 overflow-y-auto"></div>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                {{ _('Save Roles') }}
+            </button>
+        </form>
+        {% else %}
+        <div class="flex flex-wrap gap-2">
+            {% for r in target_roles %}
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ r.name }}</span>
+            {% else %}
+            <span class="text-xs text-slate-400">{{ _('No roles assigned.') }}</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- Student Access Scope & Bulk Student Assignment -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5 shadow-2xs">
+        <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Student Access Scope & Assignments') }}</h3>
+
+        {% if can_edit %}
+        <form method="POST" action="/tutor/admin/staff/{{ target.id }}/scope" data-scope-picker data-unsaved-guard class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {% for sc_val, sc_icon in [('all', '🌍'), ('assigned', '🎯'), ('filtered', '🗂️'), ('none', '🚫')] %}
+                {% set scope_disabled = (sc_val == 'all' and actor_scope_type != 'all') or (sc_val == 'filtered' and actor_scope_type not in ('all', 'filtered')) %}
+                <label data-scope-card="{{ sc_val }}" class="p-3 rounded-xl border cursor-pointer transition flex flex-col gap-1 {% if scope_disabled %}opacity-50 cursor-not-allowed{% endif %}">
+                    <div class="flex items-center justify-between">
+                        <span class="text-base">{{ sc_icon }}</span>
+                        <input type="radio" name="scope_type" value="{{ sc_val }}"
+                            {% if target_scope_type == sc_val %}checked{% endif %}
+                            {% if scope_disabled %}disabled{% endif %}
+                            class="h-4 w-4 text-indigo-600">
+                    </div>
+                    <span class="text-xs font-bold text-slate-900">{{ scope_labels[sc_val]['fa' if is_rtl() else 'en'] }}</span>
+                </label>
+                {% endfor %}
+            </div>
+
+            <div data-scope-filtered-box class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                <div>
+                    <div class="text-xs font-bold text-slate-700 mb-2">{{ _('Allowed Grades') }}</div>
+                    <div class="flex flex-wrap gap-2">
+                        {% for g in supported_grades %}
+                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
+                            <input type="checkbox" name="allowed_grades" value="{{ g }}" {% if g in selected_grades %}checked{% endif %} class="rounded text-indigo-600">
+                            <span>{{ g }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold text-slate-700 mb-2">{{ _('Allowed Academic Tracks') }}</div>
+                    <div class="flex flex-wrap gap-2">
+                        {% for tr in tracks %}
+                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
+                            <input type="checkbox" name="allowed_track_ids" value="{{ tr.id }}" {% if (tr.id | string) in selected_track_ids %}checked{% endif %} class="rounded text-indigo-600">
+                            <span>{{ tr.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                {{ _('Save Access Scope') }}
+            </button>
+        </form>
+        {% else %}
+        <div class="text-sm font-semibold text-slate-700">{{ scope_labels[target_scope_type]['fa' if is_rtl() else 'en'] }}</div>
+        {% endif %}
+
+        {% if can_assign_students %}
+        <form method="POST" action="/tutor/admin/staff/{{ target.id }}/students" data-student-multiselect data-unsaved-guard class="pt-4 border-t border-slate-100 space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-bold text-slate-800">
+                    {{ _('Assigned Students') }} (<span data-ss-count>{{ assigned_student_ids | length }}</span>)
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" data-ss-select-visible class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer">{{ _('Select visible') }}</button>
+                    <span class="text-slate-300">|</span>
+                    <button type="button" data-ss-clear-all class="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer">{{ _('Clear All') }}</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input type="search" data-ss-search placeholder="{{ _('Search students...') }}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs">
+                <select data-ss-grade class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                    <option value="">{{ _('All Grades') }}</option>
+                    {% for g in supported_grades %}
+                    <option value="{{ g }}">{{ g }}</option>
+                    {% endfor %}
+                </select>
+                <select data-ss-track class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                    <option value="">{{ _('All Tracks') }}</option>
+                    {% for tr in tracks %}
+                    <option value="{{ tr.id }}">{{ tr.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                {% for st in students %}
+                <label data-ss-item
+                    data-ss-search="{{ st.full_name }} {{ st.username }} {{ st.grade or '' }}"
+                    data-ss-grade="{{ st.grade or '' }}"
+                    data-ss-track="{{ st.academic_track_id or '' }}"
+                    class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white hover:border-indigo-300 cursor-pointer text-xs">
+                    <input type="checkbox" name="student_ids" value="{{ st.id }}"
+                        {% if (st.id | string) in assigned_student_id_strs %}checked{% endif %}
+                        class="rounded border-slate-300 text-indigo-600">
+                    <div class="min-w-0">
+                        <div class="font-semibold text-slate-800 truncate">{{ st.full_name }}</div>
+                        <div class="text-[10px] text-slate-400 bidi-ltr text-start" dir="ltr">@{{ st.username }}{% if st.grade %} &middot; {{ st.grade }}{% endif %}</div>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                {{ _('Save Assigned Students') }}
+            </button>
+        </form>
+        {% endif %}
+    </section>
+
+    <!-- Effective Permissions Grouped View -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h3 class="text-sm font-bold text-slate-900">{{ _('Effective Permissions') }}</h3>
+            <span class="text-xs font-bold text-indigo-700 tnum">{{ effective_perms | length | fa_digits }}</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {% for group in domain_groups %}
+            {% set granted = [] %}
+            {% for p in group.permissions %}{% if p.key in effective_perms %}{% set _ = granted.append(p) %}{% endif %}{% endfor %}
+            {% if granted %}
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1.5">
+                <div class="text-xs font-bold text-slate-800">{{ group.icon }} {{ group.label }}</div>
+                <div class="flex flex-wrap gap-1">
+                    {% for p in granted %}
+                    <span title="{{ perm_sources.get(p.key, []) | join(', ') }}"
+                        class="px-2 py-0.5 rounded text-[10px] font-semibold border {% if p.is_owner_only %}bg-rose-50 text-rose-700 border-rose-200{% elif p.is_sensitive %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        {{ p.label }}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+            {% if not effective_perms %}
+            <p class="text-xs text-slate-400">{{ _('No permissions currently granted.') }}</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Active Sessions & Activity History -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Active Sessions') }} ({{ sessions | length | fa_digits }})</h3>
+            <div class="space-y-2 max-h-72 overflow-y-auto">
+                {% for s in sessions %}
+                <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                        <div class="font-bold text-slate-800 truncate">{{ s.country_flag }} {{ s.device_label }}</div>
+                        <div class="text-[11px] text-slate-500 bidi-ltr text-start" dir="ltr">{{ s.ip_address }} &middot; {{ s.last_seen_at | local_dt(current_user.timezone) }}</div>
+                    </div>
+                    {% if can_suspend %}
+                    <form method="POST" action="/tutor/admin/staff/{{ target.id }}/sessions/{{ s.id }}/revoke">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit" class="px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">{{ _('Revoke') }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-400">{{ _('No active sessions.') }}</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Activity History') }}</h3>
+            <div class="space-y-2 max-h-72 overflow-y-auto">
+                {% for row in activity %}
+                {% set e = row.entry %}
+                {% set lbl = audit_labels.get(e.action, {}).get('fa' if is_rtl() else 'en', e.action) %}
+                <div class="p-2.5 rounded-lg border border-slate-100 bg-slate-50/70 text-xs space-y-0.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-800">{{ lbl }}</span>
+                        <span class="text-[10px] text-slate-400">{{ e.created_at | local_dt(current_user.timezone) }}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500">
+                        {% if row.actor %}@{{ row.actor.username }}{% else %}System{% endif %}
+                        {% if row.target_user %} &rarr; @{{ row.target_user.username }}{% endif %}
+                        {% if row.target_role %} &middot; {{ row.target_role.name }}{% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-400">{{ _('No RBAC activity recorded yet.') }}</p>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

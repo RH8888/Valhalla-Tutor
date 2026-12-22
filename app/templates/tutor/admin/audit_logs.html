@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Audit Logs') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% with active_tab='audit' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900">{{ _('RBAC & Security Audit History') }}</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('Immutable trail of role changes, scope edits, suspensions, ownership transfers, and blocked privilege escalations.') }}</p>
+        </div>
+        <form method="GET" action="/tutor/admin/audit" class="flex items-center gap-2">
+            <select name="action" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+                <option value="">{{ _('All Actions') }}</option>
+                {% for act_key, act_lbl in audit_labels.items() %}
+                <option value="{{ act_key }}" {% if selected_action == act_key %}selected{% endif %}>
+                    {{ act_lbl['fa' if is_rtl() else 'en'] }}
+                </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer">{{ _('Filter') }}</button>
+        </form>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50 text-slate-500 font-bold uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-start">{{ _('Timestamp') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Action') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Actor') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Target') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Details') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('IP') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in entries %}
+                    {% set e = row.entry %}
+                    {% set is_blocked = e.action == 'PRIVILEGE_ESCALATION_BLOCKED' %}
+                    <tr class="{% if is_blocked %}bg-rose-50/40{% endif %}">
+                        <td class="px-4 py-3 whitespace-nowrap text-slate-500">{{ e.created_at | local_dt(current_user.timezone) }}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {% if is_blocked %}bg-rose-100 text-rose-800{% elif 'OWNERSHIP' in e.action %}bg-amber-100 text-amber-800{% else %}bg-indigo-50 text-indigo-700{% endif %}">
+                                {{ audit_labels.get(e.action, {}).get('fa' if is_rtl() else 'en', e.action) }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 font-semibold text-slate-800">
+                            {% if row.actor %}{{ row.actor.full_name }} <span class="text-slate-400 bidi-ltr" dir="ltr">(@{{ row.actor.username }})</span>{% else %}<span class="text-slate-400">System</span>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-slate-700">
+                            {% if row.target_user %}{{ row.target_user.full_name }} <span class="text-slate-400 bidi-ltr" dir="ltr">(@{{ row.target_user.username }})</span>{% endif %}
+                            {% if row.target_role %}<span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold">{{ row.target_role.name }}</span>{% endif %}
+                            {% if not row.target_user and not row.target_role %}—{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-slate-500 max-w-xs truncate font-mono text-[11px] bidi-ltr" dir="ltr">{{ e.details | tojson if e.details else '—' }}</td>
+                        <td class="px-4 py-3 text-slate-400 font-mono text-[11px] bidi-ltr" dir="ltr">{{ e.ip_address or '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-8 text-center text-sm text-slate-500">{{ _('No audit log entries found.') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if total_pages > 1 %}
+    <div class="flex items-center justify-between text-xs text-slate-600">
+        <span>{{ _('Page') }} {{ page | fa_digits }} / {{ total_pages | fa_digits }} ({{ total | fa_digits }})</span>
+        <div class="flex items-center gap-2">
+            {% if page > 1 %}
+            <a href="/tutor/admin/audit?page={{ page - 1 }}&action={{ selected_action }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Previous') }}</a>
+            {% endif %}
+            {% if page < total_pages %}
+            <a href="/tutor/admin/audit?page={{ page + 1 }}&action={{ selected_action }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Next') }}</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

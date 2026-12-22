@@ -14,7 +14,7 @@ from app.core.dependencies import (
     require_tutor,
     verify_csrf_token,
 )
-from app.services.rbac_service import get_accessible_student_ids
+from app.services.rbac_service import get_accessible_student_ids, user_has_permission
 from app.core.security import is_safe_redirect_url  # noqa: F401
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -73,7 +73,11 @@ def get_students_list(
     accessible_ids = get_accessible_student_ids(db, current_user)
     students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     online_student_ids = get_online_user_ids(db, [s.id for s in students])
-    meeting_dashboard = get_dashboard_meetings(db, current_user)
+    meeting_dashboard = (
+        get_dashboard_meetings(db, current_user)
+        if user_has_permission(db, current_user, "meetings.view")
+        else None
+    )
     return templates.TemplateResponse(
         request=request,
         name="tutor/students/list.html",

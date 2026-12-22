@@ -28,8 +28,13 @@ from app.models.rbac import (
     StaffStudentAssignment,
     StaffUserRole,
 )
+from app.models.session import UserSession
 from app.models.user import User, UserRole
-from app.services.auth_service import revoke_all_user_sessions
+from app.services.auth_service import (
+    get_online_user_ids,
+    revoke_all_user_sessions,
+    revoke_session_by_id,
+)
 from app.services.user_service import validate_password_strength
 
 _logger = logging.getLogger(__name__)
@@ -983,9 +988,10 @@ def delete_custom_role(
     actor: User,
     role_id: uuid.UUID,
     *,
+    allow_in_use: bool = False,
     ip_address: Optional[str] = None,
 ) -> None:
-    """Delete a custom role and bump `rbac_version` on affected staff accounts."""
+    """Delete a custom role safely (blocking deletion when in use unless explicitly overridden)."""
     role = get_role_by_id(db, role_id)
     if role is None:
         raise RbacNotFoundError("Role not found.")
@@ -999,6 +1005,10 @@ def delete_custom_role(
         row[0]
         for row in db.query(StaffUserRole.user_id).filter(StaffUserRole.role_id == role.id).all()
     ]
+    if affected_user_ids and not allow_in_use:
+        raise RbacValidationError(
+            "Cannot delete a role currently assigned to administrators. Reassign them first."
+        )
     if affected_user_ids:
         db.query(User).filter(User.id.in_(affected_user_ids)).update(
             {User.rbac_version: User.rbac_version + 1}, synchronize_session=False
@@ -1014,6 +1024,95 @@ def delete_custom_role(
     )
     db.delete(role)
     db.commit()
+
+
+def duplicate_role(
+    db: Session,
+    actor: User,
+    source_role_id: uuid.UUID,
+    *,
+    name: str,
+    slug: str,
+    description: Optional[str] = None,
+    ip_address: Optional[str] = None,
+) -> Role:
+    """Duplicate an existing built-in or custom role into a new custom role."""
+    source = get_role_by_id(db, source_role_id)
+    if source is None:
+        raise RbacNotFoundError("Source role not found.")
+    source_keys = [rp.permission_key for rp in source.role_permissions]
+    if not actor.is_owner:
+        actor_perms = get_effective_permissions(db, actor)
+        source_keys = [
+            k for k in source_keys
+            if k not in OWNER_ONLY_PERMISSIONS and k in actor_perms
+        ]
+    role = create_custom_role(
+        db,
+        actor,
+        name=name,
+        slug=slug,
+        description=description if description is not None else source.description,
+        permission_keys=source_keys,
+        default_scope_type=source.default_scope_type,
+        ip_address=ip_address,
+    )
+    log_rbac_audit(
+        db,
+        action="ROLE_DUPLICATED",
+        actor_id=actor.id,
+        target_role_id=role.id,
+        details={"source_role_slug": source.slug, "new_role_slug": role.slug},
+        ip_address=ip_address,
+        commit=True,
+    )
+    return role
+
+
+def list_roles_with_usage(db: Session) -> List[Dict[str, Any]]:
+    """Return all roles enriched with permission counts and administrators assigned to each."""
+    roles = list_roles(db)
+    assignments = (
+        db.query(StaffUserRole.role_id, User.id, User.full_name, User.username, User.is_active, User.is_owner)
+        .join(User, User.id == StaffUserRole.user_id)
+        .filter(User.role == UserRole.TUTOR)
+        .order_by(User.is_owner.desc(), User.full_name.asc())
+        .all()
+    )
+    users_by_role: Dict[uuid.UUID, List[Dict[str, Any]]] = {}
+    for r_id, u_id, full_name, username, is_active, is_owner in assignments:
+        users_by_role.setdefault(r_id, []).append(
+            {
+                "id": u_id,
+                "full_name": full_name,
+                "username": username,
+                "is_active": bool(is_active),
+                "is_owner": bool(is_owner),
+            }
+        )
+
+    out: List[Dict[str, Any]] = []
+    for role in roles:
+        perm_keys = sorted(rp.permission_key for rp in role.role_permissions)
+        sensitive_count = sum(
+            1 for k in perm_keys if k in PERMISSION_REGISTRY and PERMISSION_REGISTRY[k].is_sensitive
+        )
+        owner_only_count = sum(
+            1 for k in perm_keys if k in PERMISSION_REGISTRY and PERMISSION_REGISTRY[k].is_owner_only
+        )
+        assigned_users = users_by_role.get(role.id, [])
+        out.append(
+            {
+                "role": role,
+                "permission_keys": perm_keys,
+                "permission_count": len(perm_keys),
+                "sensitive_count": sensitive_count,
+                "owner_only_count": owner_only_count,
+                "users": assigned_users,
+                "user_count": len(assigned_users),
+            }
+        )
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1460,6 +1559,340 @@ def transfer_ownership(
         ip_address=ip_address,
         commit=True,
     )
+
+
+def update_staff_profile(
+    db: Session,
+    actor: User,
+    target_user_id: uuid.UUID,
+    *,
+    full_name: str,
+    email: Optional[str] = None,
+    timezone: str = "Asia/Tehran",
+    ip_address: Optional[str] = None,
+) -> User:
+    """Update a non-owner staff member's profile details."""
+    target = get_staff_user_by_id(db, target_user_id)
+    if target is None:
+        raise RbacNotFoundError("Staff account not found.")
+    _assert_can_manage_target_staff(db, actor, target, action="update_staff_profile", ip_address=ip_address)
+
+    clean_name = (full_name or "").strip()
+    if not clean_name or len(clean_name) > 100:
+        raise RbacValidationError("Full name must be between 1 and 100 characters.")
+    clean_email = email.strip().lower() if email and email.strip() else None
+    if clean_email:
+        conflict = (
+            db.query(User)
+            .filter(func.lower(User.email) == clean_email, User.id != target.id)
+            .first()
+        )
+        if conflict:
+            raise RbacValidationError(f"Email '{clean_email}' is already in use.")
+
+    target.full_name = clean_name
+    target.email = clean_email
+    target.timezone = (timezone or "Asia/Tehran").strip()[:50] or "Asia/Tehran"
+
+    log_rbac_audit(
+        db,
+        action="STAFF_PROFILE_UPDATED",
+        actor_id=actor.id,
+        target_user_id=target.id,
+        details={
+            "full_name": target.full_name,
+            "email": target.email,
+            "timezone": target.timezone,
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+def reset_staff_password(
+    db: Session,
+    actor: User,
+    target_user_id: uuid.UUID,
+    *,
+    new_password: str,
+    confirm_password: Optional[str] = None,
+    ip_address: Optional[str] = None,
+) -> int:
+    """Securely reset a non-owner staff account password and revoke all active sessions."""
+    target = get_staff_user_by_id(db, target_user_id)
+    if target is None:
+        raise RbacNotFoundError("Staff account not found.")
+    _assert_can_manage_target_staff(db, actor, target, action="reset_staff_password", ip_address=ip_address)
+
+    validate_password_strength(new_password)
+    if confirm_password is not None and new_password != confirm_password:
+        raise RbacValidationError("Password and confirmation do not match.")
+
+    target.hashed_password = hash_password(new_password)
+    target.rbac_version = int(target.rbac_version or 1) + 1
+    revoked_count = revoke_all_user_sessions(db, target.id)
+
+    log_rbac_audit(
+        db,
+        action="STAFF_PASSWORD_RESET",
+        actor_id=actor.id,
+        target_user_id=target.id,
+        details={"username": target.username, "sessions_revoked": revoked_count},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return revoked_count
+
+
+def revoke_staff_sessions(
+    db: Session,
+    actor: User,
+    target_user_id: uuid.UUID,
+    *,
+    session_id: Optional[uuid.UUID] = None,
+    ip_address: Optional[str] = None,
+) -> int:
+    """Revoke one or all active sessions for a non-owner staff member."""
+    target = get_staff_user_by_id(db, target_user_id)
+    if target is None:
+        raise RbacNotFoundError("Staff account not found.")
+    _assert_can_manage_target_staff(db, actor, target, action="revoke_staff_sessions", ip_address=ip_address)
+
+    if session_id is not None:
+        ok = revoke_session_by_id(db, session_id=session_id, user_id=target.id)
+        if not ok:
+            raise RbacNotFoundError("Active session not found or already revoked.")
+        revoked_count = 1
+    else:
+        revoked_count = revoke_all_user_sessions(db, target.id)
+
+    log_rbac_audit(
+        db,
+        action="STAFF_SESSIONS_REVOKED",
+        actor_id=actor.id,
+        target_user_id=target.id,
+        details={
+            "username": target.username,
+            "session_id": str(session_id) if session_id else "all",
+            "sessions_revoked": revoked_count,
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    return revoked_count
+
+
+def list_staff_with_metadata(
+    db: Session,
+    *,
+    search: str = "",
+    role_id: Optional[uuid.UUID] = None,
+    status_filter: str = "all",
+    scope_filter: str = "all",
+    page: int = 1,
+    per_page: int = 20,
+) -> Dict[str, Any]:
+    """Return paginated staff rows with roles, scope, student counts, active sessions, and last login."""
+    safe_page = max(1, int(page or 1))
+    safe_per_page = max(5, min(100, int(per_page or 20)))
+
+    total_staff = int(db.query(func.count(User.id)).filter(User.role == UserRole.TUTOR).scalar() or 0)
+    active_count = int(
+        db.query(func.count(User.id)).filter(User.role == UserRole.TUTOR, User.is_active.is_(True)).scalar() or 0
+    )
+    suspended_count = total_staff - active_count
+    custom_roles_count = int(db.query(func.count(Role.id)).filter(Role.is_system.is_(False)).scalar() or 0)
+
+    query = db.query(User).filter(User.role == UserRole.TUTOR)
+    clean_search = (search or "").strip()
+    if clean_search:
+        pat = f"%{clean_search}%"
+        query = query.filter(
+            or_(
+                User.full_name.ilike(pat),
+                User.username.ilike(pat),
+                User.email.ilike(pat),
+            )
+        )
+    if status_filter == "active":
+        query = query.filter(User.is_active.is_(True))
+    elif status_filter == "suspended":
+        query = query.filter(User.is_active.is_(False))
+    if role_id is not None:
+        query = query.join(StaffUserRole, StaffUserRole.user_id == User.id).filter(
+            StaffUserRole.role_id == role_id
+        )
+    if scope_filter in VALID_SCOPE_TYPES:
+        if scope_filter == AccessScopeType.ALL.value:
+            query = query.outerjoin(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
+                or_(User.is_owner.is_(True), StaffAccessScope.scope_type == AccessScopeType.ALL.value)
+            )
+        elif scope_filter == AccessScopeType.NONE.value:
+            query = query.outerjoin(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
+                User.is_owner.is_(False),
+                or_(StaffAccessScope.scope_type == AccessScopeType.NONE.value, StaffAccessScope.id.is_(None)),
+            )
+        else:
+            query = query.join(StaffAccessScope, StaffAccessScope.user_id == User.id).filter(
+                User.is_owner.is_(False),
+                StaffAccessScope.scope_type == scope_filter,
+            )
+
+    filtered_total = int(query.count() or 0)
+    total_pages = max(1, (filtered_total + safe_per_page - 1) // safe_per_page)
+    safe_page = min(safe_page, total_pages)
+
+    users = (
+        query.order_by(User.is_owner.desc(), User.is_active.desc(), User.full_name.asc())
+        .offset((safe_page - 1) * safe_per_page)
+        .limit(safe_per_page)
+        .all()
+    )
+    user_ids = [u.id for u in users]
+
+    roles_by_user: Dict[uuid.UUID, List[Role]] = {}
+    scopes_by_user: Dict[uuid.UUID, StaffAccessScope] = {}
+    student_counts: Dict[uuid.UUID, int] = {}
+    last_login_by_user: Dict[uuid.UUID, Any] = {}
+    last_seen_by_user: Dict[uuid.UUID, Any] = {}
+    active_sess_counts: Dict[uuid.UUID, int] = {}
+    online_ids: Set[uuid.UUID] = set()
+
+    if user_ids:
+        for uid, role in (
+            db.query(StaffUserRole.user_id, Role)
+            .join(Role, Role.id == StaffUserRole.role_id)
+            .filter(StaffUserRole.user_id.in_(user_ids))
+            .order_by(Role.is_owner_role.desc(), Role.name.asc())
+            .all()
+        ):
+            roles_by_user.setdefault(uid, []).append(role)
+
+        for sc in db.query(StaffAccessScope).filter(StaffAccessScope.user_id.in_(user_ids)).all():
+            scopes_by_user[sc.user_id] = sc
+
+        for uid, cnt in (
+            db.query(StaffStudentAssignment.staff_user_id, func.count(StaffStudentAssignment.id))
+            .filter(StaffStudentAssignment.staff_user_id.in_(user_ids))
+            .group_by(StaffStudentAssignment.staff_user_id)
+            .all()
+        ):
+            student_counts[uid] = int(cnt or 0)
+
+        for uid, max_created, max_seen in (
+            db.query(
+                UserSession.user_id,
+                func.max(UserSession.created_at),
+                func.max(UserSession.last_seen_at),
+            )
+            .filter(UserSession.user_id.in_(user_ids))
+            .group_by(UserSession.user_id)
+            .all()
+        ):
+            last_login_by_user[uid] = max_created
+            last_seen_by_user[uid] = max_seen
+
+        from app.core.timezone import now_utc
+        cur_now = now_utc()
+        for uid, cnt in (
+            db.query(UserSession.user_id, func.count(UserSession.id))
+            .filter(
+                UserSession.user_id.in_(user_ids),
+                UserSession.is_revoked.is_(False),
+                UserSession.expires_at > cur_now,
+            )
+            .group_by(UserSession.user_id)
+            .all()
+        ):
+            active_sess_counts[uid] = int(cnt or 0)
+
+        online_ids = get_online_user_ids(db, user_ids)
+
+    items = []
+    for u in users:
+        sc = scopes_by_user.get(u.id)
+        scope_type = AccessScopeType.ALL.value if u.is_owner else (sc.scope_type if sc else AccessScopeType.NONE.value)
+        items.append(
+            {
+                "user": u,
+                "roles": roles_by_user.get(u.id, []),
+                "scope_type": scope_type,
+                "allowed_grades": sc.allowed_grades if sc else None,
+                "assigned_students_count": student_counts.get(u.id, 0),
+                "last_login_at": last_login_by_user.get(u.id),
+                "last_seen_at": last_seen_by_user.get(u.id),
+                "active_sessions_count": active_sess_counts.get(u.id, 0),
+                "is_online": u.id in online_ids,
+            }
+        )
+
+    return {
+        "items": items,
+        "total": filtered_total,
+        "page": safe_page,
+        "per_page": safe_per_page,
+        "total_pages": total_pages,
+        "kpis": {
+            "total_staff": total_staff,
+            "active_count": active_count,
+            "suspended_count": suspended_count,
+            "custom_roles_count": custom_roles_count,
+        },
+    }
+
+
+def list_staff_activity(
+    db: Session,
+    staff_user_id: uuid.UUID,
+    *,
+    limit: int = 50,
+) -> List[Dict[str, Any]]:
+    """Return enriched audit history entries where staff member is actor or target."""
+    logs = (
+        db.query(RbacAuditLog)
+        .filter(
+            or_(
+                RbacAuditLog.actor_id == staff_user_id,
+                RbacAuditLog.target_user_id == staff_user_id,
+            )
+        )
+        .order_by(RbacAuditLog.created_at.desc())
+        .limit(max(1, min(int(limit or 50), 200)))
+        .all()
+    )
+    return enrich_audit_logs(db, logs)
+
+
+def enrich_audit_logs(db: Session, logs: Sequence[RbacAuditLog]) -> List[Dict[str, Any]]:
+    """Attach actor, target user, and target role display names without N+1 queries."""
+    user_ids: Set[uuid.UUID] = set()
+    role_ids: Set[uuid.UUID] = set()
+    for entry in logs:
+        if entry.actor_id:
+            user_ids.add(entry.actor_id)
+        if entry.target_user_id:
+            user_ids.add(entry.target_user_id)
+        if entry.target_role_id:
+            role_ids.add(entry.target_role_id)
+
+    users_map: Dict[uuid.UUID, User] = {}
+    if user_ids:
+        users_map = {u.id: u for u in db.query(User).filter(User.id.in_(list(user_ids))).all()}
+    roles_map: Dict[uuid.UUID, Role] = {}
+    if role_ids:
+        roles_map = {r.id: r for r in db.query(Role).filter(Role.id.in_(list(role_ids))).all()}
+
+    return [
+        {
+            "entry": entry,
+            "actor": users_map.get(entry.actor_id) if entry.actor_id else None,
+            "target_user": users_map.get(entry.target_user_id) if entry.target_user_id else None,
+            "target_role": roles_map.get(entry.target_role_id) if entry.target_role_id else None,
+        }
+        for entry in logs
+    ]
 
 
 def list_rbac_audit_logs(

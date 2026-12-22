@@ -5,36 +5,48 @@
             <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">{{ _('Settings') }}</span>
             <h1 class="text-xl font-black text-slate-900 tracking-tight">{{ _('Tutor Settings') }}</h1>
         </div>
+        {% if has_permission('students.view') %}
         <a href="/tutor/students" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
             <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('back_to_directory') }}
         </a>
+        {% endif %}
     </div>
     <nav class="-mb-px flex gap-3 sm:gap-6 overflow-x-auto pb-0.5 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
+        {% if has_permission('system.backups') %}
         <a href="/tutor/settings/backup"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'backup' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>☁️</span>
             <span>{{ _('Backup') }}</span>
         </a>
+        {% endif %}
+        {% if has_permission('integrations.view') %}
         <a href="/tutor/settings/captcha"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'captcha' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>🛡️</span>
             <span>{{ _('Captcha') }}</span>
         </a>
+        {% endif %}
+        {% if has_permission('meetings.calendar_sync') %}
         <a href="/tutor/settings/calendar"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'calendar' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>🗓️</span>
             <span>{{ _('Calendar Sync') }}</span>
         </a>
+        {% endif %}
+        {% if has_permission('system.database') %}
         <a href="/tutor/settings/database"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'database' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>🗄️</span>
             <span>{{ _('Database') }}</span>
         </a>
+        {% endif %}
+        {% if has_permission('system.view') %}
         <a href="/tutor/settings/system"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'system' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>🖥️</span>
             <span>{{ _('System') }}</span>
         </a>
+        {% endif %}
         <a href="/tutor/settings/telegram"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'telegram' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>✈️</span>
@@ -45,10 +57,12 @@
             <span>🎨</span>
             <span>{{ _('Appearance') }}</span>
         </a>
+        {% if has_permission('ai_support.view') %}
         <a href="/tutor/settings/ai-support"
            class="py-2.5 px-1 inline-flex items-center gap-1.5 sm:gap-2 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition {% if active_tab == 'ai_support' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300{% endif %}">
             <span>🤖</span>
             <span>{{ _('AI Support') }}</span>
         </a>
+        {% endif %}
     </nav>
 </div>

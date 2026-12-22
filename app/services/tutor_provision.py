@@ -24,7 +24,7 @@ def provision_tutor(
     existing_owner = get_current_owner(db)
 
     tutor = db.query(User).filter(User.username == clean_username).first()
-    if not tutor and len(existing_tutors) == 1:
+    if not tutor and existing_owner is None and len(existing_tutors) == 1:
         tutor = existing_tutors[0]
 
     is_fresh_primary = existing_owner is None and (

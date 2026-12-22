@@ -19,22 +19,31 @@
             </p>
         </div>
         <div class="flex items-center flex-wrap gap-2">
+            {% if has_permission('chat.view') %}
             <a href="/tutor/messages?student_id={{ student.id }}"
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
                 💬 {{ _('Message') }}
             </a>
+            {% endif %}
+            {% if has_permission('meetings.view') %}
             <a href="/tutor/calendar"
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
                 🗓️ {{ _('Meetings') }}
             </a>
+            {% endif %}
+            {% if has_permission('analytics.view') %}
             <a href="/tutor/analytics?student_id={{ student.id }}"
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
                 📈 {{ _('Progress Trajectory') }}
             </a>
+            {% endif %}
+            {% if has_permission('exams.view') %}
             <a href="/tutor/exams/students/{{ student.id }}"
                 class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-purple-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 transition">
                 📊 {{ _('Analytics') }}
             </a>
+            {% endif %}
+            {% if has_permission('plans.view') %}
             <a href="/tutor/students/{{ student.id }}/plans"
                 class="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 border border-transparent rounded-lg shadow-sm text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">
                 <span>📅 {{ _('Plans') }}</span>
@@ -42,6 +51,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
             </a>
+            {% endif %}
             <a href="/tutor/students"
                 class="min-h-[38px] inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 px-2">
                 <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -116,7 +126,9 @@
                 </div>
             </dl>
 
+            {% if has_permission('students.edit') or has_permission('students.manage_status') %}
             <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {% if has_permission('students.edit') %}
                 <form method="POST" action="/tutor/students/{{ student.id }}/grade" class="flex items-center gap-2">
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
@@ -137,6 +149,8 @@
                         {{ _('Update Grade') }}
                     </button>
                 </form>
+                {% endif %}
+                {% if has_permission('students.manage_status') %}
                 <form method="POST" action="/tutor/students/{{ student.id }}/toggle-status">
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
@@ -152,9 +166,12 @@
                     </button>
                     {% endif %}
                 </form>
+                {% endif %}
             </div>
+            {% endif %}
         </div>
 
+        {% if has_permission('students.manage_status') %}
         <!-- Password Reset Card -->
         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
             <h2 class="text-lg font-bold text-slate-900">{{ _('Reset Password') }}</h2>
@@ -177,10 +194,13 @@
                 </button>
             </form>
         </div>
+        {% endif %}
     </div>
 
+    {% if has_permission('plans.view') %}
     <!-- Student Study Plan & Progress Monitoring Section -->
     {% include "tutor/students/partials/monitoring_section.html" %}
+    {% endif %}
 
     <!-- Academic Track & Subject Customization Section -->
     <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
@@ -306,10 +326,12 @@
                 <p class="text-xs text-slate-500 mt-0.5">{{ _('meetings_history_subtitle', name=student.full_name) }}
                 </p>
             </div>
+            {% if has_permission('meetings.create') %}
             <button type="button" hx-get="/tutor/meetings/new?student_id={{ student.id }}" hx-target="#modal-container"
                 class="min-h-[40px] px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-xs transition w-full sm:w-auto">
                 + {{ _('Schedule Meeting') }}
             </button>
+            {% endif %}
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
@@ -404,7 +426,7 @@
                 <p class="text-xs text-slate-500 mt-0.5">{{ _('Monitor active devices for this student and revoke shared
                     or compromised logins.') }}</p>
             </div>
-            {% if student.totp_enabled or student.totp_pending_secret_encrypted %}
+            {% if has_permission('students.manage_status') and (student.totp_enabled or student.totp_pending_secret_encrypted) %}
             <form method="POST" action="/tutor/students/{{ student.id }}/2fa/reset">
                 <input type="hidden" name="csrf_token"
                     value="{{ current_session.csrf_token if current_session else '' }}">
@@ -414,7 +436,7 @@
                 </button>
             </form>
             {% endif %}
-            {% if student_sessions %}
+            {% if has_permission('students.manage_status') and student_sessions %}
             <form method="POST" action="/tutor/students/{{ student.id }}/sessions/revoke-all">
                 <input type="hidden" name="csrf_token"
                     value="{{ current_session.csrf_token if current_session else '' }}">
@@ -461,6 +483,7 @@
                                 local_dt(current_user.timezone) }}</span></span>
                     </div>
                 </div>
+                {% if has_permission('students.manage_status') %}
                 <form method="POST" action="/tutor/students/{{ student.id }}/sessions/{{ sess.id }}/revoke"
                     class="shrink-0">
                     <input type="hidden" name="csrf_token"
@@ -470,6 +493,7 @@
                         {{ _('Revoke') }}
                     </button>
                 </form>
+                {% endif %}
             </div>
             {% endfor %}
         </div>

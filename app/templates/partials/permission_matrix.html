@@ -1,0 +1,143 @@
+{# Reusable Registry-Driven Permission Matrix #}
+<div data-permission-matrix class="space-y-4">
+    <script type="application/json" data-pm-meta>{{ perm_meta_json | safe }}</script>
+
+    <!-- Controls & Counters -->
+    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+                <input type="search" data-pm-search
+                    placeholder="{{ _('Search permissions or modules...') }}"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-bold tnum">
+                    <span>{{ _('Selected Permissions') }}:</span>
+                    <span data-pm-total-count>0 / 0</span>
+                </span>
+                <span data-pm-sensitive-wrap class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold tnum">
+                    <span>⚠️ {{ _('Sensitive') }}:</span>
+                    <span data-pm-sensitive-count>0</span>
+                </span>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-pm-filter="all"
+                    class="px-2.5 py-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+                    {{ _('All') }}
+                </button>
+                <button type="button" data-pm-filter="selected"
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-100">
+                    {{ _('Selected Only') }}
+                </button>
+                <button type="button" data-pm-filter="sensitive"
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-100">
+                    ⚠️ {{ _('Sensitive Only') }}
+                </button>
+            </div>
+            {% if not is_readonly %}
+            <div class="flex items-center gap-2">
+                <button type="button" data-pm-select-all
+                    class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold cursor-pointer">
+                    {{ _('Select All Permitted') }}
+                </button>
+                <button type="button" data-pm-clear-all
+                    class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
+                    {{ _('Clear All') }}
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div data-pm-empty class="hidden p-6 rounded-xl border border-dashed border-slate-300 text-center text-sm text-slate-500">
+        {{ _('No permissions match your search or filter.') }}
+    </div>
+
+    <!-- Domain Cards -->
+    <div class="grid grid-cols-1 gap-4">
+        {% for group in domain_groups %}
+        <section data-pm-domain="{{ group.domain }}"
+            class="bg-white rounded-xl border {% if group.is_owner_only %}border-rose-200{% else %}border-slate-200{% endif %} shadow-2xs overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-base">{{ group.icon }}</span>
+                    <h3 class="text-sm font-bold text-slate-900 truncate">{{ group.label }}</h3>
+                    {% if group.is_owner_only %}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                        {{ _('Owner Only') }}
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="flex items-center gap-2">
+                    <span data-pm-domain-count class="text-[11px] font-mono font-bold text-slate-500 tnum">0 / {{ group.permissions | length }}</span>
+                    {% if not is_readonly %}
+                    <button type="button" data-pm-group-select
+                        class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                        {{ _('Select group') }}
+                    </button>
+                    <span class="text-slate-300">|</span>
+                    <button type="button" data-pm-group-clear
+                        class="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer">
+                        {{ _('Clear') }}
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {% for perm in group.permissions %}
+                {% set is_grantable = (perm.key in grantable_permissions) %}
+                {% set is_checked = (perm.key in selected_permissions) %}
+                {% set is_disabled = is_readonly or (not is_grantable) %}
+                <label data-pm-item
+                    data-pm-search="{{ perm.key }} {{ perm.label }} {{ perm.description }} {{ group.label }} {{ group.domain }}"
+                    class="flex items-start gap-2.5 p-2.5 rounded-lg border transition {% if is_checked %}border-indigo-200 bg-indigo-50/40{% else %}border-slate-200 bg-white{% endif %} {% if is_disabled %}opacity-75 cursor-not-allowed{% else %}hover:border-indigo-300 cursor-pointer{% endif %}">
+                    <input type="checkbox"
+                        name="permissions"
+                        value="{{ perm.key }}"
+                        data-pm-key="{{ perm.key }}"
+                        data-pm-domain-label="{{ group.label }}"
+                        data-pm-sensitive="{{ '1' if perm.is_sensitive else '0' }}"
+                        data-pm-owner-only="{{ '1' if perm.is_owner_only else '0' }}"
+                        {% if is_checked %}checked{% endif %}
+                        {% if is_disabled %}disabled{% endif %}
+                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0">
+                    <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-xs font-bold text-slate-900">{{ perm.label }}</span>
+                            {% if perm.is_owner_only %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800">{{ _('Owner Only') }}</span>
+                            {% elif perm.is_sensitive %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">⚠️ {{ _('Sensitive') }}</span>
+                            {% endif %}
+                            {% if perm.supports_scope %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-600">{{ _('Scoped') }}</span>
+                            {% endif %}
+                            {% if not is_grantable and not is_readonly %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-200 text-slate-700">🔒 {{ _('Locked') }}</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-[11px] text-slate-500 leading-snug">{{ perm.description }}</p>
+                        <div class="text-[10px] font-mono text-slate-400 bidi-ltr text-start" dir="ltr">{{ perm.key }}</div>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+
+    <!-- Live Effective Permissions Preview -->
+    <div class="bg-white rounded-xl border border-indigo-200 p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-indigo-900 uppercase tracking-wide">{{ _('Effective Permissions Preview') }}</h4>
+            <span class="text-[11px] text-slate-500">{{ _('Updates live before saving') }}</span>
+        </div>
+        <div data-pm-preview data-empty-text="{{ _('No permissions selected yet.') }}" class="space-y-2 max-h-60 overflow-y-auto">
+            <p class="text-xs text-slate-400">{{ _('No permissions selected yet.') }}</p>
+        </div>
+    </div>
+</div>

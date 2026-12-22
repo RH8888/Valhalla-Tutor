@@ -17,12 +17,14 @@
             </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
+            {% if has_permission('students.view') %}
             <a href="/tutor/students"
                class="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 border text-xs font-bold transition"
                style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); border-radius: var(--radius-btn, 12px);">
                 <span class="inline-block rtl:rotate-180">&larr;</span>
                 <span>فهرست دانش‌آموزان</span>
             </a>
+            {% endif %}
         </div>
     </div>
 
@@ -172,15 +174,18 @@
             </span>
             {% endif %}
         </button>
+        {% if has_permission('billing.configure') %}
         <button type="button" data-billing-tab="settings"
                 class="px-4 py-2.5 border text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
                 style="border-radius: var(--radius-btn, 12px);">
             ⚙️ تنظیمات و اتصال فوراپ
         </button>
+        {% endif %}
     </div>
 
     <!-- PANEL 1: Students Overrides & Bulk / Single Issue -->
     <section data-billing-panel="students" class="space-y-6">
+        {% if has_permission('billing.issue') %}
         <!-- Bulk Issue Card -->
         <div class="border p-5 space-y-4 shadow-xs"
              style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 16px);">
@@ -232,6 +237,7 @@
                 </div>
             </form>
         </div>
+        {% endif %}
 
         <!-- Student Tuition Overrides Table -->
         <div class="border shadow-xs"
@@ -346,7 +352,9 @@
                                 </button>
                             </td>
                             <td class="px-4 py-3 text-center">
-                                {% if row.is_billable %}
+                                {% if not has_permission('billing.issue') %}
+                                <span class="text-[11px]" style="color: var(--text-muted, #94a3b8);">—</span>
+                                {% elif row.is_billable %}
                                 <form action="/tutor/billing/invoices/issue-single" method="POST" class="inline-flex items-center gap-1.5">
                                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                                     <input type="hidden" name="student_id" value="{{ st.id }}">
@@ -484,6 +492,7 @@
                             <td class="px-4 py-3 text-end whitespace-nowrap">
                                 {% if inv.status in ('pending', 'overdue') %}
                                 <div class="inline-flex items-center gap-1.5">
+                                    {% if has_permission('billing.settle') %}
                                     <form action="/tutor/billing/invoices/{{ inv.id }}/mark-paid" method="POST">
                                         <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                                         <button type="submit"
@@ -498,6 +507,8 @@
                                             📲 {{ _('Telegram Reminder') }}
                                         </button>
                                     </form>
+                                    {% endif %}
+                                    {% if has_permission('billing.cancel') %}
                                     <form action="/tutor/billing/invoices/{{ inv.id }}/cancel" method="POST">
                                         <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                                         <button type="submit"
@@ -506,6 +517,7 @@
                                             لغو
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
                                 {% elif inv.paid_at %}
                                 <span class="text-[11px]" style="color: var(--text-muted, #64748b);">
@@ -612,7 +624,7 @@
                                 </span>
                                 {% elif sms.is_test %}
                                 <span class="text-xs text-sky-700 font-semibold">تست اتصال موفق بود</span>
-                                {% elif sms.transaction_type == 'deposit' and open_invoices_for_linking %}
+                                {% elif sms.transaction_type == 'deposit' and open_invoices_for_linking and has_permission('billing.settle') %}
                                 <form action="/tutor/billing/sms/{{ sms.id }}/link" method="POST" class="inline-flex items-center gap-1.5">
                                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                                     <select name="invoice_id" class="px-2 py-1.5 border text-xs rounded-lg max-w-[200px]"
@@ -647,6 +659,7 @@
         </div>
     </section>
 
+    {% if has_permission('billing.configure') %}
     <!-- PANEL 4: Global Settings & Payment Provider Setup -->
     {% set active_provider = settings.payment_provider or 'forapp' %}
     <section data-billing-panel="settings" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -929,6 +942,7 @@
             </div>
         </div>
     </section>
+    {% endif %}
 </div>
 
 <script src="{{ static_url('/static/js/billing.js') }}" defer></script>

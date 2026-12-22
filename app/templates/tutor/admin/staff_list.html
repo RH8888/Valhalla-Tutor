@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Staff Management') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% with active_tab='staff' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900">{{ _('Administrators & Staff Accounts') }}</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('Create staff accounts, assign roles, control student access scope, and monitor active sessions.') }}</p>
+        </div>
+        {% if has_permission('staff.create') %}
+        <a href="/tutor/admin/staff/create"
+           class="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+            + {{ _('Create Administrator') }}
+        </a>
+        {% endif %}
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ _(msg) }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ _('Total Staff') }}</div>
+            <div class="text-2xl font-black text-slate-900 mt-1 tnum">{{ kpis.total_staff | fa_digits }}</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ _('Active Accounts') }}</div>
+            <div class="text-2xl font-black text-emerald-600 mt-1 tnum">{{ kpis.active_count | fa_digits }}</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ _('Suspended') }}</div>
+            <div class="text-2xl font-black text-rose-600 mt-1 tnum">{{ kpis.suspended_count | fa_digits }}</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-semibold text-slate-500">{{ _('Custom Roles') }}</div>
+            <div class="text-2xl font-black text-indigo-600 mt-1 tnum">{{ kpis.custom_roles_count | fa_digits }}</div>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <form method="GET" action="/tutor/admin/staff" class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div class="lg:col-span-2">
+            <label for="staff-search" class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Search') }}</label>
+            <input id="staff-search" type="search" name="q" value="{{ search_query }}"
+                placeholder="{{ _('Name, username, or email...') }}"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900">
+        </div>
+        <div>
+            <label for="staff-role-filter" class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Role') }}</label>
+            <select id="staff-role-filter" name="role_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white">
+                <option value="">{{ _('All Roles') }}</option>
+                {% for r in all_roles %}
+                <option value="{{ r.id }}" {% if selected_role_id == (r.id | string) %}selected{% endif %}>{{ r.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="staff-status-filter" class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Status') }}</label>
+            <select id="staff-status-filter" name="status_filter" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white">
+                <option value="all" {% if selected_status == 'all' %}selected{% endif %}>{{ _('All') }}</option>
+                <option value="active" {% if selected_status == 'active' %}selected{% endif %}>{{ _('Active') }}</option>
+                <option value="suspended" {% if selected_status == 'suspended' %}selected{% endif %}>{{ _('Suspended') }}</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2">
+            <div class="flex-1">
+                <label for="staff-scope-filter" class="block text-xs font-semibold text-slate-600 mb-1">{{ _('Scope') }}</label>
+                <select id="staff-scope-filter" name="scope_filter" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm text-slate-900 bg-white">
+                    <option value="all" {% if selected_scope == 'all' %}selected{% endif %}>{{ _('All') }}</option>
+                    <option value="assigned" {% if selected_scope == 'assigned' %}selected{% endif %}>{{ _('Assigned') }}</option>
+                    <option value="filtered" {% if selected_scope == 'filtered' %}selected{% endif %}>{{ _('Filtered') }}</option>
+                    <option value="none" {% if selected_scope == 'none' %}selected{% endif %}>{{ _('None') }}</option>
+                </select>
+            </div>
+            <button type="submit" class="min-h-[38px] px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                {{ _('Filter') }}
+            </button>
+        </div>
+    </form>
+
+    <!-- Staff Table (Desktop) -->
+    <div class="hidden md:block bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-bold">
+                    <tr>
+                        <th class="px-4 py-3 text-start">{{ _('Administrator') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Roles') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Student Scope') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Status') }}</th>
+                        <th class="px-4 py-3 text-start">{{ _('Last Login') }}</th>
+                        <th class="px-4 py-3 text-end">{{ _('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for item in items %}
+                    {% set u = item.user %}
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2">
+                                {% if item.is_online %}
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="{{ _('Online now') }}"></span>
+                                {% endif %}
+                                <div>
+                                    <a href="/tutor/admin/staff/{{ u.id }}" class="font-bold text-slate-900 hover:text-indigo-600">{{ u.full_name }}</a>
+                                    <div class="text-xs text-slate-500 bidi-ltr text-start" dir="ltr">@{{ u.username }}{% if u.email %} &middot; {{ u.email }}{% endif %}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-wrap gap-1">
+                                {% if u.is_owner %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">👑 {{ _('Owner') }}</span>
+                                {% endif %}
+                                {% for r in item.roles %}
+                                {% if not (u.is_owner and r.is_owner_role) %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ r.name }}</span>
+                                {% endif %}
+                                {% endfor %}
+                                {% if not u.is_owner and not item.roles %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">{{ _('No Roles') }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-xs">
+                            <span class="font-semibold text-slate-700">
+                                {{ scope_labels[item.scope_type]['fa' if is_rtl() else 'en'] }}
+                            </span>
+                            {% if item.scope_type == 'assigned' %}
+                            <div class="text-[11px] text-slate-500 tnum">{{ item.assigned_students_count | fa_digits }} {{ _('students') }}</div>
+                            {% elif item.scope_type == 'filtered' and item.allowed_grades %}
+                            <div class="text-[11px] text-slate-500">{{ item.allowed_grades | join(', ') }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3">
+                            {% if u.is_active %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">{{ _('Active') }}</span>
+                            {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">{{ _('Suspended') }}</span>
+                            {% endif %}
+                            <div class="text-[11px] text-slate-400 mt-0.5 tnum">{{ item.active_sessions_count | fa_digits }} {{ _('active sessions') }}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs text-slate-600">
+                            {% if item.last_login_at %}
+                            {{ item.last_login_at | local_dt(current_user.timezone) }}
+                            {% else %}
+                            <span class="text-slate-400">{{ _('Never') }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-end">
+                            <a href="/tutor/admin/staff/{{ u.id }}"
+                               class="inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-xs font-semibold text-slate-700 transition">
+                                {{ _('Manage') }}
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-8 text-center text-sm text-slate-500">
+                            {{ _('No administrators match the current filters.') }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Staff Cards (Mobile) -->
+    <div class="md:hidden space-y-3">
+        {% for item in items %}
+        {% set u = item.user %}
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        {% if item.is_online %}
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                        {% endif %}
+                        <a href="/tutor/admin/staff/{{ u.id }}" class="font-bold text-slate-900 truncate">{{ u.full_name }}</a>
+                    </div>
+                    <div class="text-xs text-slate-500 bidi-ltr text-start" dir="ltr">@{{ u.username }}</div>
+                </div>
+                {% if u.is_active %}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 shrink-0">{{ _('Active') }}</span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 shrink-0">{{ _('Suspended') }}</span>
+                {% endif %}
+            </div>
+            <div class="flex flex-wrap gap-1">
+                {% if u.is_owner %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">👑 {{ _('Owner') }}</span>
+                {% endif %}
+                {% for r in item.roles %}
+                {% if not (u.is_owner and r.is_owner_role) %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700">{{ r.name }}</span>
+                {% endif %}
+                {% endfor %}
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+                <span>{{ scope_labels[item.scope_type]['fa' if is_rtl() else 'en'] }}</span>
+                <a href="/tutor/admin/staff/{{ u.id }}" class="font-bold text-indigo-600">{{ _('Manage') }} &rarr;</a>
+            </div>
+        </div>
+        {% else %}
+        <div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500">
+            {{ _('No administrators match the current filters.') }}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Pagination -->
+    {% if total_pages > 1 %}
+    <div class="flex items-center justify-between text-xs text-slate-600">
+        <span>{{ _('Page') }} {{ page | fa_digits }} / {{ total_pages | fa_digits }} ({{ total | fa_digits }})</span>
+        <div class="flex items-center gap-2">
+            {% if page > 1 %}
+            <a href="/tutor/admin/staff?page={{ page - 1 }}&q={{ search_query | urlencode }}&role_id={{ selected_role_id }}&status_filter={{ selected_status }}&scope_filter={{ selected_scope }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Previous') }}</a>
+            {% endif %}
+            {% if page < total_pages %}
+            <a href="/tutor/admin/staff?page={{ page + 1 }}&q={{ search_query | urlencode }}&role_id={{ selected_role_id }}&status_filter={{ selected_status }}&scope_filter={{ selected_scope }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">{{ _('Next') }}</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Owner-Only Ownership Transfer -->
+    {% if is_owner_user() and transfer_candidates %}
+    <details class="bg-white rounded-xl border border-rose-200 shadow-2xs">
+        <summary class="px-5 py-3.5 cursor-pointer font-bold text-sm text-rose-800 flex items-center justify-between">
+            <span>🔒 {{ _('Transfer Organization Ownership (Owner Only)') }}</span>
+            <span class="text-xs text-rose-600 font-semibold">{{ _('Sensitive') }}</span>
+        </summary>
+        <form method="POST" action="/tutor/admin/ownership/transfer"
+              data-confirm-message="{{ _('Are you sure you want to transfer Owner privileges? You will be demoted to General Administrator.') }}"
+              class="px-5 pb-5 pt-2 border-t border-rose-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">{{ _('New Owner') }}</label>
+                <select name="new_owner_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="">{{ _('Select administrator...') }}</option>
+                    {% for cand in transfer_candidates %}
+                    <option value="{{ cand.id }}">{{ cand.full_name }} (@{{ cand.username }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Your Current Password') }}</label>
+                <input type="password" name="current_password" required autocomplete="current-password"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Type TRANSFER to confirm') }}</label>
+                <input type="text" name="confirm_phrase" required dir="ltr" placeholder="TRANSFER"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono bidi-ltr">
+            </div>
+            <button type="submit" class="min-h-[38px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                {{ _('Transfer Ownership') }}
+            </button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

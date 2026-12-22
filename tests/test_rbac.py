@@ -541,8 +541,8 @@ def test_migration_single_tutor_promoted_and_data_preserved(tmp_path: Path):
         conn.execute(
             text(
                 "INSERT INTO invoices (id, student_id, title, base_amount, unique_offset, payable_amount, "
-                "due_date, status, created_at, updated_at) "
-                "VALUES (:id, :sid, 'Existing Invoice', 500000, 1, 5000001, '2026-12-30', 'pending', "
+                "start_date, due_date, status, created_at, updated_at) "
+                "VALUES (:id, :sid, 'Existing Invoice', 500000, 101, 5000101, '2026-12-01', '2026-12-30', 'pending', "
                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {"id": inv_id, "sid": student_id},

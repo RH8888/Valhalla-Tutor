@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Create Role') if is_create else role.name }} &mdash; {{ _('Role Builder') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    {% with active_tab='roles' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-black text-slate-900">
+                    {% if is_create %}{{ _('Create Custom Role') }}{% else %}{{ role.name }}{% endif %}
+                </h2>
+                {% if not is_create %}
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if role.is_owner_role %}bg-rose-100 text-rose-800{% elif role.is_system %}bg-slate-100 text-slate-700{% else %}bg-indigo-100 text-indigo-800{% endif %}">
+                    {{ _('Protected') if role.is_owner_role else (_('Built-in') if role.is_system else _('Custom')) }}
+                </span>
+                {% endif %}
+            </div>
+            {% if duplicated_source_name %}
+            <p class="text-xs text-indigo-700 mt-1">{{ _('Duplicated from:') }} <strong>{{ duplicated_source_name }}</strong></p>
+            {% endif %}
+        </div>
+        <div class="flex items-center gap-2">
+            {% if not is_create and has_permission('roles.manage') and not role.is_owner_role %}
+            <a href="/tutor/admin/roles/create?duplicate_from={{ role.id }}"
+               class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700">
+                {{ _('Duplicate as Custom Role') }}
+            </a>
+            {% endif %}
+            <a href="/tutor/admin/roles" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+                <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('Back to Roles') }}
+            </a>
+        </div>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">✅ {{ _(msg) }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    <form method="POST"
+          action="{{ '/tutor/admin/roles/create' if is_create else ('/tutor/admin/roles/' ~ role.id ~ '/edit') }}"
+          {% if not is_readonly %}data-unsaved-guard{% endif %}
+          class="space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+        <!-- Role Metadata -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Role Details') }}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label for="role-name" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Role Name') }} *</label>
+                    <input id="role-name" name="name" type="text" required
+                        value="{{ form_values.get('name', '') }}"
+                        {% if is_create %}data-slug-source data-slug-target="#role-slug"{% endif %}
+                        {% if is_readonly %}disabled{% endif %}
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
+                </div>
+                <div>
+                    <label for="role-slug" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Role Slug') }} *</label>
+                    <input id="role-slug" name="slug" type="text" dir="ltr" required
+                        value="{{ form_values.get('slug', '') }}"
+                        {% if not is_create or is_readonly %}disabled{% endif %}
+                        placeholder="finance_assistant"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono bidi-ltr disabled:bg-slate-50">
+                </div>
+                <div>
+                    <label for="default_scope_type" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Default Student Scope') }}</label>
+                    <select id="default_scope_type" name="default_scope_type" {% if is_readonly %}disabled{% endif %}
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-50">
+                        {% for sc_val in ('all', 'assigned', 'filtered', 'none') %}
+                        <option value="{{ sc_val }}" {% if form_values.get('default_scope_type') == sc_val %}selected{% endif %}>
+                            {{ scope_labels[sc_val]['fa' if is_rtl() else 'en'] }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label for="role-desc" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Description') }}</label>
+                <textarea id="role-desc" name="description" rows="2" {% if is_readonly %}disabled{% endif %}
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">{{ form_values.get('description', '') }}</textarea>
+            </div>
+        </section>
+
+        <!-- Registry-Driven Permission Matrix -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Permission Matrix') }}</h3>
+            {% include "partials/permission_matrix.html" %}
+        </section>
+
+        {% if not is_readonly %}
+        <div class="flex flex-wrap items-center justify-end gap-3">
+            <a href="/tutor/admin/roles" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700">{{ _('Cancel') }}</a>
+            <button type="submit" class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">
+                {{ _('Create Role') if is_create else _('Save Role Changes') }}
+            </button>
+        </div>
+        {% endif %}
+    </form>
+
+    <!-- Administrators Using This Role & Safe Delete -->
+    {% if not is_create %}
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h3 class="text-sm font-bold text-slate-900">{{ _('Administrators Using This Role') }} ({{ role_users | length | fa_digits }})</h3>
+        </div>
+        {% if role_users %}
+        <div class="flex flex-wrap gap-2">
+            {% for ru in role_users %}
+            <a href="/tutor/admin/staff/{{ ru.id }}"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-indigo-300 text-xs font-semibold text-slate-800">
+                <span>{{ ru.full_name }}</span>
+                <span class="text-slate-400 bidi-ltr" dir="ltr">@{{ ru.username }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-slate-400">{{ _('No administrators are currently assigned to this role.') }}</p>
+        {% endif %}
+
+        {% if not is_readonly and has_permission('roles.manage') %}
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            {% if role_users %}
+            <p class="text-xs text-amber-700">{{ _('Reassign all administrators using this role before deleting it.') }}</p>
+            <button type="button" disabled class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-400 text-xs font-bold cursor-not-allowed">
+                {{ _('Delete Role (In Use)') }}
+            </button>
+            {% else %}
+            <p class="text-xs text-slate-500">{{ _('This custom role is unused and can be deleted safely.') }}</p>
+            <form method="POST" action="/tutor/admin/roles/{{ role.id }}/delete"
+                  data-confirm-message="{{ _('Delete this custom role permanently?') }}">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <button type="submit" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                    {{ _('Delete Custom Role') }}
+                </button>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

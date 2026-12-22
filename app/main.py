@@ -32,6 +32,7 @@ from app.routers import (
     support_chat,
     telegram_webhook,
     tutor,
+    tutor_admin_ui,
     tutor_billing,
     tutor_calendar,
     tutor_scheduler,
@@ -713,6 +714,7 @@ app.include_router(tutor_messages.router)
 app.include_router(tutor_billing.router)
 app.include_router(tutor_settings.router)
 app.include_router(tutor_rbac.router)
+app.include_router(tutor_admin_ui.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
 app.include_router(student_billing.callback_router)

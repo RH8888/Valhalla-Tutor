@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Create Administrator') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    {% with active_tab='staff' %}
+        {% include "partials/tutor_admin_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">{{ _('Create New Administrator') }}</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">{{ _('Configure identity, assigned roles, and student access scope.') }}</p>
+        </div>
+        <a href="/tutor/admin/staff" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+            <span class="inline-block rtl:rotate-180">&larr;</span> {{ _('Back to Staff') }}
+        </a>
+    </div>
+
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">⚠️ {{ _(err) }}</div>
+    {% endif %}
+
+    <form method="POST" action="/tutor/admin/staff/create" data-unsaved-guard data-role-preview-form class="space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <script type="application/json" data-role-perms-json>{{ role_perms_json | safe }}</script>
+        <script type="application/json" data-perm-meta-json>{{ perm_meta_json | safe }}</script>
+
+        <!-- Identity -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Account Details') }}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="full_name" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Full Name') }} *</label>
+                    <input id="full_name" name="full_name" type="text" required value="{{ form_values.get('full_name', '') }}"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label for="username" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Username') }} *</label>
+                    <input id="username" name="username" type="text" required dir="ltr" value="{{ form_values.get('username', '') }}"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label for="email" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Email') }}</label>
+                    <input id="email" name="email" type="email" dir="ltr" value="{{ form_values.get('email', '') }}"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label for="timezone" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Timezone') }}</label>
+                    <input id="timezone" name="timezone" type="text" dir="ltr" value="{{ form_values.get('timezone', 'Asia/Tehran') }}"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bidi-ltr">
+                </div>
+                <div>
+                    <label for="password" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Password') }} *</label>
+                    <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <p class="text-[11px] text-slate-400 mt-1">{{ _('Min 8 chars, upper, lower, and symbol.') }}</p>
+                </div>
+                <div>
+                    <label for="confirm_password" class="block text-xs font-semibold text-slate-700 mb-1">{{ _('Confirm Password') }} *</label>
+                    <input id="confirm_password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+        </section>
+
+        <!-- Role Selection + Live Preview -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <h3 class="text-sm font-bold text-slate-900">{{ _('Assigned Roles') }}</h3>
+                <span class="text-xs font-semibold text-indigo-700 tnum">
+                    {{ _('Effective Permissions') }}: <span data-role-preview-count>0</span>
+                </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {% for r in assignable_roles %}
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 cursor-pointer transition">
+                    <input type="checkbox" name="role_ids" value="{{ r.id }}"
+                        {% if (r.id | string) in selected_role_ids %}checked{% endif %}
+                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold text-slate-900">{{ r.name }}</span>
+                            {% if r.is_system %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-600">{{ _('Built-in') }}</span>
+                            {% else %}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-100 text-indigo-700">{{ _('Custom') }}</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">{{ r.description }}</p>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                <div class="text-[11px] font-bold text-slate-600 uppercase tracking-wide">{{ _('Effective Permissions Preview') }}</div>
+                <div data-role-preview data-empty-text="{{ _('Select at least one role to preview permissions.') }}" class="space-y-2 max-h-48 overflow-y-auto"></div>
+            </div>
+        </section>
+
+        <!-- Visual Student Access Scope -->
+        <section data-scope-picker class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">{{ _('Student Access Scope') }}</h3>
+            {% set cur_scope = form_values.get('scope_type', 'assigned' if actor_scope_type in ('all', 'assigned', 'filtered') else 'none') %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {% for sc_val, sc_icon in [('all', '🌍'), ('assigned', '🎯'), ('filtered', '🗂️'), ('none', '🚫')] %}
+                {% set scope_disabled = (sc_val == 'all' and actor_scope_type != 'all') or (sc_val == 'filtered' and actor_scope_type not in ('all', 'filtered')) %}
+                <label data-scope-card="{{ sc_val }}"
+                    class="p-3 rounded-xl border cursor-pointer transition flex flex-col gap-1 {% if scope_disabled %}opacity-50 cursor-not-allowed{% endif %}">
+                    <div class="flex items-center justify-between">
+                        <span class="text-base">{{ sc_icon }}</span>
+                        <input type="radio" name="scope_type" value="{{ sc_val }}"
+                            {% if cur_scope == sc_val %}checked{% endif %}
+                            {% if scope_disabled %}disabled{% endif %}
+                            class="h-4 w-4 text-indigo-600">
+                    </div>
+                    <span class="text-xs font-bold text-slate-900">{{ scope_labels[sc_val]['fa' if is_rtl() else 'en'] }}</span>
+                </label>
+                {% endfor %}
+            </div>
+
+            <!-- Filtered Grades / Tracks -->
+            <div data-scope-filtered-box class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                <div>
+                    <div class="text-xs font-bold text-slate-700 mb-2">{{ _('Allowed Grades') }}</div>
+                    <div class="flex flex-wrap gap-2">
+                        {% for g in supported_grades %}
+                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
+                            <input type="checkbox" name="allowed_grades" value="{{ g }}" {% if g in selected_grades %}checked{% endif %} class="rounded text-indigo-600">
+                            <span>{{ g }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold text-slate-700 mb-2">{{ _('Allowed Academic Tracks') }}</div>
+                    <div class="flex flex-wrap gap-2">
+                        {% for tr in tracks %}
+                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer">
+                            <input type="checkbox" name="allowed_track_ids" value="{{ tr.id }}" {% if (tr.id | string) in selected_track_ids %}checked{% endif %} class="rounded text-indigo-600">
+                            <span>{{ tr.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Searchable Multi-Select Students -->
+            <div data-scope-assigned-box data-student-multiselect class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-700">{{ _('Assign Students') }} (<span data-ss-count>0</span>)</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-ss-select-visible class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer">{{ _('Select visible') }}</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" data-ss-clear-all class="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer">{{ _('Clear All') }}</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input type="search" data-ss-search placeholder="{{ _('Search students...') }}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs">
+                    <select data-ss-grade class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                        <option value="">{{ _('All Grades') }}</option>
+                        {% for g in supported_grades %}
+                        <option value="{{ g }}">{{ g }}</option>
+                        {% endfor %}
+                    </select>
+                    <select data-ss-track class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                        <option value="">{{ _('All Tracks') }}</option>
+                        {% for tr in tracks %}
+                        <option value="{{ tr.id }}">{{ tr.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="max-h-60 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {% for st in students %}
+                    <label data-ss-item
+                        data-ss-search="{{ st.full_name }} {{ st.username }} {{ st.grade or '' }}"
+                        data-ss-grade="{{ st.grade or '' }}"
+                        data-ss-track="{{ st.academic_track_id or '' }}"
+                        class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white hover:border-indigo-300 cursor-pointer text-xs">
+                        <input type="checkbox" name="student_ids" value="{{ st.id }}"
+                            {% if (st.id | string) in selected_student_ids %}checked{% endif %}
+                            class="rounded border-slate-300 text-indigo-600">
+                        <div class="min-w-0">
+                            <div class="font-semibold text-slate-800 truncate">{{ st.full_name }}</div>
+                            <div class="text-[10px] text-slate-400 bidi-ltr text-start" dir="ltr">@{{ st.username }}{% if st.grade %} &middot; {{ st.grade }}{% endif %}</div>
+                        </div>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <div class="flex items-center justify-end gap-3">
+            <a href="/tutor/admin/staff" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700">{{ _('Cancel') }}</a>
+            <button type="submit" class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">
+                {{ _('Create Administrator') }}
+            </button>
+        </div>
+    </form>
+</div>
+<script src="{{ static_url('/static/js/admin-rbac.js') }}" defer></script>
+{% endblock %}

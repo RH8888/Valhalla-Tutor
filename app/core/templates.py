@@ -234,6 +234,42 @@ def jinja_is_owner_user(context: Any) -> bool:
 
 
 @pass_context
+def jinja_has_any_permission(context: Any, *permission_keys: str) -> bool:
+    user = _resolve_context_user(context)
+    if user is None or not getattr(user, "is_active", False):
+        return False
+    if getattr(user, "is_owner", False):
+        return True
+    request = context.get("request")
+    if request is not None and hasattr(request, "state"):
+        perms = getattr(request.state, "rbac_permissions", None)
+        if perms is not None:
+            return any(k in perms for k in permission_keys)
+    return False
+
+
+@pass_context
+def jinja_get_staff_badge_label(context: Any) -> str:
+    user = _resolve_context_user(context)
+    locale = jinja_get_locale(context)
+    if user is None:
+        return ""
+    if getattr(user, "is_owner", False):
+        return "مالک سیستم" if locale == "fa" else "Owner"
+    request = context.get("request")
+    if request is not None and hasattr(request, "state"):
+        names = getattr(request.state, "rbac_role_names", None)
+        if names:
+            return names[0]
+    role_val = getattr(user, "role", "")
+    if hasattr(role_val, "value"):
+        role_val = role_val.value
+    if role_val == "TUTOR":
+        return "مدیر" if locale == "fa" else "Staff"
+    return jinja_role_format(context, role_val)
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -269,7 +305,9 @@ templates.env.globals["get_user_theme_mode"] = jinja_get_user_theme_mode
 templates.env.globals["get_user_liquid_glass"] = jinja_get_user_liquid_glass
 templates.env.globals["is_ai_support_enabled"] = jinja_is_ai_support_enabled
 templates.env.globals["has_permission"] = jinja_has_permission
+templates.env.globals["has_any_permission"] = jinja_has_any_permission
 templates.env.globals["is_owner_user"] = jinja_is_owner_user
+templates.env.globals["get_staff_badge_label"] = jinja_get_staff_badge_label
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json
