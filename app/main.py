@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette import status as http_status
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings
 from app.core.rate_limit import is_trusted_proxy
@@ -211,6 +212,7 @@ app = FastAPI(
     redoc_url=None if _is_production else "/redoc",
     openapi_url=None if _is_production else "/openapi.json",
 )
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 
 _ERROR_POPUP_COOKIE_NAME = "vt_error_popup"
@@ -455,7 +457,7 @@ def build_csp_header(
     """Build Content-Security-Policy header, extending directives only on /auth/login when captcha is active."""
     if is_login_route:
         script_src = "'self' 'unsafe-inline'"
-        style_src = "'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+        style_src = "'self' 'unsafe-inline'"
         img_src = "'self' data: https:"
         connect_src = "'self'"
         frame_src = None
@@ -476,7 +478,7 @@ def build_csp_header(
             f"script-src {script_src}",
             f"style-src {style_src}",
             f"img-src {img_src}",
-            "font-src 'self' data: https:",
+            "font-src 'self' data:",
             f"connect-src {connect_src}",
         ]
         if frame_src:
@@ -494,10 +496,10 @@ def build_csp_header(
 
     return (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "
-        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; "
-        "img-src 'self' data: https:; "
-        "font-src 'self' data: https:; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob: https:; "
+        "font-src 'self' data:; "
         "connect-src 'self'; "
         "media-src 'self' blob:; "
         "object-src 'none'; "

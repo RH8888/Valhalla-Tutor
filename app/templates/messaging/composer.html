@@ -40,7 +40,7 @@
               hx-encoding="multipart/form-data"
               hx-target="#messages-list"
               hx-swap="beforeend"
-              hx-on::after-request="if(event.detail.successful) { this.reset(); resetComposerTextarea(); clearChatAttachment(); removeEmptyState(); scrollToBottom(); }"
+              data-vt-chat-composer="1"
               class="vt-composer-bar flex items-end gap-1.5 sm:gap-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0b1220] p-1.5 shadow-2xs focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition">
             <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
             <input id="chat-file-input"

@@ -1,0 +1,56 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  darkMode: 'class',
+  content: [
+    './app/templates/**/*.html',
+    './app/static/js/**/*.js',
+    './app/routers/**/*.py',
+    './app/services/**/*.py',
+  ],
+  theme: {
+    extend: {
+      boxShadow: {
+        '2xs': '0 1px rgb(0 0 0 / 0.05)',
+        xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      },
+      borderRadius: {
+        xs: '0.125rem',
+      },
+      backdropBlur: {
+        xs: '4px',
+      },
+    },
+  },
+  safelist: [
+    'hidden',
+    'flex',
+    'block',
+    'inline-flex',
+    'opacity-50',
+    'pointer-events-none',
+    'bg-white',
+    'bg-slate-900',
+    'text-white',
+    'text-slate-900',
+    'text-slate-600',
+    'shadow-xs',
+    'shadow-2xs',
+    'ring-indigo-500/30',
+    'bg-indigo-50/30',
+    'bg-indigo-600',
+    'text-indigo-700',
+    'bg-indigo-600/60',
+    'text-indigo-100',
+    'hover:bg-indigo-500',
+    'border-slate-200',
+    'hover:bg-slate-50',
+    'bg-red-500',
+    'bg-emerald-50',
+    'text-emerald-700',
+    'bg-amber-50',
+    'text-amber-700',
+    'bg-rose-50',
+    'text-rose-800',
+  ],
+  plugins: [],
+};

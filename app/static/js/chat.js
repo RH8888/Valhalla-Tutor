@@ -389,7 +389,37 @@
                 showChatError(msg);
             });
         }
+
+        if (form && form.hasAttribute("data-vt-chat-composer") && !form.dataset.vtComposerBound) {
+            form.dataset.vtComposerBound = "1";
+            form.addEventListener("htmx:afterRequest", function (evt) {
+                if (evt.detail && evt.detail.successful) {
+                    form.reset();
+                    window.resetComposerTextarea();
+                    window.clearChatAttachment();
+                    window.removeEmptyState();
+                    window.scrollToBottom();
+                }
+            });
+        }
     }
+
+    document.addEventListener("htmx:configRequest", function (evt) {
+        const target = evt.target;
+        if (target && target.hasAttribute && target.hasAttribute("data-vt-chat-poller")) {
+            evt.detail.parameters.after = window.getLastMessageTime();
+        }
+    });
+
+    document.addEventListener("htmx:afterRequest", function (evt) {
+        const target = evt.target;
+        if (target && target.hasAttribute && target.hasAttribute("data-vt-chat-poller")) {
+            if (evt.detail && evt.detail.successful && evt.detail.xhr && evt.detail.xhr.responseText && evt.detail.xhr.responseText.trim()) {
+                window.removeEmptyState();
+                window.scrollToBottom();
+            }
+        }
+    });
 
     const VOICE_SPEED_KEY = "valhalla_voice_speed";
     const ALLOWED_VOICE_SPEEDS = ["0.5", "1", "1.5", "2"];

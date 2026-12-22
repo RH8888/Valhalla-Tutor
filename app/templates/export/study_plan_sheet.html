@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width={{ sheet.layout.sheet_width_px }}">
     <title>{{ sheet.plan.title }} — {{ sheet.student.full_name }}</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+    <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
     <style>
         :root {
             --canvas-w: {{ sheet.layout.sheet_width_px }}px;
@@ -618,6 +618,6 @@
         </div>
     </div>
 
-    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" defer></script>
+    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" data-html-to-image-src="{{ static_url('/static/vendor/html-to-image/html-to-image.js') }}" defer></script>
 </body>
 </html>

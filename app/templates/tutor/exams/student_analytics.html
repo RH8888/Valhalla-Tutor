@@ -150,7 +150,7 @@
             </div>
         </div>
 
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}"></script>
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 if (typeof vtApplyChartDefaults === 'function' && typeof Chart !== 'undefined') {

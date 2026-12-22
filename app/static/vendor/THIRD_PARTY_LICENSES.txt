@@ -1,0 +1,31 @@
+Third-Party Self-Hosted Frontend Assets — Valhalla-Tutor
+=========================================================
+
+All packages below are sourced from official npm releases and redistributed
+with their original upstream licenses preserved.
+
+1. htmx.org (v1.9.12)
+   - Path: app/static/vendor/htmx/htmx.min.js
+   - License: BSD-2-Clause (see app/static/vendor/htmx/LICENSE)
+
+2. Chart.js (v4.4.9)
+   - Path: app/static/vendor/chartjs/chart.umd.min.js (copied from dist/chart.umd.js)
+   - License: MIT (see app/static/vendor/chartjs/LICENSE.md)
+
+3. html-to-image (v1.11.11)
+   - Path: app/static/vendor/html-to-image/html-to-image.js
+   - License: MIT (see app/static/vendor/html-to-image/LICENSE)
+
+4. Vazirmatn Variable Font (v33.0.3 / v33.003)
+   - Path: app/static/fonts/Vazirmatn-Variable.woff2
+   - Existing subsets: app/static/fonts/vazirmatn-arabic-wght-normal.woff2,
+     Vazirmatn-Regular.ttf, Vazirmatn-Bold.ttf
+   - License: SIL Open Font License 1.1 (see app/static/fonts/vazirmatn-LICENSE.txt)
+
+5. Geist Variable Font
+   - Path: app/static/fonts/geist-latin-wght-normal.woff2
+   - License: SIL Open Font License 1.1 (see app/static/fonts/geist-LICENSE.txt)
+
+6. Tailwind CSS (v3.4.17 — build-time devDependency)
+   - Compiled output: app/static/css/tailwind.css
+   - License: MIT

@@ -49,6 +49,9 @@ tests/
 docs/
 api-1.json
 
+# Node build tooling (compiled assets are committed under app/static/)
+node_modules/
+
 # Logs and temporary files
 *.log
 tmp/

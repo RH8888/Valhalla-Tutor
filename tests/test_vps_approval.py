@@ -125,7 +125,7 @@ def test_ed25519_rfc8032_vectors_and_tamper_rejection():
     assert sign_ed25519(seed2, b"\x72") == sig2
     assert verify_ed25519(pub2, b"\x72", sig2) is True
     assert verify_ed25519(pub1, b"\x72", sig2) is False
-    assert verify_ed25519(pub2, b"\x72", sig2[:-2] + "00") is False
+    assert verify_ed25519(pub2, b"\x72", sig2[:-2] + "ff") is False
 
 
 def test_pending_readonly_staff_cannot_login_until_vps_approval(
@@ -159,7 +159,7 @@ def test_pending_readonly_staff_cannot_login_until_vps_approval(
     login_page = client.get("/auth/login")
     login_fail = client.post(
         "/auth/login",
-        data={"username": "readonly_cand", "password": "ReadOnlyPass123!"},
+        data={"identifier": "readonly_cand", "password": "ReadOnlyPass123!"},
         follow_redirects=False,
     )
     assert login_fail.status_code in (400, 401, 403) or "login" in login_fail.text.lower()
@@ -198,7 +198,7 @@ def test_pending_readonly_staff_cannot_login_until_vps_approval(
     # Approved account can now authenticate
     login_ok = client.post(
         "/auth/login",
-        data={"username": "readonly_cand", "password": "ReadOnlyPass123!"},
+        data={"identifier": "readonly_cand", "password": "ReadOnlyPass123!"},
         follow_redirects=False,
     )
     assert login_ok.status_code == 303

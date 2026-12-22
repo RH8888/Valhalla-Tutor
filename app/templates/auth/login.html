@@ -29,10 +29,7 @@
   <meta name="theme-color" content="#4f46e5" />
   <link rel="manifest" href="/icons/site.webmanifest" />
 
-  {% if rtl %}
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
-  {% endif %}
+  <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
   {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
   <script src="https://js.hcaptcha.com/1/api.js?hl={{ active_locale }}" async defer></script>
   {% elif captcha_provider == 'recaptcha' and captcha_site_key %}

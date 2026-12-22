@@ -2,8 +2,13 @@
 (function () {
     "use strict";
 
-    var HTML_TO_IMAGE_CDN = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js";
+    var DEFAULT_HTML_TO_IMAGE_URL = "/static/vendor/html-to-image/html-to-image.js";
     var loaderPromise = null;
+
+    function resolveHtmlToImageUrl() {
+        var scriptTag = document.querySelector("script[data-html-to-image-src]");
+        return (scriptTag && scriptTag.getAttribute("data-html-to-image-src")) || DEFAULT_HTML_TO_IMAGE_URL;
+    }
 
     function loadHtmlToImage() {
         if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {
@@ -12,7 +17,7 @@
         if (loaderPromise) return loaderPromise;
         loaderPromise = new Promise(function (resolve, reject) {
             var script = document.createElement("script");
-            script.src = HTML_TO_IMAGE_CDN;
+            script.src = resolveHtmlToImageUrl();
             script.async = true;
             script.onload = function () {
                 if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {

@@ -66,10 +66,9 @@
          class="hidden"></div>
     <div hx-get="/tutor/messages/{{ conversation.id }}/poll"
          hx-trigger="every 4s"
-         hx-vals="js:{after: getLastMessageTime()}"
          hx-target="#messages-list"
          hx-swap="beforeend"
-         hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseText.trim()) { removeEmptyState(); scrollToBottom(); }"
+         data-vt-chat-poller="1"
          class="hidden">
     </div>
 

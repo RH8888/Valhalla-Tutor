@@ -34,16 +34,10 @@
             } catch (e) { }
         })();
     </script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        if (window.tailwind) {
-            window.tailwind.config = { darkMode: 'class' };
-        }
-    </script>
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
-    {% if is_rtl() %}
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
-    {% endif %}
+    <meta name="htmx-config" content='{"allowEval":false}'>
+    <script src="{{ static_url('/static/vendor/htmx/htmx.min.js') }}"></script>
+    <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ static_url('/static/css/tailwind.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/persian-ui.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/glisse-theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
