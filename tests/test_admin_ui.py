@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import SESSION_COOKIE_NAME
+from app.core.i18n import LOCALE_COOKIE_NAME
 from app.core.permissions import PERMISSION_REGISTRY
 from app.models.rbac import AccessScopeType, RbacAuditLog, Role, StaffStudentAssignment
 from app.models.session import UserSession
@@ -57,22 +58,22 @@ def test_owner_admin_ui_pages_render_fa_and_en(client: TestClient, db_session: S
         "/tutor/admin/roles/create",
         "/tutor/admin/audit",
     ):
-        r_en = client.get(path, cookies={**cookies, "valhalla_lang": "en"})
+        r_en = client.get(path, cookies={**cookies, LOCALE_COOKIE_NAME: "en"})
         assert r_en.status_code == 200, f"EN failed for {path}: {r_en.status_code}"
-        assert 'dir="ltr"' in r_en.text
+        assert 'lang="en" dir="ltr"' in r_en.text
 
-        r_fa = client.get(path, cookies={**cookies, "valhalla_lang": "fa"})
+        r_fa = client.get(path, cookies={**cookies, LOCALE_COOKIE_NAME: "fa"})
         assert r_fa.status_code == 200, f"FA failed for {path}: {r_fa.status_code}"
-        assert 'dir="rtl"' in r_fa.text
+        assert 'lang="fa" dir="rtl"' in r_fa.text
 
-    staff_html = client.get("/tutor/admin/staff", cookies={**cookies, "valhalla_lang": "fa"}).text
+    staff_html = client.get("/tutor/admin/staff", cookies={**cookies, LOCALE_COOKIE_NAME: "fa"}).text
     assert "/tutor/admin/staff" in staff_html
     assert "/tutor/admin/roles" in staff_html
     assert "/tutor/admin/audit" in staff_html
     assert "مدیران" in staff_html
 
     # Permission matrix must render real registered permissions
-    role_form_html = client.get("/tutor/admin/roles/create", cookies={**cookies, "valhalla_lang": "en"}).text
+    role_form_html = client.get("/tutor/admin/roles/create", cookies={**cookies, LOCALE_COOKIE_NAME: "en"}).text
     for key in ("students.view", "exams.answer_keys", "billing.settle", "system.backups"):
         assert f'value="{key}"' in role_form_html
 
@@ -373,7 +374,7 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     exam = _make_staff(db_session, tutor_user, "exam_ui_staff", "exam_manager", scope_type="all")
 
     fin_cookies, _, _ = _auth(db_session, fin)
-    fin_html = client.get("/tutor/billing", cookies={**fin_cookies, "valhalla_lang": "en"}).text
+    fin_html = client.get("/tutor/billing", cookies={**fin_cookies, LOCALE_COOKIE_NAME: "en"}).text
     assert 'href="/tutor/billing"' in fin_html
     assert 'href="/tutor/students"' not in fin_html
     assert 'href="/tutor/exams"' not in fin_html
@@ -381,7 +382,7 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     assert 'href="/tutor/settings/backup"' not in fin_html
     assert 'href="/tutor/settings/database"' not in fin_html
 
-    fin_settings = client.get("/tutor/settings/appearance", cookies={**fin_cookies, "valhalla_lang": "en"}).text
+    fin_settings = client.get("/tutor/settings/appearance", cookies={**fin_cookies, LOCALE_COOKIE_NAME: "en"}).text
     assert 'href="/tutor/settings/appearance"' in fin_settings
     assert 'href="/tutor/settings/backup"' not in fin_settings
     assert 'href="/tutor/settings/database"' not in fin_settings
@@ -397,7 +398,7 @@ def test_permission_aware_navigation_and_settings_tabs(client: TestClient, db_se
     assert client.get("/tutor/admin/audit", cookies=asst_cookies).status_code == 403
 
     exam_cookies, _, _ = _auth(db_session, exam)
-    exam_html = client.get("/tutor/exams", cookies={**exam_cookies, "valhalla_lang": "en"}).text
+    exam_html = client.get("/tutor/exams", cookies={**exam_cookies, LOCALE_COOKIE_NAME: "en"}).text
     assert 'href="/tutor/exams"' in exam_html
     assert 'href="/tutor/billing"' not in exam_html
     assert 'href="/tutor/admin/staff"' not in exam_html
@@ -426,7 +427,7 @@ def test_rbac_persian_i18n_roles_and_permissions(client: TestClient, db_session:
     assert cr.status_code == 303
 
     # /tutor/admin/staff/create in Persian must show Persian built-in role names & no raw English leaks
-    create_fa = client.get("/tutor/admin/staff/create", cookies={**cookies, "valhalla_lang": "fa"}).text
+    create_fa = client.get("/tutor/admin/staff/create", cookies={**cookies, LOCALE_COOKIE_NAME: "fa"}).text
     assert "مدیر کل" in create_fa
     assert "مشاور تحصیلی" in create_fa
     assert "مدیر مالی" in create_fa
@@ -435,13 +436,13 @@ def test_rbac_persian_i18n_roles_and_permissions(client: TestClient, db_session:
     assert "Academic Advisor" not in create_fa
 
     # /tutor/admin/roles in Persian
-    roles_fa = client.get("/tutor/admin/roles", cookies={**cookies, "valhalla_lang": "fa"}).text
+    roles_fa = client.get("/tutor/admin/roles", cookies={**cookies, LOCALE_COOKIE_NAME: "fa"}).text
     assert "مدیر آزمون‌ها" in roles_fa
     assert "تحلیل‌گر (فقط خواندنی)" in roles_fa
     assert "Custom Ops Alpha" in roles_fa
 
     # /tutor/admin/roles/create in Persian must show corrected domain labels & Persian permission labels
-    matrix_fa = client.get("/tutor/admin/roles/create", cookies={**cookies, "valhalla_lang": "fa"}).text
+    matrix_fa = client.get("/tutor/admin/roles/create", cookies={**cookies, LOCALE_COOKIE_NAME: "fa"}).text
     assert "مدیریت نقش‌ها" in matrix_fa
     assert "سیستم و نگهداری" in matrix_fa
     assert "صفحه اصلی و افتخارات" in matrix_fa
@@ -449,10 +450,11 @@ def test_rbac_persian_i18n_roles_and_permissions(client: TestClient, db_session:
     assert "مدیریت کلیدهای پاسخ محرمانه" in matrix_fa
 
     # English mode must retain English role & permission labels
-    create_en = client.get("/tutor/admin/staff/create", cookies={**cookies, "valhalla_lang": "en"}).text
+    create_en = client.get("/tutor/admin/staff/create", cookies={**cookies, LOCALE_COOKIE_NAME: "en"}).text
+    assert 'lang="en" dir="ltr"' in create_en
     assert "General Administrator" in create_en
     assert "Academic Advisor" in create_en
-    matrix_en = client.get("/tutor/admin/roles/create", cookies={**cookies, "valhalla_lang": "en"}).text
+    matrix_en = client.get("/tutor/admin/roles/create", cookies={**cookies, LOCALE_COOKIE_NAME: "en"}).text
     assert "View students" in matrix_en
     assert "Role Management" in matrix_en
     assert "System & Maintenance" in matrix_en
