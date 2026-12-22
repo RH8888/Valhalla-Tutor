@@ -586,14 +586,20 @@
                             hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
                     </a>
                     {% endif %}
-                    {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+                    {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('students.view', 'staff.view', 'teachers.view', 'qa.view_all') %}
                     {% set nav_teacher_qa = current_path.startswith('/teacher') %}
-                    <a href="/teacher/dashboard" {% if nav_teacher_qa %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_teacher_qa %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                    <a href="/teacher/dashboard" {% if nav_teacher_qa and not current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_teacher_qa and not current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('Teacher Panel') }}</span>
                         <span id="teacher-qa-unread-badge" data-unread-badge="1" hx-get="/teacher/unread-count"
                             hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
                     </a>
+                    {% if has_permission('qa.templates') %}
+                    <a href="/teacher/templates" {% if current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        {{ _('Answer Templates') }}
+                    </a>
+                    {% endif %}
                     {% endif %}
                     {% if has_permission('billing.view') %}
                     <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
@@ -632,6 +638,16 @@
                                     <div>
                                         <div class="font-bold">{{ _('Academic Q&A') }}</div>
                                         <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_qa_admin') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
+                                <a href="/teacher/dashboard"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">🎓</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('Teacher Panel') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
                                     </div>
                                 </a>
                                 {% endif %}
@@ -794,7 +810,7 @@
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_s_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'شهریه' if
                         is_rtl() else 'Tuition' }}</a>
                     <a href="/student/qa" {% if current_path.startswith('/student/qa') %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg transition {% if current_path.startswith('/student/qa') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/student/qa') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         <span>{{ _('Q&A') }}</span>
                         <span id="student-qa-unread-badge" data-unread-badge="1" hx-get="/student/qa/unread-count"
                             hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
@@ -810,7 +826,7 @@
             </div>
 
             <!-- Desktop User Profile & Logout -->
-            <div class="hidden lg:flex items-center gap-3">
+            <div class="hidden lg:flex items-center gap-3 shrink-0">
                 <!-- Theme Toggle (Bright / Dark) -->
                 <button type="button" data-action="theme"
                     title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
