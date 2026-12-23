@@ -1,4 +1,4 @@
-{# Floating Command Palette Trigger (stacked cleanly above floating AI Support button) #}
+{# Floating Command Palette Trigger (compact circle on small phones, full pill on tablet/desktop) #}
 <button type="button"
         id="cp-floating-trigger"
         data-cp-open
@@ -8,36 +8,61 @@
     <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
     </svg>
-    <span>{{ _('cp_title') }}</span>
+    <span class="cp-fab-label">{{ _('cp_title') }}</span>
     <span class="cp-fab-kbd" dir="ltr">Alt+K</span>
 </button>
 
-{# Global Spotlight/Raycast-Inspired Command Palette Modal #}
+{# Global Command Palette — Centered Spotlight modal on desktop, native Bottom Sheet on mobile/touch #}
 <div id="cp-backdrop" class="cp-backdrop hidden" role="dialog" aria-modal="true" aria-label="{{ _('cp_title') }}" tabindex="-1">
-    <div class="cp-modal">
-        <div class="cp-touch-bar">
-            <strong>{{ _('cp_title') }}</strong>
-            <button type="button" id="cp-commands" aria-pressed="false">{{ _('cp_hint_cmds') }}</button>
-            <button type="button" id="cp-back" class="hidden">{{ _('Back') }}</button>
-            <button type="button" id="cp-close" aria-label="{{ _('Close') }}">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                    <path d="M6 6l12 12M6 18L18 6"/>
+    <div id="cp-modal" class="cp-modal">
+        <div id="cp-drag-zone" class="cp-drag-zone">
+            <div class="cp-sheet-handle" aria-hidden="true"><span></span></div>
+            <div class="cp-touch-bar">
+                <strong id="cp-sheet-title">{{ _('cp_title') }}</strong>
+                <button type="button" id="cp-commands" class="cp-touch-cmd-btn" aria-pressed="false">{{ _('cp_hint_cmds') }}</button>
+                <button type="button" id="cp-back" class="hidden">{{ _('Back') }}</button>
+                <button type="button" id="cp-close" aria-label="{{ _('Close') }}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M6 18L18 6"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div id="cp-input-row" class="cp-input-row">
+            <div class="cp-input-shell">
+                <svg class="cp-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="M21 21l-4.35-4.35"></path>
                 </svg>
-            </button>
+                <span id="cp-step-chip" class="cp-chip hidden"></span>
+                <input id="cp-input" type="text" class="cp-input"
+                       autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
+                       inputmode="search" enterkeyhint="search"
+                       data-student-placeholder="{{ _('Search students...') }}"
+                       placeholder="{{ _('cp_placeholder') }}"
+                       aria-label="{{ _('cp_placeholder') }}">
+                <button type="button" id="cp-clear" aria-label="{{ _('Clear') }}">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M6 18L18 6"/>
+                    </svg>
+                </button>
+                <span class="cp-kbd">Esc</span>
+            </div>
         </div>
-        <div class="cp-input-row">
-            <span aria-hidden="true" class="text-slate-400">🔍</span>
-            <span id="cp-step-chip" class="cp-chip hidden"></span>
-            <input id="cp-input" type="text" class="cp-input" autocomplete="off" spellcheck="false"
-                   enterkeyhint="search" data-student-placeholder="{{ _('Search students...') }}"
-                   placeholder="{{ _('cp_placeholder') }}"
-                   aria-label="{{ _('cp_placeholder') }}">
-            <button type="button" id="cp-clear" aria-label="{{ _('Clear') }}">×</button>
-            <span class="cp-kbd">Esc</span>
+        <div id="cp-filter-strip" class="cp-filter-strip" role="tablist" aria-label="{{ _('cp_title') }}">
+            <button type="button" class="cp-filter-pill is-selected" role="tab" aria-selected="true" data-cp-filter="all">{{ _('cp_tab_all') }}</button>
+            <button type="button" class="cp-filter-pill" role="tab" aria-selected="false" data-cp-filter="commands">{{ _('cp_tab_commands') }}</button>
+            <button type="button" class="cp-filter-pill" role="tab" aria-selected="false" data-cp-filter="favorites">{{ _('cp_tab_favorites') }}</button>
+            <button type="button" class="cp-filter-pill" role="tab" aria-selected="false" data-cp-filter="recent">{{ _('cp_tab_recent') }}</button>
+            <button type="button" class="cp-filter-pill" role="tab" aria-selected="false" data-cp-filter="navigation">{{ _('cp_tab_pages') }}</button>
         </div>
-        <div id="cp-results" class="cp-results" role="listbox" data-empty-label="{{ _('cp_no_results') }}"
-             data-loading-label="{{ _('Loading…') }}" data-error-label="{{ _('network_error') }}"
-             data-favorite-label="{{ _('cp_favorite') }}"></div>
+        <div id="cp-results" class="cp-results" role="listbox"
+             data-empty-label="{{ _('cp_no_results') }}"
+             data-loading-label="{{ _('Loading…') }}"
+             data-error-label="{{ _('network_error') }}"
+             data-favorite-label="{{ _('cp_favorite') }}"
+             data-quick-label="{{ _('cp_quick_actions') }}"
+             data-step-hint="{{ _('cp_step_hint') }}"></div>
         <div class="cp-footer">
             <div class="flex flex-wrap items-center gap-2">
                 <span><span class="cp-kbd">↑</span> <span class="cp-kbd">↓</span> {{ _('cp_hint_move') }}</span>
