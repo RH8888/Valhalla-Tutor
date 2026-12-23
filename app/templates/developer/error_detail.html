@@ -191,7 +191,11 @@
                 {% for lr in linked_reports %}
                 <a href="/developer/reports/{{ lr.id }}" class="block bc-comment-public hover:border-indigo-400">
                     <div class="font-bold text-slate-900">{{ lr.title }}</div>
-                    <span class="bc-ref-chip mt-1" translate="no">{{ lr.reference_id }}</span>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span class="bc-ref-chip" translate="no">{{ lr.reference_id }}</span>
+                        {% if lr.reporter %}<span class="text-[11px] font-semibold text-slate-600 bidi-ltr" dir="ltr" translate="no">@{{ lr.reporter.username }}</span>{% endif %}
+                        <span class="bc-badge bc-status-closed">{{ lr.reporter_role_label | fa_role }}</span>
+                    </div>
                 </a>
                 {% endfor %}
             </section>

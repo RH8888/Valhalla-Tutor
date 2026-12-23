@@ -115,10 +115,43 @@ def test_developer_role_provisioning_landing_and_strict_isolation(
 
     cookies, headers, _ = _auth(db_session, dev, "en")
 
-    # Allowed: Developer Center dashboard & own bug reporting
-    assert client.get("/developer", cookies=cookies).status_code == 200
+    # Allowed: Developer Center dashboard & own bug reporting; nav link visible for developer
+    dev_dash = client.get("/developer", cookies=cookies)
+    assert dev_dash.status_code == 200
+    assert 'href="/developer"' in dev_dash.text
     assert client.get("/bugs/report", cookies=cookies).status_code == 200
-    assert client.get("/bugs/my-reports", cookies=cookies).status_code == 200
+    dev_my_reports = client.get("/bugs/my-reports", cookies=cookies)
+    assert dev_my_reports.status_code == 200
+    assert 'href="/developer"' in dev_my_reports.text
+
+    # Owner: nav link HIDDEN on desktop & mobile drawer, but direct link access allowed
+    owner_cookies, _, _ = _auth(db_session, tutor_user, "en")
+    owner_home = client.get("/tutor/students", cookies=owner_cookies)
+    assert owner_home.status_code == 200
+    assert 'href="/developer"' not in owner_home.text
+    assert client.get("/developer", cookies=owner_cookies).status_code == 200
+    assert client.get("/developer/settings", cookies=owner_cookies).status_code == 200
+
+    # General Admin: NO nav link and NO access (403)
+    gen_admin_role = db_session.query(Role).filter(Role.slug == "general_admin").first()
+    assert gen_admin_role is not None
+    gen_req = request_create_staff_approval(
+        db_session,
+        tutor_user,
+        username="gen_admin_nobug",
+        full_name="General Admin",
+        password="GenAdminPassword123!",
+        email="gen_admin_nobug@valhalla.local",
+        role_ids=[gen_admin_role.id],
+    )
+    gen_done = approve_request_via_vps(db_session, gen_req.id, vps_private_key)
+    gen_admin = db_session.query(User).filter(User.id == gen_done.result_user_id).first()
+    assert gen_admin is not None
+    gen_cookies, _, _ = _auth(db_session, gen_admin, "en")
+    gen_home = client.get("/tutor/students", cookies=gen_cookies)
+    assert gen_home.status_code == 200
+    assert 'href="/developer"' not in gen_home.text
+    assert client.get("/developer", cookies=gen_cookies).status_code == 403
 
     # Strictly denied: student, financial, messaging, exam, admin & owner-only settings
     for denied in (
@@ -222,6 +255,18 @@ def test_manual_report_upload_validation_rate_limit_and_correlation(
     data = good.json()
     assert data["reference_id"].startswith("BUG-")
     assert data["linked_error_reference_id"] == err_ref
+    assert data["reporter_username"] == student_user.username
+    assert data["reporter_role"] == "STUDENT"
+
+    # Developer notification includes reporter @username and role
+    dev_notif = (
+        db_session.query(InAppNotification)
+        .filter(InAppNotification.user_id == dev.id, InAppNotification.event_type == "bug_report_new")
+        .first()
+    )
+    assert dev_notif is not None
+    assert f"@{student_user.username}" in dev_notif.body
+    assert "STUDENT" in dev_notif.body
 
     report_id = uuid.UUID(data["id"])
     report = db_session.get(BugReport, report_id)
@@ -241,6 +286,16 @@ def test_manual_report_upload_validation_rate_limit_and_correlation(
     assert client.get(f"/bugs/attachments/{att.id}", cookies=stu_cookies).status_code == 200
     dev_cookies, dev_headers, _ = _auth(db_session, dev, "en")
     assert client.get(f"/bugs/attachments/{att.id}", cookies=dev_cookies).status_code == 200
+
+    # Developer Center reports list & detail (including AI debug export) show reporter @username and role
+    dev_reports_page = client.get("/developer?tab=reports", cookies=dev_cookies)
+    assert dev_reports_page.status_code == 200
+    assert f"@{student_user.username}" in dev_reports_page.text
+    assert "Student" in dev_reports_page.text
+    dev_rep_detail = client.get(f"/developer/reports/{report.id}", cookies=dev_cookies)
+    assert dev_rep_detail.status_code == 200
+    assert f"@{student_user.username}" in dev_rep_detail.text
+    assert f"@{student_user.username} (STUDENT)" in dev_rep_detail.text
     other_cookies, _, _ = _auth(db_session, other_student, "en")
     assert client.get(f"/bugs/attachments/{att.id}", cookies=other_cookies).status_code == 403
     assert client.get(f"/bugs/my-reports/{report.id}", cookies=other_cookies).status_code == 404
@@ -668,6 +723,13 @@ def test_owner_settings_cleanup_and_fa_rtl_no_external_cdns(
     )
     assert clean_resp.status_code == 303
     assert db_session.get(ErrorGroup, old_grp_id) is None
+
+    # Check Persian localization of Developer built-in role on /tutor/admin/roles
+    roles_fa = client.get("/tutor/admin/roles", cookies=owner_cookies)
+    assert roles_fa.status_code == 200
+    assert "توسعه‌دهنده" in roles_fa.text
+    assert "حفظ پایداری سامانه" in roles_fa.text
+    assert "Maintains application reliability via sanitized error diagnostics" not in roles_fa.text
 
     # Persian RTL checks & zero external CDNs across key pages
     stu_cookies_fa, _, _ = _auth(db_session, student_user, "fa")

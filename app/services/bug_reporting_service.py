@@ -46,7 +46,7 @@ from app.services.bug_sanitizer import (
     sanitize_route_path,
 )
 from app.services.notification_service import create_in_app_notification
-from app.services.rbac_service import user_has_permission
+from app.services.rbac_service import get_user_roles, user_has_permission
 
 _logger = logging.getLogger(__name__)
 _CAPTURE_GUARD = threading.local()
@@ -340,15 +340,31 @@ def _notify_developers_for_error(
     group.last_notified_count = group.occurrence_count
 
 
+def _resolve_user_role_label(db: Session, user: User) -> str:
+    """Resolve a concise role label (OWNER, RBAC role slug, or STUDENT) for bug records."""
+    if getattr(user, "is_owner", False):
+        return "OWNER"
+    if user.role == UserRole.TUTOR:
+        roles = get_user_roles(db, user.id)
+        if roles:
+            return roles[0].slug.upper()[:20]
+        return "TUTOR"
+    return user.role.value if hasattr(user.role, "value") else str(user.role)
+
+
 def _notify_developers_for_report(
     db: Session,
     cfg: BugReportingSettings,
     report: BugReport,
+    *,
+    reporter: Optional[User] = None,
 ) -> None:
     if not cfg.notify_in_app_enabled and not cfg.notify_telegram_enabled:
         return
+    uname = reporter.username if reporter else (report.reporter.username if report.reporter else None)
+    who = f"@{uname} ({report.reporter_role_label})" if uname else report.reporter_role_label
     title_fa = f"گزارش مشکل جدید: {report.reference_id}"
-    summary_fa = f"دسته: {report.category} — {report.title[:100]}"
+    summary_fa = f"گزارش‌دهنده: {who} | دسته: {report.category} — {report.title[:90]}"
     link = f"/developer/reports/{report.id}"
     for dev in get_developer_recipients(db):
         if cfg.notify_in_app_enabled:
@@ -474,9 +490,7 @@ def record_automatic_error(
         safe_ctx = sanitize_context(merged_ctx)
 
         pseudo_hash = pseudonymize_user_id(user.id) if user else None
-        role_label = (
-            user.role.value if (user and hasattr(user.role, "value")) else (str(user.role) if user else None)
-        )
+        role_label = _resolve_user_role_label(db, user) if user else None
         cur_now = now_utc()
         ref_id = generate_reference_id("ERR")
 
@@ -668,7 +682,7 @@ def create_manual_bug_report(
         for upload in valid_uploads:
             stored_files.append(save_bug_screenshot(upload, max_size_mb=cfg.max_attachment_size_mb))
 
-        role_label = reporter.role.value if hasattr(reporter.role, "value") else str(reporter.role)
+        role_label = _resolve_user_role_label(db, reporter)
         report = BugReport(
             reference_id=generate_reference_id("BUG"),
             reporter_id=reporter.id,
@@ -697,7 +711,7 @@ def create_manual_bug_report(
                 )
             )
 
-        _notify_developers_for_report(db, cfg, report)
+        _notify_developers_for_report(db, cfg, report, reporter=reporter)
         bug_manual_limiter.record_attempt(rl_key)
         db.commit()
         db.refresh(report)
@@ -756,7 +770,7 @@ def add_reporter_comment(
     clean_body = (body or "").strip()[:2000]
     if not clean_body:
         raise BugValidationError("Comment cannot be empty.")
-    role_label = user.role.value if hasattr(user.role, "value") else str(user.role)
+    role_label = _resolve_user_role_label(db, user)
     comment = BugReportComment(
         report_id=report.id,
         author_id=user.id,
@@ -908,7 +922,11 @@ def get_developer_dashboard(
         total = int(q.count() or 0)
         items = q.order_by(desc(ErrorGroup.last_seen_at)).offset((safe_page - 1) * safe_per).limit(safe_per).all()
     else:
-        q = db.query(BugReport).options(joinedload(BugReport.assigned_to), joinedload(BugReport.linked_error_group))
+        q = db.query(BugReport).options(
+            joinedload(BugReport.reporter),
+            joinedload(BugReport.assigned_to),
+            joinedload(BugReport.linked_error_group),
+        )
         if status_filter == "active":
             q = q.filter(BugReport.status.in_(("open", "in_progress", "needs_info")))
         elif status_filter in _VALID_REPORT_STATUSES:
@@ -969,6 +987,7 @@ def get_error_group_detail(
     )
     linked_reports = (
         db.query(BugReport)
+        .options(joinedload(BugReport.reporter))
         .filter(BugReport.linked_error_group_id == group.id)
         .order_by(BugReport.created_at.desc())
         .all()
@@ -1005,6 +1024,7 @@ def get_bug_report_detail_for_dev(db: Session, report_id: uuid.UUID) -> Dict[str
     report = (
         db.query(BugReport)
         .options(
+            joinedload(BugReport.reporter),
             joinedload(BugReport.attachments),
             joinedload(BugReport.assigned_to),
             joinedload(BugReport.linked_error_group),

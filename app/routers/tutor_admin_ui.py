@@ -116,6 +116,7 @@ _DOMAIN_META: Dict[str, Dict[str, str]] = {
     "teachers": {"icon": "👨‍🏫", "en": "Teacher Management", "fa": "مدیریت دبیران"},
     "qa": {"icon": "❓", "en": "Academic Q&A", "fa": "رفع اشکال علمی"},
     "radar": {"icon": "📡", "en": "Smart Student Radar", "fa": "رادار هوشمند دانش‌آموزان"},
+    "bugs": {"icon": "🛠️", "en": "Bug Reporting & Developer Center", "fa": "گزارش خطا و مرکز توسعه‌دهندگان"},
     "system_owner": {"icon": "🔒", "en": "Owner-Only System Operations", "fa": "عملیات حساس مخصوص مالک"},
 }
 

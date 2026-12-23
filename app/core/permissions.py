@@ -492,7 +492,6 @@ _GENERAL_ADMIN_PERMISSIONS: FrozenSet[str] = frozenset(
         "teachers.view", "teachers.create", "teachers.edit", "teachers.suspend",
         "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure",
         "radar.view", "radar.manage_rules", "radar.resolve", "radar.history", "radar.followups",
-        "bugs.view", "bugs.triage", "bugs.export",
     }
 )
 

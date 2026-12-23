@@ -67,7 +67,7 @@
             <span>{{ _('bc_my_reports') }}</span>
         </a>
     </div>
-    {% if has_permission('bugs.view') %}
+    {% if not is_owner_user() and has_permission('bugs.view') %}
     <a href="/developer"
         class="min-h-[44px] px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-between">
         <span>🛠️ {{ _('bc_nav_developer') }}</span>

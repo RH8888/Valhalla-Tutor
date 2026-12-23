@@ -156,6 +156,7 @@
                     <tr>
                         <th>{{ _('bc_ref_label') }}</th>
                         <th>{{ _('Title') }}</th>
+                        <th>{{ _('bc_reporter') }}</th>
                         <th>{{ _('bc_category') }}</th>
                         <th>{{ _('bc_severity') }}</th>
                         <th>{{ _('Status') }}</th>
@@ -168,6 +169,12 @@
                     <tr>
                         <td><span class="bc-ref-chip" translate="no">{{ r.reference_id }}</span></td>
                         <td><a href="/developer/reports/{{ r.id }}" class="font-bold text-slate-900 hover:text-indigo-600">{{ r.title }}</a></td>
+                        <td>
+                            {% if r.reporter %}
+                            <span class="text-xs font-semibold text-slate-800 bidi-ltr block" dir="ltr" translate="no">@{{ r.reporter.username }}</span>
+                            {% endif %}
+                            <span class="bc-badge bc-status-closed mt-0.5">{{ r.reporter_role_label | fa_role }}</span>
+                        </td>
                         <td class="text-slate-600">{{ r.category }}</td>
                         <td><span class="bc-badge bc-sev-{{ r.severity }}">{{ _sev_labels.get(r.severity, r.severity) }}</span></td>
                         <td><span class="bc-badge bc-status-{{ r.status }}">{{ _status_labels.get(r.status, r.status) }}</span></td>

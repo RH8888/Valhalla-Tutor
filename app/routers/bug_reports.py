@@ -156,6 +156,8 @@ def post_bug_report(
                 "id": str(report.id),
                 "reference_id": report.reference_id,
                 "linked_error_reference_id": report.linked_error_reference_id,
+                "reporter_username": current_user.username,
+                "reporter_role": report.reporter_role_label,
                 "detail_url": detail_url,
             },
             status_code=status.HTTP_201_CREATED,

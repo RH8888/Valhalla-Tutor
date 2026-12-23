@@ -680,7 +680,7 @@
                     </div>
                     {% endif %}
                     {% endif %}
-                    {% if has_permission('bugs.view') %}
+                    {% if not is_owner_user() and has_permission('bugs.view') %}
                     <a href="/developer" {% if current_path.startswith('/developer') %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/developer') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
                         {{ _('bc_nav_developer') }}

@@ -390,13 +390,19 @@ def build_ai_debug_report(
             lines.append("")
 
     if report is not None:
+        reporter_uname = getattr(getattr(report, "reporter", None), "username", None)
+        reporter_display = (
+            f"@{reporter_uname} ({report.reporter_role_label})"
+            if reporter_uname
+            else report.reporter_role_label
+        )
         lines.extend(
             [
                 f"## User Bug Report: `{report.reference_id}`",
                 f"- **Title**: {report.title}",
                 f"- **Category**: `{report.category}`",
                 f"- **Severity / Status**: `{report.severity}` / `{report.status}`",
-                f"- **Reporter Role**: `{report.reporter_role_label}`",
+                f"- **Reporter**: `{reporter_display}`",
                 f"- **Linked Error Ref**: `{report.linked_error_reference_id or 'none'}`",
                 f"- **Created**: {report.created_at.isoformat() if report.created_at else 'n/a'}",
                 "",
@@ -419,7 +425,9 @@ def build_ai_debug_report(
     if linked_reports:
         lines.append("## Linked User Reports")
         for lr in linked_reports[:5]:
-            lines.append(f"- `{lr.reference_id}` ({lr.category}, {lr.status}): {lr.title}")
+            lr_uname = getattr(getattr(lr, "reporter", None), "username", None)
+            lr_who = f"@{lr_uname} ({lr.reporter_role_label})" if lr_uname else lr.reporter_role_label
+            lines.append(f"- `{lr.reference_id}` ({lr.category}, {lr.status}, {lr_who}): {lr.title}")
         lines.append("")
 
     lines.append("## Requested Action")

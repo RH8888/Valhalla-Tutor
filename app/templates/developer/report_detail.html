@@ -23,7 +23,10 @@
                 <span class="bc-ref-chip" translate="no">{{ report.reference_id }}</span>
                 <span class="bc-badge bc-sev-{{ report.severity }}">{{ _sev_labels.get(report.severity, report.severity) }}</span>
                 <span class="bc-badge bc-status-{{ report.status }}">{{ _status_labels.get(report.status, report.status) }}</span>
-                <span class="bc-badge bc-status-closed">{{ report.reporter_role_label }}</span>
+                {% if report.reporter %}
+                <span class="bc-ref-chip bidi-ltr" dir="ltr" translate="no">@{{ report.reporter.username }}</span>
+                {% endif %}
+                <span class="bc-badge bc-status-closed">{{ report.reporter_role_label | fa_role }}</span>
             </div>
             <h1 class="text-xl font-black text-slate-900">{{ report.title }}</h1>
         </div>
@@ -90,7 +93,7 @@
                     <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                         <span class="font-bold text-slate-800">
                             {% if c.is_internal %}🔒 {{ _('bc_internal_badge') }} &bull; {% endif %}
-                            {{ c.author_role_label }}
+                            {% if c.author %}<span class="bidi-ltr" dir="ltr" translate="no">@{{ c.author.username }}</span> &bull; {% endif %}{{ c.author_role_label | fa_role }}
                         </span>
                         <span class="tnum">{{ c.created_at | local_dt(current_user.timezone) }}</span>
                     </div>
