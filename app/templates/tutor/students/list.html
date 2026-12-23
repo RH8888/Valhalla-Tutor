@@ -333,6 +333,17 @@
                         </td>
                         <td class="px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap text-end text-xs sm:text-sm font-medium">
                             <div class="inline-flex items-center gap-1.5 sm:gap-2">
+                                {% if has_permission('students.view_as') %}
+                                <form method="POST" action="/tutor/preview/start" class="inline">
+                                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                    <input type="hidden" name="student_id" value="{{ s.id }}">
+                                    <input type="hidden" name="return_url" value="/tutor/students">
+                                    <button type="submit" title="{{ _('vp_view_as_student') }}"
+                                        class="inline-flex items-center min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition cursor-pointer">
+                                        👁️
+                                    </button>
+                                </form>
+                                {% endif %}
                                 {% if has_permission('exams.view') %}
                                 <a href="/tutor/exams/students/{{ s.id }}"
                                     class="inline-flex items-center min-h-[36px] px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold transition">

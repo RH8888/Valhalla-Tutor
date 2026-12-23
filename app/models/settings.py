@@ -97,6 +97,8 @@ class SystemSettings(Base):
     analytics_mastered_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=80.0, server_default="80.0")
     analytics_drop_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=10.0, server_default="10.0")
     analytics_cache_ttl_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120, server_default="120")
+    student_preview_ttl_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30, server_default="30")
+    command_palette_max_results: Mapped[int] = mapped_column(Integer, nullable=False, default=6, server_default="6")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -1,0 +1,22 @@
+{# Global Spotlight/Raycast-Inspired Command Palette Modal #}
+<div id="cp-backdrop" class="cp-backdrop hidden" role="dialog" aria-modal="true" aria-label="{{ _('cp_title') }}">
+    <div class="cp-modal">
+        <div class="cp-input-row">
+            <span aria-hidden="true" class="text-slate-400">🔍</span>
+            <span id="cp-step-chip" class="cp-chip hidden"></span>
+            <input id="cp-input" type="text" class="cp-input" autocomplete="off" spellcheck="false"
+                   placeholder="{{ _('cp_placeholder') }}"
+                   aria-label="{{ _('cp_placeholder') }}">
+            <span class="cp-kbd">Esc</span>
+        </div>
+        <div id="cp-results" class="cp-results" role="listbox" data-empty-label="{{ _('cp_no_results') }}"></div>
+        <div class="cp-footer">
+            <div class="flex flex-wrap items-center gap-2">
+                <span><span class="cp-kbd">↑</span> <span class="cp-kbd">↓</span> {{ _('cp_hint_move') }}</span>
+                <span><span class="cp-kbd">↵</span> {{ _('cp_hint_run') }}</span>
+                <span><span class="cp-kbd">&gt;</span> {{ _('cp_hint_cmds') }}</span>
+            </div>
+            <span class="text-[11px] font-bold opacity-75">{{ _('cp_title') }}</span>
+        </div>
+    </div>
+</div>

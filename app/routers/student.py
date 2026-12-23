@@ -79,7 +79,15 @@ def get_student_dashboard(
     current_session: UserSession = Depends(get_current_session),
 ):
     dashboard_data = get_student_dashboard_data(db, current_user)
-    due_invoice_banner = get_student_due_banner(db, current_user.id)
+    from app.services.student_preview_service import is_student_preview_request
+
+    if is_student_preview_request(request):
+        actor = getattr(request.state, "preview_actor", None)
+        perms = getattr(request.state, "preview_actor_permissions", frozenset())
+        can_billing = bool(actor and (actor.is_owner or "billing.view" in perms))
+        due_invoice_banner = get_student_due_banner(db, current_user.id) if can_billing else None
+    else:
+        due_invoice_banner = get_student_due_banner(db, current_user.id)
     return templates.TemplateResponse(
         request=request,
         name="student/dashboard.html",

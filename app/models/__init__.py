@@ -126,6 +126,11 @@ from app.models.comparison import (
     SubjectEquivalenceFamily,
     SubjectEquivalenceOverride,
 )
+from app.models.workspace_ux import (
+    CommandPaletteItem,
+    StudentPreviewAuditLog,
+    StudentPreviewSession,
+)
 
 __all__ = [
     "Base",
@@ -246,4 +251,7 @@ __all__ = [
     "SubjectEquivalenceFamily",
     "SubjectEquivalenceOverride",
     "SavedComparisonGroup",
+    "StudentPreviewSession",
+    "StudentPreviewAuditLog",
+    "CommandPaletteItem",
 ]

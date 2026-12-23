@@ -132,7 +132,7 @@ def _send_chat_message(db: Session, user: User, data: dict):
 @router.websocket("/ws/messages")
 async def websocket_messages(websocket: WebSocket):
     """Authenticate each action and keep database sessions shorter than the socket lifetime."""
-    if not _has_allowed_origin(websocket):
+    if not _has_allowed_origin(websocket) or websocket.query_params.get("_pv"):
         await websocket.close(code=1008)
         return
     with session_scope(websocket.app) as db:

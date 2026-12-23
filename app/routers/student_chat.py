@@ -48,9 +48,12 @@ def get_student_chat(
 ):
     """Open the student's 1-to-1 conversation with the tutor and mark incoming messages as read."""
     conversation = get_or_create_conversation(db, student_id=current_user.id)
-    # Mark messages from tutor as read
-    if mark_messages_as_read(db, conversation.id, reader=current_user) > 0:
-        notify_messages_read_sync(db, conversation.id, current_user)
+    # Mark messages from tutor as read (never during read-only student preview)
+    from app.services.student_preview_service import is_student_preview_request
+
+    if not is_student_preview_request(request):
+        if mark_messages_as_read(db, conversation.id, reader=current_user) > 0:
+            notify_messages_read_sync(db, conversation.id, current_user)
 
     messages, has_older = list_messages(db, conversation.id, limit=50, user=current_user)
 
@@ -207,8 +210,11 @@ def poll_student_messages(
     if not new_messages:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    # Active viewer marks incoming messages as read
-    mark_messages_as_read(db, conversation_id=conversation.id, reader=current_user)
+    # Active viewer marks incoming messages as read (never during read-only student preview)
+    from app.services.student_preview_service import is_student_preview_request
+
+    if not is_student_preview_request(request):
+        mark_messages_as_read(db, conversation_id=conversation.id, reader=current_user)
 
     return templates.TemplateResponse(
         request=request,

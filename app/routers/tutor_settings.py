@@ -999,6 +999,15 @@ async def get_system_settings_page(
     disk_stats = await asyncio.to_thread(collect_disk_and_uploads_stats)
     app_stats = collect_db_and_app_stats(db)
     analytics_thresholds = get_analytics_thresholds(db)
+    from app.services.student_preview_service import (
+        get_command_palette_max_results,
+        get_preview_ttl_minutes,
+    )
+
+    workspace_ux_cfg = {
+        "student_preview_ttl_minutes": get_preview_ttl_minutes(db),
+        "command_palette_max_results": get_command_palette_max_results(db),
+    }
     sessions = list_active_sessions_for_user(
         db,
         current_user.id,
@@ -1012,6 +1021,7 @@ async def get_system_settings_page(
             "disk_stats": disk_stats,
             "app_stats": app_stats,
             "analytics_thresholds": analytics_thresholds,
+            "workspace_ux_cfg": workspace_ux_cfg,
             "sessions": sessions,
             "two_factor": get_two_factor_context(current_user, new_recovery_codes=new_recovery_codes),
             "msg": msg,
@@ -1065,6 +1075,26 @@ def post_save_analytics_thresholds(
         )
     return RedirectResponse(
         url=f"/tutor/settings/system?msg={quote('Analytics thresholds updated.', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/system/workspace-ux")
+def post_save_workspace_ux_settings(
+    student_preview_ttl_minutes: int = Form(30),
+    command_palette_max_results: int = Form(6),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("system.maintenance")),
+):
+    from app.services.student_preview_service import update_workspace_ux_settings
+
+    update_workspace_ux_settings(
+        db,
+        preview_ttl_minutes=student_preview_ttl_minutes,
+        palette_max_results=command_palette_max_results,
+    )
+    return RedirectResponse(
+        url=f"/tutor/settings/system?msg={quote('Preview and Command Palette settings saved.', safe='')}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 

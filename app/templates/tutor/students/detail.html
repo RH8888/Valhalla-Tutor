@@ -115,6 +115,17 @@
                     <span>{{ _('s360_add_note') }}</span>
                 </button>
                 {% endif %}
+                {% if has_permission('students.view_as') %}
+                <form method="POST" action="/tutor/preview/start" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="hidden" name="student_id" value="{{ student.id }}">
+                    <input type="hidden" name="return_url" value="/tutor/students/{{ student.id }}">
+                    <button type="submit" class="s360-action-btn cursor-pointer">
+                        <span aria-hidden="true">👁️</span>
+                        <span>{{ _('vp_view_as_student') }}</span>
+                    </button>
+                </form>
+                {% endif %}
                 {% if has_any_permission('analytics.view', 'qa.view_assigned') %}
                 <a href="/tutor/compare?students={{ student.id }}" class="s360-action-btn">
                     <span aria-hidden="true">⚖️</span>

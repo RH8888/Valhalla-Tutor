@@ -74,6 +74,11 @@ _register_many(
             "Update student grade, academic track, and subject customizations.", supports_scope=True,
         ),
         PermissionDefinition(
+            "students.view_as", "students", "view_as", "View as Student (read-only preview)",
+            "Preview the student interface in strictly read-only mode for authorized students without exposing credentials or triggering side effects.",
+            is_owner_only=True, is_sensitive=True, supports_scope=True,
+        ),
+        PermissionDefinition(
             "students.manage_status", "students", "manage_status", "Manage student status & access",
             "Activate/deactivate student accounts, reset passwords/2FA, and revoke student sessions.",
             is_sensitive=True, supports_scope=True,

@@ -61,6 +61,17 @@
                     </button>
                 </form>
                 {% endif %}
+                {% if has_permission('students.view_as') %}
+                <form method="POST" action="/tutor/preview/start" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <input type="hidden" name="student_id" value="{{ student.id }}">
+                    <input type="hidden" name="return_url" value="/tutor/students/{{ student.id }}?tab=management">
+                    <button type="submit"
+                            class="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs sm:text-sm font-semibold rounded-lg transition cursor-pointer">
+                        👁️ {{ _('vp_view_as_student') }}
+                    </button>
+                </form>
+                {% endif %}
                 {% if has_permission('students.manage_status') %}
                 <form method="POST" action="/tutor/students/{{ student.id }}/toggle-status">
                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">

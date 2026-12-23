@@ -197,6 +197,36 @@
         </div>
     </form>
 
+    <!-- Preview & Command Palette Defaults -->
+    {% if has_permission('system.maintenance') and workspace_ux_cfg is defined %}
+    <form method="POST" action="/tutor/settings/system/workspace-ux" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <div class="border-b border-slate-100 pb-3">
+            <h3 class="text-base font-bold text-slate-900">{{ _('vp_settings_title') }}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">{{ _('vp_settings_subtitle') }}</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1">
+                <label for="student_preview_ttl_minutes" class="block text-xs font-semibold text-slate-700">{{ _('vp_ttl_label') }}</label>
+                <input type="number" id="student_preview_ttl_minutes" name="student_preview_ttl_minutes" min="5" max="120" dir="ltr"
+                       value="{{ workspace_ux_cfg.student_preview_ttl_minutes }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+            </div>
+            <div class="space-y-1">
+                <label for="command_palette_max_results" class="block text-xs font-semibold text-slate-700">{{ _('cp_max_results_label') }}</label>
+                <input type="number" id="command_palette_max_results" name="command_palette_max_results" min="3" max="15" dir="ltr"
+                       value="{{ workspace_ux_cfg.command_palette_max_results }}"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 bidi-ltr">
+            </div>
+        </div>
+        <div class="flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">
+                {{ _('Save Changes') }}
+            </button>
+        </div>
+    </form>
+    {% endif %}
+
     <!-- Tutor Two-Factor Authentication -->
     {% set two_factor_prefix = '/tutor/settings/system/2fa' %}
     {% include "partials/two_factor_card.html" %}

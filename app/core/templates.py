@@ -270,6 +270,55 @@ def jinja_get_staff_badge_label(context: Any) -> str:
 
 
 @pass_context
+def jinja_is_student_preview(context: Any) -> bool:
+    request = context.get("request")
+    if request is not None and hasattr(request, "state"):
+        return bool(getattr(request.state, "is_student_preview", False))
+    return False
+
+
+@pass_context
+def jinja_get_preview_context(context: Any) -> Optional[dict[str, Any]]:
+    request = context.get("request")
+    if request is None or not hasattr(request, "state"):
+        return None
+    if not getattr(request.state, "is_student_preview", False):
+        return None
+    actor = getattr(request.state, "preview_actor", None)
+    perms = getattr(request.state, "preview_actor_permissions", frozenset())
+    is_owner = bool(actor is not None and getattr(actor, "is_owner", False))
+    rec = getattr(request.state, "preview_session", None)
+    return {
+        "token": getattr(request.state, "preview_token", ""),
+        "student": getattr(request.state, "preview_student", None),
+        "actor": actor,
+        "expires_at": getattr(rec, "expires_at", None),
+        "return_url": getattr(rec, "return_url", "/tutor/students"),
+        "viewport": getattr(rec, "viewport", "desktop"),
+        "embed": bool(getattr(request.state, "preview_embed", False)),
+        "can_view_chat": is_owner or "chat.view" in perms,
+        "can_view_billing": is_owner or "billing.view" in perms,
+        "can_view_qa": is_owner or "qa.view_all" in perms or "qa.view_assigned" in perms,
+    }
+
+
+@pass_context
+def jinja_preview_url(context: Any, path: str) -> str:
+    request = context.get("request")
+    if request is None or not hasattr(request, "state"):
+        return path
+    if not getattr(request.state, "is_student_preview", False):
+        return path
+    from app.services.student_preview_service import append_preview_params
+
+    return append_preview_params(
+        path,
+        getattr(request.state, "preview_token", ""),
+        embed=bool(getattr(request.state, "preview_embed", False)),
+    )
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -308,6 +357,9 @@ templates.env.globals["has_permission"] = jinja_has_permission
 templates.env.globals["has_any_permission"] = jinja_has_any_permission
 templates.env.globals["is_owner_user"] = jinja_is_owner_user
 templates.env.globals["get_staff_badge_label"] = jinja_get_staff_badge_label
+templates.env.globals["is_student_preview"] = jinja_is_student_preview
+templates.env.globals["get_preview_context"] = jinja_get_preview_context
+templates.env.globals["preview_url"] = jinja_preview_url
 templates.env.globals["is_rtl"] = jinja_is_rtl
 templates.env.globals["client_i18n_data"] = client_i18n_data
 templates.env.globals["client_i18n_json"] = client_i18n_json

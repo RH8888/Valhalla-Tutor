@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
     {% if current_user %}
     <link rel="stylesheet" href="{{ static_url('/static/css/bug-center.css') }}">
+    <link rel="stylesheet" href="{{ static_url('/static/css/workspace-ux.css') }}">
     {% endif %}
     <style>
         .vt-icon-sun {
@@ -417,7 +418,11 @@
 {% set current_req_url = (current_path ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/'
 %}
 
-<body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg">
+{% set _pv_ctx = get_preview_context() %}
+<body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
+    {% if _pv_ctx and not _pv_ctx.embed %}
+    {% include "partials/student_preview_banner.html" %}
+    {% endif %}
     <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
     <div id="vt-htmx-progress" aria-hidden="true"></div>
     <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></div>
@@ -950,6 +955,16 @@
 
                 {% if current_user %}
                 <button type="button"
+                    data-cp-open
+                    aria-label="{{ _('cp_title') }}"
+                    title="{{ _('cp_title') }} (Ctrl+K)"
+                    class="cp-nav-btn">
+                    <span aria-hidden="true">🔍</span>
+                    <span>{{ _('cp_title') }}</span>
+                    <span class="cp-kbd" dir="ltr">Ctrl K</span>
+                </button>
+                {% if not is_student_preview() %}
+                <button type="button"
                     data-bug-report-open
                     aria-label="{{ _('bc_report_issue') }}"
                     title="{{ _('bc_report_issue') }}"
@@ -971,6 +986,7 @@
                         </div>
                     </div>
                 </div>
+                {% endif %}
                 {% endif %}
                 {% if current_user %}
                 {% if current_user.role == "STUDENT" %}
@@ -1033,6 +1049,14 @@
                 {% endif %}
                 {% if current_user %}
                 <button type="button"
+                    data-cp-open
+                    aria-label="{{ _('cp_title') }}"
+                    title="{{ _('cp_title') }}"
+                    class="min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                    <span class="text-base" aria-hidden="true">🔍</span>
+                </button>
+                {% if not is_student_preview() %}
+                <button type="button"
                     data-bug-report-open
                     aria-label="{{ _('bc_report_issue') }}"
                     title="{{ _('bc_report_issue') }}"
@@ -1054,6 +1078,7 @@
                         </div>
                     </div>
                 </div>
+                {% endif %}
                 {% endif %}
                 {% if current_user and current_user.role == "TUTOR" %}
                 {% if has_permission('chat.view') %}
@@ -1161,6 +1186,13 @@
     </footer>
     {% include "partials/pwa_install_prompt.html" %}
     {% if current_user %}
+    {% include "partials/command_palette.html" %}
+    <script src="{{ static_url('/static/js/command-palette.js') }}" defer></script>
+    {% endif %}
+    {% if is_student_preview() %}
+    <script src="{{ static_url('/static/js/student-preview.js') }}" defer></script>
+    {% endif %}
+    {% if current_user and not is_student_preview() %}
     {% include "partials/bug_report_modal.html" %}
     <script src="{{ static_url('/static/js/bug-reporter.js') }}" defer></script>
     {% endif %}
@@ -1169,10 +1201,10 @@
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
     <script src="{{ static_url('/static/js/student-search.js') }}" defer></script>
     <script src="{{ static_url('/static/js/password-strength.js') }}" defer></script>
-    {% if current_user and (current_user.role == "STUDENT" or has_permission('chat.view')) %}
+    {% if current_user and not is_student_preview() and (current_user.role == "STUDENT" or has_permission('chat.view')) %}
     <script src="{{ static_url('/static/js/ws-chat.js') }}" defer></script>
     {% endif %}
-    {% if current_user and is_ai_support_enabled() %}
+    {% if current_user and not is_student_preview() and is_ai_support_enabled() %}
     {% include "partials/ai_support_widget.html" %}
     <script src="{{ static_url('/static/js/support_chat.js') }}" defer></script>
     {% endif %}

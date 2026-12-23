@@ -1,0 +1,53 @@
+{# Persistent Read-Only View as Student Banner #}
+{% set _pv = get_preview_context() %}
+{% if _pv and _pv.student %}
+{% set _cur_student_path = preview_path if preview_path is defined else (request.url.path if request else '/student/dashboard') %}
+{% set _cur_vp = vp if vp is defined else (_pv.viewport or 'desktop') %}
+<div class="vp-banner" role="region" aria-label="{{ _('vp_banner_aria') }}">
+    <div class="vp-banner-inner">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="vp-badge">👁️ {{ _('vp_readonly_badge') }}</span>
+            <span class="font-bold truncate">
+                {{ _pv.student.full_name }}
+                <span class="opacity-80 font-mono bidi-ltr" dir="ltr">(@{{ _pv.student.username }})</span>
+            </span>
+            {% if _pv.expires_at %}
+            <span id="vp-countdown" class="vp-badge tnum" data-expires-at="{{ _pv.expires_at.isoformat() }}">--:--</span>
+            {% endif %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+            <!-- Viewport Mode Switcher -->
+            <a href="{{ _cur_student_path }}?_pv={{ _pv.token }}"
+               class="vp-pill {% if _cur_vp == 'desktop' %}is-active{% endif %}">🖥️ {{ _('vp_desktop') }}</a>
+            <a href="/tutor/preview/viewport?_pv={{ _pv.token }}&vp=tablet&path={{ _cur_student_path | urlencode }}"
+               class="vp-pill {% if _cur_vp == 'tablet' %}is-active{% endif %}">📱 {{ _('vp_tablet') }}</a>
+            <a href="/tutor/preview/viewport?_pv={{ _pv.token }}&vp=mobile&path={{ _cur_student_path | urlencode }}"
+               class="vp-pill {% if _cur_vp == 'mobile' %}is-active{% endif %}">📲 {{ _('vp_mobile') }}</a>
+
+            <!-- Authorized Student Switcher -->
+            {% if switchable_students is defined and switchable_students %}
+            <form method="POST" action="/tutor/preview/switch" class="inline-flex items-center gap-1">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="pv_token" value="{{ _pv.token }}">
+                <input type="hidden" name="current_path" value="{{ _cur_student_path }}">
+                <input type="hidden" name="viewport" value="{{ _cur_vp }}">
+                <select name="new_student_id" class="vp-select" aria-label="{{ _('vp_switch_student') }}">
+                    {% for s_opt in switchable_students %}
+                    <option value="{{ s_opt.id }}" {% if s_opt.id == _pv.student.id %}selected{% endif %}>{{ s_opt.full_name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="vp-pill">{{ _('vp_switch_btn') }}</button>
+            </form>
+            {% endif %}
+
+            <!-- Exit Preview -->
+            <form method="POST" action="/tutor/preview/exit" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="pv_token" value="{{ _pv.token }}">
+                <button type="submit" class="vp-exit-btn">✕ {{ _('vp_exit_preview') }}</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}

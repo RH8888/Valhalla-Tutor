@@ -35,18 +35,52 @@ def get_current_user_and_session(
             detail="Inactive or invalid session",
         )
 
-    try:
-        touch_session_last_seen_if_stale(
-            db,
-            session_obj,
-            ip_address=get_client_ip(request),
-            user_agent=request.headers.get("user-agent"),
-        )
-    except Exception:
+    from app.services.student_preview_service import (
+        extract_preview_token,
+        is_student_facing_path,
+        validate_and_resolve_preview,
+    )
+
+    pv_token = extract_preview_token(request)
+    if not pv_token:
         try:
-            db.rollback()
+            touch_session_last_seen_if_stale(
+                db,
+                session_obj,
+                ip_address=get_client_ip(request),
+                user_agent=request.headers.get("user-agent"),
+            )
         except Exception:
-            pass
+            try:
+                db.rollback()
+            except Exception:
+                pass
+    else:
+        request.state.preview_actor = user
+        request.state.preview_actor_session = session_obj
+        request.state.preview_token = pv_token
+        preview_student, preview_rec, actor_perms = validate_and_resolve_preview(
+            db, request, user, session_obj, pv_token
+        )
+        request.state.is_student_preview = True
+        request.state.preview_session = preview_rec
+        request.state.preview_student = preview_student
+        request.state.preview_actor_permissions = actor_perms
+        request.state.preview_embed = (request.query_params.get("_pv_embed") == "1")
+        request.state.session = session_obj
+        if is_student_facing_path(request.url.path):
+            request.state.user = preview_student
+            return preview_student, session_obj
+        request.state.user = user
+        if user.role == UserRole.TUTOR:
+            get_request_permissions(request, db, user)
+            if not hasattr(request.state, "rbac_role_names"):
+                from app.services.rbac_service import get_user_roles
+
+                roles = get_user_roles(db, user.id)
+                request.state.rbac_role_names = [r.name for r in roles]
+                request.state.rbac_role_slugs = [r.slug for r in roles]
+        return user, session_obj
 
     request.state.user = user
     request.state.session = session_obj

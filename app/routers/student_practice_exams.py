@@ -583,8 +583,12 @@ def get_practice_results_page(
     if attempt.student_id != current_user.id:
         raise HTTPException(status_code=403, detail="Unauthorized access to results.")
 
+    from app.services.student_preview_service import is_student_preview_request
+
     try:
-        data = get_practice_exam_detailed_results(db, attempt_id, mark_student_viewed=True)
+        data = get_practice_exam_detailed_results(
+            db, attempt_id, mark_student_viewed=not is_student_preview_request(request)
+        )
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
     except PracticeExamNotFoundError as exc:

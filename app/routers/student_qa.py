@@ -284,7 +284,10 @@ def get_student_qa_detail(
     except QaPermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
 
-    mark_question_read(db, current_user, question)
+    from app.services.student_preview_service import is_student_preview_request
+
+    if not is_student_preview_request(request):
+        mark_question_read(db, current_user, question)
     is_bookmarked = (
         db.query(QaBookmark)
         .filter(QaBookmark.user_id == current_user.id, QaBookmark.question_id == question.id)
