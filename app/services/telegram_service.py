@@ -1020,16 +1020,25 @@ def run_billing_due_reminders_tick(
     """
     from app.services.billing_service import sync_overdue_invoices
 
-    is_postgres = db.bind is not None and db.bind.dialect.name == "postgresql"
+    bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
+    is_postgres = bind is not None and getattr(getattr(bind, "dialect", None), "name", "") == "postgresql"
+    lock_conn = None
     lock_acquired = False
     if is_postgres:
-        lock_acquired = bool(
-            db.execute(
-                text("SELECT pg_try_advisory_lock(:lock_id)"),
-                {"lock_id": _BILLING_REMINDER_ADVISORY_LOCK_ID},
-            ).scalar()
-        )
+        lock_conn = bind.connect()
+        try:
+            lock_acquired = bool(
+                lock_conn.execute(
+                    text("SELECT pg_try_advisory_lock(:lock_id)"),
+                    {"lock_id": _BILLING_REMINDER_ADVISORY_LOCK_ID},
+                ).scalar()
+            )
+            lock_conn.commit()
+        except Exception:
+            lock_conn.close()
+            raise
         if not lock_acquired:
+            lock_conn.close()
             return {"due_48h_sent": 0, "overdue_sent": 0}
         db.info["_advisory_lock_held"] = True
 
@@ -1152,23 +1161,21 @@ def run_billing_due_reminders_tick(
             "tutor_overdue_sent": tutor_overdue_sent,
         }
     finally:
-        if is_postgres and lock_acquired:
+        if is_postgres and lock_acquired and lock_conn is not None:
             db.info.pop("_advisory_lock_held", None)
             try:
-                db.rollback()
-            except Exception:
-                pass
-            try:
-                db.execute(
+                lock_conn.execute(
                     text("SELECT pg_advisory_unlock(:lock_id)"),
                     {"lock_id": _BILLING_REMINDER_ADVISORY_LOCK_ID},
                 )
-                db.commit()
+                lock_conn.commit()
             except Exception:
                 try:
-                    db.invalidate()
+                    lock_conn.invalidate()
                 except Exception:
                     pass
+            finally:
+                lock_conn.close()
 
 
 def handle_telegram_webhook_update(

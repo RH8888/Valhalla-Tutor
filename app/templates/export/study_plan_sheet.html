@@ -17,7 +17,7 @@
 <header>
 <div class="toolbar" role="toolbar" aria-label="{{ 'نمای برنامه و خروجی' if sheet.is_rtl else 'Plan view and export' }}">
 <div class="views" role="group" aria-label="{{ 'نمایش' if sheet.is_rtl else 'View' }}">
-<button id="grid" aria-pressed="true" data-symbol="grid">{% if sheet.is_rtl %}جدول {{ sheet.plan.total_days | num }} روزه{% else %}{{ sheet.plan.total_days }}-Day Grid{% endif %}</button><button id="a4" aria-pressed="false" data-symbol="paper">{% if sheet.is_rtl %}برگهٔ <bdi>A4</bdi>{% else %}<bdi>A4</bdi> Sheet{% endif %}</button><button id="cards" aria-pressed="false" data-symbol="list">{{ 'نمای روزانه' if sheet.is_rtl else 'Daily Cards' }}</button>
+<button id="grid" aria-pressed="true" data-symbol="grid">{% if sheet.is_rtl %}جدول {{ sheet.plan.total_days | fa_num }} روزه{% else %}{{ sheet.plan.total_days }}-Day Grid{% endif %}</button><button id="a4" aria-pressed="false" data-symbol="paper">{% if sheet.is_rtl %}برگهٔ <bdi>A4</bdi>{% else %}<bdi>A4</bdi> Sheet{% endif %}</button><button id="cards" aria-pressed="false" data-symbol="list">{{ 'نمای روزانه' if sheet.is_rtl else 'Daily Cards' }}</button>
 </div>
 <div class="group"><button class="textBtn" id="memo" data-symbol="pen">{{ 'یادداشت' if sheet.is_rtl else 'Notes' }}</button><button class="secondary" data-symbol="save" id="download" disabled>{% if sheet.is_rtl %}خروجی <bdi>PNG</bdi>{% else %}Export <bdi>PNG</bdi>{% endif %}</button><button id="press" class="primary" data-symbol="printer" disabled>{% if sheet.is_rtl %}چاپ <bdi>A4</bdi>{% else %}Print <bdi>A4</bdi>{% endif %}</button></div>
 </div>

@@ -165,7 +165,8 @@ def test_splus_pillow_png_and_pdf_export_routes(
     # Safe JSON escaping prevents closing script tag / XSS
     assert "<script>" not in sheet["splus_payload_json"]
     parsed_payload = json.loads(sheet["splus_payload_json"])
-    assert parsed_payload["days"][0]["tasks"][0]["title"] == "تست حرکت‌شناسی فصل اول"
+    day0_titles = {t["title"] for t in parsed_payload["days"][0]["tasks"]}
+    assert day0_titles == {"تست حرکت‌شناسی فصل اول", "ویدیو تابع"}
 
     png_bytes = render_study_plan_png_bytes(sheet)
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
