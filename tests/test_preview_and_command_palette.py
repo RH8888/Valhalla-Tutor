@@ -129,7 +129,7 @@ def test_view_as_student_rbac_per_tab_isolation_readonly_and_lifecycle(
         subject_id=math.id,
         title="Unread QA Thread",
         status=QaQuestionStatus.ANSWERED.value,
-        unread_for_student=True,
+        student_unread_count=2,
     )
     db_session.add(qa)
     inv = Invoice(
@@ -249,7 +249,7 @@ def test_view_as_student_rbac_per_tab_isolation_readonly_and_lifecycle(
     qa_pv = client.get(f"/student/qa/{qa.id}?_pv={pv_token}", cookies=owner_ck)
     assert qa_pv.status_code == 200
     db_session.refresh(qa)
-    assert qa.unread_for_student is True
+    assert qa.student_unread_count == 2
 
     client.get(f"/student/practice-exams/attempts/{att.id}/results?_pv={pv_token}", cookies=owner_ck)
     db_session.refresh(att)
@@ -396,7 +396,8 @@ def test_command_palette_fuzzy_search_roles_multistep_and_settings(
     # 5. Student isolation: never sees tutor commands or other students
     stu_ck, _, _ = _auth(db_session, student_user, "en")
     stu_search = client.get(f"/api/command-palette/search?q={other_student.full_name}", cookies=stu_ck)
-    assert "Secret Hidden Student" not in stu_search.text
+    assert stu_search.status_code == 200
+    assert stu_search.json()["groups"] == []
     stu_cmds = client.get("/api/command-palette/search?q=>", cookies=stu_ck).json()
     all_stu_keys = [it["key"] for g in stu_cmds["groups"] for it in g["items"]]
     assert "cmd:view_as_student" not in all_stu_keys
@@ -409,7 +410,8 @@ def test_command_palette_fuzzy_search_roles_multistep_and_settings(
     )
     fin_ck, _, _ = _auth(db_session, fin_user, "en")
     fin_res = client.get(f"/api/command-palette/search?q={student_user.full_name}", cookies=fin_ck)
-    assert student_user.full_name not in fin_res.text
+    assert fin_res.status_code == 200
+    assert fin_res.json()["groups"] == []
 
     # 7. Settings endpoint updates TTL & max results
     upd = client.post(
