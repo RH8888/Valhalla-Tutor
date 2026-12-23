@@ -501,7 +501,10 @@ def test_advisor_scheduling_and_teacher_team_isolation(
     sa = create_student(db_session, "iso_sa", "AdvA Student", "Pass12345!", grade="12")
     sb = create_student(db_session, "iso_sb", "AdvB Student", "Pass12345!", grade="12")
     so = create_student(db_session, "iso_so", "Owner Student", "Pass12345!", grade="12")
-    set_staff_student_assignments(db_session, tutor_user, tutor_user.id, [so.id])
+    db_session.add(StaffStudentAssignment(
+        staff_user_id=tutor_user.id, student_id=so.id, relationship_type="advisor", assigned_by_id=tutor_user.id
+    ))
+    db_session.commit()
 
     adv_a = _create_staff(
         db_session, tutor_user, vps_private_key, "iso_adv_a",
