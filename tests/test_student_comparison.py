@@ -23,9 +23,11 @@ from app.models.meeting import MeetingStatus, MeetingType, TutorMeeting
 from app.models.plan import TaskType
 from app.models.practice_exam import (
     PracticeExam,
+    PracticeExamBooklet,
     PracticeExamQuestion,
     StudentPracticeAnswer,
     StudentPracticeAttempt,
+    StudentPracticeBookletAttempt,
 )
 from app.models.qa import (
     TeacherProfile,
@@ -201,12 +203,17 @@ def test_mixed_grade_track_comparison_no_double_count_missing_not_zero(
     ])
 
     # Shared practice exam with answers (C/I/U)
-    pexam = PracticeExam(title="Shared Practice Quiz", grade="12")
+    pexam = PracticeExam(title="Shared Practice Quiz", grade="12", academic_track_id=t_exp.id)
     db_session.add(pexam)
     db_session.flush()
+    bk = PracticeExamBooklet(
+        practice_exam_id=pexam.id, order_index=1, title="Booklet 1",
+        pdf_file_path="practice_booklets/test.pdf", pdf_file_name="test.pdf",
+        question_start=1, question_end=2,
+    )
     pq1 = PracticeExamQuestion(practice_exam_id=pexam.id, question_number=1, correct_choice=1, subject_id=s_phys_exp.id)
     pq2 = PracticeExamQuestion(practice_exam_id=pexam.id, question_number=2, correct_choice=2, subject_id=s_phys_exp.id)
-    db_session.add_all([pq1, pq2])
+    db_session.add_all([bk, pq1, pq2])
     db_session.flush()
     att_b = StudentPracticeAttempt(
         student_id=stu_b.id, practice_exam_id=pexam.id, status="COMPLETED", completed_at=now_utc() - timedelta(days=1),
@@ -214,9 +221,12 @@ def test_mixed_grade_track_comparison_no_double_count_missing_not_zero(
     )
     db_session.add(att_b)
     db_session.flush()
+    bka = StudentPracticeBookletAttempt(attempt_id=att_b.id, booklet_id=bk.id)
+    db_session.add(bka)
+    db_session.flush()
     db_session.add_all([
-        StudentPracticeAnswer(attempt_id=att_b.id, booklet_attempt_id=uuid.uuid4(), question_number=1, selected_choice=1, is_correct=True),
-        StudentPracticeAnswer(attempt_id=att_b.id, booklet_attempt_id=uuid.uuid4(), question_number=2, selected_choice=3, is_correct=False),
+        StudentPracticeAnswer(attempt_id=att_b.id, booklet_attempt_id=bka.id, question_number=1, selected_choice=1, is_correct=True),
+        StudentPracticeAnswer(attempt_id=att_b.id, booklet_attempt_id=bka.id, question_number=2, selected_choice=3, is_correct=False),
     ])
     # Meeting for attendance
     db_session.add(
