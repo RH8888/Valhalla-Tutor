@@ -1,87 +1,52 @@
-/* Valhalla Tutor — Fixed-Geometry DB-Backed Study Plan Sheet PNG & PDF Export */
+/* Valhalla Tutor — Editorial S+ Study Plan Sheet View Toggle, Notes & A4 Print */
 (function () {
     "use strict";
 
-    var DEFAULT_HTML_TO_IMAGE_URL = "/static/vendor/html-to-image/html-to-image.js";
-    var loaderPromise = null;
-
-    function resolveHtmlToImageUrl() {
-        var scriptTag = document.querySelector("script[data-html-to-image-src]");
-        return (scriptTag && scriptTag.getAttribute("data-html-to-image-src")) || DEFAULT_HTML_TO_IMAGE_URL;
+    function storageKey() {
+        var pid = document.body.getAttribute("data-plan-id") || "default";
+        return "vt-splus-notes-" + pid;
     }
 
-    function loadHtmlToImage() {
-        if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {
-            return Promise.resolve(window.htmlToImage);
+    function readSavedNotes() {
+        try {
+            var raw = window.localStorage.getItem(storageKey());
+            var parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.slice(0, 4).map(function (s) { return String(s || ""); }) : [];
+        } catch (_) {
+            return [];
         }
-        if (loaderPromise) return loaderPromise;
-        loaderPromise = new Promise(function (resolve, reject) {
-            var script = document.createElement("script");
-            script.src = resolveHtmlToImageUrl();
-            script.async = true;
-            script.onload = function () {
-                if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {
-                    resolve(window.htmlToImage);
-                } else {
-                    reject(new Error("htmlToImage unavailable"));
-                }
-            };
-            script.onerror = function () {
-                reject(new Error("Failed to load image export library"));
-            };
-            document.head.appendChild(script);
+    }
+
+    function writeSavedNotes(lines) {
+        try {
+            window.localStorage.setItem(storageKey(), JSON.stringify(lines.slice(0, 4)));
+        } catch (_) {
+            /* ignore quota/private-mode errors */
+        }
+    }
+
+    function renderNotes(lines) {
+        document.querySelectorAll("[data-note-slot]").forEach(function (el) {
+            var idx = parseInt(el.getAttribute("data-note-slot") || "0", 10);
+            el.textContent = lines[idx] || "";
         });
-        return loaderPromise;
     }
 
-    function sanitizeFilename(raw) {
-        return (String(raw || "study-plan").trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "_")) || "study-plan";
+    function setView(mode) {
+        var gridEl = document.getElementById("planner-canvas");
+        var dailyEl = document.getElementById("vt-daily-view");
+        var gridBtn = document.getElementById("vt-view-grid");
+        var dailyBtn = document.getElementById("vt-view-daily");
+        var isDaily = mode === "daily";
+
+        if (gridEl) gridEl.style.display = isDaily ? "none" : "block";
+        if (dailyEl) dailyEl.style.display = isDaily ? "flex" : "none";
+        if (gridBtn) gridBtn.setAttribute("aria-pressed", isDaily ? "false" : "true");
+        if (dailyBtn) dailyBtn.setAttribute("aria-pressed", isDaily ? "true" : "false");
     }
 
-    function exportPng(root, btn, statusEl) {
-        if (!root) return;
-        if (btn) btn.disabled = true;
-        if (statusEl && btn) {
-            statusEl.textContent = btn.getAttribute("data-busy-label") || "Generating PNG...";
-        }
-
-        var fixedWidth = parseInt(root.getAttribute("data-sheet-width") || "", 10) || root.offsetWidth || 1440;
-        var fixedScale = Math.max(2, parseInt(root.getAttribute("data-device-scale") || "2", 10) || 2);
-        var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-
-        Promise.all([loadHtmlToImage(), fontsReady])
-            .then(function (results) {
-                var lib = results[0];
-                return lib.toPng(root, {
-                    width: fixedWidth,
-                    height: root.scrollHeight,
-                    pixelRatio: fixedScale,
-                    cacheBust: true,
-                    backgroundColor: window.getComputedStyle(root).backgroundColor || "#ffffff",
-                });
-            })
-            .then(function (dataUrl) {
-                var name = root.getAttribute("data-sheet-filename") || "study-plan";
-                var theme = root.getAttribute("data-sheet-theme") || "theme";
-                var link = document.createElement("a");
-                link.download = sanitizeFilename(name + "-" + theme) + ".png";
-                link.href = dataUrl;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                if (statusEl) statusEl.textContent = "";
-            })
-            .catch(function () {
-                if (statusEl && btn) {
-                    statusEl.textContent = btn.getAttribute("data-error-label") || "PNG export failed; use PDF export.";
-                }
-            })
-            .finally(function () {
-                if (btn) btn.disabled = false;
-            });
-    }
-
-    function exportPdf() {
+    function triggerPrint() {
+        setView("grid");
         var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
         fontsReady.then(function () {
             window.print();
@@ -89,25 +54,56 @@
     }
 
     document.addEventListener("DOMContentLoaded", function () {
-        var root = document.getElementById("vt-sheet-root");
-        var pngBtn = document.getElementById("vt-sheet-download-png");
+        var gridBtn = document.getElementById("vt-view-grid");
+        var dailyBtn = document.getElementById("vt-view-daily");
         var pdfBtn = document.getElementById("vt-sheet-download-pdf");
-        var statusEl = document.getElementById("vt-sheet-status");
+        var notesBtn = document.getElementById("vt-notes-btn");
+        var dialog = document.getElementById("vt-notes-dialog");
+        var notesInput = document.getElementById("vt-notes-input");
+        var notesCancel = document.getElementById("vt-notes-cancel");
+        var notesSave = document.getElementById("vt-notes-save");
 
-        if (pngBtn) {
-            pngBtn.addEventListener("click", function () {
-                exportPng(root, pngBtn, statusEl);
-            });
+        renderNotes(readSavedNotes());
+
+        if (gridBtn) {
+            gridBtn.addEventListener("click", function () { setView("grid"); });
+        }
+        if (dailyBtn) {
+            dailyBtn.addEventListener("click", function () { setView("daily"); });
         }
         if (pdfBtn) {
-            pdfBtn.addEventListener("click", exportPdf);
+            pdfBtn.addEventListener("click", triggerPrint);
+        }
+
+        if (notesBtn && dialog && notesInput) {
+            notesBtn.addEventListener("click", function () {
+                notesInput.value = readSavedNotes().join("\n");
+                if (typeof dialog.showModal === "function") {
+                    dialog.showModal();
+                } else {
+                    dialog.setAttribute("open", "open");
+                }
+            });
+        }
+        if (notesCancel && dialog) {
+            notesCancel.addEventListener("click", function () {
+                if (typeof dialog.close === "function") dialog.close();
+                else dialog.removeAttribute("open");
+            });
+        }
+        if (notesSave && dialog && notesInput) {
+            notesSave.addEventListener("click", function () {
+                var lines = notesInput.value.split(/\r?\n/).slice(0, 4).map(function (s) { return s.trim(); });
+                writeSavedNotes(lines);
+                renderNotes(lines);
+                if (typeof dialog.close === "function") dialog.close();
+                else dialog.removeAttribute("open");
+            });
         }
 
         var autoFormat = (document.body.getAttribute("data-export-format") || "sheet").toLowerCase();
-        if (autoFormat === "png" && root) {
-            exportPng(root, pngBtn, statusEl);
-        } else if (autoFormat === "pdf" && root) {
-            exportPdf();
+        if (autoFormat === "pdf") {
+            triggerPrint();
         }
     });
 })();

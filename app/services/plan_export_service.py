@@ -40,15 +40,64 @@ SPLUS_DAY_COL = {"x0": 801, "x1": 919, "cx": 860}
 SPLUS_SUBJ_AREA_X0 = 140
 SPLUS_SUBJ_AREA_X1 = 801
 SPLUS_PASTEL_HEADERS: Tuple[str, ...] = (
-    "#f7c5be",  # coral peach
-    "#dcd0ec",  # lavender
-    "#b7d4e6",  # sky blue
-    "#eed1be",  # warm apricot
-    "#cfe0cf",  # sage green
-    "#fae0a6",  # butter yellow
-    "#d2e7e5",  # seafoam
-    "#f3d1dc",  # blush pink
+    "#dbe9df",  # pine sage
+    "#d9ede9",  # sea teal
+    "#e5e6f2",  # slate indigo
+    "#f6e8cf",  # warm amber
+    "#f2e3e6",  # muted plum
+    "#dfeaf1",  # dusty blue
+    "#e8ecd8",  # soft olive
+    "#f3e0d8",  # terracotta blush
 )
+
+# S+ editorial subject color tuples: (fg, header_tint, cell_tint, accent)
+SPLUS_SUBJECT_TONES: Tuple[Tuple[str, str, str, str], ...] = (
+    ("#355e4c", "#dbe9df", "#edf5ef", "#42755b"),  # pine (math / calculus)
+    ("#196870", "#d9ede9", "#eff8f7", "#318387"),  # teal (chemistry)
+    ("#4f527e", "#e5e6f2", "#f3f3f9", "#67699b"),  # indigo (physics)
+    ("#8b541e", "#f6e8cf", "#fcf6eb", "#c18a40"),  # amber (geometry)
+    ("#85445d", "#f2e3e6", "#fcf4f6", "#ac607b"),  # plum (stats / discrete)
+    ("#465f75", "#dfeaf1", "#f1f6fa", "#6283a2"),  # slate (general)
+    ("#4e6132", "#e8ecd8", "#f4f6ec", "#6e8847"),  # olive
+    ("#8a4f3a", "#f3e0d8", "#fbf2ee", "#b86f54"),  # terracotta
+)
+
+
+def _pick_subject_icon(name: str) -> str:
+    """Map Persian/English subject keywords to clean editorial icon keys."""
+    low = str(name or "").strip().lower()
+    if any(k in low for k in ("حسابان", "ریاضی", "math", "calc", "algebra")):
+        return "math"
+    if any(k in low for k in ("شیمی", "chem")):
+        return "flask"
+    if any(k in low for k in ("فیزیک", "phys")):
+        return "atom"
+    if any(k in low for k in ("هندسه", "geo")):
+        return "geo"
+    if any(k in low for k in ("آمار", "احتمال", "گسسته", "stat", "discrete")):
+        return "stats"
+    return "book"
+
+
+def _format_clock(minutes: int, locale: str) -> str:
+    hrs, mins = divmod(max(0, int(minutes or 0)), 60)
+    raw = f"{hrs}:{mins:02d}"
+    return to_persian_digits(raw) if locale == "fa" else raw
+
+
+def _format_pct(value: float, locale: str) -> str:
+    raw = f"{max(0.0, float(value or 0.0)):.1f}"
+    if locale == "fa":
+        return f"{to_persian_digits(raw.replace('.', '٫'))}٪"
+    return f"{raw}%"
+
+
+def _format_gregorian_range(start_date, end_date, locale: str) -> str:
+    if start_date.year == end_date.year and start_date.month == end_date.month:
+        return f"{start_date.day} – {end_date.day} {end_date.strftime('%b %Y').upper()}"
+    if start_date.year == end_date.year:
+        return f"{start_date.strftime('%d %b').upper()} – {end_date.strftime('%d %b %Y').upper()}"
+    return f"{start_date.strftime('%d %b %Y').upper()} – {end_date.strftime('%d %b %Y').upper()}"
 
 
 def _build_palette_from_preset(
@@ -113,6 +162,19 @@ def _build_palette_from_preset(
         "badge_custom_text": "#ede9fe" if is_dark else "#6b21a8",
         "badge_done_bg": "#064e3b" if is_dark else "#d1fae5",
         "badge_done_text": "#d1fae5" if is_dark else "#065f46",
+        # S+ editorial forest-pine & burnished-gold tokens (additive)
+        "pine": "#4f8c6a" if is_dark else "#254934",
+        "pine_dark": "#1a2f24" if is_dark else "#1e3b2b",
+        "gold": "#d4af63" if is_dark else "#cca354",
+        "gold_dark": "#e4c47f" if is_dark else "#94681e",
+        "foil": "#f2d592",
+        "cream": mix_hex_colors(p["surface"], "#3d3625", 0.28) if is_dark else "#fbf8ef",
+        "rest_bg": mix_hex_colors(p["surface"], "#4a3d20", 0.32) if is_dark else "#fcf5e3",
+        "rest_badge_bg": "#d4af63" if is_dark else "#dfbd70",
+        "day_col_tint": p["elevated"] if is_dark else "#f3f6ef",
+        "total_col_tint": mix_hex_colors(p["elevated"], "#3d3625", 0.22) if is_dark else "#f8f6ee",
+        "grid_line": p["border_subtle"] if is_dark else "#ced8cf",
+        "dash_line": p["border_strong"] if is_dark else "#a4b8a9",
     }
 
 
@@ -242,12 +304,42 @@ def build_plan_export_sheet_data(
 
         meta_parts: List[str] = []
         t_type = getattr(a.task_type, "value", str(a.task_type))
-        if t_type == "TEST" and a.test_count:
-            meta_parts.append(f"{a.test_count} {translate('Tests', locale=locale)}" if locale == "en" else f"{a.test_count} تست")
-        elif t_type == "VIDEO" and a.video_count:
-            meta_parts.append(f"{a.video_count} {translate('Videos', locale=locale)}" if locale == "en" else f"{a.video_count} ویدیو")
+        test_count_val = int(a.test_count) if a.test_count else None
+        actual_test_val = int(a.actual_test_count) if a.actual_test_count is not None else None
+        video_count_val = int(a.video_count) if a.video_count else None
+        actual_dur_val = int(a.actual_duration_minutes) if a.actual_duration_minutes is not None else None
+        tests_label = ""
+        if t_type == "TEST" and test_count_val:
+            if actual_test_val is not None:
+                tests_label = (
+                    f"{to_persian_digits(actual_test_val)} از {to_persian_digits(test_count_val)} تست"
+                    if locale == "fa"
+                    else f"{actual_test_val}/{test_count_val} tests"
+                )
+            else:
+                tests_label = (
+                    f"{to_persian_digits(test_count_val)} تست"
+                    if locale == "fa"
+                    else f"{test_count_val} tests"
+                )
+            meta_parts.append(tests_label)
+        elif t_type == "VIDEO" and video_count_val:
+            tests_label = (
+                f"{to_persian_digits(video_count_val)} ویدیو"
+                if locale == "fa"
+                else f"{video_count_val} videos"
+            )
+            meta_parts.append(tests_label)
         if a.book_chapter_title_snapshot:
             meta_parts.append(a.book_chapter_title_snapshot)
+
+        actual_dur_label = None
+        if actual_dur_val is not None and actual_dur_val != dur:
+            actual_dur_label = (
+                f"ثبت‌شده {_format_duration_label(actual_dur_val, locale)}"
+                if locale == "fa"
+                else f"Logged {_format_duration_label(actual_dur_val, locale)}"
+            )
 
         assignments_by_cell.setdefault(cell_key, []).append(
             {
@@ -257,6 +349,12 @@ def build_plan_export_sheet_data(
                 "task_type": t_type,
                 "duration_minutes": dur,
                 "duration_label": _format_duration_label(dur, locale),
+                "clock_label": _format_clock(dur, locale),
+                "actual_duration_minutes": actual_dur_val,
+                "actual_duration_label": actual_dur_label,
+                "test_count": test_count_val,
+                "actual_test_count": actual_test_val,
+                "tests_label": tests_label or None,
                 "meta_label": " · ".join(meta_parts) if meta_parts else None,
                 "is_completed": bool(a.is_completed),
             }
@@ -292,15 +390,28 @@ def build_plan_export_sheet_data(
                 x1 = cur_x1
                 cur_x1 = x0
                 pastel = SPLUS_PASTEL_HEADERS[idx_s % len(SPLUS_PASTEL_HEADERS)]
+                tone_fg, tone_hdr, tone_tint, tone_accent = SPLUS_SUBJECT_TONES[idx_s % len(SPLUS_SUBJECT_TONES)]
                 if is_dark:
                     pastel = mix_hex_colors(palette["card_bg"], pastel, 0.28)
+                    tone_fg = mix_hex_colors(tone_accent, "#f8fafc", 0.45)
+                    tone_tint = mix_hex_colors(palette["card_bg"], tone_accent, 0.16)
+                    tone_accent = mix_hex_colors(tone_accent, "#e2e8f0", 0.22)
+                subj_mins = subject_totals[subj.id]
+                share_pct = round((subj_mins / plan_total_minutes) * 100.0, 1) if plan_total_minutes > 0 else 0.0
                 subject_columns.append(
                     {
                         "id": str(subj.id),
                         "name": subj.name,
-                        "total_minutes": subject_totals[subj.id],
-                        "total_label": _format_duration_label(subject_totals[subj.id], locale),
-                        "hours_short": _format_hours_short(subject_totals[subj.id], locale),
+                        "total_minutes": subj_mins,
+                        "total_label": _format_duration_label(subj_mins, locale),
+                        "clock_label": _format_clock(subj_mins, locale),
+                        "hours_short": _format_hours_short(subj_mins, locale),
+                        "share_pct": share_pct,
+                        "share_pct_label": _format_pct(share_pct, locale),
+                        "tone_fg": tone_fg,
+                        "tone_tint": tone_tint,
+                        "tone_accent": tone_accent,
+                        "icon_key": _pick_subject_icon(subj.name),
                         "x0": x0,
                         "x1": x1,
                         "cx": x0 + 20,
@@ -316,15 +427,28 @@ def build_plan_export_sheet_data(
                 x1 = cur_x0 + w
                 cur_x0 = x1
                 pastel = SPLUS_PASTEL_HEADERS[idx_s % len(SPLUS_PASTEL_HEADERS)]
+                tone_fg, tone_hdr, tone_tint, tone_accent = SPLUS_SUBJECT_TONES[idx_s % len(SPLUS_SUBJECT_TONES)]
                 if is_dark:
                     pastel = mix_hex_colors(palette["card_bg"], pastel, 0.28)
+                    tone_fg = mix_hex_colors(tone_accent, "#f8fafc", 0.45)
+                    tone_tint = mix_hex_colors(palette["card_bg"], tone_accent, 0.16)
+                    tone_accent = mix_hex_colors(tone_accent, "#e2e8f0", 0.22)
+                subj_mins = subject_totals[subj.id]
+                share_pct = round((subj_mins / plan_total_minutes) * 100.0, 1) if plan_total_minutes > 0 else 0.0
                 subject_columns.append(
                     {
                         "id": str(subj.id),
                         "name": subj.name,
-                        "total_minutes": subject_totals[subj.id],
-                        "total_label": _format_duration_label(subject_totals[subj.id], locale),
-                        "hours_short": _format_hours_short(subject_totals[subj.id], locale),
+                        "total_minutes": subj_mins,
+                        "total_label": _format_duration_label(subj_mins, locale),
+                        "clock_label": _format_clock(subj_mins, locale),
+                        "hours_short": _format_hours_short(subj_mins, locale),
+                        "share_pct": share_pct,
+                        "share_pct_label": _format_pct(share_pct, locale),
+                        "tone_fg": tone_fg,
+                        "tone_tint": tone_tint,
+                        "tone_accent": tone_accent,
+                        "icon_key": _pick_subject_icon(subj.name),
                         "x0": x0,
                         "x1": x1,
                         "cx": x1 - 20,
@@ -360,7 +484,9 @@ def build_plan_export_sheet_data(
                 "date_label": date_str,
                 "total_minutes": daily_totals[d],
                 "total_label": _format_duration_label(daily_totals[d], locale),
+                "clock_label": _format_clock(daily_totals[d], locale),
                 "hours_short": f"{day_short}h" if day_short else "",
+                "is_rest_day": daily_totals[d] == 0 and all(len(c["tasks"]) == 0 for c in row_cells),
                 "cells": row_cells,
                 "external_exams": external_exams_by_day.get(d, []),
             }
@@ -368,6 +494,8 @@ def build_plan_export_sheet_data(
 
     start_label = format_jalali_short(plan.start_date) if locale == "fa" else plan.start_date.strftime("%Y-%m-%d")
     end_label = format_jalali_short(plan.end_date) if locale == "fa" else plan.end_date.strftime("%Y-%m-%d")
+    completion_pct = round((completed_count / total_assignments_count) * 100.0, 1) if total_assignments_count > 0 else 0.0
+    greg_range = _format_gregorian_range(plan.start_date, plan.end_date, locale)
 
     return {
         "plan": {
@@ -376,11 +504,17 @@ def build_plan_export_sheet_data(
             "status": getattr(plan.status, "value", str(plan.status)),
             "start_label": start_label,
             "end_label": end_label,
+            "gregorian_range": greg_range,
+            "gregorian_footer": greg_range,
             "total_days": total_days,
             "total_minutes": plan_total_minutes,
             "total_label": _format_duration_label(plan_total_minutes, locale),
+            "clock_label": _format_clock(plan_total_minutes, locale),
             "completed_count": completed_count,
             "total_assignments_count": total_assignments_count,
+            "completion_pct": completion_pct,
+            "completion_pct_label": _format_pct(completion_pct, locale),
+            "subject_count": len(subject_columns),
         },
         "student": {
             "full_name": student.full_name,

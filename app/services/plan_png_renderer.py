@@ -1,16 +1,18 @@
+"""Editorial S+ Pillow PNG renderer for 14-day study plan sheets (941x1672 @ 2x -> 1882x3344)."""
+from __future__ import annotations
+
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import arabic_reshaper
 from bidi.algorithm import get_display
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _FONTS_DIR = _STATIC_DIR / "fonts"
 _FONT_REGULAR_PATH = _FONTS_DIR / "Vazirmatn-Regular.ttf"
 _FONT_BOLD_PATH = _FONTS_DIR / "Vazirmatn-Bold.ttf"
-_SPLUS_TEMPLATE_JPG = _STATIC_DIR / "img" / "splus-plan-template.jpg"
 
 _PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
@@ -23,7 +25,7 @@ def _load_font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
     path = _FONT_BOLD_PATH if bold else _FONT_REGULAR_PATH
     if not path.is_file():
         path = _FONT_REGULAR_PATH if _FONT_REGULAR_PATH.is_file() else _FONT_BOLD_PATH
-    return ImageFont.truetype(str(path), size=size)
+    return ImageFont.truetype(str(path), size=max(8, int(size)))
 
 
 def _shape_text(text: str, is_rtl: bool) -> str:
@@ -63,7 +65,6 @@ def _wrap_logical_text(
         if _measure_text_w(draw, _shape_text(candidate, is_rtl), font) <= max_width:
             current = candidate
             continue
-
         if current:
             lines.append(current)
             if len(lines) >= max_lines:
@@ -74,10 +75,9 @@ def _wrap_logical_text(
             while len(clipped) > 1 and _measure_text_w(draw, _shape_text(clipped + "…", is_rtl), font) > max_width:
                 clipped = clipped[:-1]
             lines.append(clipped + "…")
-            if len(lines) >= max_lines:
-                current = ""
-                break
             current = ""
+            if len(lines) >= max_lines:
+                break
 
     if current and len(lines) < max_lines:
         lines.append(current)
@@ -98,94 +98,100 @@ def _draw_text(
     shaped_text: str,
     font: ImageFont.FreeTypeFont,
     fill: str,
-    anchor: str,
+    anchor: str = "mm",
 ) -> None:
     if shaped_text:
         draw.text(xy, shaped_text, font=font, fill=fill, anchor=anchor)
 
 
-def _draw_dashed_circle(
-    draw: ImageDraw.ImageDraw,
-    cx: int,
-    cy: int,
-    r: int,
-    outline: str,
-    fill: str,
-    width: int,
-    segments: int = 24,
-) -> None:
-    import math
-
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
-    step = 360.0 / segments
-    for i in range(0, segments, 2):
-        start_deg = i * step
-        end_deg = (i + 1) * step
-        draw.arc((cx - r, cy - r, cx + r, cy + r), start=start_deg, end=end_deg, fill=outline, width=width)
-    # Subtle inner solid ring matching S+ total-time circle
-    r_inner = max(2, r - max(3, width * 2))
-    draw.ellipse((cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner), outline=outline, width=max(1, width // 2))
-    _ = math.pi
+def _draw_diamond(draw: ImageDraw.ImageDraw, cx: int, cy: int, r: int, fill: str) -> None:
+    draw.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=fill)
 
 
-def _draw_calendar_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, s: int, fg: str, accent: str) -> None:
-    w, h = 44 * s, 40 * s
+def _draw_gold_ornament(draw: ImageDraw.ImageDraw, x: int, y: int, length: int, color: str, s: int, direction: int = 1) -> None:
+    """Subtle editorial gold rule with diamond tip and leaf flourish."""
+    x_end = x + direction * length
+    draw.line((x, y, x_end, y), fill=color, width=max(1, s))
+    _draw_diamond(draw, x_end + direction * 6 * s, y, max(2, 3 * s), color)
+    # Minimal leaf teardrop at origin
+    lx = x + direction * 9 * s
+    draw.polygon(
+        [
+            (x, y),
+            (lx, y - 4 * s),
+            (x + direction * 17 * s, y),
+            (lx, y + 4 * s),
+        ],
+        fill=color,
+    )
+
+
+def _draw_dashed_hline(draw: ImageDraw.ImageDraw, x0: int, x1: int, y: int, color: str, dash: int, gap: int, width: int) -> None:
+    cur = x0
+    while cur < x1:
+        draw.line((cur, y, min(cur + dash, x1), y), fill=color, width=width)
+        cur += dash + gap
+
+
+def _draw_outer_frame(draw: ImageDraw.ImageDraw, w: int, h: int, pine: str, gold: str, s: int) -> None:
+    m = 16 * s
+    draw.rounded_rectangle((m, m, w - m, h - m), radius=14 * s, outline=gold, width=max(2, int(1.5 * s)))
+    # Crisp editorial pine corner brackets
+    c_len = 38 * s
+    cw = max(2, 2 * s)
+    for (cx, cy, dx, dy) in (
+        (m, m, 1, 1),
+        (w - m, m, -1, 1),
+        (m, h - m, 1, -1),
+        (w - m, h - m, -1, -1),
+    ):
+        draw.line((cx, cy + dy * 12 * s, cx, cy + dy * c_len), fill=pine, width=cw)
+        draw.line((cx + dx * 12 * s, cy, cx + dx * c_len, cy), fill=pine, width=cw)
+        _draw_diamond(draw, cx + dx * 7 * s, cy + dy * 7 * s, 4 * s, gold)
+
+
+def _draw_splus_crest(draw: ImageDraw.ImageDraw, cx: int, cy: int, size: int, pine: str, gold: str, bg: str, s: int) -> None:
+    r = size // 2
+    draw.rounded_rectangle((cx - r, cy - r, cx + r, cy + r), radius=16 * s, fill=bg, outline=gold, width=max(2, 2 * s))
+    draw.rounded_rectangle((cx - r + 5 * s, cy - r + 5 * s, cx + r - 5 * s, cy + r - 5 * s), radius=12 * s, outline=pine, width=max(1, s))
+    f_logo = _load_font(True, 34 * s)
+    f_plus = _load_font(True, 20 * s)
+    _draw_text(draw, (cx - 4 * s, cy + 2 * s), "S", f_logo, pine, "mm")
+    _draw_text(draw, (cx + 16 * s, cy - 12 * s), "+", f_plus, gold, "mm")
+
+
+def _draw_book_crest(draw: ImageDraw.ImageDraw, cx: int, cy: int, size: int, pine: str, gold: str, bg: str, s: int) -> None:
+    r = size // 2
+    draw.rounded_rectangle((cx - r, cy - r, cx + r, cy + r), radius=16 * s, fill=bg, outline=gold, width=max(2, int(1.5 * s)))
+    # Minimal open book icon
+    bw, bh = 22 * s, 16 * s
+    lw = max(2, 2 * s)
+    draw.polygon([(cx, cy - bh // 2), (cx - bw, cy - bh // 2 - 3 * s), (cx - bw, cy + bh // 2), (cx, cy + bh // 2 + 3 * s)], outline=pine, width=lw)
+    draw.polygon([(cx, cy - bh // 2), (cx + bw, cy - bh // 2 - 3 * s), (cx + bw, cy + bh // 2), (cx, cy + bh // 2 + 3 * s)], outline=pine, width=lw)
+    draw.line((cx, cy - bh // 2, cx, cy + bh // 2 + 3 * s), fill=gold, width=lw)
+
+
+def _draw_checkbox(draw: ImageDraw.ImageDraw, x: int, y: int, size: int, checked: bool, pine: str, border: str, card_bg: str, s: int) -> None:
+    if checked:
+        draw.rounded_rectangle((x, y, x + size, y + size), radius=3 * s, fill=pine)
+        # Crisp white checkmark
+        lw = max(2, int(1.8 * s))
+        draw.line((x + int(size * 0.22), y + int(size * 0.54), x + int(size * 0.44), y + int(size * 0.76)), fill="#ffffff", width=lw)
+        draw.line((x + int(size * 0.44), y + int(size * 0.76), x + int(size * 0.80), y + int(size * 0.26)), fill="#ffffff", width=lw)
+    else:
+        draw.rounded_rectangle((x, y, x + size, y + size), radius=3 * s, fill=card_bg, outline=border, width=max(1, s))
+
+
+def _draw_ribbon_badge(draw: ImageDraw.ImageDraw, cx: int, cy: int, w: int, h: int, fill: str, label: str, fg: str, font: ImageFont.FreeTypeFont, s: int) -> None:
     x0, y0 = cx - w // 2, cy - h // 2
     x1, y1 = x0 + w, y0 + h
-    draw.rounded_rectangle((x0, y0 + 4 * s, x1, y1), radius=6 * s, outline=fg, width=2 * s)
-    draw.rectangle((x0, y0 + 4 * s, x1, y0 + 15 * s), fill=fg)
-    # Binding rings
-    for rx in (cx - 12 * s, cx, cx + 12 * s):
-        draw.line((rx, y0, rx, y0 + 7 * s), fill=accent, width=3 * s)
-    # Grid dots
-    for gx in range(x0 + 8 * s, x1 - 6 * s, 9 * s):
-        for gy in (y0 + 21 * s, y0 + 29 * s):
-            draw.rectangle((gx, gy, gx + 4 * s, gy + 4 * s), fill=fg)
-
-
-def _draw_brush_pill(draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, fill: str, s: int) -> None:
-    """Soft S+-style pastel watercolor header pill behind subject titles."""
-    draw.rounded_rectangle((x0, y0 + 2 * s, x1, y1), radius=10 * s, fill=fill)
-    draw.rounded_rectangle((x0 + 4 * s, y0, x1 - 3 * s, y1 - 2 * s), radius=9 * s, fill=fill)
-
-
-def _composite_botanical_frame(img: Image.Image, palette: Dict[str, str], s: int) -> None:
-    """Apply top botanical/S+ header and bottom botanical/bird footer from splus-plan-template.jpg."""
-    if not _SPLUS_TEMPLATE_JPG.is_file():
-        return
-    tpl = Image.open(_SPLUS_TEMPLATE_JPG).convert("RGB")
-    w, h = img.size
-    tpl_scaled = tpl.resize((w, h), Image.Resampling.LANCZOS)
-
-    top_h = 136 * s
-    bot_y0 = 1368 * s
-
-    if palette["mode"] == "light":
-        top_crop = tpl_scaled.crop((0, 0, w, top_h))
-        bot_crop = tpl_scaled.crop((0, bot_y0, w, h))
-        # Subtle multiply blend with sheet_bg if preset has a tinted light canvas
-        if palette["sheet_bg"].lower() != "#f4f7fb":
-            bg_tint = Image.new("RGB", top_crop.size, palette["sheet_bg"])
-            top_crop = ImageChops.blend(top_crop, ImageChops.multiply(top_crop, bg_tint), 0.35)
-            bg_tint_b = Image.new("RGB", bot_crop.size, palette["sheet_bg"])
-            bot_crop = ImageChops.blend(bot_crop, ImageChops.multiply(bot_crop, bg_tint_b), 0.35)
-        img.paste(top_crop, (0, 0))
-        img.paste(bot_crop, (0, bot_y0))
-    else:
-        # Dark themes: invert luminance softly and screen-tint onto dark sheet_bg so leaves/S+/bird remain crisp
-        top_inv = ImageOps.invert(tpl_scaled.crop((0, 0, w, top_h)))
-        bot_inv = ImageOps.invert(tpl_scaled.crop((0, bot_y0, w, h)))
-        top_bg = Image.new("RGB", top_inv.size, palette["sheet_bg"])
-        bot_bg = Image.new("RGB", bot_inv.size, palette["sheet_bg"])
-        img.paste(ImageChops.screen(top_bg, top_inv), (0, 0))
-        img.paste(ImageChops.screen(bot_bg, bot_inv), (0, bot_y0))
+    notch = 5 * s
+    draw.polygon([(x0, y0), (x1, y0), (x1, y1), (cx, y1 - notch), (x0, y1)], fill=fill)
+    _draw_text(draw, (cx, cy - 1 * s), label, font, fg, "mm")
 
 
 def render_study_plan_png_bytes(sheet: Dict[str, Any]) -> bytes:
-    """
-    Render the DB-backed study plan directly onto the exact Valhalla S+ 941x1672
-    2x high-DPI canvas (1882x3344) with bundled Vazirmatn fonts and the user's active theme.
-    """
+    """Render the DB-backed study plan as an editorial S+ PNG (941x1672 @ 2x -> 1882x3344)."""
     s = max(2, int(sheet["layout"].get("device_scale_factor", 2) or 2))
     is_rtl = bool(sheet.get("is_rtl", True))
     palette = sheet["palette"]
@@ -194,41 +200,73 @@ def render_study_plan_png_bytes(sheet: Dict[str, Any]) -> bytes:
     subject_cols: List[Dict[str, Any]] = sheet["subject_columns"]
     day_rows: List[Dict[str, Any]] = sheet["day_rows"]
     layout = sheet["layout"]
+    is_dark = palette.get("mode") == "dark"
 
     canvas_w = int(layout["sheet_width_px"]) * s   # 1882
     canvas_h = int(layout["sheet_height_px"]) * s  # 3344
 
-    img = Image.new("RGB", (canvas_w, canvas_h), palette["sheet_bg"])
-    _composite_botanical_frame(img, palette, s)
+    sheet_bg = palette["sheet_bg"]
+    card_bg = palette["card_bg"]
+    pine = palette.get("pine", "#254934")
+    pine_dark = palette.get("pine_dark", "#1e3b2b")
+    gold = palette.get("gold", "#cca354")
+    gold_dark = palette.get("gold_dark", "#94681e")
+    foil = palette.get("foil", "#f2d592")
+    cream = palette.get("cream", "#fbf8ef")
+    rest_bg = palette.get("rest_bg", "#fcf5e3")
+    rest_badge_bg = palette.get("rest_badge_bg", "#dfbd70")
+    day_col_tint = palette.get("day_col_tint", "#f3f6ef")
+    total_col_tint = palette.get("total_col_tint", "#f8f6ee")
+    grid_line = palette.get("grid_line", "#ced8cf")
+    dash_line = palette.get("dash_line", "#a4b8a9")
+    text_primary = palette["text_primary"]
+    text_muted = palette["text_secondary"]
+
+    img = Image.new("RGB", (canvas_w, canvas_h), card_bg if not is_dark else sheet_bg)
     draw = ImageDraw.Draw(img)
 
-    # Fonts scaled to 2x S+ proportions
-    f_banner_head = _load_font(True, 11 * s)
-    f_banner_badge = _load_font(True, 10 * s)
-    f_banner_sub = _load_font(True, 10 * s)
-    f_subj_head = _load_font(True, 14 * s)
-    f_subj_sub = _load_font(True, 9 * s)
-    f_day_date = _load_font(True, 10 * s)
-    f_day_name = _load_font(True, 14 * s)
-    f_total_head = _load_font(True, 12 * s)
-    f_total_val = _load_font(True, 14 * s)
-    f_cell_time = _load_font(True, 9 * s)
+    # Outer frame
+    _draw_outer_frame(draw, canvas_w, canvas_h, pine, gold, s)
+
+    # Fonts
+    f_eyebrow = _load_font(True, 11 * s)
+    f_title = _load_font(True, 26 * s)
+    f_meta = _load_font(True, 12 * s)
+    f_kpi_lbl = _load_font(False, 10 * s)
+    f_kpi_val = _load_font(True, 15 * s)
+    f_kpi_pct = _load_font(True, 19 * s)
+    f_sec = _load_font(True, 12 * s)
+    f_legend = _load_font(False, 9 * s)
+    f_th = _load_font(True, 11 * s)
+    f_th_sub = _load_font(False, 9 * s)
+    f_day_num = _load_font(True, 11 * s)
+    f_day_name = _load_font(True, 11 * s)
+    f_day_date = _load_font(False, 9 * s)
+    f_total_val = _load_font(True, 12 * s)
     f_task_1 = _load_font(True, 10 * s)
     f_task_2 = _load_font(True, 9 * s)
     f_task_3 = _load_font(True, 8 * s)
-    f_task_desc = _load_font(False, 8 * s)
-    f_note = _load_font(True, 11 * s)
+    f_task_meta = _load_font(False, 8 * s)
+    f_rest = _load_font(True, 14 * s)
+    f_share_name = _load_font(True, 11 * s)
+    f_share_val = _load_font(True, 11 * s)
+    f_share_pct = _load_font(False, 10 * s)
+    f_note_lbl = _load_font(True, 12 * s)
+    f_footer = _load_font(True, 10 * s)
 
-    # 1. Top Info Banner (top: 20, left: 248, width: 558, height: 84 in 1x S+ coordinates)
-    ban_x0, ban_y0 = 248 * s, 20 * s
-    ban_x1, ban_y1 = (248 + 558) * s, (20 + 84) * s
-    draw.rounded_rectangle(
-        (ban_x0, ban_y0, ban_x1, ban_y1),
-        radius=14 * s,
-        fill=palette["card_bg"],
-        outline=palette["accent"],
-        width=max(2, int(1.5 * s)),
-    )
+    # 1. Editorial Header (y = 32..145)
+    mid_x = canvas_w // 2
+    _draw_text(draw, (mid_x, 48 * s), "STUDY PLANNER", f_eyebrow, gold_dark, "mm")
+    _draw_gold_ornament(draw, mid_x - 74 * s, 48 * s, 58 * s, gold, s, direction=-1)
+    _draw_gold_ornament(draw, mid_x + 74 * s, 48 * s, 58 * s, gold, s, direction=1)
+
+    _draw_splus_crest(draw, (canvas_w - 86 * s) if is_rtl else (86 * s), 86 * s, 72 * s, pine, gold, cream, s)
+    _draw_book_crest(draw, (86 * s) if is_rtl else (canvas_w - 86 * s), 86 * s, 72 * s, pine, gold, cream, s)
+
+    plan_title_lines = _wrap_logical_text(draw, plan["title"], f_title, 540 * s, is_rtl, max_lines=1)
+    if plan_title_lines:
+        _draw_text(draw, (mid_x, 86 * s), plan_title_lines[0], f_title, pine if not is_dark else text_primary, "mm")
+
     grade_disp = ""
     if student.get("grade"):
         g_raw = str(student["grade"]).strip()
@@ -241,244 +279,299 @@ def render_study_plan_png_bytes(sheet: Dict[str, Any]) -> bytes:
         meta_pieces.append(grade_disp)
     if student.get("track_name"):
         meta_pieces.append(student["track_name"])
-    meta_pieces.append(plan["title"])
+    subj_cnt = int(plan.get("subject_count", len(subject_cols)))
+    meta_pieces.append(f"{subj_cnt} درس" if is_rtl else f"{subj_cnt} subjects")
+    meta_text = _shape_text("  ◆  ".join(meta_pieces), is_rtl)
+    _draw_text(draw, (mid_x, 122 * s), meta_text, f_meta, text_muted, "mm")
 
-    banner_title = _shape_text("  •  ".join(meta_pieces), is_rtl)
-    banner_badge = _shape_text(
-        f"مجموع: {plan['total_label']}" if is_rtl else f"Total: {plan['total_label']}",
+    # 2. Warm Cream KPI Strip (y = 148..224)
+    bx0, by0, bx1, by1 = 30 * s, 148 * s, canvas_w - 30 * s, 224 * s
+    bcy = (by0 + by1) // 2
+    draw.rectangle((bx0, by0, bx1, by1), fill=cream)
+    draw.line((bx0, by0, bx1, by0), fill=gold, width=max(2, int(1.5 * s)))
+    draw.line((bx0, by1, bx1, by1), fill=gold, width=max(2, int(1.5 * s)))
+
+    div1_x = bx0 + int((bx1 - bx0) * 0.34)
+    div2_x = bx0 + int((bx1 - bx0) * 0.66)
+    for vx in (div1_x, div2_x):
+        draw.line((vx, by0 + 10 * s, vx, bcy - 6 * s), fill=gold, width=max(1, s))
+        _draw_diamond(draw, vx, bcy, 3 * s, gold)
+        draw.line((vx, bcy + 6 * s, vx, by1 - 10 * s), fill=gold, width=max(1, s))
+
+    # Right KPI (Date Range in RTL) / Left KPI (in LTR)
+    date_cx = (div2_x + bx1) // 2 if is_rtl else (bx0 + div1_x) // 2
+    time_cx = (div1_x + div2_x) // 2
+    comp_x0 = (bx0 + 16 * s) if is_rtl else (div2_x + 16 * s)
+    comp_x1 = (div1_x - 16 * s) if is_rtl else (bx1 - 16 * s)
+
+    _draw_text(draw, (date_cx, by0 + 20 * s), _shape_text("بازه مطالعه" if is_rtl else "Study Range", is_rtl), f_kpi_lbl, text_muted, "mm")
+    _draw_text(draw, (date_cx, by0 + 48 * s), _shape_text(f"{plan['start_label']} تا {plan['end_label']}" if is_rtl else f"{plan['start_label']} — {plan['end_label']}", is_rtl), f_kpi_val, pine if not is_dark else text_primary, "mm")
+
+    _draw_text(draw, (time_cx, by0 + 20 * s), _shape_text("مجموع زمان مطالعه" if is_rtl else "Total Study Time", is_rtl), f_kpi_lbl, text_muted, "mm")
+    _draw_text(draw, (time_cx, by0 + 48 * s), _shape_text(plan["total_label"], is_rtl), f_kpi_val, pine if not is_dark else text_primary, "mm")
+
+    comp_pct = float(plan.get("completion_pct", 0.0))
+    comp_pct_lbl = _shape_text(plan.get("completion_pct_label", "0%"), is_rtl)
+    comp_frac = _shape_text(
+        f"{plan['completed_count']} از {plan['total_assignments_count']}" if is_rtl else f"{plan['completed_count']} / {plan['total_assignments_count']}",
         is_rtl,
     )
-    badge_w = _measure_text_w(draw, banner_badge, f_banner_badge) + 18 * s
-    badge_h = 20 * s
     if is_rtl:
-        draw.rounded_rectangle(
-            (ban_x0 + 12 * s, ban_y0 + 10 * s, ban_x0 + 12 * s + badge_w, ban_y0 + 10 * s + badge_h),
-            radius=10 * s,
-            fill=palette["ink_test"],
-        )
-        _draw_text(draw, (ban_x0 + 12 * s + badge_w // 2, ban_y0 + 10 * s + badge_h // 2), banner_badge, f_banner_badge, "#ffffff", "mm")
-        max_bw = (ban_x1 - 14 * s) - (ban_x0 + 20 * s + badge_w)
-        b_lines = _wrap_logical_text(draw, "  •  ".join(meta_pieces), f_banner_head, max_bw, is_rtl, max_lines=1)
-        if b_lines:
-            _draw_text(draw, (ban_x1 - 14 * s, ban_y0 + 20 * s), b_lines[0], f_banner_head, palette["text_primary"], "rm")
+        _draw_text(draw, (comp_x1, by0 + 19 * s), _shape_text("تکالیف تکمیل‌شده", True), f_kpi_lbl, text_muted, "rm")
+        _draw_text(draw, (comp_x1, by0 + 42 * s), comp_frac, f_kpi_val, pine if not is_dark else text_primary, "rm")
+        _draw_text(draw, (comp_x0, by0 + 36 * s), comp_pct_lbl, f_kpi_pct, pine if not is_dark else text_primary, "lm")
     else:
-        draw.rounded_rectangle(
-            (ban_x1 - 12 * s - badge_w, ban_y0 + 10 * s, ban_x1 - 12 * s, ban_y0 + 10 * s + badge_h),
-            radius=10 * s,
-            fill=palette["ink_test"],
-        )
-        _draw_text(draw, (ban_x1 - 12 * s - badge_w // 2, ban_y0 + 10 * s + badge_h // 2), banner_badge, f_banner_badge, "#ffffff", "mm")
-        max_bw = (ban_x1 - 20 * s - badge_w) - (ban_x0 + 14 * s)
-        b_lines = _wrap_logical_text(draw, "  •  ".join(meta_pieces), f_banner_head, max_bw, is_rtl, max_lines=1)
-        if b_lines:
-            _draw_text(draw, (ban_x0 + 14 * s, ban_y0 + 20 * s), b_lines[0], f_banner_head, palette["text_primary"], "lm")
+        _draw_text(draw, (comp_x0, by0 + 19 * s), "Completed Tasks", f_kpi_lbl, text_muted, "lm")
+        _draw_text(draw, (comp_x0, by0 + 42 * s), comp_frac, f_kpi_val, pine if not is_dark else text_primary, "lm")
+        _draw_text(draw, (comp_x1, by0 + 36 * s), comp_pct_lbl, f_kpi_pct, pine if not is_dark else text_primary, "rm")
 
-    draw.line((ban_x0 + 14 * s, ban_y0 + 36 * s, ban_x1 - 14 * s, ban_y0 + 36 * s), fill=palette["border"], width=s)
-    sub_stats = (
-        f"بازه: {plan['start_label']} تا {plan['end_label']}   |   تکالیف تکمیل‌شده: {plan['completed_count']} از {plan['total_assignments_count']}   |   تم: {palette['label_fa']}"
-        if is_rtl
-        else f"Range: {plan['start_label']} — {plan['end_label']}   |   Completed: {plan['completed_count']}/{plan['total_assignments_count']}   |   Theme: {palette['label_en']}"
-    )
-    _draw_text(draw, ((ban_x0 + ban_x1) // 2, ban_y0 + 59 * s), _shape_text(sub_stats, is_rtl), f_banner_sub, palette["text_secondary"], "mm")
+    # Progress bar inside completion KPI
+    bar_y0, bar_y1 = by1 - 14 * s, by1 - 9 * s
+    bar_w = max(40 * s, comp_x1 - comp_x0)
+    fill_w = int(bar_w * max(0.0, min(1.0, comp_pct / 100.0)))
+    draw.rounded_rectangle((comp_x0, bar_y0, comp_x1, bar_y1), radius=3 * s, fill=grid_line)
+    if fill_w > 0:
+        if is_rtl:
+            draw.rounded_rectangle((comp_x1 - fill_w, bar_y0, comp_x1, bar_y1), radius=3 * s, fill=pine)
+            draw.ellipse((comp_x1 - fill_w - 4 * s, bar_y0 - 2 * s, comp_x1 - fill_w + 4 * s, bar_y1 + 2 * s), fill=gold)
+        else:
+            draw.rounded_rectangle((comp_x0, bar_y0, comp_x0 + fill_w, bar_y1), radius=3 * s, fill=pine)
+            draw.ellipse((comp_x0 + fill_w - 4 * s, bar_y0 - 2 * s, comp_x0 + fill_w + 4 * s, bar_y1 + 2 * s), fill=gold)
 
-    # 2. Main S+ 14-Row Study Matrix (x = 22..919, y = 140..1363)
-    gx0, gy0 = 22 * s, 140 * s
-    gx1, gy1 = 919 * s, 1363 * s
-    head_y1 = 243 * s
-
-    draw.rounded_rectangle((gx0, gy0, gx1, gy1), radius=18 * s, fill=palette["card_bg"], outline=palette["border_strong"], width=2 * s)
-    draw.line((gx0, head_y1, gx1, head_y1), fill=palette["border_strong"], width=max(2, s))
-
-    day_col = layout["day_col"]
-    total_col = layout["total_col"]
-
-    # Header: Day column calendar icon
-    _draw_calendar_icon(draw, int(day_col["cx"]) * s, (gy0 + head_y1) // 2, s, palette["text_primary"], palette["accent"])
-
-    # Header: مجموع تایم dashed circle
-    tot_h_cx = int(total_col["cx"]) * s
-    tot_h_cy = (gy0 + head_y1) // 2
-    _draw_dashed_circle(draw, tot_h_cx, tot_h_cy, 34 * s, outline=palette["border_strong"], fill=palette["day_col_bg"], width=max(2, s))
+    # 3. Section Bar & Legend (y = 234..256)
     if is_rtl:
-        _draw_text(draw, (tot_h_cx, tot_h_cy - 10 * s), _shape_text("مجموع", True), f_total_head, palette["text_primary"], "mm")
-        _draw_text(draw, (tot_h_cx, tot_h_cy + 10 * s), _shape_text("تایم", True), f_total_head, palette["text_primary"], "mm")
+        _draw_text(draw, (bx1, 245 * s), _shape_text("برنامه روزانه", True), f_sec, pine if not is_dark else text_primary, "rm")
+        _draw_checkbox(draw, bx0 + 185 * s, 239 * s, 12 * s, True, pine, dash_line, card_bg, s)
+        _draw_text(draw, (bx0 + 178 * s, 245 * s), _shape_text("تکمیل شد", True), f_legend, text_muted, "rm")
+        _draw_checkbox(draw, bx0 + 95 * s, 239 * s, 12 * s, False, pine, dash_line, card_bg, s)
+        _draw_text(draw, (bx0 + 88 * s, 245 * s), _shape_text("در انتظار", True), f_legend, text_muted, "rm")
     else:
-        _draw_text(draw, (tot_h_cx, tot_h_cy - 9 * s), "Total", f_total_head, palette["text_primary"], "mm")
-        _draw_text(draw, (tot_h_cx, tot_h_cy + 9 * s), "Time", f_total_head, palette["text_primary"], "mm")
+        _draw_text(draw, (bx0, 245 * s), "Daily Schedule", f_sec, pine if not is_dark else text_primary, "lm")
+        _draw_checkbox(draw, bx1 - 150 * s, 239 * s, 12 * s, True, pine, dash_line, card_bg, s)
+        _draw_text(draw, (bx1 - 134 * s, 245 * s), "Completed", f_legend, text_muted, "lm")
+        _draw_checkbox(draw, bx1 - 66 * s, 239 * s, 12 * s, False, pine, dash_line, card_bg, s)
+        _draw_text(draw, (bx1 - 50 * s, 245 * s), "Pending", f_legend, text_muted, "lm")
 
-    # Header: Subject pastel watercolor pills
-    for col in subject_cols:
-        cx0 = int(col["x0"]) * s
-        cx1 = int(col["x1"]) * s
-        pill_x0 = cx0 + 8 * s
-        pill_x1 = cx1 - 8 * s
-        pill_y0 = gy0 + 28 * s
-        pill_y1 = head_y1 - 28 * s
-        _draw_brush_pill(draw, pill_x0, pill_y0, pill_x1, pill_y1, col["pastel_bg"], s)
+    # 4. Main Study Matrix (y = 262..1404)
+    gx0, gy0, gx1, gy1 = 30 * s, 262 * s, canvas_w - 30 * s, 1404 * s
+    head_h = 68 * s
+    head_y1 = gy0 + head_h
+    day_w = 104 * s
+    tot_w = 78 * s
+    subj_area_w = (gx1 - gx0) - day_w - tot_w
 
-        subj_lines = _wrap_logical_text(draw, col["name"], f_subj_head, (pill_x1 - pill_x0) - 8 * s, is_rtl, max_lines=2)
-        sy = (pill_y0 + pill_y1) // 2 - (7 * s if len(subj_lines) > 1 else 0)
-        for sl in subj_lines:
-            _draw_text(draw, ((cx0 + cx1) // 2, sy), sl, f_subj_head, palette["text_primary"], "mm")
-            sy += 16 * s
-        if col.get("hours_short"):
-            h_lbl = _shape_text(f"{col['hours_short']}h", is_rtl)
-            _draw_text(draw, ((cx0 + cx1) // 2, head_y1 - 12 * s), h_lbl, f_subj_sub, palette["text_muted"], "mm")
+    if is_rtl:
+        day_x0, day_x1 = gx1 - day_w, gx1
+        tot_x0, tot_x1 = gx0, gx0 + tot_w
+        subj_left, subj_right = tot_x1, day_x0
+    else:
+        day_x0, day_x1 = gx0, gx0 + day_w
+        tot_x0, tot_x1 = gx1 - tot_w, gx1
+        subj_left, subj_right = day_x1, tot_x0
 
-    # Rows 1..14
-    for r_idx, row in enumerate(day_rows[:14]):
-        ry0 = int(row["y0"]) * s
-        ry1 = int(row["y1"]) * s
-        row_h = ry1 - ry0
+    # Compute subject column bounds
+    n_subj = max(1, len(subject_cols))
+    col_bounds: List[Tuple[int, int]] = []
+    if is_rtl:
+        cur_r = subj_right
+        for idx_c in range(n_subj):
+            cw = (subj_area_w // n_subj) + (1 if idx_c < (subj_area_w % n_subj) else 0)
+            col_bounds.append((cur_r - cw, cur_r))
+            cur_r -= cw
+    else:
+        cur_l = subj_left
+        for idx_c in range(n_subj):
+            cw = (subj_area_w // n_subj) + (1 if idx_c < (subj_area_w % n_subj) else 0)
+            col_bounds.append((cur_l, cur_l + cw))
+            cur_l += cw
 
-        if r_idx > 0:
-            draw.line((gx0, ry0, gx1, ry0), fill=palette["border"], width=s)
+    # Table header background
+    draw.rectangle((gx0, gy0, gx1, head_y1), fill=pine)
+    draw.rectangle((day_x0, gy0, day_x1, head_y1), fill=pine_dark)
+    draw.rectangle((tot_x0, gy0, tot_x1, head_y1), fill=pine_dark)
+    draw.line((gx0, head_y1, gx1, head_y1), fill=gold, width=3 * s)
 
-        # Day column: blue date badge above + weekday name + olive divider line
-        dx0 = int(day_col["x0"]) * s
-        dx1 = int(day_col["x1"]) * s
-        dcx = (dx0 + dx1) // 2
-        _draw_text(draw, (dcx, ry0 + 13 * s), _shape_text(row["date_label"], is_rtl), f_day_date, palette["ink_date"], "mm")
-        _draw_text(draw, (dcx, ry0 + row_h // 2 - 2 * s), _shape_text(row["weekday"], is_rtl), f_day_name, palette["text_primary"], "mm")
-        # Decorative twig line under weekday
-        draw.line((dcx - 28 * s, ry1 - 14 * s, dcx + 28 * s, ry1 - 14 * s), fill=palette["border_strong"], width=s)
-        for ex in (row.get("external_exams") or [])[:1]:
-            ex_lines = _wrap_logical_text(draw, f"📝 {ex}", f_task_3, (dx1 - dx0) - 10 * s, is_rtl, max_lines=1)
-            if ex_lines:
-                _draw_text(draw, (dcx, ry1 - 7 * s), ex_lines[0], f_task_3, palette["ink_test"], "mm")
+    _draw_text(draw, ((day_x0 + day_x1) // 2, gy0 + 34 * s), _shape_text("روز و تاریخ" if is_rtl else "Day & Date", is_rtl), f_th, "#ffffff", "mm")
+    _draw_text(draw, ((tot_x0 + tot_x1) // 2, gy0 + 34 * s), _shape_text("جمع روز" if is_rtl else "Total", is_rtl), f_th, "#ffffff", "mm")
 
-        # مجموع تایم dashed double-ring circle in left column
-        tcx = int(total_col["cx"]) * s
-        tcy = ry0 + row_h // 2
-        _draw_dashed_circle(draw, tcx, tcy, 29 * s, outline=palette["border_strong"], fill=palette["total_col_bg"], width=max(2, s))
-        if row.get("hours_short"):
-            _draw_text(draw, (tcx, tcy), _shape_text(row["hours_short"], is_rtl), f_total_val, palette["total_col_text"], "mm")
+    for idx_c, col in enumerate(subject_cols):
+        cx0, cx1 = col_bounds[idx_c]
+        ccx = (cx0 + cx1) // 2
+        s_lines = _wrap_logical_text(draw, col["name"], f_th, (cx1 - cx0) - 8 * s, is_rtl, max_lines=2)
+        sy = gy0 + (18 * s if len(s_lines) > 1 else 26 * s)
+        for sl in s_lines:
+            _draw_text(draw, (ccx, sy), sl, f_th, "#ffffff", "mm")
+            sy += 14 * s
+        if col.get("total_label"):
+            _draw_text(draw, (ccx, head_y1 - 14 * s), _shape_text(col["total_label"], is_rtl), f_th_sub, foil, "mm")
 
-        # Subject Cells
-        for col_meta, cell_data in zip(subject_cols, row["cells"]):
-            cx0 = int(col_meta["x0"]) * s
-            cx1 = int(col_meta["x1"]) * s
-            tasks: List[Dict[str, Any]] = cell_data["tasks"]
-            task_count = len(tasks)
+    # Dynamically size row heights to fit 1..14 rows cleanly with rest rows slightly shorter
+    rows_to_draw = day_rows[:14]
+    avail_rows_h = gy1 - head_y1
+    weights = [0.68 if r.get("is_rest_day") else 1.0 for r in rows_to_draw]
+    total_w = sum(weights) or 1.0
+    cur_y = head_y1
 
-            if task_count >= 3:
-                t_font = f_task_3
-                t_lh = 11 * s
-                d_lh = 9 * s
-                max_t_lines = 1
-            elif task_count == 2:
-                t_font = f_task_2
-                t_lh = 12 * s
-                d_lh = 10 * s
-                max_t_lines = 2
-            else:
-                t_font = f_task_1
-                t_lh = 14 * s
-                d_lh = 11 * s
-                max_t_lines = 2
+    for r_idx, row in enumerate(rows_to_draw):
+        rh = (gy1 - cur_y) if r_idx == len(rows_to_draw) - 1 else int(round(avail_rows_h * (weights[r_idx] / total_w)))
+        ry0, ry1 = cur_y, cur_y + rh
+        rcy = (ry0 + ry1) // 2
+        cur_y = ry1
+        is_rest = bool(row.get("is_rest_day"))
 
-            ty = ry0 + 6 * s
-            max_cell_y = ry1 - 6 * s
-            # Reserve horizontal space for the 24px circle at bottom-left
-            circle_cx = int(col_meta["cx"]) * s
-            circle_cy = ry1 - 18 * s
-            circle_r = 12 * s
+        row_bg = rest_bg if is_rest else (card_bg if r_idx % 2 == 0 else (sheet_bg if is_dark else "#fbfcfa"))
+        draw.rectangle((gx0, ry0, gx1, ry1), fill=row_bg)
+        draw.rectangle((day_x0, ry0, day_x1, ry1), fill=rest_bg if is_rest else day_col_tint)
+        draw.rectangle((tot_x0, ry0, tot_x1, ry1), fill=rest_bg if is_rest else total_col_tint)
 
-            for t_idx, task in enumerate(tasks[:3]):
-                if ty >= max_cell_y - 10 * s:
-                    break
-                if t_idx > 0:
-                    # Subtle dashed horizontal divider between tasks
-                    for dx_dash in range(cx0 + 8 * s, cx1 - 8 * s, 6 * s):
-                        draw.line((dx_dash, ty, min(dx_dash + 3 * s, cx1 - 8 * s), ty), fill=palette["border"], width=s)
-                    ty += 3 * s
+        # Day ribbon badge + weekday + Jalali date
+        badge_w = 24 * s
+        badge_h = min(rh - 12 * s, 32 * s)
+        badge_cx = (day_x1 - 18 * s) if is_rtl else (day_x0 + 18 * s)
+        _draw_ribbon_badge(
+            draw,
+            badge_cx,
+            rcy,
+            badge_w,
+            badge_h,
+            rest_badge_bg if is_rest else pine,
+            _shape_text(str(row["index"]), is_rtl),
+            pine if is_rest else "#ffffff",
+            f_day_num,
+            s,
+        )
+        txt_x = (day_x1 - 36 * s) if is_rtl else (day_x0 + 36 * s)
+        txt_anc = "rm" if is_rtl else "lm"
+        _draw_text(draw, (txt_x, rcy - 7 * s), _shape_text(row["weekday"], is_rtl), f_day_name, text_primary, txt_anc)
+        _draw_text(draw, (txt_x, rcy + 10 * s), _shape_text(row["date_label"], is_rtl), f_day_date, text_muted, txt_anc)
 
-                t_type = task["task_type"]
-                if task["is_completed"]:
-                    t_color = palette["ink_done"]
-                elif t_type == "TEST":
-                    t_color = palette["ink_test"]
-                elif t_type == "VIDEO":
-                    t_color = palette["ink_video"]
-                else:
-                    t_color = palette["ink_custom"]
+        # Daily total HH:MM
+        tot_lbl = _shape_text(row.get("clock_label", "0:00"), is_rtl)
+        _draw_text(draw, ((tot_x0 + tot_x1) // 2, rcy), tot_lbl, f_total_val, gold_dark if is_rest else (pine if not is_dark else text_primary), "mm")
 
-                avail_w = (cx1 - cx0) - 24 * s
-                prefix = "✓ " if task["is_completed"] else ""
-                title_lines = _wrap_logical_text(draw, f"{prefix}{task['title']}", t_font, avail_w, is_rtl, max_lines=max_t_lines)
-                for tl in title_lines:
-                    if ty + t_lh > max_cell_y:
-                        break
-                    tx = (cx1 - 7 * s) if is_rtl else (cx0 + 7 * s)
-                    t_anch = "ra" if is_rtl else "la"
-                    _draw_text(draw, (tx, ty), tl, t_font, t_color, t_anch)
-                    if task["is_completed"]:
-                        tw = _measure_text_w(draw, tl, t_font)
-                        strike_y = ty + (t_lh // 2)
-                        if is_rtl:
-                            draw.line((tx - tw, strike_y, tx, strike_y), fill=t_color, width=s)
-                        else:
-                            draw.line((tx, strike_y, tx + tw, strike_y), fill=t_color, width=s)
-                    ty += t_lh
+        if is_rest:
+            rest_cx = (subj_left + subj_right) // 2
+            _draw_gold_ornament(draw, rest_cx - 72 * s, rcy, 76 * s, gold, s, direction=-1)
+            _draw_gold_ornament(draw, rest_cx + 72 * s, rcy, 76 * s, gold, s, direction=1)
+            _draw_text(draw, (rest_cx, rcy), _shape_text("روز استراحت" if is_rtl else "Rest Day", is_rtl), f_rest, pine if not is_dark else gold, "mm")
+        else:
+            for idx_c, col_meta in enumerate(subject_cols):
+                cx0, cx1 = col_bounds[idx_c]
+                cell_data = row["cells"][idx_c]
+                tasks: List[Dict[str, Any]] = cell_data["tasks"]
+                if not tasks:
+                    continue
+                tone_fg = col_meta.get("tone_fg", pine)
+                tone_tint = col_meta.get("tone_tint", row_bg)
+                tone_accent = col_meta.get("tone_accent", pine)
+                draw.rectangle((cx0, ry0, cx1, ry1), fill=tone_tint)
 
-                if task.get("description") and task_count <= 2 and ty + d_lh <= max_cell_y:
-                    d_lines = _wrap_logical_text(draw, task["description"], f_task_desc, avail_w, is_rtl, max_lines=1)
-                    if d_lines:
-                        tx = (cx1 - 7 * s) if is_rtl else (cx0 + 7 * s)
-                        _draw_text(draw, (tx, ty), d_lines[0], f_task_desc, palette["text_muted"], "ra" if is_rtl else "la")
-                        ty += d_lh
+                sub_h = rh / min(len(tasks), 3)
+                for t_idx, task in enumerate(tasks[:3]):
+                    ty0 = int(ry0 + t_idx * sub_h)
+                    ty1 = int(ry0 + (t_idx + 1) * sub_h)
+                    if t_idx > 0:
+                        _draw_dashed_hline(draw, cx0 + 7 * s, cx1 - 7 * s, ty0, dash_line, 3 * s, 3 * s, max(1, s))
+                    # Vertical accent bar on start edge
+                    bar_x = (cx1 - 3 * s) if is_rtl else cx0
+                    draw.rectangle((bar_x, ty0 + 4 * s, bar_x + 3 * s, max(ty0 + 10 * s, ty1 - 4 * s)), fill=tone_accent)
 
-            # Small circular hour indicator at bottom-left (cx, y1 - 18) of every cell
-            draw.ellipse(
-                (circle_cx - circle_r, circle_cy - circle_r, circle_cx + circle_r, circle_cy + circle_r),
-                fill=palette["card_bg"],
-                outline=palette["border_strong"],
-                width=max(1, s),
-            )
-            if cell_data.get("cell_hours_short"):
-                _draw_text(
-                    draw,
-                    (circle_cx, circle_cy),
-                    _shape_text(cell_data["cell_hours_short"], is_rtl),
-                    f_cell_time,
-                    palette["text_primary"],
-                    "mm",
-                )
+                    t_font = f_task_3 if len(tasks) >= 3 else (f_task_2 if len(tasks) == 2 else f_task_1)
+                    avail_w = (cx1 - cx0) - 16 * s
+                    t_lines = _wrap_logical_text(draw, task["title"], t_font, avail_w, is_rtl, max_lines=1 if len(tasks) >= 3 else 2)
+                    line_y = ty0 + 6 * s
+                    line_step = 11 * s if len(tasks) >= 3 else 12 * s
+                    for tl in t_lines:
+                        if line_y + line_step > ty1 - 14 * s:
+                            break
+                        _draw_text(
+                            draw,
+                            ((cx1 - 8 * s) if is_rtl else (cx0 + 8 * s), line_y),
+                            tl,
+                            t_font,
+                            text_primary,
+                            "ra" if is_rtl else "la",
+                        )
+                        line_y += line_step
 
-    # Vertical grid dividers inside the matrix
-    for vx in [int(day_col["x0"]) * s, int(day_col["x1"]) * s, int(total_col["x0"]) * s, int(total_col["x1"]) * s] + [
-        int(c["x0"]) * s for c in subject_cols
-    ] + [int(c["x1"]) * s for c in subject_cols]:
+                    # Bottom metadata line: checkbox + time + tests
+                    meta_y = ty1 - 9 * s
+                    chk_sz = 10 * s
+                    chk_x = (cx0 + 6 * s) if is_rtl else (cx1 - 6 * s - chk_sz)
+                    _draw_checkbox(draw, chk_x, meta_y - chk_sz // 2, chk_sz, bool(task["is_completed"]), pine, dash_line, card_bg, s)
+                    bits = [task.get("clock_label") or ""]
+                    if task.get("tests_label"):
+                        bits.append(task["tests_label"])
+                    meta_str = " | ".join(b for b in bits if b)
+                    if meta_str:
+                        _draw_text(
+                            draw,
+                            ((cx1 - 8 * s) if is_rtl else (cx0 + 8 * s), meta_y),
+                            _shape_text(meta_str, is_rtl),
+                            f_task_meta,
+                            tone_fg,
+                            "rm" if is_rtl else "lm",
+                        )
+
+        draw.line((gx0, ry1, gx1, ry1), fill=grid_line, width=max(1, s))
+
+    # Crisp table border & vertical column dividers
+    draw.rectangle((gx0, gy0, gx1, gy1), outline=grid_line, width=max(1, s))
+    for vx in [day_x0, day_x1, tot_x0, tot_x1] + [cb[0] for cb in col_bounds]:
         if gx0 < vx < gx1:
-            draw.line((vx, gy0, vx, gy1), fill=palette["border_strong"], width=s)
+            draw.line((vx, head_y1, vx, gy1), fill=grid_line, width=max(1, s))
 
-    # 3. Bottom 3 Summary Note Lines inside S+ footer box (y = 1450, 1496, 1544)
-    note_x = (136 + 670) * s if is_rtl else 136 * s
-    note_anchor = "ra" if is_rtl else "la"
-    line1_txt = (
-        f"بازه برنامه: {plan['start_label']} — {plan['end_label']}   |   مجموع کل: {plan['total_label']}   |   تکمیل‌شده: {plan['completed_count']} / {plan['total_assignments_count']}"
-        if is_rtl
-        else f"Range: {plan['start_label']} — {plan['end_label']}   |   Total: {plan['total_label']}   |   Completed: {plan['completed_count']} / {plan['total_assignments_count']}"
-    )
-    subj_bits = [
-        f"{c['name']}: {c['hours_short']}h"
-        for c in subject_cols
-        if c["total_minutes"] > 0 and c.get("hours_short")
-    ]
-    line2_txt = (
-        ("سهم دروس: " + " • ".join(subj_bits)) if subj_bits else "سهم دروس: هنوز ساعتی ثبت نشده است"
-        if is_rtl
-        else (("Subjects: " + " • ".join(subj_bits)) if subj_bits else "Subjects: No hours recorded yet")
-    )
-    line3_txt = (
-        f"دانش‌آموز: {student['full_name']}" + (f" ({grade_disp})" if grade_disp else "") + f"   •   {palette['label_fa']}"
-        if is_rtl
-        else f"Student: {student['full_name']}" + (f" ({grade_disp})" if grade_disp else "") + f"   •   {palette['label_en']}"
-    )
+    # 5. Subject Share Section (y = 1424..1524)
+    sh_y = 1438 * s
+    _draw_text(draw, (mid_x, sh_y), _shape_text("سهم هر درس از زمان مطالعه" if is_rtl else "Study Time Share by Subject", is_rtl), f_sec, pine if not is_dark else text_primary, "mm")
+    _draw_gold_ornament(draw, mid_x - 115 * s, sh_y, 240 * s, gold, s, direction=-1)
+    _draw_gold_ornament(draw, mid_x + 115 * s, sh_y, 240 * s, gold, s, direction=1)
 
-    _draw_text(draw, (note_x, 1458 * s), _shape_text(line1_txt, is_rtl), f_note, palette["text_primary"], note_anchor)
-    _draw_text(draw, (note_x, 1504 * s), _shape_text(line2_txt, is_rtl), f_note, palette["text_primary"], note_anchor)
-    _draw_text(draw, (note_x, 1552 * s), _shape_text(line3_txt, is_rtl), f_note, palette["text_secondary"], note_anchor)
+    share_w = (gx1 - gx0) // max(1, len(subject_cols))
+    for idx_c, col in enumerate(subject_cols):
+        if is_rtl:
+            scx = gx1 - int((idx_c + 0.5) * share_w)
+        else:
+            scx = gx0 + int((idx_c + 0.5) * share_w)
+        bar_hw = min(64 * s, (share_w // 2) - 12 * s)
+        sx0, sx1 = scx - bar_hw, scx + bar_hw
+        s_name = _wrap_logical_text(draw, col["name"], f_share_name, bar_hw * 2, is_rtl, max_lines=1)
+        if s_name:
+            _draw_text(draw, (scx, sh_y + 26 * s), s_name[0], f_share_name, text_primary, "mm")
+        _draw_text(draw, (sx1 if is_rtl else sx0, sh_y + 46 * s), _shape_text(col.get("clock_label", "0:00"), is_rtl), f_share_val, col.get("tone_fg", pine), "rm" if is_rtl else "lm")
+        _draw_text(draw, (sx0 if is_rtl else sx1, sh_y + 46 * s), _shape_text(col.get("share_pct_label", "0%"), is_rtl), f_share_pct, text_muted, "lm" if is_rtl else "rm")
+        draw.rounded_rectangle((sx0, sh_y + 58 * s, sx1, sh_y + 64 * s), radius=3 * s, fill=grid_line)
+        fill_len = int((sx1 - sx0) * max(0.0, min(1.0, float(col.get("share_pct", 0.0)) / 100.0)))
+        if fill_len > 0:
+            if is_rtl:
+                draw.rounded_rectangle((sx1 - fill_len, sh_y + 58 * s, sx1, sh_y + 64 * s), radius=3 * s, fill=col.get("tone_accent", pine))
+            else:
+                draw.rounded_rectangle((sx0, sh_y + 58 * s, sx0 + fill_len, sh_y + 64 * s), radius=3 * s, fill=col.get("tone_accent", pine))
+        if idx_c < len(subject_cols) - 1:
+            sep_x = (gx1 - (idx_c + 1) * share_w) if is_rtl else (gx0 + (idx_c + 1) * share_w)
+            draw.line((sep_x, sh_y + 18 * s, sep_x, sh_y + 68 * s), fill=grid_line, width=max(1, s))
+
+    # 6. Lined Notes Area (y = 1524..1606)
+    ny0 = 1536 * s
+    _draw_text(draw, (bx1 if is_rtl else bx0, ny0 + 14 * s), _shape_text("یادداشت" if is_rtl else "Notes", is_rtl), f_note_lbl, pine if not is_dark else text_primary, "rm" if is_rtl else "lm")
+    line_div = (bx1 - 90 * s) if is_rtl else (bx0 + 90 * s)
+    draw.line((line_div, ny0 + 2 * s, line_div, ny0 + 62 * s), fill=gold, width=max(1, s))
+    if is_rtl:
+        left_end, right_end = bx0 + 8 * s, line_div - 14 * s
+    else:
+        left_end, right_end = line_div + 14 * s, bx1 - 8 * s
+    half_gap = 20 * s
+    mid_note = (left_end + right_end) // 2
+    for row_l in (ny0 + 20 * s, ny0 + 52 * s):
+        _draw_dashed_hline(draw, left_end, mid_note - half_gap // 2, row_l, dash_line, 3 * s, 4 * s, max(1, s))
+        _draw_dashed_hline(draw, mid_note + half_gap // 2, right_end, row_l, dash_line, 3 * s, 4 * s, max(1, s))
+
+    # 7. Footer Rule
+    fy = canvas_h - 44 * s
+    draw.line((bx0, fy - 18 * s, bx1, fy - 18 * s), fill=gold, width=max(1, s))
+    footer_brand = f"VALHALLA S+  /  {plan.get('gregorian_footer', '')}"
+    _draw_text(draw, (bx0, fy), footer_brand, f_footer, pine if not is_dark else gold, "lm")
+    _draw_text(draw, (bx1, fy), _shape_text(f"{student['full_name']} • {palette['label_fa'] if is_rtl else palette['label_en']}", is_rtl), f_footer, text_muted, "rm")
 
     buf = BytesIO()
     img.save(buf, format="PNG", optimize=True)

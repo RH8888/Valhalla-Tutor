@@ -2,622 +2,1206 @@
 <html lang="{{ sheet.locale }}" dir="{{ 'rtl' if sheet.is_rtl else 'ltr' }}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width={{ sheet.layout.sheet_width_px }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ sheet.plan.title }} — {{ sheet.student.full_name }}</title>
     <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
     <style>
         :root {
-            --canvas-w: {{ sheet.layout.sheet_width_px }}px;
-            --canvas-h: {{ sheet.layout.sheet_height_px }}px;
             --sheet-bg: {{ sheet.palette.sheet_bg }};
             --card-bg: {{ sheet.palette.card_bg }};
-            --header-bg: {{ sheet.palette.header_bg }};
-            --header-text: {{ sheet.palette.header_text }};
-            --day-col-bg: {{ sheet.palette.day_col_bg }};
-            --total-col-bg: {{ sheet.palette.total_col_bg }};
-            --total-col-text: {{ sheet.palette.total_col_text }};
-            --border: {{ sheet.palette.border }};
-            --border-strong: {{ sheet.palette.border_strong }};
+            --pine: {{ sheet.palette.pine }};
+            --pine-dark: {{ sheet.palette.pine_dark }};
+            --gold: {{ sheet.palette.gold }};
+            --gold-dark: {{ sheet.palette.gold_dark }};
+            --foil: {{ sheet.palette.foil }};
+            --cream: {{ sheet.palette.cream }};
+            --rest-bg: {{ sheet.palette.rest_bg }};
+            --rest-badge: {{ sheet.palette.rest_badge_bg }};
+            --day-tint: {{ sheet.palette.day_col_tint }};
+            --total-tint: {{ sheet.palette.total_col_tint }};
+            --grid-line: {{ sheet.palette.grid_line }};
+            --dash-line: {{ sheet.palette.dash_line }};
             --text-primary: {{ sheet.palette.text_primary }};
-            --text-secondary: {{ sheet.palette.text_secondary }};
-            --text-muted: {{ sheet.palette.text_muted }};
+            --text-muted: {{ sheet.palette.text_secondary }};
             --accent: {{ sheet.palette.accent }};
-            --accent-contrast: {{ sheet.palette.accent_contrast }};
-            --accent-soft: {{ sheet.palette.accent_soft }};
-            --ink-custom: {{ sheet.palette.ink_custom }};
-            --ink-video: {{ sheet.palette.ink_video }};
-            --ink-test: {{ sheet.palette.ink_test }};
-            --ink-done: {{ sheet.palette.ink_done }};
-            --ink-date: {{ sheet.palette.ink_date }};
+            --page-bg: {{ '#0f1419' if sheet.palette.mode == 'dark' else '#efefe9' }};
         }
 
         * {
             box-sizing: border-box;
             font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
-            letter-spacing: 0px !important;
         }
 
         html, body {
             margin: 0;
             padding: 0;
-            background: var(--sheet-bg);
+            background: var(--page-bg);
             color: var(--text-primary);
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
-            -webkit-text-size-adjust: 100%;
-            text-size-adjust: 100%;
         }
 
+        /* Top Dark-Pine Action Bar */
         .sheet-action-bar {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: #203f2f;
+            border-bottom: 3px solid var(--gold);
+            color: #fffdf7;
+            padding: 10px 18px;
+        }
+
+        .sheet-action-inner {
+            max-width: 1120px;
+            margin: 0 auto;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            padding: 12px 20px;
-            background: var(--card-bg);
-            border-bottom: 1px solid var(--border);
-            width: 100%;
-            min-width: calc(var(--canvas-w) + 28px);
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .sheet-views {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: #173326;
+            padding: 3px;
+            border-radius: 9px;
+        }
+
+        .sheet-view-btn {
+            border: 0;
+            background: transparent;
+            color: #e4ebe4;
+            padding: 6px 14px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .sheet-view-btn[aria-pressed="true"] {
+            background: #fffdf7;
+            color: #264f39;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
         }
 
         .sheet-action-group {
             display: inline-flex;
             align-items: center;
             gap: 8px;
+            flex-wrap: wrap;
         }
 
         .sheet-btn {
-            border: 1px solid var(--border-strong);
-            background: var(--accent);
-            color: var(--accent-contrast);
-            border-radius: 10px;
-            padding: 8px 16px;
-            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid #789381;
+            background: transparent;
+            color: #fffdf7;
+            border-radius: 7px;
+            padding: 6px 13px;
+            font-size: 12.5px;
             font-weight: 700;
             cursor: pointer;
             text-decoration: none;
             white-space: nowrap;
         }
 
-        .sheet-btn--secondary {
-            background: var(--day-col-bg);
-            color: var(--text-primary);
+        .sheet-btn:hover {
+            background: #335941;
+        }
+
+        .sheet-btn--primary {
+            background: #e9c87e;
+            border-color: #e9c87e;
+            color: #183722;
+        }
+
+        .sheet-btn--primary:hover {
+            background: #f6d99a;
         }
 
         .sheet-status {
             font-size: 12px;
-            color: var(--text-secondary);
+            color: #f4dead;
             font-weight: 600;
-            white-space: nowrap;
         }
 
+        /* Main Stage */
         .stage-viewport {
-            width: calc(var(--canvas-w) + 28px);
-            padding: 14px;
-            margin: 0 auto;
+            max-width: 1120px;
+            margin: 22px auto 40px;
+            padding: 0 14px;
         }
 
+        /* Editorial Sheet Card */
         #planner-canvas {
             position: relative;
-            width: var(--canvas-w) !important;
-            min-width: var(--canvas-w) !important;
-            max-width: var(--canvas-w) !important;
-            height: var(--canvas-h) !important;
-            background-color: var(--sheet-bg);
+            background: var(--card-bg);
+            border: 1.5px solid var(--gold);
+            border-radius: 4px;
+            box-shadow: 0 10px 38px rgba(32, 56, 45, 0.16);
+            padding: 20px 24px 18px;
             overflow: hidden;
-            border-radius: 10px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
         }
 
-        .tpl-slice {
+        .frame-corner {
             position: absolute;
-            left: 0;
-            width: var(--canvas-w);
-            background-image: url("{{ static_url('/static/img/splus-plan-template.jpg') }}");
-            background-size: 941px 1672px;
-            background-repeat: no-repeat;
+            width: 34px;
+            height: 34px;
             pointer-events: none;
-            z-index: 0;
-        }
-
-        .tpl-slice--top {
-            top: 0;
-            height: 136px;
-            background-position: 0 0;
-        }
-
-        .tpl-slice--bottom {
-            top: 1368px;
-            height: 304px;
-            background-position: 0 -1368px;
-        }
-
-        {% if sheet.palette.mode == 'dark' %}
-        .tpl-slice {
-            filter: invert(1) hue-rotate(180deg);
-            opacity: 0.72;
-        }
-        {% endif %}
-
-        #overlay-layer {
-            position: absolute;
-            inset: 0;
             z-index: 2;
         }
+        .frame-corner--tl { top: 8px; left: 8px; }
+        .frame-corner--tr { top: 8px; right: 8px; transform: scaleX(-1); }
+        .frame-corner--bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+        .frame-corner--br { bottom: 8px; right: 8px; transform: scale(-1, -1); }
 
-        /* S+ Top Info Banner */
-        .top-banner {
-            position: absolute;
-            top: 20px;
-            left: 248px;
-            width: 558px;
-            min-height: 82px;
-            padding: 8px 14px;
-            border-radius: 14px;
+        .sheet-inner-frame {
+            border: 1px solid #e5d4a6;
+            padding: 18px 20px 14px;
+            position: relative;
             background: var(--card-bg);
-            border: 1.5px dashed var(--accent);
+        }
+
+        /* Editorial Header */
+        .ed-header {
+            display: grid;
+            grid-template-columns: 88px 1fr 88px;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+
+        .ed-crest {
+            width: 78px;
+            height: 78px;
+            border-radius: 16px;
+            border: 2px solid var(--gold);
+            background: var(--cream);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto;
+            box-shadow: inset 0 0 0 4px var(--card-bg), inset 0 0 0 5px var(--pine);
+        }
+
+        .ed-crest-splus {
+            font-size: 30px;
+            font-weight: 900;
+            color: var(--pine);
+            line-height: 1;
+            direction: ltr;
+        }
+
+        .ed-crest-splus sup {
+            color: var(--gold);
+            font-size: 18px;
+            margin-left: 1px;
+        }
+
+        .ed-title-block {
+            text-align: center;
+            min-width: 0;
+        }
+
+        .ed-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--gold-dark);
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.24em;
+            direction: ltr;
+        }
+
+        .ed-orn-line {
+            width: 56px;
+            height: 1.5px;
+            background: var(--gold);
+            display: inline-block;
+            position: relative;
+        }
+
+        .ed-orn-diamond {
+            width: 6px;
+            height: 6px;
+            background: var(--gold);
+            transform: rotate(45deg);
+            display: inline-block;
+        }
+
+        .ed-main-title {
+            margin: 4px 0 4px;
+            font-size: clamp(22px, 3vw, 31px);
+            font-weight: 900;
+            color: var(--pine);
+            line-height: 1.3;
+        }
+
+        .ed-meta-line {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .ed-meta-line strong {
+            color: var(--pine);
+            font-weight: 800;
+        }
+
+        /* Warm Cream KPI Strip */
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: 1.15fr 1fr 1.2fr;
+            background: var(--cream);
+            border-top: 1.5px solid var(--gold);
+            border-bottom: 1.5px solid var(--gold);
+            margin-bottom: 12px;
+        }
+
+        .kpi-cell {
+            padding: 12px 16px;
+            position: relative;
             display: flex;
             flex-direction: column;
             justify-content: center;
+            gap: 4px;
+        }
+
+        .kpi-cell + .kpi-cell {
+            border-inline-start: 1px solid #d7bf8f;
+        }
+
+        .kpi-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .kpi-value {
+            font-size: 17px;
+            font-weight: 900;
+            color: var(--pine);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-comp-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .kpi-pct {
+            font-size: 20px;
+            font-weight: 900;
+            color: var(--pine);
+            font-variant-numeric: tabular-nums;
+            direction: ltr;
+        }
+
+        .kpi-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #e4e4d4;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+
+        .kpi-fill {
+            height: 100%;
+            background: var(--pine);
+            border-radius: 999px;
+        }
+
+        /* Section Bar & Legend */
+        .section-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        .section-title {
+            font-size: 13.5px;
+            font-weight: 900;
+            color: var(--pine);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
             gap: 5px;
         }
 
-        .top-banner-head {
-            display: flex;
+        /* Checkbox Primitives */
+        .chk {
+            width: 14px;
+            height: 14px;
+            border-radius: 3.5px;
+            display: inline-flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 11px;
-            font-weight: 800;
-            color: var(--text-primary);
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 4px;
+            justify-content: center;
+            flex-shrink: 0;
         }
 
-        .top-banner-badge {
-            background: var(--ink-test);
+        .chk--done {
+            background: var(--pine);
             color: #ffffff;
-            font-size: 10px;
+        }
+
+        .chk--open {
+            background: var(--card-bg);
+            border: 1.5px solid #899f8e;
+        }
+
+        /* Main Study Matrix Table */
+        .plan-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table.plan-grid {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            border: 1px solid var(--grid-line);
+        }
+
+        table.plan-grid thead th {
+            background: var(--pine);
+            color: #ffffff;
+            padding: 10px 6px 9px;
+            border-bottom: 3px solid var(--gold);
+            border-inline-start: 1px solid rgba(255, 255, 255, 0.14);
+            text-align: center;
+            vertical-align: middle;
+            font-size: 12.5px;
             font-weight: 800;
-            padding: 2px 9px;
-            border-radius: 999px;
+        }
+
+        table.plan-grid thead th.col-day,
+        table.plan-grid thead th.col-total {
+            background: var(--pine-dark);
+        }
+
+        table.plan-grid thead th.col-day { width: 114px; }
+        table.plan-grid thead th.col-total { width: 76px; }
+
+        .th-icon {
+            display: inline-flex;
+            color: var(--foil);
+            margin-bottom: 2px;
+        }
+
+        .th-sub {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+            color: #f4dead;
+            margin-top: 2px;
+        }
+
+        table.plan-grid tbody td {
+            border-bottom: 1px solid var(--grid-line);
+            border-inline-start: 1px solid var(--grid-line);
+            padding: 0;
+            vertical-align: top;
+            background: var(--card-bg);
+        }
+
+        table.plan-grid tbody tr.row-alt td.cell-subj-empty {
+            background: {{ sheet.palette.sheet_bg if sheet.palette.mode == 'dark' else '#fbfcfa' }};
+        }
+
+        /* Day & Date Column */
+        td.cell-day {
+            background: var(--day-tint) !important;
+            vertical-align: middle !important;
+            padding: 6px 7px !important;
+        }
+
+        .day-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .day-ribbon {
+            width: 24px;
+            min-height: 30px;
+            background: var(--pine);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+            flex-shrink: 0;
+            padding-bottom: 4px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .day-ribbon--rest {
+            background: var(--rest-badge);
+            color: var(--pine);
+        }
+
+        .day-info {
+            min-width: 0;
+            line-height: 1.28;
+        }
+
+        .day-week {
+            font-size: 12px;
+            font-weight: 800;
+            color: var(--text-primary);
             white-space: nowrap;
         }
 
-        .top-banner-sub {
+        .day-date {
             font-size: 10.5px;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .day-exam {
+            font-size: 9.5px;
             font-weight: 700;
-            color: var(--text-secondary);
+            color: #be123c;
+            margin-top: 2px;
+        }
+
+        /* Daily Total Column */
+        td.cell-total {
+            background: var(--total-tint) !important;
+            vertical-align: middle !important;
+            text-align: center;
+            padding: 6px 4px !important;
+            font-size: 13px;
+            font-weight: 900;
+            color: var(--pine);
+            direction: ltr;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Rest Day Row */
+        tr.row-rest td.cell-day,
+        tr.row-rest td.cell-total,
+        tr.row-rest td.cell-rest {
+            background: var(--rest-bg) !important;
+        }
+
+        tr.row-rest td.cell-total {
+            color: var(--gold-dark);
+        }
+
+        td.cell-rest {
+            vertical-align: middle !important;
+            text-align: center;
+            padding: 11px 10px !important;
+        }
+
+        .rest-banner {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            font-size: 14px;
+            font-weight: 900;
+            color: var(--pine);
+        }
+
+        /* Subject Tasks */
+        .task-stack {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .task-card {
+            padding: 7px 8px 6px;
+            border-inline-start: 3px solid var(--t-accent);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-height: 54px;
+            justify-content: space-between;
+        }
+
+        .task-card + .task-card {
+            border-top: 1px dashed var(--dash-line);
+        }
+
+        .task-title {
+            font-size: 11.2px;
+            font-weight: 800;
+            line-height: 1.38;
+            color: var(--text-primary);
+            word-break: break-word;
+        }
+
+        .task-desc {
+            font-size: 9.8px;
+            font-weight: 500;
+            color: var(--text-muted);
+            line-height: 1.3;
+        }
+
+        .task-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--t-fg);
+        }
+
+        .task-meta-main {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+
+        .task-sep {
+            color: #9fb2b6;
+        }
+
+        /* Subject Share Footer */
+        .share-section {
+            margin-top: 16px;
+        }
+
+        .share-heading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            font-size: 14px;
+            font-weight: 900;
+            color: var(--pine);
+        }
+
+        .share-heading-line {
+            flex: 1;
+            height: 1px;
+            background: #d7bf90;
+        }
+
+        .share-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 0;
+        }
+
+        .share-item {
+            padding: 4px 12px 6px;
+            text-align: center;
+        }
+
+        .share-item + .share-item {
+            border-inline-start: 1px solid var(--grid-line);
+        }
+
+        .share-name {
+            font-size: 12px;
+            font-weight: 800;
+            color: var(--text-primary);
+            margin-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .share-vals {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            margin-bottom: 5px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .share-bar {
+            height: 5px;
+            border-radius: 999px;
+            background: #e7eae2;
+            overflow: hidden;
+        }
+
+        .share-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+        }
+
+        /* Notes Area */
+        .notes-area {
+            display: grid;
+            grid-template-columns: 96px 1fr;
+            gap: 14px;
+            align-items: center;
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid #d6c194;
+        }
+
+        .notes-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 900;
+            color: var(--pine);
+            border-inline-end: 1.5px solid #cfb374;
+            padding-inline-end: 12px;
+            min-height: 44px;
+        }
+
+        .notes-lines {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            column-gap: 24px;
+            row-gap: 10px;
+        }
+
+        .note-slot {
+            border-bottom: 1.2px dashed #94a999;
+            min-height: 22px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+            padding: 0 2px 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Sheet Footer */
+        .ed-footer {
+            margin-top: 14px;
+            padding-top: 8px;
+            border-top: 1px solid #d6c194;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .ed-footer-brand {
+            color: var(--pine);
+            direction: ltr;
+            letter-spacing: 0.14em;
+        }
+
+        /* Daily Card View */
+        #vt-daily-view {
+            max-width: 860px;
+            margin: 0 auto;
+            display: none;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .daily-card {
+            background: var(--card-bg);
+            border: 1px solid var(--grid-line);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+
+        .daily-card-head {
+            background: var(--pine);
+            color: #ffffff;
+            border-bottom: 2px solid var(--gold);
+            padding: 10px 18px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-        }
-
-        /* S+ 14-row study grid */
-        .splus-grid-frame {
-            position: absolute;
-            left: 22px;
-            top: 140px;
-            width: 897px;
-            height: 1223px;
-            background: var(--card-bg);
-            border: 1.5px solid var(--border-strong);
-            border-radius: 18px;
-            overflow: hidden;
-        }
-
-        .splus-header-band {
-            position: absolute;
-            left: 22px;
-            top: 140px;
-            width: 897px;
-            height: 103px;
-            border-bottom: 1.5px solid var(--border-strong);
-            z-index: 2;
-        }
-
-        .splus-col-line {
-            position: absolute;
-            top: 140px;
-            height: 1223px;
-            width: 1px;
-            background: var(--border-strong);
-            z-index: 4;
-        }
-
-        .splus-row-line {
-            position: absolute;
-            left: 22px;
-            width: 897px;
-            height: 1px;
-            background: var(--border);
-            z-index: 3;
-        }
-
-        .subj-header-box {
-            position: absolute;
-            top: 140px;
-            height: 103px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 6px;
-            z-index: 5;
-        }
-
-        .subj-pastel-pill {
-            width: 100%;
-            padding: 8px 6px;
-            border-radius: 10px;
-            text-align: center;
-            font-size: 13px;
-            font-weight: 900;
-            color: var(--text-primary);
-            line-height: 1.25;
-        }
-
-        .subj-hours-tag {
-            margin-top: 4px;
-            font-size: 9.5px;
-            font-weight: 700;
-            color: var(--text-muted);
-        }
-
-        .total-header-circle {
-            position: absolute;
-            left: {{ sheet.layout.total_col.cx - 34 }}px;
-            top: 157px;
-            width: 68px;
-            height: 68px;
-            border-radius: 999px;
-            border: 1.5px dashed var(--border-strong);
-            background: var(--day-col-bg);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            font-size: 11px;
-            font-weight: 900;
-            color: var(--text-primary);
-            line-height: 1.25;
-            z-index: 5;
-        }
-
-        .day-header-icon {
-            position: absolute;
-            left: {{ sheet.layout.day_col.cx - 22 }}px;
-            top: 170px;
-            width: 44px;
-            height: 42px;
-            border-radius: 8px;
-            border: 2px solid var(--text-primary);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            z-index: 5;
-        }
-        .day-header-icon-top {
-            height: 12px;
-            background: var(--text-primary);
-        }
-        .day-header-icon-body {
-            flex: 1;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 3px;
-            padding: 5px;
-        }
-        .day-header-icon-dot {
-            background: var(--text-primary);
-            border-radius: 2px;
-        }
-
-        .day-date-badge {
-            position: absolute;
-            width: 110px;
-            text-align: center;
-            font-size: 9.5px;
-            font-weight: 800;
-            color: var(--ink-date);
-            line-height: 1.1;
-            z-index: 5;
-        }
-
-        .day-weekday-label {
-            position: absolute;
-            width: 110px;
-            text-align: center;
             font-size: 14px;
-            font-weight: 900;
+            font-weight: 800;
+        }
+
+        .daily-card-head span {
+            color: var(--foil);
+            font-size: 12px;
+        }
+
+        .daily-card-body {
+            padding: 14px 16px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .daily-task-box {
+            border-radius: 6px;
+            padding: 10px 12px;
+            border-inline-start: 3px solid var(--t-accent);
+        }
+
+        @media (max-width: 720px) {
+            .ed-header { grid-template-columns: 1fr; text-align: center; }
+            .ed-crest { display: none; }
+            .kpi-strip { grid-template-columns: 1fr; }
+            .kpi-cell + .kpi-cell { border-inline-start: 0; border-top: 1px solid #d7bf8f; }
+            .notes-area { grid-template-columns: 1fr; }
+            .notes-label { border-inline-end: 0; min-height: auto; }
+            .notes-lines { grid-template-columns: 1fr; }
+            .daily-card-body { grid-template-columns: 1fr; }
+        }
+
+        /* Notes Dialog */
+        dialog#vt-notes-dialog {
             color: var(--text-primary);
-            z-index: 5;
-        }
-
-        .day-twig-line {
-            position: absolute;
-            width: 56px;
-            height: 1px;
-            background: var(--border-strong);
-            z-index: 5;
-        }
-
-        .total-circle-val {
-            position: absolute;
-            width: 58px;
-            height: 58px;
-            border-radius: 999px;
-            border: 1.5px dashed var(--border-strong);
-            background: var(--total-col-bg);
-            box-shadow: inset 0 0 0 3px var(--card-bg), inset 0 0 0 4px var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            font-size: 13.5px;
-            font-weight: 900;
-            color: var(--total-col-text);
-            direction: ltr;
-            font-variant-numeric: tabular-nums;
-            z-index: 5;
-        }
-
-        .cell-time-val {
-            position: absolute;
-            width: 24px;
-            height: 24px;
-            border-radius: 999px;
-            border: 1px solid var(--border-strong);
             background: var(--card-bg);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            font-size: 9.5px;
-            font-weight: 900;
+            border: 1.5px solid var(--gold);
+            border-radius: 14px;
+            width: min(460px, calc(100% - 24px));
+            padding: 20px;
+            box-shadow: 0 14px 48px rgba(0, 0, 0, 0.28);
+        }
+        dialog#vt-notes-dialog::backdrop {
+            background: rgba(14, 40, 40, 0.55);
+        }
+        dialog textarea {
+            width: 100%;
+            min-height: 110px;
+            border-radius: 8px;
+            border: 1px solid var(--grid-line);
+            padding: 10px;
+            font-size: 13px;
+            background: var(--cream);
             color: var(--text-primary);
-            direction: ltr;
-            font-variant-numeric: tabular-nums;
-            line-height: 1;
-            z-index: 6;
+            resize: vertical;
+            margin: 10px 0 12px;
         }
-
-        .cell-content {
-            position: absolute;
-            padding: 4px 6px;
+        .dialog-actions {
             display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            gap: 2px;
-            overflow: hidden;
-            z-index: 5;
-            text-align: start;
-        }
-
-        .task-item {
-            font-size: 10.2px;
-            font-weight: 700;
-            line-height: 1.32;
-            word-break: break-word;
-            position: relative;
-        }
-        .cell-content.tasks-2 .task-item {
-            font-size: 9.1px;
-            line-height: 1.24;
-        }
-        .cell-content.tasks-3 .task-item {
-            font-size: 8px;
-            line-height: 1.18;
-        }
-        .task-item + .task-item {
-            border-top: 1px dashed var(--border);
-            padding-top: 2px;
-        }
-
-        .task-custom { color: var(--ink-custom); }
-        .task-video  { color: var(--ink-video); }
-        .task-test   { color: var(--ink-test); }
-        .task-done   { color: var(--ink-done); text-decoration: line-through; }
-
-        .task-desc {
-            display: block;
-            font-size: 8.2px;
-            font-weight: 600;
-            color: var(--text-muted);
-            margin-top: 1px;
-        }
-
-        .note-line {
-            position: absolute;
-            left: 136px;
-            width: 670px;
-            height: 30px;
-            display: flex;
-            align-items: flex-end;
-            justify-content: flex-start;
-            padding: 0 6px 4px;
-            font-size: 11.5px;
-            font-weight: 700;
-            color: var(--text-primary);
-            z-index: 5;
-        }
-
-        .note-accent {
-            color: var(--accent);
-            font-weight: 900;
-            margin: 0 3px;
+            justify-content: flex-end;
+            gap: 8px;
         }
 
         @page {
-            size: 941px 1672px;
-            margin: 0;
+            size: A4 portrait;
+            margin: 6mm;
         }
 
         @media print {
             html, body {
-                width: var(--canvas-w) !important;
-                height: var(--canvas-h) !important;
-                background: var(--sheet-bg) !important;
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
-            .sheet-action-bar {
+            .sheet-action-bar,
+            #vt-daily-view,
+            dialog {
                 display: none !important;
             }
             .stage-viewport {
-                padding: 0 !important;
+                max-width: none !important;
                 margin: 0 !important;
-                width: var(--canvas-w) !important;
+                padding: 0 !important;
             }
             #planner-canvas {
+                display: block !important;
                 box-shadow: none !important;
                 border-radius: 0 !important;
+                padding: 10px 12px !important;
+            }
+            .sheet-inner-frame {
+                padding: 10px 12px !important;
+            }
+            .task-card {
+                min-height: 40px !important;
+                padding: 4px 6px !important;
+            }
+            table.plan-grid tbody tr {
+                break-inside: avoid;
             }
         }
     </style>
 </head>
-<body data-export-format="{{ export_format or 'sheet' }}">
+<body data-export-format="{{ export_format or 'sheet' }}" data-plan-id="{{ sheet.plan.id }}">
     <div class="sheet-action-bar">
-        <div class="sheet-action-group">
-            <a href="?format=png&mode={{ sheet.palette.mode }}" class="sheet-btn">
-                🖼️ {{ _('export_plan_png_btn') }}
-            </a>
-            <button type="button" id="vt-sheet-download-pdf" class="sheet-btn sheet-btn--secondary">
-                📄 {{ _('export_plan_pdf_btn') }}
-            </button>
-            <span id="vt-sheet-status" class="sheet-status"></span>
-        </div>
-        <span class="sheet-status">
-            {{ _('export_theme_label') }} {{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}
-        </span>
-    </div>
-
-    <div class="stage-viewport">
-        <div id="planner-canvas">
-            <div class="tpl-slice tpl-slice--top"></div>
-            <div class="tpl-slice tpl-slice--bottom"></div>
-
-            <div id="overlay-layer">
-                <!-- S+ Top Info Banner -->
-                <div class="top-banner">
-                    <div class="top-banner-head">
-                        <span>
-                            {{ sheet.student.full_name }}
-                            {% if sheet.student.grade %} &bull; {{ _('grade_n', grade=(sheet.student.grade | fa_digits)) }}{% endif %}
-                            {% if sheet.student.track_name %} &bull; {{ sheet.student.track_name }}{% endif %}
-                            &bull; {{ sheet.plan.title }}
-                        </span>
-                        <span class="top-banner-badge">{{ 'مجموع:' if sheet.is_rtl else 'Total:' }} {{ sheet.plan.total_label }}</span>
-                    </div>
-                    <div class="top-banner-sub">
-                        <span>{{ sheet.plan.start_label }} &mdash; {{ sheet.plan.end_label }}</span>
-                        <span>{{ _('Completed Tasks') }}: {{ sheet.plan.completed_count | fa_digits if sheet.is_rtl else sheet.plan.completed_count }} / {{ sheet.plan.total_assignments_count | fa_digits if sheet.is_rtl else sheet.plan.total_assignments_count }}</span>
-                    </div>
-                </div>
-
-                <!-- S+ Grid Background Frame & Header Band -->
-                <div class="splus-grid-frame"></div>
-                <div class="splus-header-band"></div>
-
-                <!-- Column Dividers -->
-                <div class="splus-col-line" style="left: 140px;"></div>
-                <div class="splus-col-line" style="left: 801px;"></div>
-                {% for col in sheet.subject_columns %}
-                <div class="splus-col-line" style="left: {{ col.x0 }}px;"></div>
-                {% endfor %}
-
-                <!-- Day Header Icon & مجموع تایم Header Circle -->
-                <div class="day-header-icon">
-                    <div class="day-header-icon-top"></div>
-                    <div class="day-header-icon-body">
-                        <div class="day-header-icon-dot"></div><div class="day-header-icon-dot"></div><div class="day-header-icon-dot"></div>
-                        <div class="day-header-icon-dot"></div><div class="day-header-icon-dot"></div><div class="day-header-icon-dot"></div>
-                    </div>
-                </div>
-                <div class="total-header-circle">
-                    {% if sheet.is_rtl %}مجموع<br>تایم{% else %}Total<br>Time{% endif %}
-                </div>
-
-                <!-- Subject Pastel Brush Headers -->
-                {% for col in sheet.subject_columns %}
-                <div class="subj-header-box" style="left: {{ col.x0 }}px; width: {{ col.x1 - col.x0 }}px;">
-                    <div class="subj-pastel-pill" style="background-color: {{ col.pastel_bg }};">
-                        {{ col.name }}
-                    </div>
-                    {% if col.hours_short %}
-                    <div class="subj-hours-tag">{{ col.hours_short }}h</div>
-                    {% endif %}
-                </div>
-                {% endfor %}
-
-                <!-- 14 Rows -->
-                {% for row in sheet.day_rows %}
-                {% if not loop.first %}
-                <div class="splus-row-line" style="top: {{ row.y0 }}px;"></div>
-                {% endif %}
-
-                <!-- Day Column (Date badge + Weekday) -->
-                <div class="day-date-badge" style="left: {{ sheet.layout.day_col.x0 + 4 }}px; top: {{ row.y0 + 5 }}px;">
-                    {{ row.date_label }}
-                </div>
-                <div class="day-weekday-label" style="left: {{ sheet.layout.day_col.x0 + 4 }}px; top: {{ row.y0 + (row.row_h // 2) - 10 }}px;">
-                    {{ row.weekday }}
-                </div>
-                <div class="day-twig-line" style="left: {{ sheet.layout.day_col.cx - 28 }}px; top: {{ row.y1 - 14 }}px;"></div>
-
-                <!-- مجموع تایم Circle -->
-                <div class="total-circle-val" style="left: {{ sheet.layout.total_col.cx - 29 }}px; top: {{ row.y0 + ((row.row_h - 58) // 2) }}px;">
-                    {{ row.hours_short }}
-                </div>
-
-                <!-- Subject Cells -->
-                {% for col_meta in sheet.subject_columns %}
-                {% set cell_data = row.cells[loop.index0] %}
-                {% set tlist = cell_data.tasks %}
-                <div class="cell-content tasks-{{ [tlist|length, 3] | min }}"
-                     style="left: {{ col_meta.x0 + 1 }}px; top: {{ row.y0 + 1 }}px; width: {{ (col_meta.x1 - col_meta.x0) - 2 }}px; height: {{ row.row_h - 2 }}px;">
-                    {% for t in tlist[:3] %}
-                    <div class="task-item {% if t.is_completed %}task-done{% elif t.task_type == 'TEST' %}task-test{% elif t.task_type == 'VIDEO' %}task-video{% else %}task-custom{% endif %}">
-                        {% if t.is_completed %}✓ {% endif %}{{ t.title }}
-                        {% if t.description %}<span class="task-desc">{{ t.description }}</span>{% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-
-                <!-- Small bottom-left cell duration circle -->
-                <div class="cell-time-val" style="left: {{ col_meta.cx - 12 }}px; top: {{ row.y1 - 30 }}px;">
-                    {{ cell_data.cell_hours_short }}
-                </div>
-                {% endfor %}
-                {% endfor %}
-
-                <!-- Bottom 3 S+ Summary Lines -->
-                <div class="note-line" style="top: 1450px;">
-                    <span>
-                        {{ 'بازه برنامه:' if sheet.is_rtl else 'Range:' }}
-                        <span class="note-accent">{{ sheet.plan.start_label }} — {{ sheet.plan.end_label }}</span>
-                        | {{ 'مجموع کل:' if sheet.is_rtl else 'Total:' }}
-                        <span class="note-accent">{{ sheet.plan.total_label }}</span>
-                        | {{ 'تکمیل‌شده:' if sheet.is_rtl else 'Completed:' }}
-                        <span class="note-accent">{{ sheet.plan.completed_count | fa_digits if sheet.is_rtl else sheet.plan.completed_count }} / {{ sheet.plan.total_assignments_count | fa_digits if sheet.is_rtl else sheet.plan.total_assignments_count }}</span>
-                    </span>
-                </div>
-                <div class="note-line" style="top: 1496px;">
-                    <span>
-                        {{ 'سهم دروس:' if sheet.is_rtl else 'Subjects:' }}
-                        {% for c in sheet.subject_columns if c.total_minutes > 0 and c.hours_short %}
-                            {{ c.name }}: <span class="note-accent">{{ c.hours_short }}h</span>{% if not loop.last %} • {% endif %}
-                        {% else %}
-                            {{ 'هنوز ساعتی ثبت نشده است' if sheet.is_rtl else 'No hours recorded yet' }}
-                        {% endfor %}
-                    </span>
-                </div>
-                <div class="note-line" style="top: 1544px; color: var(--text-secondary);">
-                    <span>{{ sheet.student.full_name }} &bull; {{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}</span>
-                </div>
+        <div class="sheet-action-inner">
+            <div class="sheet-views" role="group" aria-label="{{ 'نمایش' if sheet.is_rtl else 'View' }}">
+                <button type="button" id="vt-view-grid" class="sheet-view-btn" aria-pressed="true">
+                    {{ 'جدول کامل' if sheet.is_rtl else 'Plan Table' }}
+                </button>
+                <button type="button" id="vt-view-daily" class="sheet-view-btn" aria-pressed="false">
+                    {{ 'نمای روزانه' if sheet.is_rtl else 'Daily View' }}
+                </button>
+            </div>
+            <div class="sheet-action-group">
+                <button type="button" id="vt-notes-btn" class="sheet-btn">
+                    ✎ {{ 'یادداشت' if sheet.is_rtl else 'Notes' }}
+                </button>
+                <a href="?format=png&mode={{ sheet.palette.mode }}" class="sheet-btn">
+                    ↓ {{ _('export_plan_png_btn') }}
+                </a>
+                <button type="button" id="vt-sheet-download-pdf" class="sheet-btn sheet-btn--primary">
+                    🖨 {{ _('export_plan_pdf_btn') }}
+                </button>
+                <span id="vt-sheet-status" class="sheet-status"></span>
             </div>
         </div>
     </div>
 
-    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" data-html-to-image-src="{{ static_url('/static/vendor/html-to-image/html-to-image.js') }}" defer></script>
+    <div class="stage-viewport">
+        <!-- Full Editorial A4 Table Sheet -->
+        <div id="planner-canvas">
+            <svg class="frame-corner frame-corner--tl" viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M2 38V18Q18 18 18 2h20" fill="none" stroke="{{ sheet.palette.pine }}" stroke-width="1.8"/>
+                <path d="M2 2c5 4 9 4 9 9-5 0-5-4-9-9z" fill="{{ sheet.palette.gold }}"/>
+            </svg>
+            <svg class="frame-corner frame-corner--tr" viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M2 38V18Q18 18 18 2h20" fill="none" stroke="{{ sheet.palette.pine }}" stroke-width="1.8"/>
+                <path d="M2 2c5 4 9 4 9 9-5 0-5-4-9-9z" fill="{{ sheet.palette.gold }}"/>
+            </svg>
+            <svg class="frame-corner frame-corner--bl" viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M2 38V18Q18 18 18 2h20" fill="none" stroke="{{ sheet.palette.pine }}" stroke-width="1.8"/>
+                <path d="M2 2c5 4 9 4 9 9-5 0-5-4-9-9z" fill="{{ sheet.palette.gold }}"/>
+            </svg>
+            <svg class="frame-corner frame-corner--br" viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M2 38V18Q18 18 18 2h20" fill="none" stroke="{{ sheet.palette.pine }}" stroke-width="1.8"/>
+                <path d="M2 2c5 4 9 4 9 9-5 0-5-4-9-9z" fill="{{ sheet.palette.gold }}"/>
+            </svg>
+
+            <div class="sheet-inner-frame">
+                <!-- Header -->
+                <div class="ed-header">
+                    <div class="ed-crest" aria-hidden="true">
+                        <span class="ed-crest-splus">S<sup>+</sup></span>
+                    </div>
+                    <div class="ed-title-block">
+                        <div class="ed-eyebrow">
+                            <span class="ed-orn-diamond"></span>
+                            <span class="ed-orn-line"></span>
+                            <span>STUDY PLANNER</span>
+                            <span class="ed-orn-line"></span>
+                            <span class="ed-orn-diamond"></span>
+                        </div>
+                        <h1 class="ed-main-title">{{ sheet.plan.title }}</h1>
+                        <div class="ed-meta-line">
+                            <strong>{{ sheet.student.full_name }}</strong>
+                            {% if sheet.student.grade %}
+                            <span class="ed-orn-diamond"></span>
+                            <span>{{ _('grade_n', grade=(sheet.student.grade | fa_digits)) }}</span>
+                            {% endif %}
+                            {% if sheet.student.track_name %}
+                            <span class="ed-orn-diamond"></span>
+                            <span>{{ sheet.student.track_name }}</span>
+                            {% endif %}
+                            <span class="ed-orn-diamond"></span>
+                            <span>{{ (sheet.plan.subject_count | fa_digits if sheet.is_rtl else sheet.plan.subject_count) }} {{ 'درس' if sheet.is_rtl else 'subjects' }}</span>
+                        </div>
+                    </div>
+                    <div class="ed-crest" aria-hidden="true">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="{{ sheet.palette.pine }}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Cream KPI Strip -->
+                <div class="kpi-strip">
+                    <div class="kpi-cell">
+                        <div class="kpi-label-row">
+                            <span>{{ 'بازه مطالعه' if sheet.is_rtl else 'Study Range' }}</span>
+                            <span dir="ltr">{{ sheet.plan.gregorian_range }}</span>
+                        </div>
+                        <div class="kpi-value">{{ sheet.plan.start_label }} {{ 'تا' if sheet.is_rtl else '—' }} {{ sheet.plan.end_label }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label-row">
+                            <span>{{ 'مجموع زمان مطالعه' if sheet.is_rtl else 'Total Study Time' }}</span>
+                        </div>
+                        <div class="kpi-value">{{ sheet.plan.total_label }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-comp-top">
+                            <div>
+                                <div class="kpi-label-row"><span>{{ 'تکالیف تکمیل‌شده' if sheet.is_rtl else 'Completed Tasks' }}</span></div>
+                                <div class="kpi-value">
+                                    {{ sheet.plan.completed_count | fa_digits if sheet.is_rtl else sheet.plan.completed_count }}
+                                    {{ 'از' if sheet.is_rtl else 'of' }}
+                                    {{ sheet.plan.total_assignments_count | fa_digits if sheet.is_rtl else sheet.plan.total_assignments_count }}
+                                </div>
+                            </div>
+                            <div class="kpi-pct">{{ sheet.plan.completion_pct_label }}</div>
+                        </div>
+                        <div class="kpi-track">
+                            <div class="kpi-fill" style="width: {{ sheet.plan.completion_pct }}%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Legend Bar -->
+                <div class="section-bar">
+                    <span class="section-title">📖 {{ 'برنامه روزانه' if sheet.is_rtl else 'Daily Schedule' }}</span>
+                    <div class="legend-group">
+                        <span class="legend-item">
+                            <span class="chk chk--done"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m5 12 4.6 4.6L19 7.3"/></svg></span>
+                            <span>{{ 'تکمیل شد' if sheet.is_rtl else 'Completed' }}</span>
+                        </span>
+                        <span class="legend-item">
+                            <span class="chk chk--open"></span>
+                            <span>{{ 'در انتظار' if sheet.is_rtl else 'Pending' }}</span>
+                        </span>
+                        <span class="legend-item">🕒 {{ 'زمان برنامه‌ریزی‌شده (ساعت:دقیقه)' if sheet.is_rtl else 'Planned time (HH:MM)' }}</span>
+                    </div>
+                </div>
+
+                <!-- Matrix Table -->
+                <div class="plan-table-wrap">
+                    <table class="plan-grid">
+                        <thead>
+                            <tr>
+                                <th class="col-day">
+                                    <span class="th-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><br>
+                                    {{ 'روز و تاریخ' if sheet.is_rtl else 'Day & Date' }}
+                                </th>
+                                {% for col in sheet.subject_columns %}
+                                <th>
+                                    <span class="th-icon" aria-hidden="true">
+                                        {% if col.icon_key == 'math' %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17c3 0 3-10 6-10s3 10 6 10 3.6-10 6-10M4 3v18m-2-9h20"/></svg>
+                                        {% elif col.icon_key == 'flask' %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3v7l-5 8q-1.4 3 2 3h12q3.4 0 2-3l-5-8V3M7 3h10"/></svg>
+                                        {% elif col.icon_key == 'atom' %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(38 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-38 12 12)"/><circle cx="12" cy="12" r="1"/></svg>
+                                        {% elif col.icon_key == 'geo' %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18ZM7 13v4h4Z"/></svg>
+                                        {% elif col.icon_key == 'stats' %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 20h18M6 16v-5M12 16V4M18 16V8"/></svg>
+                                        {% else %}
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg>
+                                        {% endif %}
+                                    </span><br>
+                                    {{ col.name }}
+                                    <span class="th-sub">{{ col.total_label }}</span>
+                                </th>
+                                {% endfor %}
+                                <th class="col-total">
+                                    <span class="th-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 6.6V12l3.8 2.2"/></svg></span><br>
+                                    {{ 'جمع روز' if sheet.is_rtl else 'Total' }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in sheet.day_rows %}
+                            <tr class="{% if row.is_rest_day %}row-rest{% elif loop.index is even %}row-alt{% endif %}">
+                                <td class="cell-day">
+                                    <div class="day-wrap">
+                                        <span class="day-ribbon {% if row.is_rest_day %}day-ribbon--rest{% endif %}">{{ row.index | fa_digits if sheet.is_rtl else row.index }}</span>
+                                        <div class="day-info">
+                                            <div class="day-week">{{ row.weekday }}</div>
+                                            <div class="day-date">{{ row.date_label }}</div>
+                                            {% for ex in row.external_exams %}
+                                            <div class="day-exam">📝 {{ ex }}</div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </td>
+
+                                {% if row.is_rest_day %}
+                                <td colspan="{{ sheet.subject_columns | length }}" class="cell-rest">
+                                    <span class="rest-banner">
+                                        <span class="ed-orn-line"></span>
+                                        <span>{{ 'روز استراحت' if sheet.is_rtl else 'Rest Day' }}</span>
+                                        <span class="ed-orn-line"></span>
+                                    </span>
+                                </td>
+                                {% else %}
+                                {% for col_meta in sheet.subject_columns %}
+                                {% set cell_data = row.cells[loop.index0] %}
+                                {% set tlist = cell_data.tasks %}
+                                <td class="{% if not tlist %}cell-subj-empty{% endif %}" style="{% if tlist %}background: {{ col_meta.tone_tint }};{% endif %}">
+                                    {% if tlist %}
+                                    <div class="task-stack">
+                                        {% for t in tlist %}
+                                        <div class="task-card" style="--t-fg: {{ col_meta.tone_fg }}; --t-accent: {{ col_meta.tone_accent }};">
+                                            <div>
+                                                <div class="task-title">{{ t.title }}</div>
+                                                {% if t.description %}
+                                                <div class="task-desc">{{ t.description }}</div>
+                                                {% endif %}
+                                                {% if t.actual_duration_label %}
+                                                <div class="task-desc">{{ t.actual_duration_label }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <div class="task-meta">
+                                                <span class="task-meta-main">
+                                                    <span dir="ltr">{{ t.clock_label }}</span>
+                                                    {% if t.tests_label %}
+                                                    <span class="task-sep">|</span>
+                                                    <span>{{ t.tests_label }}</span>
+                                                    {% endif %}
+                                                </span>
+                                                {% if t.is_completed %}
+                                                <span class="chk chk--done" title="{{ 'تکمیل شد' if sheet.is_rtl else 'Completed' }}">
+                                                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6"><path d="m5 12 4.6 4.6L19 7.3"/></svg>
+                                                </span>
+                                                {% else %}
+                                                <span class="chk chk--open" title="{{ 'در انتظار' if sheet.is_rtl else 'Pending' }}"></span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                </td>
+                                {% endfor %}
+                                {% endif %}
+
+                                <td class="cell-total">{{ row.clock_label }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Subject Share Footer -->
+                <div class="share-section">
+                    <div class="share-heading">
+                        <span class="share-heading-line"></span>
+                        <span class="ed-orn-diamond"></span>
+                        <span>{{ 'سهم هر درس از زمان مطالعه' if sheet.is_rtl else 'Study Time Share by Subject' }}</span>
+                        <span class="ed-orn-diamond"></span>
+                        <span class="share-heading-line"></span>
+                    </div>
+                    <div class="share-grid">
+                        {% for col in sheet.subject_columns %}
+                        <div class="share-item">
+                            <div class="share-name">{{ col.name }}</div>
+                            <div class="share-vals">
+                                <span style="color: {{ col.tone_fg }};" dir="ltr">{{ col.clock_label }}</span>
+                                <span style="color: var(--text-muted);">{{ col.share_pct_label }}</span>
+                            </div>
+                            <div class="share-bar">
+                                <div class="share-bar-fill" style="width: {{ col.share_pct }}%; background: {{ col.tone_accent }};"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Lined Notes -->
+                <div class="notes-area">
+                    <div class="notes-label">
+                        <span>✎</span>
+                        <span>{{ 'یادداشت' if sheet.is_rtl else 'Notes' }}</span>
+                    </div>
+                    <div class="notes-lines">
+                        <div class="note-slot" data-note-slot="0"></div>
+                        <div class="note-slot" data-note-slot="1"></div>
+                        <div class="note-slot" data-note-slot="2"></div>
+                        <div class="note-slot" data-note-slot="3"></div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="ed-footer">
+                    <span class="ed-footer-brand">VALHALLA S+  /  {{ sheet.plan.gregorian_footer }}</span>
+                    <span>{{ sheet.student.full_name }} &bull; {{ sheet.palette.label_fa if sheet.is_rtl else sheet.palette.label_en }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile-Friendly Daily Card View -->
+        <div id="vt-daily-view">
+            {% for row in sheet.day_rows %}
+            <div class="daily-card">
+                <div class="daily-card-head">
+                    <div>{{ row.weekday }} <span>{{ row.date_label }}</span></div>
+                    <b dir="ltr">{{ row.clock_label }}</b>
+                </div>
+                {% if row.is_rest_day %}
+                <div style="padding: 18px; text-align: center; background: var(--rest-bg); color: var(--pine); font-weight: 800;">
+                    {{ 'روز استراحت' if sheet.is_rtl else 'Rest Day' }}
+                </div>
+                {% else %}
+                <div class="daily-card-body">
+                    {% for col_meta in sheet.subject_columns %}
+                    {% set cell_data = row.cells[loop.index0] %}
+                    {% for t in cell_data.tasks %}
+                    <div class="daily-task-box" style="background: {{ col_meta.tone_tint }}; --t-accent: {{ col_meta.tone_accent }};">
+                        <div style="font-size: 11px; font-weight: 800; color: {{ col_meta.tone_fg }};">{{ col_meta.name }}</div>
+                        <div style="font-size: 13px; font-weight: 800; margin: 3px 0;">{{ t.title }}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; gap: 6px;">
+                            <span>{{ t.duration_label }}{% if t.tests_label %} · {{ t.tests_label }}{% endif %}</span>
+                            <span>{% if t.is_completed %}✓ {{ 'تکمیل شد' if sheet.is_rtl else 'Completed' }}{% else %}{{ 'در انتظار' if sheet.is_rtl else 'Pending' }}{% endif %}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <dialog id="vt-notes-dialog" aria-labelledby="vt-notes-title">
+        <h3 id="vt-notes-title" style="margin: 0; font-size: 16px; color: var(--pine);">
+            ✎ {{ 'یادداشت‌های روی برگه برنامه' if sheet.is_rtl else 'Notes on Printed Sheet' }}
+        </h3>
+        <p style="margin: 6px 0 0; font-size: 12px; color: var(--text-muted);">
+            {{ 'تا ۴ خط کوتاه بنویسید؛ قبل از چاپ روی خطوط یادداشت برگه نمایش داده می‌شود.' if sheet.is_rtl else 'Enter up to 4 short lines to appear on the sheet before printing.' }}
+        </p>
+        <textarea id="vt-notes-input" maxlength="360" placeholder="{{ 'هر خط در یک جایگاه یادداشت نمایش داده می‌شود...' if sheet.is_rtl else 'One line per dotted note slot...' }}"></textarea>
+        <div class="dialog-actions">
+            <button type="button" id="vt-notes-cancel" class="sheet-btn" style="color: var(--text-primary); border-color: var(--grid-line);">
+                {{ 'انصراف' if sheet.is_rtl else 'Cancel' }}
+            </button>
+            <button type="button" id="vt-notes-save" class="sheet-btn sheet-btn--primary">
+                {{ 'ذخیره یادداشت' if sheet.is_rtl else 'Save Notes' }}
+            </button>
+        </div>
+    </dialog>
+
+    <script src="{{ static_url('/static/js/plan-sheet-export.js') }}" defer></script>
 </body>
 </html>

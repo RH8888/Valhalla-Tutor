@@ -66,12 +66,14 @@ def test_splus_assets_fonts_prototype_removed_and_pdf_template():
 
     sheet_tpl = Path("app/templates/export/study_plan_sheet.html").read_text(encoding="utf-8")
     assert "Vazirmatn" in sheet_tpl
-    assert "941px 1672px" in sheet_tpl
-    assert "splus-plan-template.jpg" in sheet_tpl
-    assert "total-circle-val" in sheet_tpl
-    assert "cell-time-val" in sheet_tpl
-    assert "subj-pastel-pill" in sheet_tpl
-    assert "top-banner" in sheet_tpl
+    assert "STUDY PLANNER" in sheet_tpl
+    assert "روز استراحت" in sheet_tpl
+    assert "سهم هر درس از زمان مطالعه" in sheet_tpl
+    assert "یادداشت" in sheet_tpl
+    assert "vt-view-grid" in sheet_tpl
+    assert "vt-notes-dialog" in sheet_tpl
+    assert "<script>" not in sheet_tpl.lower()
+    assert "onclick=" not in sheet_tpl.lower()
 
 
 def test_splus_pillow_png_and_pdf_export_routes(
@@ -138,6 +140,9 @@ def test_splus_pillow_png_and_pdf_export_routes(
     assert sheet["layout"]["sheet_width_px"] == 941
     assert sheet["layout"]["sheet_height_px"] == 1672
     assert sheet["layout"]["device_scale_factor"] == 2
+    assert sheet["plan"]["completion_pct"] == 50.0
+    assert any(r["is_rest_day"] for r in sheet["day_rows"])
+    assert all("clock_label" in c and "share_pct" in c for c in sheet["subject_columns"])
 
     png_bytes = render_study_plan_png_bytes(sheet)
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
