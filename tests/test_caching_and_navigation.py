@@ -11,6 +11,26 @@ from app.core.templates import clear_static_url_cache, static_url
 from app.services.ai_support_service import update_ai_support_settings
 
 
+def test_mobile_navigation_keeps_report_button_in_footer(client: TestClient, student_session):
+    token, _ = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, token)
+    client.cookies.set(LOCALE_COOKIE_NAME, "fa")
+    response = client.get("/student/dashboard")
+    assert response.status_code == 200
+    html = response.text
+    mobile_controls = html.split("vt-mobile-controls", 1)[1].split("</nav>", 1)[0]
+    drawer = html.split('id="mobile-menu"', 1)[1].split("<main", 1)[0]
+    footer = html.split("<footer", 1)[1].split("</footer>", 1)[0]
+
+    assert 'id="mobile-menu-btn"' in mobile_controls
+    assert "data-bug-report-open" not in mobile_controls
+    assert "data-bug-report-open" not in drawer
+    assert "data-bug-report-open" in footer
+    assert "data-cp-open" in drawer
+    for control in ("cp-close", "cp-back", "cp-clear", "cp-commands"):
+        assert f'id="{control}"' in html
+
+
 def test_static_url_deterministic_content_hash(client: TestClient, db_session: Session, student_session):
     clear_static_url_cache()
     css_path = Path("app/static/css/persian-ui.css")

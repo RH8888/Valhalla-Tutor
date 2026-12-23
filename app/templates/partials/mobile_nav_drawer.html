@@ -55,23 +55,18 @@
         </div>
     </div>
 
-    <!-- Quick Command Palette & Bug Report Actions (accessible to all authenticated users) -->
+    <!-- Quick access -->
     <button type="button" data-cp-open onclick="toggleMobileMenu(true)"
         class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
         <span aria-hidden="true">🔍</span>
         <span>{{ _('cp_title') }}</span>
     </button>
-    <div class="grid grid-cols-2 gap-2">
-        <button type="button" data-bug-report-open
-            class="min-h-[44px] px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-            <span aria-hidden="true">🐞</span>
-            <span>{{ _('bc_report_issue') }}</span>
-        </button>
-        <a href="/bugs/my-reports"
-            class="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5">
-            <span>{{ _('bc_my_reports') }}</span>
-        </a>
-    </div>
+    {% if not is_student_preview() %}
+    <a href="/bugs/my-reports"
+        class="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center">
+        {{ _('bc_my_reports') }}
+    </a>
+    {% endif %}
     {% if not is_owner_user() and has_permission('bugs.view') %}
     <a href="/developer"
         class="min-h-[44px] px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-between">

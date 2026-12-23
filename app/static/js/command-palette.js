@@ -10,11 +10,14 @@
     var inputEl = null;
     var resultsEl = null;
     var chipEl = null;
+    var commandsBtn, backBtn, opener;
+    var touchLayout = window.matchMedia("(max-width: 1023px), (pointer: coarse)");
+    var requestId = 0;
     var csrfToken = "";
     var previewToken = "";
     var activeIndex = -1;
     var flatItems = [];
-    var stepMode = null; // null or { action, title }
+    var stepMode = null; // null or { action, title, query }
     var debounceTimer = null;
 
     function getMeta() {
@@ -26,24 +29,51 @@
         previewToken = document.body ? (document.body.getAttribute("data-preview-token") || "") : "";
     }
 
-    function openPalette(prefill) {
+    function fitViewport() {
+        var viewport = window.visualViewport;
+        if (!viewport) return;
+        modalBackdrop.style.setProperty("--cp-height", viewport.height + "px");
+        modalBackdrop.style.setProperty("--cp-top", viewport.offsetTop + "px");
+    }
+
+    function showStep(step, query, focusInput) {
+        stepMode = step;
+        chipEl.textContent = step ? step.title : "";
+        chipEl.classList.toggle("hidden", !step);
+        backBtn.classList.toggle("hidden", !step);
+        commandsBtn.classList.toggle("hidden", !!step);
+        inputEl.placeholder = step ? inputEl.dataset.studentPlaceholder : inputEl.getAttribute("aria-label");
+        inputEl.value = query;
+        // Leave the on-screen keyboard closed until the user taps search.
+        (focusInput || !touchLayout.matches ? inputEl : modalBackdrop).focus({ preventScroll: true });
+        loadResults();
+    }
+
+    function openPalette(focusInput) {
         if (!modalBackdrop) return;
         getMeta();
-        stepMode = null;
-        if (chipEl) chipEl.classList.add("hidden");
+        opener = document.activeElement;
+        commandsBtn.setAttribute("aria-pressed", "false");
         modalBackdrop.classList.remove("hidden");
-        if (inputEl) {
-            inputEl.value = typeof prefill === "string" ? prefill : "";
-            inputEl.focus();
+        if (window.visualViewport) {
+            fitViewport();
+            window.visualViewport.addEventListener("resize", fitViewport);
+            window.visualViewport.addEventListener("scroll", fitViewport);
         }
-        loadResults();
+        showStep(null, "", focusInput);
     }
 
     function closePalette() {
         if (!modalBackdrop) return;
+        clearTimeout(debounceTimer);
+        requestId++;
+        if (window.visualViewport) {
+            window.visualViewport.removeEventListener("resize", fitViewport);
+            window.visualViewport.removeEventListener("scroll", fitViewport);
+        }
+        if (modalBackdrop.contains(document.activeElement)) document.activeElement.blur();
         modalBackdrop.classList.add("hidden");
-        stepMode = null;
-        if (chipEl) chipEl.classList.add("hidden");
+        if (opener) opener.focus({ preventScroll: true });
     }
 
     function buildHeaders(jsonBody) {
@@ -54,9 +84,24 @@
         return h;
     }
 
+    function showMessage(label) {
+        var message = document.createElement("div");
+        message.className = "cp-empty";
+        message.textContent = label;
+        resultsEl.replaceChildren(message);
+    }
+
     function loadResults() {
         if (!resultsEl) return;
-        var q = inputEl ? inputEl.value : "";
+        clearTimeout(debounceTimer);
+        var id = ++requestId;
+        var q = inputEl.value;
+        showMessage(resultsEl.dataset.loadingLabel);
+        flatItems = [];
+        activeIndex = -1;
+        function showError() {
+            if (id === requestId) showMessage(resultsEl.dataset.errorLabel);
+        }
         if (stepMode) {
             fetch(
                 "/api/command-palette/step-students?action=" + encodeURIComponent(stepMode.action) + "&q=" + encodeURIComponent(q),
@@ -64,7 +109,9 @@
             )
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (data) {
-                    var stu = (data && data.students) || [];
+                    if (id !== requestId) return;
+                    if (!data) return showError();
+                    var stu = data.students || [];
                     renderGroups([{
                         id: "step_students",
                         label: stepMode.title,
@@ -81,33 +128,31 @@
                         })
                     }]);
                 })
-                .catch(function () {});
+                .catch(showError);
             return;
         }
 
+        if (commandsBtn.getAttribute("aria-pressed") === "true" && !q.trim().startsWith(">")) q = ">" + q;
         fetch(
             "/api/command-palette/search?q=" + encodeURIComponent(q) + "&context_path=" + encodeURIComponent(window.location.pathname),
             { headers: buildHeaders(false) }
         )
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
-                renderGroups((data && data.groups) || []);
+                if (!data) return showError();
+                if (id === requestId) renderGroups(data.groups || []);
             })
-            .catch(function () {});
+            .catch(showError);
     }
 
     function renderGroups(groups) {
         if (!resultsEl) return;
-        resultsEl.innerHTML = "";
-        flatItems = [];
-        activeIndex = -1;
+        resultsEl.replaceChildren();
+        resultsEl.scrollTop = 0;
 
         var nonEmpty = groups.filter(function (g) { return g.items && g.items.length; });
         if (!nonEmpty.length) {
-            var empty = document.createElement("div");
-            empty.className = "cp-empty";
-            empty.textContent = resultsEl.getAttribute("data-empty-label") || "No matching results found.";
-            resultsEl.appendChild(empty);
+            showMessage(resultsEl.dataset.emptyLabel);
             return;
         }
 
@@ -155,7 +200,9 @@
                     var star = document.createElement("button");
                     star.type = "button";
                     star.className = "cp-fav-btn" + (it.is_favorite ? " is-fav" : "");
-                    star.title = "Favorite";
+                    star.title = resultsEl.dataset.favoriteLabel;
+                    star.setAttribute("aria-label", star.title + " " + it.title);
+                    star.setAttribute("aria-pressed", String(!!it.is_favorite));
                     star.textContent = it.is_favorite ? "★" : "☆";
                     star.addEventListener("click", function (ev) {
                         ev.stopPropagation();
@@ -164,13 +211,15 @@
                     row.appendChild(star);
                 }
 
-                row.addEventListener("mouseenter", function () { setActive(idx); });
+                row.addEventListener("pointerenter", function (ev) {
+                    if (ev.pointerType === "mouse") setActive(idx);
+                });
                 row.addEventListener("click", function () { executeItem(it); });
                 resultsEl.appendChild(row);
             });
         });
 
-        if (flatItems.length > 0) setActive(0);
+        if (flatItems.length && (!touchLayout.matches || document.activeElement === inputEl)) setActive(0);
     }
 
     function setActive(idx) {
@@ -216,6 +265,7 @@
             .then(function (data) {
                 if (!data) return;
                 it.is_favorite = Boolean(data.is_favorite);
+                btn.setAttribute("aria-pressed", String(it.is_favorite));
                 btn.classList.toggle("is-fav", it.is_favorite);
                 btn.textContent = it.is_favorite ? "★" : "☆";
             })
@@ -244,16 +294,7 @@
     function executeItem(it) {
         if (!it) return;
         if (it.type === "multi_step" && it.multi_step === "student_picker") {
-            stepMode = { action: it.step_action, title: it.title };
-            if (chipEl) {
-                chipEl.textContent = it.title;
-                chipEl.classList.remove("hidden");
-            }
-            if (inputEl) {
-                inputEl.value = "";
-                inputEl.focus();
-            }
-            loadResults();
+            showStep({ action: it.step_action, title: it.title, query: inputEl.value }, "");
             return;
         }
         if (it.type === "post_preview" && it.student_id) {
@@ -299,6 +340,20 @@
         inputEl = document.getElementById("cp-input");
         resultsEl = document.getElementById("cp-results");
         chipEl = document.getElementById("cp-step-chip");
+        commandsBtn = document.getElementById("cp-commands");
+        backBtn = document.getElementById("cp-back");
+        document.getElementById("cp-close").addEventListener("click", closePalette);
+        document.getElementById("cp-clear").addEventListener("click", function () {
+            showStep(stepMode, "", true);
+        });
+        backBtn.addEventListener("click", function () {
+            showStep(null, stepMode.query);
+        });
+        commandsBtn.addEventListener("click", function () {
+            var pressed = commandsBtn.getAttribute("aria-pressed") === "true";
+            commandsBtn.setAttribute("aria-pressed", String(!pressed));
+            loadResults();
+        });
 
         document.querySelectorAll("[data-cp-open]").forEach(function (btn) {
             btn.addEventListener("click", function () { openPalette(); });
@@ -310,6 +365,8 @@
 
         if (inputEl) {
             inputEl.addEventListener("input", function () {
+                requestId++;
+                activeIndex = -1;
                 if (debounceTimer) clearTimeout(debounceTimer);
                 debounceTimer = setTimeout(loadResults, 120);
             });
@@ -319,14 +376,13 @@
                     if (flatItems.length) setActive((activeIndex + 1) % flatItems.length);
                 } else if (ev.key === "ArrowUp") {
                     ev.preventDefault();
-                    if (flatItems.length) setActive((activeIndex - 1 + flatItems.length) % flatItems.length);
+                    if (flatItems.length) setActive(activeIndex <= 0 ? flatItems.length - 1 : activeIndex - 1);
                 } else if (ev.key === "Enter") {
                     ev.preventDefault();
                     if (activeIndex >= 0 && flatItems[activeIndex]) executeItem(flatItems[activeIndex]);
                 } else if (ev.key === "Backspace" && !inputEl.value && stepMode) {
-                    stepMode = null;
-                    if (chipEl) chipEl.classList.add("hidden");
-                    loadResults();
+                    ev.preventDefault();
+                    showStep(null, stepMode.query, true);
                 } else if (ev.key === "Escape") {
                     closePalette();
                 }
@@ -351,11 +407,11 @@
             var isSlash = !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "/" && !isEditableTarget(ev.target);
             if (isAltK) {
                 ev.preventDefault();
-                if (modalBackdrop.classList.contains("hidden")) openPalette();
+                if (modalBackdrop.classList.contains("hidden")) openPalette(true);
                 else closePalette();
             } else if (isSlash && modalBackdrop.classList.contains("hidden")) {
                 ev.preventDefault();
-                openPalette();
+                openPalette(true);
             } else if (ev.key === "Escape" && !modalBackdrop.classList.contains("hidden")) {
                 closePalette();
             }

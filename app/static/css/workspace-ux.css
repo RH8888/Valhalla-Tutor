@@ -145,7 +145,7 @@
 /* ---------- Floating Command Palette Trigger Button ---------- */
 .cp-fab-btn {
     position: fixed;
-    bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--cp-base-bottom) + var(--cp-support-height));
     z-index: 44;
     display: inline-flex;
     align-items: center;
@@ -176,15 +176,36 @@ html[dir="ltr"] .cp-fab-btn {
     left: auto;
 }
 
-/* Stack cleanly above the floating AI Support button when present */
-body:has(#vt-ai-support-root) .cp-fab-btn {
-    bottom: calc(max(1rem, env(safe-area-inset-bottom, 0px)) + 3.25rem);
+/* Keep the footer actions above the same floating controls as Quick Jump. */
+body {
+    --cp-base-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    --cp-support-height: 0px;
 }
-body:has(.vt-chat-card) .cp-fab-btn {
-    bottom: max(5.25rem, calc(4.75rem + env(safe-area-inset-bottom, 0px)));
+body:has(#vt-ai-support-root) {
+    --cp-support-height: 3.25rem;
 }
-body:has(.vt-chat-card):has(#vt-ai-support-root) .cp-fab-btn {
-    bottom: calc(max(5.25rem, calc(4.75rem + env(safe-area-inset-bottom, 0px))) + 3.25rem);
+body:has(.vt-chat-card) {
+    --cp-base-bottom: max(5.25rem, calc(4.75rem + env(safe-area-inset-bottom, 0px)));
+}
+@media (max-width: 1023px) {
+    body > footer.vt-footer {
+        padding-bottom: calc(var(--cp-base-bottom) + var(--cp-support-height) + 3.25rem);
+    }
+    .vt-footer > span:first-child { width: 100%; }
+    .vt-footer > span[aria-hidden] { display: none; }
+    body > footer [data-bug-report-open],
+    body > footer a { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (max-width: 399px) {
+    .vt-mobile-controls [data-lang-switch] {
+        width: 40px;
+        justify-content: center;
+        font-size: 0.875rem;
+    }
+    .vt-mobile-controls [data-lang-switch] span:last-child { display: none; }
+}
+@media (max-width: 359px) {
+    .vt-brand .truncate { display: none; }
 }
 body:has(.vt-ai-panel.is-open) .cp-fab-btn {
     opacity: 0;
@@ -214,9 +235,6 @@ body:has(.vt-ai-panel.is-open) .cp-fab-btn {
     font-size: 0.65rem;
     font-weight: 700;
     line-height: 1.2;
-}
-@media (max-width: 639px) {
-    .cp-fab-kbd { display: none; }
 }
 @media print {
     .cp-fab-btn { display: none !important; }
@@ -250,6 +268,8 @@ body:has(.vt-ai-panel.is-open) .cp-fab-btn {
     animation: cpFadeIn 0.14s ease-out;
 }
 .cp-backdrop.hidden { display: none; }
+.cp-touch-bar, #cp-clear { display: none; }
+html:has(.cp-backdrop:not(.hidden)) { overflow: hidden; }
 
 @keyframes cpFadeIn {
     from { opacity: 0; }
@@ -309,6 +329,7 @@ body:has(.vt-ai-panel.is-open) .cp-fab-btn {
 
 .cp-results {
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.5rem;
     flex: 1;
 }
@@ -402,6 +423,64 @@ body:has(.vt-ai-panel.is-open) .cp-fab-btn {
     background: #f8fafc;
     font-size: 0.7rem;
     color: #64748b;
+}
+
+@media (max-width: 1023px), (pointer: coarse) {
+    .cp-fab-btn { min-height: 44px; }
+    .cp-fab-kbd, .cp-kbd, .cp-footer, .cp-chip { display: none; }
+    .cp-backdrop {
+        top: var(--cp-top, 0px);
+        height: var(--cp-height, 100dvh);
+        padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+    }
+    .cp-modal { max-height: 100%; }
+    .cp-touch-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.35rem 0;
+        padding-inline-start: 1rem;
+        font-size: 0.9rem;
+        color: #334155;
+    }
+    .cp-touch-bar strong { margin-inline-end: auto; }
+    .cp-touch-bar button, #cp-clear {
+        min-width: 44px;
+        min-height: 44px;
+        border-radius: 0.75rem;
+    }
+    #cp-commands, #cp-back {
+        padding: 0 0.7rem;
+        background: #eef2ff;
+        color: #4338ca;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+    #cp-commands[aria-pressed="true"] { background: #4f46e5; color: white; }
+    #cp-close, .cp-input:not(:placeholder-shown) + #cp-clear {
+        display: grid;
+        place-items: center;
+        font-size: 1.35rem;
+    }
+    .cp-input-row {
+        flex-shrink: 0;
+        min-height: 52px;
+        padding-block: 0.25rem;
+        padding-inline-end: 0.35rem;
+        color: #64748b;
+    }
+    .cp-input { font-size: 1rem; min-height: 44px; }
+    .cp-input::placeholder { font-size: 0.85rem; }
+    .cp-input-row:focus-within { border-color: #818cf8; }
+    .cp-item { min-height: 56px; padding: 0.4rem 0.5rem; }
+    .cp-item-title { font-size: 0.9rem; white-space: normal; overflow-wrap: anywhere; }
+    .cp-item-sub, .cp-group-title { font-size: 0.76rem; }
+    .cp-fav-btn { min-width: 44px; min-height: 44px; font-size: 1.35rem; }
+    [data-theme="dark"] .cp-touch-bar, [data-theme="dark"] #cp-clear { color: #e2e8f0; }
+    [data-theme="dark"] #cp-commands[aria-pressed="false"], [data-theme="dark"] #cp-back {
+        background: #1e293b;
+        color: #c7d2fe;
+    }
 }
 
 /* Dark Theme */

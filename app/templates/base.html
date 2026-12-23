@@ -431,7 +431,8 @@
         <div class="flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-3 lg:gap-5 min-w-0">
                 <a href="/"
-                    class="text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    aria-label="{{ _('app_name') }}"
+                    class="vt-brand text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
                     <img src="/icons/favicon-96x96.png" alt=""
                         class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
                     <span class="truncate">{{ _('app_name') }}</span>
@@ -1017,7 +1018,7 @@
             </div>
 
             <!-- Mobile Controls -->
-            <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
+            <div class="vt-mobile-controls flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
                 <button type="button" data-action="theme"
                     aria-label="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
                     title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
@@ -1038,26 +1039,18 @@
                 {% if get_locale() == 'fa' %}
                 <a href="/set-language?lang=en&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="en"
                     class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[40px] px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
-                    title="{{ _('switch_to_english') }}">
+                    aria-label="{{ _('switch_to_english') }}" title="{{ _('switch_to_english') }}">
                     <span>🇺🇸</span><span>EN</span>
                 </a>
                 {% else %}
                 <a href="/set-language?lang=fa&redirect_url={{ current_req_url | urlencode }}" data-lang-switch="fa"
                     class="inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[40px] px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 rounded-lg border border-slate-200"
-                    title="{{ _('switch_to_persian') }}">
+                    aria-label="{{ _('switch_to_persian') }}" title="{{ _('switch_to_persian') }}">
                     <span>🇮🇷</span><span>FA</span>
                 </a>
                 {% endif %}
                 {% if current_user %}
                 {% if not is_student_preview() %}
-                <button type="button"
-                    data-bug-report-open
-                    aria-label="{{ _('bc_report_issue') }}"
-                    title="{{ _('bc_report_issue') }}"
-                    class="bc-nav-trigger">
-                    <span aria-hidden="true">🐞</span>
-                    <span>{{ _('bc_report_issue') }}</span>
-                </button>
                 <div class="relative inline-block text-start" data-nav-dropdown>
                     <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
@@ -1166,9 +1159,9 @@
         </div>
     </div>
 
-    <footer class="bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500 flex flex-wrap items-center justify-center gap-3">
+    <footer class="vt-footer bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500 flex flex-wrap items-center justify-center gap-3">
         <span>{{ _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _('footer_tagline') }}</span>
-        {% if current_user %}
+        {% if current_user and not is_student_preview() %}
         <span aria-hidden="true">&bull;</span>
         <button type="button" data-bug-report-open class="font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
             🐞 {{ _('bc_report_issue') }}
