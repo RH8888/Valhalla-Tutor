@@ -158,11 +158,8 @@ def _is_read_only_perm(key: str) -> bool:
 
 def _tables_ready(db: Session) -> bool:
     try:
-        bind = db.get_bind()
-        if bind is None:
-            return False
-        insp = inspect(bind)
-        return insp.has_table("org_relationships")
+        conn = db.connection()
+        return inspect(conn).has_table("org_relationships")
     except Exception:
         return False
 
@@ -1468,6 +1465,7 @@ def apply_approved_student_transfer(
         StaffStudentAssignment.staff_user_id == from_adv_id,
         StaffStudentAssignment.student_id.in_(sids),
     ).delete(synchronize_session=False)
+    db.flush()
 
     # Add to destination advisor team if not already assigned
     existing_dest = {

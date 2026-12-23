@@ -465,10 +465,10 @@ def get_effective_permissions(db: Session, user: Optional[User]) -> FrozenSet[st
     from app.services.org_relationship_service import get_active_relationship_grants
 
     for grant in get_active_relationship_grants(db, user):
-        base.update(grant.permissions)
+        base.update(grant.permissions - OWNER_ONLY_PERMISSIONS)
         if grant.historical_student_ids:
-            base.update(grant.historical_permissions)
-    return frozenset(base - OWNER_ONLY_PERMISSIONS)
+            base.update(grant.historical_permissions - OWNER_ONLY_PERMISSIONS)
+    return frozenset(base)
 
 
 def get_effective_permissions_for_student(
@@ -492,10 +492,10 @@ def get_effective_permissions_for_student(
 
     for grant in get_active_relationship_grants(db, user):
         if student_id in grant.student_ids:
-            out.update(grant.permissions)
+            out.update(grant.permissions - OWNER_ONLY_PERMISSIONS)
         elif student_id in grant.historical_student_ids:
-            out.update(grant.historical_permissions)
-    return frozenset(out - OWNER_ONLY_PERMISSIONS)
+            out.update(grant.historical_permissions - OWNER_ONLY_PERMISSIONS)
+    return frozenset(out)
 
 
 def _get_base_scope_student_ids(db: Session, user: User) -> Optional[Set[uuid.UUID]]:
@@ -1716,6 +1716,7 @@ def set_staff_student_assignments(
     db.query(StaffStudentAssignment).filter(
         StaffStudentAssignment.staff_user_id == target.id
     ).delete(synchronize_session=False)
+    db.flush()
 
     created: List[StaffStudentAssignment] = []
     for sid in unique_sids:
