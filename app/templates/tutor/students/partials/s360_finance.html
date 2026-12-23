@@ -1,0 +1,162 @@
+<div id="s360-finance-wrap" class="space-y-5">
+    {% if s360_msg %}
+    <div role="status" aria-live="polite" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+        ✅ {{ s360_msg }}
+    </div>
+    {% endif %}
+    {% if s360_err %}
+    <div role="alert" aria-live="polite" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+        ⚠️ {{ s360_err }}
+    </div>
+    {% endif %}
+
+    {% set fs = finance.summary %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="s360-kpi-card s360-kpi-emerald">
+            <span class="text-xs font-bold text-slate-500 block">{{ _('s360_total_paid') }}</span>
+            <div class="text-xl font-black text-emerald-700 mt-1.5 tnum">
+                {{ fs.total_paid_toman | fa_currency if is_rtl() else ('{:,}'.format(fs.total_paid_toman) ~ ' Toman') }}
+            </div>
+            <span class="text-[11px] text-slate-500 mt-1 block tnum">{{ fs.paid_count | fa_digits }} {{ _('s360_paid_invoices') }}</span>
+        </div>
+        <div class="s360-kpi-card {% if fs.outstanding_toman > 0 %}s360-kpi-amber{% else %}s360-kpi-emerald{% endif %}">
+            <span class="text-xs font-bold text-slate-500 block">{{ _('s360_kpi_balance') }}</span>
+            <div class="text-xl font-black text-slate-900 mt-1.5 tnum">
+                {{ fs.outstanding_toman | fa_currency if is_rtl() else ('{:,}'.format(fs.outstanding_toman) ~ ' Toman') }}
+            </div>
+            <span class="text-[11px] text-slate-500 mt-1 block tnum">{{ fs.open_count | fa_digits }} {{ _('s360_open_invoices') }}</span>
+        </div>
+        <div class="s360-kpi-card {% if fs.overdue_count > 0 %}s360-kpi-rose{% else %}s360-kpi-sky{% endif %}">
+            <span class="text-xs font-bold text-slate-500 block">{{ _('s360_overdue_amount') }}</span>
+            <div class="text-xl font-black {% if fs.overdue_count > 0 %}text-rose-700{% else %}text-slate-900{% endif %} mt-1.5 tnum">
+                {{ fs.overdue_toman | fa_currency if is_rtl() else ('{:,}'.format(fs.overdue_toman) ~ ' Toman') }}
+            </div>
+            <span class="text-[11px] text-slate-500 mt-1 block tnum">{{ fs.overdue_count | fa_digits }} {{ _('s360_overdue') }}</span>
+        </div>
+        <div class="s360-kpi-card s360-kpi-indigo">
+            <span class="text-xs font-bold text-slate-500 block">{{ _('s360_tuition_plan') }}</span>
+            <div class="text-lg font-black text-slate-900 mt-1.5 tnum">
+                {% if fs.is_billable %}
+                    {{ fs.effective_tuition_amount | fa_currency if is_rtl() else ('{:,}'.format(fs.effective_tuition_amount) ~ ' Toman') }}
+                {% else %}
+                    {{ _('s360_billing_exempt') }}
+                {% endif %}
+            </div>
+            <span class="text-[11px] text-slate-500 mt-1 block">{{ fs.billing_mode }} &bull; {{ fs.effective_due_days | fa_digits }} {{ _('days') }}</span>
+        </div>
+    </div>
+
+    {% if has_permission('billing.issue') and fs.is_billable %}
+    <div class="s360-card p-5">
+        <details class="group">
+            <summary class="cursor-pointer text-sm font-black text-indigo-700 hover:text-indigo-900 flex items-center justify-between select-none">
+                <span>+ {{ _('s360_issue_invoice') }}</span>
+                <span class="text-xs text-slate-400 group-open:rotate-180 transition">&darr;</span>
+            </summary>
+            <form hx-post="/tutor/students/{{ student.id }}/360/finance/issue"
+                  hx-target="#s360-finance-wrap"
+                  hx-swap="outerHTML"
+                  class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-4 mt-3 border-t border-slate-100 items-end">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <div class="sm:col-span-2">
+                    <label for="s360-inv-title" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('Title') }}</label>
+                    <input type="text" id="s360-inv-title" name="title" maxlength="150" placeholder="{{ _('s360_invoice_title_ph') }}"
+                           class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs">
+                </div>
+                <div>
+                    <label for="s360-inv-amount" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('s360_amount_toman') }}</label>
+                    <input type="text" id="s360-inv-amount" name="base_amount" inputmode="numeric" value="{{ fs.effective_tuition_amount }}"
+                           class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs tnum">
+                </div>
+                <div>
+                    <button type="submit" class="w-full s360-action-btn s360-action-primary">
+                        {{ _('s360_issue_now') }}
+                    </button>
+                </div>
+            </form>
+        </details>
+    </div>
+    {% endif %}
+
+    <!-- Open & Overdue Invoices -->
+    <section class="s360-card p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <h3 class="text-sm font-black text-slate-900">{{ _('s360_open_invoices') }}</h3>
+            <a href="/tutor/billing?tab=invoices" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">{{ _('s360_open_billing_hub') }}</a>
+        </div>
+        {% if finance.open_invoices %}
+        <div class="space-y-2.5 text-xs">
+            {% for item in finance.open_invoices %}
+            {% set inv = item.invoice %}
+            <div class="p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 {% if inv.status == 'overdue' %}border-rose-200 bg-rose-50/40{% else %}border-slate-200 bg-slate-50/50{% endif %}">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-bold text-slate-900">{{ inv.title }}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if inv.status == 'overdue' %}bg-rose-100 text-rose-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                            {{ inv.status | fa_status }}
+                        </span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-2 tnum">
+                        <span class="font-black text-slate-800">{{ inv.base_amount | fa_currency if is_rtl() else ('{:,}'.format(inv.base_amount) ~ ' Toman') }}</span>
+                        <span aria-hidden="true">&bull;</span>
+                        <span>{{ _('s360_due_date') }}: {{ item.due_date_jalali if is_rtl() else inv.due_date.isoformat() }}</span>
+                    </div>
+                </div>
+                {% if has_permission('billing.settle') %}
+                <form hx-post="/tutor/students/{{ student.id }}/360/finance/{{ inv.id }}/mark-paid"
+                      hx-target="#s360-finance-wrap"
+                      hx-swap="outerHTML"
+                      hx-confirm="{{ _('s360_mark_paid_confirm') }}"
+                      class="shrink-0">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer">
+                        ✓ {{ _('s360_mark_paid') }}
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_open_invoices') }}</p></div>
+        {% endif %}
+    </section>
+
+    <!-- Payment History -->
+    <section class="s360-card p-5 space-y-3">
+        <h3 class="text-sm font-black text-slate-900">{{ _('s360_payment_history') }}</h3>
+        {% if finance.history_invoices %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead>
+                    <tr class="text-slate-500 border-b border-slate-200">
+                        <th class="py-2 px-3 font-bold text-start">{{ _('Title') }}</th>
+                        <th class="py-2 px-3 font-bold text-start">{{ _('s360_amount_toman') }}</th>
+                        <th class="py-2 px-3 font-bold text-start">{{ _('Status') }}</th>
+                        <th class="py-2 px-3 font-bold text-start">{{ _('Date') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for item in finance.history_invoices %}
+                    {% set inv = item.invoice %}
+                    <tr>
+                        <td class="py-2.5 px-3 font-bold text-slate-900">{{ inv.title }}</td>
+                        <td class="py-2.5 px-3 font-mono font-bold text-slate-800 tnum">{{ inv.base_amount | fa_currency if is_rtl() else ('{:,}'.format(inv.base_amount) ~ ' Toman') }}</td>
+                        <td class="py-2.5 px-3">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if inv.status == 'paid' %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">
+                                {{ inv.status | fa_status }}
+                            </span>
+                        </td>
+                        <td class="py-2.5 px-3 text-slate-500 tnum">
+                            {{ (inv.paid_at | local_dt(current_user.timezone)) if inv.paid_at else (item.due_date_jalali if is_rtl() else inv.due_date.isoformat()) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_payment_history') }}</p></div>
+        {% endif %}
+    </section>
+</div>

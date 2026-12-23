@@ -1,0 +1,75 @@
+<div id="s360-timeline-container" class="s360-card p-5 space-y-5">
+    {% set _cat_labels = {
+        'all': _('s360_cat_all'),
+        'study': _('s360_cat_study'),
+        'exams': _('s360_cat_exams'),
+        'meetings': _('s360_cat_meetings'),
+        'communication': _('s360_cat_communication'),
+        'radar': _('s360_cat_radar'),
+        'finance': _('s360_cat_finance')
+    } %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+            <h3 class="text-base font-black text-slate-900">{{ _('s360_timeline_title') }}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">{{ _('s360_timeline_sub') }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button"
+                    hx-get="/tutor/students/{{ student.id }}/360/tab/timeline?category=all"
+                    hx-target="#s360-timeline-container"
+                    hx-swap="outerHTML"
+                    class="s360-pill {% if timeline.selected_category == 'all' %}is-active{% endif %}">
+                {{ _cat_labels['all'] }}
+            </button>
+            {% for cat in timeline.available_categories %}
+            <button type="button"
+                    hx-get="/tutor/students/{{ student.id }}/360/tab/timeline?category={{ cat }}"
+                    hx-target="#s360-timeline-container"
+                    hx-swap="outerHTML"
+                    class="s360-pill {% if timeline.selected_category == cat %}is-active{% endif %}">
+                {{ _cat_labels[cat] }}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if timeline.events %}
+    <div class="s360-timeline">
+        {% for ev in timeline.events %}
+        <article class="s360-timeline-item">
+            <span class="s360-timeline-dot s360-dot-{{ ev.category }}" aria-hidden="true"></span>
+            <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span aria-hidden="true">{{ ev.icon }}</span>
+                        {% if ev.url %}
+                        <a href="{{ ev.url }}" class="font-bold text-slate-900 hover:text-indigo-600 transition break-words">{{ ev.title }}</a>
+                        {% else %}
+                        <span class="font-bold text-slate-900 break-words">{{ ev.title }}</span>
+                        {% endif %}
+                        {% if ev.private %}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">🔒 {{ _('s360_private') }}</span>
+                        {% endif %}
+                    </div>
+                    {% if ev.subtitle %}
+                    <p class="text-[11px] text-slate-500 break-words">{{ ev.subtitle }}</p>
+                    {% endif %}
+                </div>
+                <div class="flex items-center gap-2 shrink-0 text-[11px]">
+                    {% if ev.badge %}
+                    <span class="px-2 py-0.5 rounded-full font-bold bg-white border border-slate-200 text-slate-700 tnum">{{ ev.badge }}</span>
+                    {% endif %}
+                    <span class="text-slate-400 tnum whitespace-nowrap">{{ ev.timestamp | local_dt(current_user.timezone) }}</span>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="s360-empty py-8">
+        <div class="text-xl mb-1" aria-hidden="true">🕒</div>
+        <p class="text-xs font-bold text-slate-700">{{ _('s360_timeline_empty') }}</p>
+    </div>
+    {% endif %}
+</div>

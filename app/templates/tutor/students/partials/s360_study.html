@@ -1,0 +1,85 @@
+<div class="space-y-5">
+    {% if study_data and study_data.missed_tasks %}
+    <section class="s360-card p-5 border-rose-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h3 class="text-sm font-black text-rose-800">⚠️ {{ _('s360_missed_tasks_title') }}</h3>
+                <p class="text-[11px] text-rose-700 mt-0.5">{{ _('s360_missed_tasks_sub') }}</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 tnum">
+                {{ study_data.missed_total | fa_digits }}
+            </span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+            {% for task in study_data.missed_tasks %}
+            <div class="p-3 rounded-xl border border-rose-200/80 bg-rose-50/40 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">{{ task.title }}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">
+                        {{ task.subject.name if task.subject else '' }} &bull; <span class="tnum">{{ task.scheduled_date | smart_date_short }}</span>
+                    </div>
+                </div>
+                <span class="text-[11px] font-bold text-rose-700 tnum shrink-0">{{ task.recommended_duration_minutes | fa_duration }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if has_permission('plans.view') and monitoring %}
+    {% include "tutor/students/partials/monitoring_section.html" %}
+    {% endif %}
+
+    {% if study_data and (study_data.upcoming_exams or study_data.upcoming_meetings or study_data.draft_plans) %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {% if has_permission('exams.view') %}
+        <section class="s360-card p-5 space-y-3">
+            <h3 class="text-sm font-black text-slate-900">📝 {{ _('s360_upcoming_exams_deadlines') }}</h3>
+            {% if study_data.upcoming_exams %}
+            <div class="divide-y divide-slate-100 text-xs">
+                {% for ex in study_data.upcoming_exams %}
+                <a href="{{ ex.url }}" class="py-2.5 flex items-center justify-between gap-2 hover:text-indigo-700 transition">
+                    <div class="min-w-0">
+                        <div class="font-bold text-slate-900 truncate">{{ ex.title }}</div>
+                        <div class="text-[11px] text-slate-500">
+                            {{ _('external_exams') if ex.kind == 'external' else _('practice_exams') }}
+                        </div>
+                    </div>
+                    <span class="text-[11px] font-bold text-indigo-700 tnum shrink-0">
+                        {{ ex.date | smart_date_short }}
+                    </span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_upcoming_exams') }}</p></div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if has_permission('meetings.view') %}
+        <section class="s360-card p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-black text-slate-900">🗓️ {{ _('Upcoming Meetings') }}</h3>
+                <a href="/tutor/calendar" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">{{ _('Calendar') }}</a>
+            </div>
+            {% if study_data.upcoming_meetings %}
+            <div class="space-y-2 text-xs">
+                {% for m in study_data.upcoming_meetings %}
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="font-bold text-slate-900 tnum">{{ m.start_time | local_dt(current_user.timezone) }}</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 tnum">{{ m.duration_minutes | fa_duration }} &bull; {{ m.meeting_type | fa_status }}</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">{{ m.status | fa_status }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('No upcoming meetings scheduled.') }}</p></div>
+            {% endif %}
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>

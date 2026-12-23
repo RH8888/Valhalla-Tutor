@@ -1,510 +1,276 @@
 {% extends "base.html" %}
 
-{% block title %}{{ student.full_name }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block title %}{{ student.full_name }} &mdash; {{ _('Student 360°') }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_url('/static/css/student-360.css') }}">
+{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-6">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                {% if student_is_online %}
-                <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0"
-                    title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
-                {% endif %}
-                <span>{{ student.full_name }}</span>
-            </h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                <span class="bidi-ltr" dir="ltr">@{{ student.username }}</span> &bull; {{ _('member_since',
-                date=(student.created_at | smart_date)) }}
-            </p>
-        </div>
-        <div class="flex items-center flex-wrap gap-2">
-            {% if has_permission('chat.view') %}
-            <a href="/tutor/messages?student_id={{ student.id }}"
-                class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
-                💬 {{ _('Message') }}
-            </a>
-            {% endif %}
-            {% if has_permission('meetings.view') %}
-            <a href="/tutor/calendar"
-                class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
-                🗓️ {{ _('Meetings') }}
-            </a>
-            {% endif %}
-            {% if has_permission('analytics.view') %}
-            <a href="/tutor/analytics?student_id={{ student.id }}"
-                class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-indigo-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
-                📈 {{ _('Progress Trajectory') }}
-            </a>
-            {% endif %}
-            {% if has_permission('exams.view') %}
-            <a href="/tutor/exams/students/{{ student.id }}"
-                class="inline-flex items-center min-h-[38px] px-3 py-1.5 border border-purple-200 rounded-lg shadow-2xs text-xs sm:text-sm font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 transition">
-                📊 {{ _('Analytics') }}
-            </a>
-            {% endif %}
-            {% if has_permission('plans.view') %}
-            <a href="/tutor/students/{{ student.id }}/plans"
-                class="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 border border-transparent rounded-lg shadow-sm text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">
-                <span>📅 {{ _('Plans') }}</span>
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                </svg>
-            </a>
-            {% endif %}
-            <a href="/tutor/students"
-                class="min-h-[38px] inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 px-2">
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
-                <span>{{ _('Directory') }}</span>
-            </a>
-        </div>
-    </div>
+{% set _tab_meta = {
+    'overview': {'icon': '✨', 'label': _('s360_tab_overview')},
+    'analytics': {'icon': '📈', 'label': _('s360_tab_analytics')},
+    'study': {'icon': '📚', 'label': _('s360_tab_study')},
+    'communication': {'icon': '💬', 'label': _('s360_tab_communication')},
+    'finance': {'icon': '💳', 'label': _('s360_tab_finance')},
+    'timeline': {'icon': '🕒', 'label': _('s360_tab_timeline')},
+    'management': {'icon': '⚙️', 'label': _('s360_tab_management')}
+} %}
 
-    {% if message %}
-    <div class="p-4 rounded-lg bg-green-50 border border-green-200 text-sm text-green-800">
-        ✅ {{ message }}
-    </div>
-    {% endif %}
-    {% if error %}
-    <div class="p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-        ⚠️ {{ error }}
-    </div>
-    {% endif %}
+<div id="s360-root"
+     class="s360-shell space-y-5"
+     data-student-id="{{ student.id }}"
+     data-initial-tab="{{ active_tab }}"
+     data-analytics-url="{% if 'analytics' in visible_tabs %}/tutor/students/{{ student.id }}/360/analytics{% endif %}">
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <!-- Profile Card -->
-        <div class="md:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
-            <h2 class="text-lg font-bold text-slate-900">{{ _('Student Profile') }}</h2>
-            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div>
-                    <dt class="font-medium text-slate-500">{{ _('Username') }}</dt>
-                    <dd class="mt-1 text-slate-900 font-semibold bidi-ltr text-start" dir="ltr">{{ student.username }}
-                    </dd>
-                </div>
-                <div>
-                    <dt class="font-medium text-slate-500">{{ _('Email') }}</dt>
-                    <dd class="mt-1 text-slate-900 font-semibold {% if student.email %}bidi-ltr text-start{% endif %}"
-                        {% if student.email %}dir="ltr" {% endif %}>{{ student.email or _('none_specified') }}</dd>
-                </div>
-                <div>
-                    <dt class="font-medium text-slate-500">{{ _('Timezone') }}</dt>
-                    <dd class="mt-1 text-slate-900 font-semibold bidi-ltr text-start" dir="ltr">{{ student.timezone }}
-                    </dd>
-                </div>
-                <div>
-                    <dt class="font-medium text-slate-500">{{ _('Account Status') }}</dt>
-                    <dd class="mt-1">
-                        {% if student.is_active %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">{{
-                            'ACTIVE' | fa_status }}</span>
-                        {% else %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">{{
-                            'INACTIVE' | fa_status }}</span>
-                        {% endif %}
-                    </dd>
-                </div>
-                <div>
-                    <dt class="font-medium text-slate-500">{{ _('Academic Grade') }}</dt>
-                    <dd class="mt-1">
-                        {% if student.grade %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
-                            {{ _('grade_n', grade=(student.grade | fa_digits)) }}
-                        </span>
-                        {% else %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            {{ _('not_assigned') }}
-                        </span>
-                        {% endif %}
-                    </dd>
-                </div>
-            </dl>
-
-            {% if has_permission('students.edit') or has_permission('students.manage_status') %}
-            <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                {% if has_permission('students.edit') %}
-                <form method="POST" action="/tutor/students/{{ student.id }}/grade" class="flex items-center gap-2">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <label for="student-grade-select" class="text-xs font-bold text-slate-700">{{
-                        _('student_grade_label') }}</label>
-                    <select name="grade" id="student-grade-select" required
-                        class="text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-indigo-500 bg-white">
-                        <option value="10" {% if student.grade=='10' %}selected{% endif %}>{{ _('grade_n', grade=(10 |
-                            fa_digits)) }}</option>
-                        <option value="11" {% if student.grade=='11' %}selected{% endif %}>{{ _('grade_n', grade=(11 |
-                            fa_digits)) }}</option>
-                        <option value="12" {% if student.grade=='12' %}selected{% endif %}>{{ _('grade_n', grade=(12 |
-                            fa_digits)) }}</option>
-                        <option value="Konkur" {% if student.grade=='Konkur' %}selected{% endif %}>{{ _('Graduate') }}</option>
-                    </select>
-                    <button type="submit"
-                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition">
-                        {{ _('Update Grade') }}
-                    </button>
-                </form>
-                {% endif %}
-                {% if has_permission('students.manage_status') %}
-                <form method="POST" action="/tutor/students/{{ student.id }}/toggle-status">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    {% if student.is_active %}
-                    <button type="submit" onclick="return confirm('{{ _('deactivate_student_confirm') }}')"
-                        class="px-4 py-2 border border-red-300 text-red-700 hover:bg-red-50 text-sm font-semibold rounded-lg transition">
-                        {{ _('Deactivate Student Account') }}
-                    </button>
-                    {% else %}
-                    <button type="submit"
-                        class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg shadow-sm transition">
-                        {{ _('Activate Student Account') }}
-                    </button>
+    <!-- Compact Student 360° Hero Header -->
+    <header class="s360-hero p-4 sm:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                <div class="s360-avatar {% if not student.is_active %}s360-avatar-inactive{% endif %}" aria-hidden="true">
+                    <span>{{ (student.full_name or '?')[0] }}</span>
+                    {% if student_is_online %}
+                    <span class="s360-online-dot bg-emerald-500 ring-2 ring-emerald-200"
+                          title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
                     {% endif %}
-                </form>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-
-        {% if has_permission('students.manage_status') %}
-        <!-- Password Reset Card -->
-        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
-            <h2 class="text-lg font-bold text-slate-900">{{ _('Reset Password') }}</h2>
-            <p class="text-xs text-slate-500">{{ _('Assign a new password. Existing active sessions will be revoked.')
-                }}</p>
-
-            <form method="POST" action="/tutor/students/{{ student.id }}/reset-password" class="space-y-4">
-                <input type="hidden" name="csrf_token"
-                    value="{{ current_session.csrf_token if current_session else '' }}">
-                <div>
-                    <label for="new_password" class="block text-xs font-semibold text-slate-700">{{ _('New Password')
-                        }}</label>
-                    <div class="relative mt-1" dir="ltr">
-                        <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="128" dir="ltr"
-                            class="block w-full px-3 pr-10 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                        {% with password_toggle_for="new_password" %}{% include "partials/password_toggle_btn.html" %}{% endwith %}
-                    </div>
-                    {% with password_input_id="new_password" %}{% include "partials/password_rules.html" %}{% endwith %}
                 </div>
-                <button type="submit"
-                    class="w-full py-2 px-4 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold shadow-sm transition">
-                    {{ _('Update Password') }}
-                </button>
-            </form>
-        </div>
-        {% endif %}
-    </div>
 
-    {% if has_permission('plans.view') %}
-    <!-- Student Study Plan & Progress Monitoring Section -->
-    {% include "tutor/students/partials/monitoring_section.html" %}
-    {% endif %}
-
-    <!-- Academic Track & Subject Customization Section -->
-    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-4">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900">{{ _('Academic Curriculum & Subjects') }}</h2>
-                <p class="text-xs text-slate-500 mt-0.5">{{ _('Assign an academic track or customize individual
-                    curriculum subjects.') }}</p>
-            </div>
-            <div class="flex items-center gap-2">
-                {% if student.is_subjects_customized %}
-                <span
-                    class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                    ⚡ {{ _('Individually Customized') }}
-                </span>
-                <form method="POST" action="/tutor/students/{{ student.id }}/reset-subjects" class="inline">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit" onclick="return confirm('{{ _('revert_subjects_confirm') }}')"
-                        class="px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-300 rounded hover:bg-slate-50 transition">
-                        {{ _('Reset to Track') }}
-                    </button>
-                </form>
-                {% elif student.academic_track %}
-                <span
-                    class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
-                    📖 {{ _('Default Track Subjects') }}
-                </span>
-                {% else %}
-                <span
-                    class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                    {{ _('no_track_assigned') }}
-                </span>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Track Assignment Form -->
-        <form method="POST" action="/tutor/students/{{ student.id }}/assign-track"
-            class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-            <div class="sm:col-span-2">
-                <label for="track_id" class="block text-xs font-semibold text-slate-700">{{ _('Assigned Academic Track')
-                    }}</label>
-                <select id="track_id" name="track_id"
-                    class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                    <option value="">{{ _('no_track_option') }}</option>
-                    {% for t in tracks %}
-                    <option value="{{ t.id }}" {% if student.academic_track_id==t.id %}selected{% endif %}>
-                        {{ _('track_subjects_count', name=(t.name ~ (' ' ~ _('default_tag') if t.is_default else '')),
-                        count=(t.subjects|length | fa_digits)) }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <button type="submit"
-                    class="w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold shadow-sm transition">
-                    {{ _('Save Track') }}
-                </button>
-            </div>
-        </form>
-
-        <!-- Current Effective Subjects -->
-        <div>
-            <h3 class="text-sm font-bold text-slate-800 mb-2">{{ _('active_subjects_count',
-                count=(effective_subjects|length | fa_digits)) }}</h3>
-            {% if effective_subjects %}
-            <div class="flex flex-wrap gap-2">
-                {% for sub in effective_subjects %}
-                <span
-                    class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium {% if student.is_subjects_customized %}bg-amber-50 text-amber-900 border border-amber-200{% else %}bg-indigo-50 text-indigo-900 border border-indigo-200{% endif %}">
-                    {{ sub.name }}
-                </span>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="text-sm text-slate-400 italic">{{ _('No active subjects assigned yet.') }}</p>
-            {% endif %}
-        </div>
-
-        <!-- Individual Subject Customization Form -->
-        <div class="pt-4 border-t border-slate-100">
-            <details class="group" {% if student.is_subjects_customized %}open{% endif %}>
-                <summary
-                    class="cursor-pointer text-sm font-semibold text-indigo-600 hover:text-indigo-800 select-none flex items-center justify-between">
-                    <span>⚙️ {{ _('Customize Individual Student Subjects') }}</span>
-                    <span class="text-xs text-slate-400 group-open:rotate-180 transition">&darr;</span>
-                </summary>
-                <form method="POST" action="/tutor/students/{{ student.id }}/customize-subjects" class="mt-4 space-y-4">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <p class="text-xs text-slate-500">{{ _('Select the custom subjects for this student. This
-                        customization will isolate this student from future track changes.') }}</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                        {% for s in all_subjects %}
-                        <label
-                            class="flex items-center gap-2 p-2 border rounded-lg hover:bg-slate-50 cursor-pointer text-sm">
-                            <input type="checkbox" name="subject_ids" value="{{ s.id }}" {% if
-                                (student.is_subjects_customized and s.id in custom_subject_ids) or (not
-                                student.is_subjects_customized and s in effective_subjects) %}checked{% endif %}
-                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <span class="text-slate-800">{{ s.name }}</span>
-                        </label>
-                        {% endfor %}
-                    </div>
-                    <div class="flex justify-end">
-                        <button type="submit"
-                            class="min-h-[44px] py-2 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold shadow-sm transition w-full sm:w-auto">
-                            {{ _('Save Customized Subjects') }}
-                        </button>
-                    </div>
-                </form>
-            </details>
-        </div>
-    </div>
-
-    <!-- Meetings Section -->
-    <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 gap-3">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900">{{ _('Meetings & Appointments') }}</h2>
-                <p class="text-xs text-slate-500 mt-0.5">{{ _('meetings_history_subtitle', name=student.full_name) }}
-                </p>
-            </div>
-            {% if has_permission('meetings.create') %}
-            <button type="button" hx-get="/tutor/meetings/new?student_id={{ student.id }}" hx-target="#modal-container"
-                class="min-h-[40px] px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-xs transition w-full sm:w-auto">
-                + {{ _('Schedule Meeting') }}
-            </button>
-            {% endif %}
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-            <!-- Upcoming Meetings -->
-            <div class="space-y-3">
-                <span class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">{{
-                    _('upcoming_meetings_count', count=(student_upcoming_meetings|length | fa_digits)) }}</span>
-                {% if student_upcoming_meetings %}
-                <div class="space-y-2">
-                    {% for m in student_upcoming_meetings %}
-                    <div
-                        class="p-3 rounded-lg border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2">
-                        <div>
-                            <div class="font-bold text-slate-900 tnum">{{ m.start_time | local_dt(current_user.timezone)
-                                }}</div>
-                            <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                                <span class="tnum">{{ m.duration_minutes | fa_duration }}</span>
-                                <span>&bull;</span>
-                                <span>{% if m.meeting_type == 'ONLINE' %}🌐 {{ 'ONLINE' | fa_status }}{% else %}📍 {{
-                                    'OFFLINE' | fa_status }}{% endif %}</span>
-                            </div>
-                        </div>
-                        <span
-                            class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 shrink-0">
-                            {{ m.status | fa_status }}
-                        </span>
-                    </div>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 rounded-lg bg-slate-50 text-slate-400 italic text-center">{{ _('No upcoming meetings
-                    scheduled.') }}</div>
-                {% endif %}
-            </div>
-
-            <!-- Previous Meetings -->
-            <div class="space-y-3">
-                <span class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">{{
-                    _('previous_meetings_count', count=(student_previous_meetings|length | fa_digits)) }}</span>
-                {% if student_previous_meetings %}
-                <div class="space-y-2 max-h-60 overflow-y-auto">
-                    {% for m in student_previous_meetings %}
-                    <div
-                        class="p-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between gap-2">
-                        <div>
-                            <div class="font-bold text-slate-800 tnum">{{ m.start_time | local_dt(current_user.timezone)
-                                }}</div>
-                            <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                                <span class="tnum">{{ m.duration_minutes | fa_duration }}</span>
-                                <span>&bull;</span>
-                                <span>{% if m.meeting_type == 'ONLINE' %}🌐 {{ 'ONLINE' | fa_status }}{% else %}📍 {{
-                                    'OFFLINE' | fa_status }}{% endif %}</span>
-                            </div>
-                        </div>
-                        <span
-                            class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 {% if m.status == 'COMPLETED' %}bg-emerald-100 text-emerald-800{% elif m.status == 'STUDENT_ABSENT' %}bg-amber-100 text-amber-800{% elif m.status == 'CANCELLED' %}bg-slate-200 text-slate-600 line-through{% else %}bg-slate-100 text-slate-700{% endif %}">
-                            {{ m.status | fa_status }}
-                        </span>
-                    </div>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 rounded-lg bg-slate-50 text-slate-400 italic text-center">{{ _('No previous meetings
-                    recorded.') }}</div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-
-    <!-- Active Student Sessions Section -->
-    <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 gap-3">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900 flex flex-wrap items-center gap-2">
-                    <span>{{ _('Active Sessions') }}</span>
-                    <span
-                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 tnum">
-                        {{ student_sessions|length | fa_digits }}
-                    </span>
-                    {% if student.totp_enabled %}
-                    <span
-                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                        {{ _('2FA Active') }}
-                    </span>
-                    {% else %}
-                    <span
-                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
-                        {{ _('2FA Disabled') }}
-                    </span>
-                    {% endif %}
-                </h2>
-                <p class="text-xs text-slate-500 mt-0.5">{{ _('Monitor active devices for this student and revoke shared
-                    or compromised logins.') }}</p>
-            </div>
-            {% if has_permission('students.manage_status') and (student.totp_enabled or student.totp_pending_secret_encrypted) %}
-            <form method="POST" action="/tutor/students/{{ student.id }}/2fa/reset">
-                <input type="hidden" name="csrf_token"
-                    value="{{ current_session.csrf_token if current_session else '' }}">
-                <button type="submit"
-                    class="min-h-[38px] px-3.5 py-1.5 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold shadow-xs transition w-full sm:w-auto">
-                    {{ _('Reset Student 2FA') }}
-                </button>
-            </form>
-            {% endif %}
-            {% if has_permission('students.manage_status') and student_sessions %}
-            <form method="POST" action="/tutor/students/{{ student.id }}/sessions/revoke-all">
-                <input type="hidden" name="csrf_token"
-                    value="{{ current_session.csrf_token if current_session else '' }}">
-                <button type="submit"
-                    class="min-h-[38px] px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-xs transition w-full sm:w-auto">
-                    {{ _('Revoke all student sessions') }}
-                </button>
-            </form>
-            {% endif %}
-        </div>
-
-        {% if student_sessions %}
-        <div class="space-y-2.5 text-xs">
-            {% for sess in student_sessions %}
-            <div
-                class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="space-y-1 min-w-0">
+                <div class="min-w-0 flex-1 space-y-1.5">
                     <div class="flex flex-wrap items-center gap-2">
-                        {% if sess.is_online %}
-                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0"
-                            title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
+                        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900 truncate flex items-center gap-2">
+                            {% if student_is_online %}
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0"
+                                  title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
+                            {% endif %}
+                            <span>{{ student.full_name }}</span>
+                        </h1>
+                        {% if student.is_active %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            {{ 'ACTIVE' | fa_status }}
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                            {{ 'INACTIVE' | fa_status }}
+                        </span>
                         {% endif %}
-                        <span class="font-bold text-slate-900">{{ _(sess.device_label) }}</span>
-                        {% if sess.is_online %}
-                        <span
-                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        {% if student_is_online %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             {{ _('Online') }}
                         </span>
                         {% endif %}
-                    </div>
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500">
-                        <span>
-                            {{ _('IP') }}: <code class="font-mono font-semibold text-slate-700 bidi-ltr"
-                                dir="ltr">{{ sess.ip_address }}</code>
-                            {% if sess.country_code %}
-                            <span
-                                class="ms-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">{{
-                                sess.country_code | country_label }}</span>
-                            {% endif %}
+                        {% if student.grade %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                            {{ _('grade_n', grade=(student.grade | fa_digits)) }}
                         </span>
-                        <span>{{ _('Last active') }}: <span class="font-semibold text-slate-700 tnum">{{
-                                sess.last_seen_at | local_dt(current_user.timezone) }}</span></span>
-                        <span>{{ _('Signed in') }}: <span class="tnum">{{ sess.created_at |
-                                local_dt(current_user.timezone) }}</span></span>
+                        {% endif %}
+                        {% if student.academic_track %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            {{ student.academic_track.name }}
+                        </span>
+                        {% endif %}
                     </div>
+
+                    <p class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span class="bidi-ltr font-mono font-semibold text-slate-600" dir="ltr" translate="no">@{{ student.username }}</span>
+                        <span aria-hidden="true">&bull;</span>
+                        <span>{{ _('member_since', date=(student.created_at | smart_date)) }}</span>
+                        {% if viewer.is_teacher_scoped %}
+                        <span aria-hidden="true">&bull;</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            {{ _('s360_subject_scoped_badge') }}
+                        </span>
+                        {% endif %}
+                    </p>
                 </div>
-                {% if has_permission('students.manage_status') %}
-                <form method="POST" action="/tutor/students/{{ student.id }}/sessions/{{ sess.id }}/revoke"
-                    class="shrink-0">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit"
-                        class="px-3 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 font-bold transition">
-                        {{ _('Revoke') }}
-                    </button>
-                </form>
-                {% endif %}
             </div>
-            {% endfor %}
+
+            <!-- Quick Tutor Actions -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                {% if has_permission('chat.view') %}
+                <a href="/tutor/messages?student_id={{ student.id }}" class="s360-action-btn">
+                    <span aria-hidden="true">💬</span>
+                    <span>{{ _('Message') }}</span>
+                </a>
+                {% endif %}
+                {% if has_permission('meetings.create') %}
+                <button type="button"
+                        hx-get="/tutor/meetings/new?student_id={{ student.id }}"
+                        hx-target="#modal-container"
+                        class="s360-action-btn">
+                    <span aria-hidden="true">🗓️</span>
+                    <span>{{ _('Schedule Meeting') }}</span>
+                </button>
+                {% elif has_permission('meetings.view') %}
+                <a href="/tutor/calendar" class="s360-action-btn">
+                    <span aria-hidden="true">🗓️</span>
+                    <span>{{ _('Meetings') }}</span>
+                </a>
+                {% endif %}
+                {% if has_permission('radar.followups') %}
+                <button type="button"
+                        data-s360-goto-tab="communication"
+                        data-s360-focus="s360-note-textarea"
+                        class="s360-action-btn">
+                    <span aria-hidden="true">📝</span>
+                    <span>{{ _('s360_add_note') }}</span>
+                </button>
+                {% endif %}
+                {% if has_permission('plans.view') %}
+                <a href="/tutor/students/{{ student.id }}/plans" class="s360-action-btn s360-action-primary">
+                    <span aria-hidden="true">📅</span>
+                    <span>{{ _('Plans') }}</span>
+                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+                {% endif %}
+                <a href="/tutor/students" class="s360-action-btn">
+                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                    </svg>
+                    <span>{{ _('Directory') }}</span>
+                </a>
+            </div>
         </div>
-        {% else %}
-        <div class="p-4 rounded-lg bg-slate-50 text-slate-400 italic text-center text-xs">
-            {{ _('No active sessions for this student.') }}
-        </div>
-        {% endif %}
+    </header>
+
+    {% if message %}
+    <div role="status" aria-live="polite" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2">
+        <span aria-hidden="true">✅</span>
+        <span>{{ message }}</span>
     </div>
+    {% endif %}
+    {% if error %}
+    <div role="alert" aria-live="polite" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800 flex items-center gap-2">
+        <span aria-hidden="true">⚠️</span>
+        <span>{{ error }}</span>
+    </div>
+    {% endif %}
+
+    <!-- Sticky Segmented Navigation Tabs -->
+    <div class="s360-tabs-shell">
+        <nav class="s360-tabs-bar scrollbar-none" role="tablist" aria-label="{{ _('Student 360°') }}">
+            {% for tab_key in visible_tabs %}
+            {% set meta = _tab_meta[tab_key] %}
+            <button type="button"
+                    role="tab"
+                    id="tab-{{ tab_key }}"
+                    data-s360-tab="{{ tab_key }}"
+                    aria-controls="panel-{{ tab_key }}"
+                    aria-selected="{{ 'true' if active_tab == tab_key else 'false' }}"
+                    tabindex="{{ '0' if active_tab == tab_key else '-1' }}"
+                    class="s360-tab">
+                <span aria-hidden="true">{{ meta.icon }}</span>
+                <span>{{ meta.label }}</span>
+                {% if tab_key == 'overview' and overview.radar_summary and overview.radar_summary.warnings_total > 0 %}
+                <span class="s360-tab-badge bg-rose-100 text-rose-700 tnum">{{ overview.radar_summary.warnings_total | fa_digits }}</span>
+                {% elif tab_key == 'study' and study_data and study_data.missed_total > 0 %}
+                <span class="s360-tab-badge bg-amber-100 text-amber-800 tnum">{{ study_data.missed_total | fa_digits }}</span>
+                {% elif tab_key == 'communication' and ((overview.unread_chat_count or 0) + (overview.open_qa_count or 0)) > 0 %}
+                <span class="s360-tab-badge bg-indigo-100 text-indigo-700 tnum">{{ ((overview.unread_chat_count or 0) + (overview.open_qa_count or 0)) | fa_digits }}</span>
+                {% elif tab_key == 'finance' and overview.finance_badge and overview.finance_badge.overdue_count > 0 %}
+                <span class="s360-tab-badge bg-rose-100 text-rose-700 tnum">{{ overview.finance_badge.overdue_count | fa_digits }}</span>
+                {% endif %}
+            </button>
+            {% endfor %}
+        </nav>
+    </div>
+
+    <!-- Tab Panels -->
+    <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview"
+             class="s360-panel {% if active_tab != 'overview' %}hidden{% endif %}">
+        {% include "tutor/students/partials/s360_overview.html" %}
+    </section>
+
+    {% if 'analytics' in visible_tabs %}
+    <section id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics"
+             class="s360-panel {% if active_tab != 'analytics' %}hidden{% endif %}">
+        {% include "tutor/students/partials/s360_analytics.html" %}
+    </section>
+    {% endif %}
+
+    {% if 'study' in visible_tabs %}
+    <section id="panel-study" role="tabpanel" aria-labelledby="tab-study"
+             class="s360-panel {% if active_tab != 'study' %}hidden{% endif %}">
+        {% include "tutor/students/partials/s360_study.html" %}
+    </section>
+    {% endif %}
+
+    {% if 'communication' in visible_tabs %}
+    <section id="panel-communication" role="tabpanel" aria-labelledby="tab-communication"
+             class="s360-panel {% if active_tab != 'communication' %}hidden{% endif %}">
+        <div id="s360-communication-slot"
+             data-s360-lazy="communication"
+             hx-get="/tutor/students/{{ student.id }}/360/tab/communication"
+             hx-trigger="s360:load"
+             hx-swap="innerHTML">
+            <div class="s360-card p-8 text-center text-xs text-slate-400">{{ _('Loading…') }}</div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if 'finance' in visible_tabs %}
+    <section id="panel-finance" role="tabpanel" aria-labelledby="tab-finance"
+             class="s360-panel {% if active_tab != 'finance' %}hidden{% endif %}">
+        <div id="s360-finance-slot"
+             data-s360-lazy="finance"
+             hx-get="/tutor/students/{{ student.id }}/360/tab/finance"
+             hx-trigger="s360:load"
+             hx-swap="innerHTML">
+            <div class="s360-card p-8 text-center text-xs text-slate-400">{{ _('Loading…') }}</div>
+        </div>
+    </section>
+    {% endif %}
+
+    <section id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline"
+             class="s360-panel {% if active_tab != 'timeline' %}hidden{% endif %}">
+        <div id="s360-timeline-slot"
+             data-s360-lazy="timeline"
+             hx-get="/tutor/students/{{ student.id }}/360/tab/timeline"
+             hx-trigger="s360:load"
+             hx-swap="innerHTML">
+            <div class="s360-card p-8 text-center text-xs text-slate-400">{{ _('Loading…') }}</div>
+        </div>
+    </section>
+
+    <section id="panel-management" role="tabpanel" aria-labelledby="tab-management"
+             class="s360-panel {% if active_tab != 'management' %}hidden{% endif %}">
+        {% include "tutor/students/partials/s360_management.html" %}
+    </section>
 </div>
+
+<script type="application/json" id="s360-i18n">
+{
+    "all_subjects": {{ _('All Subjects') | tojson }},
+    "hours_short": {{ _('s360_hours_short') | tojson }},
+    "tasks_word": {{ _('s360_tasks_word') | tojson }},
+    "days_word": {{ _('days') | tojson }},
+    "exams_word": {{ _('s360_exams_word') | tojson }},
+    "planned_label": {{ _('s360_planned') | tojson }},
+    "planned_hours": {{ _('s360_planned_hours') | tojson }},
+    "actual_hours": {{ _('s360_actual_hours') | tojson }},
+    "student_score": {{ _('s360_student_score') | tojson }},
+    "moving_avg": {{ _('Moving Avg (3)') | tojson }},
+    "peer_avg": {{ _('Group Average') | tojson }},
+    "best_streak": {{ _('s360_best_streak') | tojson }},
+    "active_days": {{ _('s360_active_days') | tojson }},
+    "best_score": {{ _('s360_best_score') | tojson }},
+    "no_exams": {{ _('s360_no_exams_in_range') | tojson }},
+    "vs_prev": {{ _('s360_vs_prev') | tojson }},
+    "no_prev_data": {{ _('s360_no_prev_data') | tojson }},
+    "strength_label": {{ _('s360_strengths') | tojson }},
+    "weak_label": {{ _('s360_weaknesses') | tojson }},
+    "no_strengths": {{ _('s360_no_strengths') | tojson }},
+    "no_weaknesses": {{ _('s360_no_weaknesses') | tojson }},
+    "no_developing": {{ _('s360_no_developing') | tojson }},
+    "analytics_load_error": {{ _('s360_analytics_error') | tojson }}
+}
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if 'analytics' in visible_tabs %}
+<script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}" defer></script>
+{% endif %}
+<script src="{{ static_url('/static/js/student-360.js') }}" defer></script>
 {% endblock %}

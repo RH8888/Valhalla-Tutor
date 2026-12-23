@@ -1,8 +1,9 @@
 import uuid
+from datetime import datetime
 from typing import List, Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,9 +15,13 @@ from app.core.dependencies import (
     require_tutor,
     verify_csrf_token,
 )
+from app.core.i18n import get_locale_from_request, to_ascii_digits
+from app.core.rate_limit import get_client_ip
+from app.core.timezone import to_utc
 from app.services.rbac_service import get_accessible_student_ids, user_has_permission
 from app.core.security import is_safe_redirect_url  # noqa: F401
 from app.core.templates import templates
+from app.models.billing import Invoice
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.academic_service import (
@@ -27,16 +32,35 @@ from app.services.academic_service import (
     list_tracks,
     reset_student_subjects_to_track,
 )
+from app.services.billing_service import (
+    BillingError,
+    issue_invoice_for_student,
+    mark_invoice_paid_manual,
+)
 from app.services.plan_service import (
     PlanValidationError,
     get_assignment,
     get_assignment_audit_logs,
-    get_student_monitoring_data,
     reset_assignment_completion,
 )
 from app.services.meeting_service import (
     get_dashboard_meetings,
-    list_student_meetings,
+)
+from app.services.student_360_service import (
+    Student360Error,
+    Student360NotFoundError,
+    Student360PermissionError,
+    Student360ValidationError,
+    create_student_staff_note,
+    get_student_360_analytics,
+    get_student_360_communication,
+    get_student_360_finance,
+    get_student_360_overview,
+    get_student_360_study_data,
+    get_student_360_timeline,
+    get_visible_tabs,
+    resolve_student_360_viewer_context,
+    toggle_student_followup_done,
 )
 from app.services.auth_service import (
     get_online_user_ids,
@@ -185,10 +209,43 @@ def post_create_student(
         )
 
 
+def _parse_optional_uuid(raw: Optional[str]) -> Optional[uuid.UUID]:
+    if not raw or not str(raw).strip():
+        return None
+    try:
+        return uuid.UUID(str(raw).strip())
+    except ValueError:
+        return None
+
+
+def _parse_optional_dt(raw: Optional[str]) -> Optional[datetime]:
+    val = (raw or "").strip()
+    if not val:
+        return None
+    try:
+        parsed = datetime.fromisoformat(val)
+        return to_utc(parsed) if parsed.tzinfo else to_utc(parsed.astimezone())
+    except ValueError:
+        return None
+
+
+def _parse_optional_int(raw: Optional[str]) -> Optional[int]:
+    if raw is None:
+        return None
+    cleaned = to_ascii_digits(raw).replace(",", "").replace("٬", "").strip()
+    if not cleaned:
+        return None
+    try:
+        return int(cleaned)
+    except ValueError as exc:
+        raise ValueError("Invalid numeric value.") from exc
+
+
 @router.get("/students/{student_id}", response_class=HTMLResponse)
 def get_student_detail(
     request: Request,
     student_id: uuid.UUID,
+    tab: str = "overview",
     msg: Optional[str] = None,
     err: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -196,15 +253,26 @@ def get_student_detail(
     current_session: UserSession = Depends(get_current_session),
 ):
     student = enforce_student_scope(db, current_user, student_id)
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
 
-    tracks = list_tracks(db)
-    all_subjects = list_subjects(db)
-    effective_subjects = get_student_effective_subjects(student)
-    custom_subject_ids = {s.id for s in student.custom_subjects}
-    monitoring_data = get_student_monitoring_data(db, student_id, tutor_id=None)
-    student_upcoming, student_previous = list_student_meetings(db, student_id, tutor_id=current_user.id)
-    student_sessions = list_active_sessions_for_user(db, student.id)
-    student_is_online = any(s.get("is_online") for s in student_sessions)
+    locale = get_locale_from_request(request)
+    visible_tabs = get_visible_tabs(viewer)
+    active_tab = tab if tab in visible_tabs else "overview"
+
+    overview = get_student_360_overview(db, student, viewer, locale=locale)
+    study_data = get_student_360_study_data(db, student, viewer)
+
+    can_edit_student = viewer.can("students.edit")
+    can_manage_status = viewer.can("students.manage_status")
+    tracks = list_tracks(db) if can_edit_student else []
+    all_subjects = list_subjects(db) if can_edit_student else []
+    effective_subjects = overview["effective_subjects"]
+    custom_subject_ids = {s.id for s in student.custom_subjects} if can_edit_student else set()
+    student_sessions = list_active_sessions_for_user(db, student.id) if can_manage_status else []
+    student_is_online = student.id in get_online_user_ids(db, [student.id])
 
     return templates.TemplateResponse(
         request=request,
@@ -212,13 +280,16 @@ def get_student_detail(
         context={
             "student": student,
             "student_is_online": student_is_online,
+            "viewer": viewer,
+            "visible_tabs": visible_tabs,
+            "active_tab": active_tab,
+            "overview": overview,
+            "study_data": study_data,
+            "monitoring": study_data["monitoring"] if study_data else None,
             "tracks": tracks,
             "all_subjects": all_subjects,
             "effective_subjects": effective_subjects,
             "custom_subject_ids": custom_subject_ids,
-            "monitoring": monitoring_data,
-            "student_upcoming_meetings": student_upcoming,
-            "student_previous_meetings": student_previous,
             "student_sessions": student_sessions,
             "supported_grades": ["10", "11", "12", "Konkur"],
             "message": msg,
@@ -226,6 +297,354 @@ def get_student_detail(
             "current_user": current_user,
             "current_session": current_session,
         },
+    )
+
+
+@router.get("/students/{student_id}/360/analytics", response_class=JSONResponse)
+def get_student_360_analytics_api(
+    request: Request,
+    student_id: uuid.UUID,
+    range: str = "30d",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    subject_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        parsed_sub_id = _parse_optional_uuid(subject_id)
+        if subject_id and subject_id.strip() and parsed_sub_id is None:
+            raise Student360ValidationError("Invalid subject_id.")
+        payload = get_student_360_analytics(
+            db,
+            student,
+            viewer,
+            range_key=range,
+            start_date_str=start_date,
+            end_date_str=end_date,
+            subject_id=parsed_sub_id,
+            locale=get_locale_from_request(request),
+        )
+        return JSONResponse(content=payload)
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except (Student360ValidationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/students/{student_id}/360/tab/communication", response_class=HTMLResponse)
+def get_student_360_communication_partial(
+    request: Request,
+    student_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        comm = get_student_360_communication(db, student, viewer)
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/students/partials/s360_communication.html",
+        context={
+            "student": student,
+            "viewer": viewer,
+            "comm": comm,
+            "s360_msg": None,
+            "s360_err": None,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.get("/students/{student_id}/360/tab/finance", response_class=HTMLResponse)
+def get_student_360_finance_partial(
+    request: Request,
+    student_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    _billing_check: User = Depends(require_permission("billing.view")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        finance = get_student_360_finance(db, student, viewer)
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/students/partials/s360_finance.html",
+        context={
+            "student": student,
+            "viewer": viewer,
+            "finance": finance,
+            "s360_msg": None,
+            "s360_err": None,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.get("/students/{student_id}/360/tab/timeline", response_class=HTMLResponse)
+def get_student_360_timeline_partial(
+    request: Request,
+    student_id: uuid.UUID,
+    category: str = "all",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    timeline = get_student_360_timeline(
+        db,
+        student,
+        viewer,
+        category=category,
+        locale=get_locale_from_request(request),
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="tutor/students/partials/s360_timeline.html",
+        context={
+            "student": student,
+            "viewer": viewer,
+            "timeline": timeline,
+            "current_user": current_user,
+            "current_session": current_session,
+        },
+    )
+
+
+@router.post("/students/{student_id}/360/notes", response_class=HTMLResponse)
+def post_student_360_note(
+    request: Request,
+    student_id: uuid.UUID,
+    note: str = Form(""),
+    action_type: str = Form("note"),
+    reminder_at: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    _fu_check: User = Depends(require_permission("radar.followups")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    s360_msg = None
+    s360_err = None
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        create_student_staff_note(
+            db,
+            current_user,
+            student,
+            note=note,
+            action_type=action_type,
+            reminder_at=_parse_optional_dt(reminder_at),
+            ip_address=get_client_ip(request),
+        )
+        s360_msg = "Staff note saved."
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except Student360Error as exc:
+        s360_err = str(exc)
+
+    if request.headers.get("HX-Request"):
+        comm = get_student_360_communication(db, student, viewer)
+        return templates.TemplateResponse(
+            request=request,
+            name="tutor/students/partials/s360_communication.html",
+            context={
+                "student": student,
+                "viewer": viewer,
+                "comm": comm,
+                "s360_msg": s360_msg,
+                "s360_err": s360_err,
+                "current_user": current_user,
+                "current_session": current_session,
+            },
+        )
+    if s360_err:
+        return RedirectResponse(
+            url=f"/tutor/students/{student_id}?tab=communication&err={quote(s360_err, safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?tab=communication&msg={quote(s360_msg or '', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/students/{student_id}/360/notes/{followup_id}/complete", response_class=HTMLResponse)
+def post_student_360_toggle_reminder(
+    request: Request,
+    student_id: uuid.UUID,
+    followup_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    _fu_check: User = Depends(require_permission("radar.followups")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    s360_msg = None
+    s360_err = None
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        toggle_student_followup_done(
+            db,
+            current_user,
+            student.id,
+            followup_id,
+            ip_address=get_client_ip(request),
+        )
+        s360_msg = "Reminder updated."
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except Student360NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except Student360Error as exc:
+        s360_err = str(exc)
+
+    if request.headers.get("HX-Request"):
+        comm = get_student_360_communication(db, student, viewer)
+        return templates.TemplateResponse(
+            request=request,
+            name="tutor/students/partials/s360_communication.html",
+            context={
+                "student": student,
+                "viewer": viewer,
+                "comm": comm,
+                "s360_msg": s360_msg,
+                "s360_err": s360_err,
+                "current_user": current_user,
+                "current_session": current_session,
+            },
+        )
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?tab=communication&msg={quote(s360_msg or '', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/students/{student_id}/360/finance/issue", response_class=HTMLResponse)
+def post_student_360_issue_invoice(
+    request: Request,
+    student_id: uuid.UUID,
+    title: Optional[str] = Form(None),
+    base_amount: Optional[str] = Form(None),
+    due_days: Optional[str] = Form(None),
+    notes: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    _bill_issue_check: User = Depends(require_permission("billing.issue")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    s360_msg = None
+    s360_err = None
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        parsed_amount = _parse_optional_int(base_amount)
+        parsed_due = _parse_optional_int(due_days)
+        inv = issue_invoice_for_student(
+            db,
+            student_id=student.id,
+            title=title,
+            base_amount=parsed_amount,
+            due_days=parsed_due,
+            notes=notes,
+            respect_disabled=True,
+        )
+        s360_msg = f"Invoice issued: {inv.title}"
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except (BillingError, ValueError) as exc:
+        s360_err = str(exc)
+
+    if request.headers.get("HX-Request"):
+        finance = get_student_360_finance(db, student, viewer)
+        return templates.TemplateResponse(
+            request=request,
+            name="tutor/students/partials/s360_finance.html",
+            context={
+                "student": student,
+                "viewer": viewer,
+                "finance": finance,
+                "s360_msg": s360_msg,
+                "s360_err": s360_err,
+                "current_user": current_user,
+                "current_session": current_session,
+            },
+        )
+    if s360_err:
+        return RedirectResponse(
+            url=f"/tutor/students/{student_id}?tab=finance&err={quote(s360_err, safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?tab=finance&msg={quote(s360_msg or '', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/students/{student_id}/360/finance/{invoice_id}/mark-paid", response_class=HTMLResponse)
+def post_student_360_mark_invoice_paid(
+    request: Request,
+    student_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("students.view")),
+    _bill_settle_check: User = Depends(require_permission("billing.settle")),
+    current_session: UserSession = Depends(get_current_session),
+):
+    student = enforce_student_scope(db, current_user, student_id)
+    inv_row = db.get(Invoice, invoice_id)
+    if inv_row is None or inv_row.student_id != student.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
+    s360_msg = None
+    s360_err = None
+    try:
+        viewer = resolve_student_360_viewer_context(db, current_user, student)
+        inv = mark_invoice_paid_manual(db, invoice_id)
+        s360_msg = f"Invoice marked paid: {inv.title}"
+    except Student360PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except BillingError as exc:
+        s360_err = str(exc)
+
+    if request.headers.get("HX-Request"):
+        finance = get_student_360_finance(db, student, viewer)
+        return templates.TemplateResponse(
+            request=request,
+            name="tutor/students/partials/s360_finance.html",
+            context={
+                "student": student,
+                "viewer": viewer,
+                "finance": finance,
+                "s360_msg": s360_msg,
+                "s360_err": s360_err,
+                "current_user": current_user,
+                "current_session": current_session,
+            },
+        )
+    if s360_err:
+        return RedirectResponse(
+            url=f"/tutor/students/{student_id}?tab=finance&err={quote(s360_err, safe='')}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    return RedirectResponse(
+        url=f"/tutor/students/{student_id}?tab=finance&msg={quote(s360_msg or '', safe='')}",
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 
 

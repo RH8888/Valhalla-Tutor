@@ -1,0 +1,217 @@
+<div class="space-y-5">
+    <!-- Filter Bar: Date Ranges, Custom Dates & Subject Filter -->
+    <div class="s360-card p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+                <h2 class="text-base font-black text-slate-900">{{ _('s360_analytics_title') }}</h2>
+                <p id="s360-period-label" class="text-xs text-slate-500 mt-0.5 tnum"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ _('s360_date_range') }}">
+                {% for rk, rlabel in [
+                    ('7d', _('s360_range_7d')),
+                    ('14d', _('s360_range_14d')),
+                    ('30d', _('s360_range_30d')),
+                    ('90d', _('s360_range_90d')),
+                    ('all', _('s360_range_all')),
+                    ('custom', _('s360_range_custom'))
+                ] %}
+                <button type="button"
+                        data-s360-range="{{ rk }}"
+                        aria-pressed="{{ 'true' if rk == '30d' else 'false' }}"
+                        class="s360-pill {% if rk == '30d' %}is-active{% endif %}">
+                    {{ rlabel }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div id="s360-custom-range-box" class="hidden flex flex-wrap items-end gap-3 pt-2 border-t border-slate-100">
+            <div>
+                <label for="s360-range-start" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('s360_from_date') }}</label>
+                <input type="date" id="s360-range-start" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs">
+            </div>
+            <div>
+                <label for="s360-range-end" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('s360_to_date') }}</label>
+                <input type="date" id="s360-range-end" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs">
+            </div>
+            <button type="button" id="s360-range-apply" class="s360-action-btn s360-action-primary">
+                {{ _('Apply') }}
+            </button>
+        </div>
+
+        <div id="s360-analytics-subjects" class="flex flex-wrap items-center gap-1.5 pt-1"></div>
+    </div>
+
+    <div id="s360-analytics-error" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700" role="alert"></div>
+
+    <div id="s360-analytics-loading" class="s360-card p-8 text-center text-xs text-slate-400">
+        {{ _('Loading…') }}
+    </div>
+
+    <div id="s360-analytics-body" class="hidden space-y-5 transition-opacity">
+        <!-- Study Hours, Planned vs Actual, Distribution & Consistency -->
+        <div id="s360-study-analytics-section" class="space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="s360-kpi-card s360-kpi-indigo">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_study_hours_period') }}</span>
+                    <div id="s360-an-study-hours" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5">
+                        <span id="s360-an-study-planned" class="text-[11px] text-slate-500 tnum"></span>
+                        <span id="s360-an-study-delta" class="text-[11px] font-bold"></span>
+                    </div>
+                </div>
+                <div class="s360-kpi-card s360-kpi-emerald">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_completion_rate') }}</span>
+                    <div id="s360-an-completion" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5">
+                        <span id="s360-an-completion-sub" class="text-[11px] text-slate-500 tnum"></span>
+                        <span id="s360-an-completion-delta" class="text-[11px] font-bold"></span>
+                    </div>
+                </div>
+                <div class="s360-kpi-card s360-kpi-amber">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_study_streak') }}</span>
+                    <div id="s360-an-streak" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
+                    <span id="s360-an-streak-sub" class="text-[11px] text-slate-500 mt-1.5 block tnum"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section class="s360-card p-5 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">{{ _('s360_planned_vs_actual') }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ _('s360_planned_vs_actual_sub') }}</p>
+                    </div>
+                    <div class="s360-chart-box">
+                        <canvas id="s360-chart-study-trend" aria-label="{{ _('s360_planned_vs_actual') }}"></canvas>
+                        <div id="s360-chart-study-trend-empty" class="hidden s360-empty py-10">
+                            <p class="text-xs text-slate-500">{{ _('s360_no_study_in_range') }}</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="s360-card p-5 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">{{ _('s360_subject_distribution') }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ _('s360_subject_distribution_sub') }}</p>
+                    </div>
+                    <div class="s360-chart-box">
+                        <canvas id="s360-chart-subject-dist" aria-label="{{ _('s360_subject_distribution') }}"></canvas>
+                        <div id="s360-chart-subject-dist-empty" class="hidden s360-empty py-10">
+                            <p class="text-xs text-slate-500">{{ _('s360_no_study_in_range') }}</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- 12-Week Study Consistency Calendar -->
+            <section class="s360-card p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">{{ _('s360_consistency_title') }}</h3>
+                        <p id="s360-heatmap-readout" class="text-[11px] text-slate-500 mt-0.5 tnum">{{ _('s360_consistency_hint') }}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400" aria-hidden="true">
+                        <span>{{ _('s360_less') }}</span>
+                        <span class="s360-heat-pad s360-heat-lvl-0 rounded-sm"></span>
+                        <span class="s360-heat-pad s360-heat-lvl-1 rounded-sm"></span>
+                        <span class="s360-heat-pad s360-heat-lvl-2 rounded-sm"></span>
+                        <span class="s360-heat-pad s360-heat-lvl-3 rounded-sm"></span>
+                        <span class="s360-heat-pad s360-heat-lvl-4 rounded-sm"></span>
+                        <span>{{ _('s360_more') }}</span>
+                    </div>
+                </div>
+                <div class="s360-heatmap-wrap">
+                    <div id="s360-heatmap-grid" class="s360-heatmap-grid"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Exam Score Progression, Strengths/Weaknesses & History -->
+        <div id="s360-exam-analytics-section" class="space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="s360-kpi-card s360-kpi-sky">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_exam_avg_period') }}</span>
+                    <div id="s360-an-exam-avg" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
+                    <span id="s360-an-exam-delta" class="text-[11px] font-bold mt-1.5 block"></span>
+                </div>
+                <div class="s360-kpi-card s360-kpi-emerald">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_best_score') }}</span>
+                    <div id="s360-an-exam-best" class="text-lg font-black text-slate-900 mt-2 tnum">&mdash;</div>
+                </div>
+                <div class="s360-kpi-card s360-kpi-indigo">
+                    <span class="text-xs font-bold text-slate-500 block">{{ _('s360_exam_attempts') }}</span>
+                    <div id="s360-an-exam-count" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
+                </div>
+            </div>
+
+            <section class="s360-card p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">{{ _('s360_exam_progression') }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ _('s360_exam_progression_sub') }}</p>
+                    </div>
+                    {% if has_permission('exams.view') and not viewer.is_teacher_scoped %}
+                    <a href="/tutor/exams/students/{{ student.id }}" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">
+                        {{ _('s360_full_exam_report') }}
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="s360-chart-box">
+                    <canvas id="s360-chart-exam-trend" aria-label="{{ _('s360_exam_progression') }}"></canvas>
+                    <div id="s360-chart-exam-trend-empty" class="hidden s360-empty py-10">
+                        <p class="text-xs text-slate-500">{{ _('s360_no_exams_in_range') }}</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="s360-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">{{ _('s360_strengths_weaknesses') }}</h3>
+                        <p id="s360-thresholds-note" class="text-[11px] text-slate-500 mt-0.5 tnum"></p>
+                    </div>
+                    {% if has_permission('analytics.configure') %}
+                    <a href="/tutor/settings/system#analytics-thresholds" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">
+                        ⚙️ {{ _('Thresholds') }}
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div class="space-y-2.5">
+                        <h4 class="text-xs font-bold text-emerald-700">🟢 {{ _('s360_strengths') }}</h4>
+                        <div id="s360-strengths-list" class="space-y-2.5"></div>
+                    </div>
+                    <div class="space-y-2.5">
+                        <h4 class="text-xs font-bold text-indigo-700">🔵 {{ _('s360_developing') }}</h4>
+                        <div id="s360-developing-list" class="space-y-2.5"></div>
+                    </div>
+                    <div class="space-y-2.5">
+                        <h4 class="text-xs font-bold text-rose-700">🔴 {{ _('s360_weaknesses') }}</h4>
+                        <div id="s360-weaknesses-list" class="space-y-2.5"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="s360-card p-5 space-y-3">
+                <h3 class="text-sm font-black text-slate-900">{{ _('s360_exam_history') }}</h3>
+                <div id="s360-exam-history-wrap" class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead>
+                            <tr class="text-slate-500 border-b border-slate-200">
+                                <th class="py-2 px-3 font-bold text-start">{{ _('Title') }}</th>
+                                <th class="py-2 px-3 font-bold text-start">{{ _('Date') }}</th>
+                                <th class="py-2 px-3 font-bold text-start">{{ _('s360_source') }}</th>
+                                <th class="py-2 px-3 font-bold text-start">{{ _('Percentage') }}</th>
+                                <th class="py-2 px-3 font-bold text-start">{{ _('Group Average') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="s360-exam-history-body"></tbody>
+                    </table>
+                </div>
+                <div id="s360-exam-history-empty" class="hidden s360-empty py-6">
+                    <p class="text-xs text-slate-500">{{ _('s360_no_exams_in_range') }}</p>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>

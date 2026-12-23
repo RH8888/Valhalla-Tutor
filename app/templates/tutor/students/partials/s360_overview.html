@@ -1,0 +1,366 @@
+{% set sk = overview.study_kpi %}
+{% set ek = overview.exam_kpi %}
+{% set rs = overview.radar_summary %}
+{% set fb = overview.finance_badge %}
+
+<div class="space-y-5">
+    <!-- Top KPI Strip (Only permitted metrics rendered; no fabricated values) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {% if sk is not none %}
+        <div class="s360-kpi-card s360-kpi-indigo">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">{{ _('s360_kpi_today') }}</span>
+                <span class="text-sm" aria-hidden="true">🎯</span>
+            </div>
+            {% if sk.today_total > 0 %}
+            <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tnum">{{ sk.today_pct | fa_percent }}</div>
+            <div class="w-full h-1.5 rounded-full bg-slate-200 mt-2 overflow-hidden">
+                <div class="h-full rounded-full bg-indigo-600" style="width: {{ sk.today_pct }}%"></div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1.5 tnum">
+                {{ _('tasks_ratio_short', done=(sk.today_completed | fa_digits), total=(sk.today_total | fa_digits)) }}
+                {% if sk.today_minutes > 0 %} &bull; {{ sk.today_minutes | fa_duration }}{% endif %}
+            </p>
+            {% else %}
+            <div class="text-2xl font-black text-slate-400 mt-1.5">&mdash;</div>
+            <p class="text-[11px] text-slate-500 mt-2">{{ _('s360_no_tasks_today') }}</p>
+            {% endif %}
+        </div>
+
+        <div class="s360-kpi-card s360-kpi-sky">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">{{ _('s360_kpi_weekly_hours') }}</span>
+                <span class="text-sm" aria-hidden="true">⏱️</span>
+            </div>
+            <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tnum">
+                {{ sk.weekly_hours | fa_digits }} <span class="text-sm font-bold text-slate-500">{{ _('s360_hours_short') }}</span>
+            </div>
+            <p class="text-[11px] mt-1.5 flex flex-wrap items-center gap-1.5">
+                {% if sk.weekly_delta_hours > 0 %}
+                <span class="font-bold text-emerald-600 tnum">+{{ sk.weekly_delta_hours | fa_digits }} {{ _('s360_hours_short') }}</span>
+                {% elif sk.weekly_delta_hours < 0 %}
+                <span class="font-bold text-rose-600 tnum">{{ sk.weekly_delta_hours | fa_digits }} {{ _('s360_hours_short') }}</span>
+                {% else %}
+                <span class="font-semibold text-slate-400 tnum">{{ _('s360_steady') }}</span>
+                {% endif %}
+                <span class="text-slate-400">&bull;</span>
+                <span class="text-slate-500 tnum">{{ sk.weekly_active_days | fa_digits }} {{ _('days') }}</span>
+            </p>
+        </div>
+
+        <div class="s360-kpi-card {% if sk.overdue_count > 0 %}s360-kpi-amber{% else %}s360-kpi-emerald{% endif %}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">{{ _('s360_kpi_plan_completion') }}</span>
+                <span class="text-sm" aria-hidden="true">📋</span>
+            </div>
+            {% if sk.has_active_plan and sk.plan_pct is not none %}
+            <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tnum">{{ sk.plan_pct | fa_percent }}</div>
+            <p class="text-[11px] mt-1.5 text-slate-500 tnum">
+                {% if sk.overdue_count > 0 %}
+                <span class="font-bold text-rose-600">{{ sk.overdue_count | fa_digits }} {{ _('s360_overdue') }}</span>
+                {% else %}
+                <span class="font-bold text-emerald-600">{{ _('on_schedule_label') }}</span>
+                {% endif %}
+                &bull; {{ sk.outstanding_total | fa_digits }} {{ _('s360_outstanding') }}
+            </p>
+            {% else %}
+            <div class="text-2xl font-black text-slate-400 mt-1.5">&mdash;</div>
+            <p class="text-[11px] text-slate-500 mt-2">{{ _('No Active Published Plan') }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if ek is not none %}
+        <div class="s360-kpi-card {% if ek.has_data and ek.delta_percent is not none and ek.delta_percent < 0 %}s360-kpi-rose{% else %}s360-kpi-emerald{% endif %}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">{{ _('s360_kpi_latest_exam') }}</span>
+                <span class="text-sm" aria-hidden="true">📊</span>
+            </div>
+            {% if ek.has_data %}
+            <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tnum">{{ ek.latest_percent | fa_percent }}</div>
+            <p class="text-[11px] mt-1.5 flex flex-wrap items-center gap-1.5">
+                {% if ek.delta_percent is not none %}
+                <span class="font-bold tnum {% if ek.delta_percent >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">
+                    {{ '+' if ek.delta_percent > 0 else '' }}{{ ek.delta_percent | fa_digits }}%
+                </span>
+                <span class="text-slate-400">&bull;</span>
+                {% endif %}
+                <span class="text-slate-500 truncate">{{ ek.latest_title }}</span>
+            </p>
+            {% else %}
+            <div class="text-2xl font-black text-slate-400 mt-1.5">&mdash;</div>
+            <p class="text-[11px] text-slate-500 mt-2">{{ _('s360_no_exams_recorded') }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if fb is not none and (sk is none or ek is none) %}
+        <div class="s360-kpi-card {% if fb.overdue_count > 0 %}s360-kpi-rose{% else %}s360-kpi-emerald{% endif %}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">{{ _('s360_kpi_balance') }}</span>
+                <span class="text-sm" aria-hidden="true">💳</span>
+            </div>
+            <div class="text-xl sm:text-2xl font-black text-slate-900 mt-1.5 tnum">
+                {{ fb.outstanding_toman | fa_currency if is_rtl() else ('{:,}'.format(fb.outstanding_toman) ~ ' Toman') }}
+            </div>
+            <p class="text-[11px] mt-1.5 text-slate-500 tnum">
+                {{ fb.open_count | fa_digits }} {{ _('s360_open_invoices') }}
+                {% if fb.overdue_count > 0 %} &bull; <span class="font-bold text-rose-600">{{ fb.overdue_count | fa_digits }} {{ _('s360_overdue') }}</span>{% endif %}
+            </p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Main 12-Column Overview Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Main Column (7 cols): Radar & Outstanding Tasks -->
+        <div class="lg:col-span-7 space-y-5">
+            {% if rs is not none %}
+            <section class="s360-card p-5 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-black text-slate-900">{{ _('s360_radar_title') }}</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('s360_radar_subtitle') }}</p>
+                    </div>
+                    <a href="/tutor/radar?q={{ student.username | urlencode }}"
+                       class="text-xs font-bold text-indigo-600 hover:text-indigo-800 whitespace-nowrap">
+                        {{ _('s360_open_radar') }}
+                    </a>
+                </div>
+
+                {% if rs.warnings or rs.positives %}
+                <div class="space-y-2.5">
+                    {% for alert in rs.warnings %}
+                    <a href="/tutor/radar/alerts/{{ alert.id }}"
+                       class="block s360-alert-item s360-alert-{{ alert.priority }} hover:bg-slate-100/70">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-900">
+                                    {{ alert.reason_fa if is_rtl() else alert.reason_en }}
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                                    {% if alert.subject %}<span>{{ alert.subject.name }}</span>{% endif %}
+                                    <span class="tnum">{{ alert.observed_display }}</span>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 bg-amber-100 text-amber-800">
+                                {{ alert.priority | fa_status }}
+                            </span>
+                        </div>
+                    </a>
+                    {% endfor %}
+
+                    {% for alert in rs.positives %}
+                    <a href="/tutor/radar/alerts/{{ alert.id }}"
+                       class="block s360-alert-item s360-alert-positive hover:bg-emerald-50/40">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-emerald-900">
+                                    🌟 {{ alert.reason_fa if is_rtl() else alert.reason_en }}
+                                </div>
+                                <div class="text-[11px] text-emerald-700 mt-0.5">
+                                    {% if alert.subject %}{{ alert.subject.name }} &bull; {% endif %}{{ alert.observed_display }}
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 bg-emerald-100 text-emerald-800">
+                                {{ _('s360_positive_trend') }}
+                            </span>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="s360-empty py-6">
+                    <div class="text-xl mb-1" aria-hidden="true">✅</div>
+                    <p class="text-xs font-bold text-slate-700">{{ _('s360_radar_clear') }}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">{{ _('s360_radar_clear_hint') }}</p>
+                </div>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            {% if sk is not none %}
+            <section class="s360-card p-5 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-black text-slate-900">{{ _('s360_outstanding_tasks_title') }}</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('s360_outstanding_tasks_sub') }}</p>
+                    </div>
+                    <button type="button" data-s360-goto-tab="study"
+                            class="text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer whitespace-nowrap">
+                        {{ _('s360_view_study_tab') }}
+                    </button>
+                </div>
+
+                {% if sk.outstanding_preview %}
+                <div class="divide-y divide-slate-100">
+                    {% for task in sk.outstanding_preview %}
+                    <div class="py-2.5 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">{{ task.title }}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                                <span>{{ task.subject.name if task.subject else '' }}</span>
+                                <span aria-hidden="true">&bull;</span>
+                                <span class="tnum">{{ task.scheduled_date | smart_date_short }}</span>
+                                {% if task.recommended_duration_minutes %}
+                                <span aria-hidden="true">&bull;</span>
+                                <span class="tnum">{{ task.recommended_duration_minutes | fa_duration }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% if task.scheduled_date < overview.student_today %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 shrink-0">
+                            {{ _('s360_overdue') }}
+                        </span>
+                        {% else %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 shrink-0">
+                            {{ _('Today') }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="s360-empty py-6">
+                    <div class="text-xl mb-1" aria-hidden="true">🎉</div>
+                    <p class="text-xs font-bold text-slate-700">{{ _('s360_all_caught_up') }}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">{{ _('s360_all_caught_up_hint') }}</p>
+                </div>
+                {% endif %}
+            </section>
+            {% endif %}
+        </div>
+
+        <!-- Companion Column (5 cols): Upcoming, Academic Snapshot & Quick Signals -->
+        <div class="lg:col-span-5 space-y-5">
+            <!-- Upcoming Meetings, Exams & Reminders -->
+            <section class="s360-card p-5 space-y-3.5">
+                <h2 class="text-base font-black text-slate-900">{{ _('s360_upcoming_title') }}</h2>
+
+                {% if overview.next_meeting or overview.upcoming_exams or overview.pending_reminders %}
+                <div class="space-y-2.5 text-xs">
+                    {% if overview.next_meeting %}
+                    <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-bold text-sky-700 block">{{ _('s360_next_meeting') }}</span>
+                            <div class="font-bold text-slate-900 tnum mt-0.5">
+                                {{ overview.next_meeting.start_time | local_dt(current_user.timezone) }}
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 shrink-0 tnum">
+                            {{ overview.next_meeting.duration_minutes | fa_duration }}
+                        </span>
+                    </div>
+                    {% endif %}
+
+                    {% for ex in overview.upcoming_exams %}
+                    <a href="{{ ex.url }}" class="p-3 rounded-xl bg-purple-50/60 border border-purple-200 flex items-center justify-between gap-2 hover:bg-purple-50 transition">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-bold text-purple-700 block">{{ _('s360_upcoming_exam') }}</span>
+                            <div class="font-bold text-slate-900 truncate mt-0.5">{{ ex.title }}</div>
+                        </div>
+                        <span class="text-[11px] font-bold text-purple-700 tnum shrink-0">{{ ex.date | smart_date_short }}</span>
+                    </a>
+                    {% endfor %}
+
+                    {% for rem in overview.pending_reminders %}
+                    <button type="button" data-s360-goto-tab="communication"
+                            class="w-full text-start p-3 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2 hover:bg-amber-50 transition cursor-pointer">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-bold text-amber-800 block">{{ _('s360_followup_reminder') }}</span>
+                            <div class="font-semibold text-slate-900 truncate mt-0.5">{{ rem.note }}</div>
+                        </div>
+                        <span class="text-[10px] font-bold text-amber-800 tnum shrink-0">{{ rem.reminder_at | local_dt(current_user.timezone) }}</span>
+                    </button>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="s360-empty py-5">
+                    <p class="text-xs text-slate-500">{{ _('s360_no_upcoming_items') }}</p>
+                </div>
+                {% endif %}
+            </section>
+
+            <!-- Academic & Enrollment Summary -->
+            <section class="s360-card p-5 space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-black text-slate-900">{{ _('s360_academic_snapshot') }}</h2>
+                    <button type="button" data-s360-goto-tab="management"
+                            class="text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                        {{ _('Edit') }}
+                    </button>
+                </div>
+
+                <dl class="grid grid-cols-2 gap-3 text-xs">
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <dt class="text-[10px] font-bold text-slate-400">{{ _('Academic Grade') }}</dt>
+                        <dd class="font-bold text-slate-900 mt-0.5">
+                            {% if student.grade %}{{ _('grade_n', grade=(student.grade | fa_digits)) }}{% else %}{{ _('not_assigned') }}{% endif %}
+                        </dd>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <dt class="text-[10px] font-bold text-slate-400">{{ _('Assigned Academic Track') }}</dt>
+                        <dd class="font-bold text-slate-900 mt-0.5 truncate">
+                            {{ student.academic_track.name if student.academic_track else _('no_track_assigned') }}
+                        </dd>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <dt class="text-[10px] font-bold text-slate-400">{{ _('Timezone') }}</dt>
+                        <dd class="font-semibold text-slate-800 mt-0.5 bidi-ltr text-start truncate" dir="ltr">{{ student.timezone }}</dd>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <dt class="text-[10px] font-bold text-slate-400">{{ _('Account Status') }}</dt>
+                        <dd class="font-bold mt-0.5 {% if student.is_active %}text-emerald-700{% else %}text-rose-700{% endif %}">
+                            {{ ('ACTIVE' if student.is_active else 'INACTIVE') | fa_status }}
+                        </dd>
+                    </div>
+                </dl>
+
+                {% if overview.effective_subjects %}
+                <div class="pt-2 border-t border-slate-100 space-y-2">
+                    <span class="text-[11px] font-bold text-slate-500 block">
+                        {{ _('active_subjects_count', count=(overview.effective_subjects | length | fa_digits)) }}
+                    </span>
+                    <div class="flex flex-wrap gap-1.5">
+                        {% for sub in overview.effective_subjects %}
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200/80">
+                            {{ sub.name }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </section>
+
+            <!-- Compact Finance / Comms Status Card (only when permitted) -->
+            {% if fb is not none or overview.unread_chat_count is not none or overview.open_qa_count is not none %}
+            <section class="s360-card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {% if fb is not none %}
+                <button type="button" data-s360-goto-tab="finance"
+                        class="text-start p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-indigo-300 transition cursor-pointer">
+                    <span class="text-[10px] font-bold text-slate-500 block">{{ _('s360_tab_finance') }}</span>
+                    <span class="text-sm font-black text-slate-900 mt-0.5 block tnum">
+                        {% if fb.open_count > 0 %}{{ fb.open_count | fa_digits }} {{ _('s360_open_invoices') }}{% else %}{{ _('s360_all_paid') }}{% endif %}
+                    </span>
+                    {% if fb.overdue_count > 0 %}
+                    <span class="text-[10px] font-bold text-rose-600 tnum">{{ fb.overdue_count | fa_digits }} {{ _('s360_overdue') }}</span>
+                    {% endif %}
+                </button>
+                {% endif %}
+                {% if overview.unread_chat_count is not none or overview.open_qa_count is not none %}
+                <button type="button" data-s360-goto-tab="communication"
+                        class="text-start p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-indigo-300 transition cursor-pointer">
+                    <span class="text-[10px] font-bold text-slate-500 block">{{ _('s360_tab_communication') }}</span>
+                    <span class="text-sm font-black text-slate-900 mt-0.5 block tnum">
+                        {% if overview.unread_chat_count is not none %}{{ overview.unread_chat_count | fa_digits }} {{ _('s360_unread_msgs') }}{% endif %}
+                    </span>
+                    {% if overview.open_qa_count is not none %}
+                    <span class="text-[10px] font-semibold text-indigo-600 tnum">{{ overview.open_qa_count | fa_digits }} {{ _('s360_open_qa') }}</span>
+                    {% endif %}
+                </button>
+                {% endif %}
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
