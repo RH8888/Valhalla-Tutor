@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}{{ _('org_nav_title') }} | {{ _('app_name') }}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_url('/static/css/org-chart.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto px-2 sm:px-4 py-3" style="max-width:96rem;">
+    <div id="org-studio" class="org-studio">
+        <!-- Contextual Studio Toolbar -->
+        <div class="org-toolbar">
+            <div class="org-toolbar-group">
+                <h1 class="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5 whitespace-nowrap">
+                    <span>🏛️</span>
+                    <span>{{ _('org_nav_title') }}</span>
+                </h1>
+                <div class="org-seg" role="tablist" aria-label="{{ _('org_modes_aria') }}">
+                    <button type="button" class="org-seg-btn is-active" data-org-mode="hierarchy">{{ _('org_mode_hierarchy') }}</button>
+                    <button type="button" class="org-seg-btn" data-org-mode="departments">{{ _('org_mode_departments') }}</button>
+                    <button type="button" class="org-seg-btn" data-org-mode="workload">{{ _('org_mode_workload') }}</button>
+                    <button type="button" class="org-seg-btn" data-org-mode="subjects">{{ _('org_mode_subjects') }}</button>
+                    <button type="button" class="org-seg-btn" data-org-mode="students">{{ _('org_mode_students') }}</button>
+                    <button type="button" class="org-seg-btn hidden" data-org-mode="permissions">{{ _('org_mode_permissions') }}</button>
+                </div>
+                <select id="org-subject-filter" class="org-select hidden" style="width:auto;min-width:9rem;" aria-label="{{ _('org_all_subjects') }}"></select>
+            </div>
+
+            <div class="org-toolbar-group">
+                <div class="org-search-wrap">
+                    <input id="org-search-input" type="search" class="org-search-input" autocomplete="off"
+                           placeholder="{{ _('org_search_ph') }}" aria-label="{{ _('org_search_ph') }}">
+                    <div id="org-search-dropdown" class="org-search-dropdown hidden"></div>
+                </div>
+
+                <div class="org-seg" role="group" aria-label="{{ _('org_layout_aria') }}">
+                    <button type="button" class="org-seg-btn is-active" data-org-layout="canvas" title="{{ _('org_layout_canvas') }}">🗺️</button>
+                    <button type="button" class="org-seg-btn" data-org-layout="tree" title="{{ _('org_layout_tree') }}">🌿</button>
+                    <button type="button" class="org-seg-btn" data-org-layout="list" title="{{ _('org_layout_list') }}">☰</button>
+                </div>
+
+                <button type="button" id="org-btn-intel" class="org-btn">📊 {{ _('org_intelligence') }}</button>
+                <button type="button" id="org-btn-dept" class="org-btn hidden" data-require-manage>➕ {{ _('org_new_dept') }}</button>
+                <button type="button" id="org-btn-export-png" class="org-btn hidden" data-require-export>PNG</button>
+                <button type="button" id="org-btn-export-pdf" class="org-btn hidden" data-require-export>PDF</button>
+                <button type="button" id="org-btn-settings" class="org-btn hidden" data-require-configure title="{{ _('Settings') }}">⚙️</button>
+            </div>
+        </div>
+
+        <!-- KPI & RBAC Independence Banner -->
+        <div id="org-kpi-strip" class="org-strip"></div>
+
+        <!-- Interactive Zoom/Pan Canvas -->
+        <div id="org-stage" class="org-stage" aria-label="{{ _('org_nav_title') }}">
+            <div id="org-world" class="org-world">
+                <svg id="org-edges-svg" class="org-edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div id="org-nodes-layer"></div>
+            </div>
+        </div>
+
+        <!-- Accessible Tree / List Alternative Views -->
+        <div id="org-alt-view" class="org-alt-view hidden"></div>
+
+        <!-- Floating Bottom Canvas Controls -->
+        <div id="org-dock" class="org-dock">
+            <button type="button" id="org-zoom-out" class="org-dock-btn" aria-label="Zoom out">−</button>
+            <span id="org-zoom-label" class="text-[11px] font-bold px-1.5 text-center" style="min-width:2.8rem;" dir="ltr">100%</span>
+            <button type="button" id="org-zoom-in" class="org-dock-btn" aria-label="Zoom in">+</button>
+            <button type="button" id="org-fit-btn" class="org-dock-btn" title="{{ _('org_fit_screen') }}">⊡</button>
+            <button type="button" id="org-minimap-btn" class="org-dock-btn" title="{{ _('org_minimap') }}">🗺</button>
+            <button type="button" id="org-fullscreen-btn" class="org-dock-btn" title="{{ _('org_fullscreen') }}">⛶</button>
+        </div>
+
+        <!-- Live Minimap -->
+        <div id="org-minimap" class="org-minimap">
+            <canvas id="org-minimap-canvas"></canvas>
+        </div>
+
+        <!-- Print-Only PDF Report -->
+        <div id="org-print-report" class="org-print-report"></div>
+    </div>
+</div>
+
+<!-- Employee Management Slide-Over Drawer -->
+<div id="org-drawer-backdrop" class="org-drawer-backdrop hidden" role="dialog" aria-modal="true">
+    <aside class="org-drawer">
+        <div class="org-drawer-head">
+            <div class="min-w-0">
+                <h2 id="org-drawer-title" class="text-base font-extrabold truncate"></h2>
+                <p id="org-drawer-sub" class="text-xs text-slate-500 truncate"></p>
+            </div>
+            <button type="button" id="org-drawer-close" class="org-btn" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <div class="org-drawer-tabs" role="tablist">
+            <button type="button" class="org-seg-btn is-active" data-drawer-tab="overview">{{ _('org_tab_overview') }}</button>
+            <button type="button" class="org-seg-btn" data-drawer-tab="students">{{ _('org_tab_students') }}</button>
+            <button type="button" class="org-seg-btn" data-drawer-tab="permissions">{{ _('org_tab_permissions') }}</button>
+            <button type="button" class="org-seg-btn" data-drawer-tab="transfers">{{ _('org_tab_transfers') }}</button>
+            <button type="button" class="org-seg-btn" data-drawer-tab="history">{{ _('org_tab_history') }}</button>
+        </div>
+        <div id="org-drawer-body" class="org-drawer-body"></div>
+    </aside>
+</div>
+
+<!-- Shared Modal (Impact Preview / Department / Intelligence / Settings) -->
+<div id="org-modal-backdrop" class="org-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="org-modal">
+        <div class="flex items-center justify-between gap-2 mb-3">
+            <h3 id="org-modal-title" class="text-sm font-extrabold"></h3>
+            <button type="button" class="org-btn" data-close-modal aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <div id="org-modal-body"></div>
+    </div>
+</div>
+
+<div id="org-toast" class="org-toast" role="status" aria-live="polite"></div>
+
+<script id="org-chart-config" type="application/json">{{ {
+    "locale": locale,
+    "csrf_token": current_session.csrf_token if current_session else "",
+    "org_settings": org_settings,
+    "i18n": {
+        "title": _('org_nav_title'),
+        "owner": _('org_owner'),
+        "owner_root": _('org_owner_root'),
+        "staff": _('org_staff'),
+        "departments": _('org_departments'),
+        "department": _('org_department'),
+        "students": _('students'),
+        "employee": _('org_employee'),
+        "position": _('org_position'),
+        "roles": _('org_roles'),
+        "workload": _('org_workload'),
+        "overloaded": _('org_overloaded'),
+        "unassigned": _('org_unassigned'),
+        "vacant": _('org_vacant'),
+        "vacant_head": _('org_vacant_head'),
+        "delegations": _('org_delegations'),
+        "pending_vps": _('org_pending_vps'),
+        "security_note": _('org_security_note'),
+        "all_subjects": _('org_all_subjects'),
+        "no_subjects": _('org_no_subjects'),
+        "teaching_subjects": _('org_teaching_subjects'),
+        "assigned_students": _('org_assigned_students'),
+        "students_redacted": _('org_students_redacted'),
+        "perms_redacted": _('org_perms_redacted'),
+        "none_in_scope": _('org_none_in_scope'),
+        "perms": _('org_perms'),
+        "effective_perms": _('org_effective_perms'),
+        "access_scope": _('org_access_scope'),
+        "expand": _('org_expand'),
+        "collapse": _('org_collapse'),
+        "impact_preview": _('org_impact_preview'),
+        "affected_staff": _('org_affected_staff'),
+        "confirm_move": _('org_confirm_move'),
+        "cancel": _('Cancel'),
+        "save": _('Save'),
+        "saved": _('org_saved'),
+        "close": _('Close'),
+        "create": _('org_create'),
+        "archive": _('org_archive'),
+        "revoke": _('org_revoke'),
+        "edit_org_profile": _('org_edit_profile'),
+        "job_title_fa": _('org_job_title_fa'),
+        "job_title_en": _('org_job_title_en'),
+        "manager": _('org_manager'),
+        "primary_dept": _('org_primary_dept'),
+        "status": _('org_status'),
+        "student_cap_override": _('org_cap_override'),
+        "notes": _('org_notes'),
+        "direct_reports": _('org_direct_reports'),
+        "memberships": _('org_memberships'),
+        "no_memberships": _('org_no_memberships'),
+        "staff_admin": _('Staff Management'),
+        "teacher_admin": _('Teacher Management'),
+        "create_delegation": _('org_create_delegation'),
+        "delegation_title": _('org_delegation_title'),
+        "no_delegations": _('org_no_delegations'),
+        "transfer_resp": _('org_transfer_resp'),
+        "transfer_reports": _('org_transfer_reports'),
+        "transfer_heads": _('org_transfer_heads'),
+        "transfer_students_vps": _('org_transfer_students_vps'),
+        "execute_transfer": _('org_execute_transfer'),
+        "vps_required": _('org_vps_required'),
+        "no_history": _('org_no_history'),
+        "new_dept": _('org_new_dept'),
+        "edit_dept": _('org_edit_dept'),
+        "no_departments": _('org_no_departments'),
+        "create_starter": _('org_create_starter'),
+        "empty_dept": _('org_empty_dept'),
+        "name_fa": _('org_name_fa'),
+        "name_en": _('org_name_en'),
+        "icon": _('org_icon'),
+        "color": _('org_color'),
+        "code": _('org_code'),
+        "parent_dept": _('org_parent_dept'),
+        "dept_head": _('org_dept_head'),
+        "intelligence": _('org_intelligence'),
+        "inconsistencies": _('org_inconsistencies'),
+        "settings": _('Settings'),
+        "adv_warn": _('org_adv_warn'),
+        "adv_over": _('org_adv_over'),
+        "qa_warn": _('org_qa_warn'),
+        "qa_over": _('org_qa_over'),
+        "max_reports": _('org_max_reports'),
+        "default_layout": _('org_default_layout'),
+        "show_student_counts": _('org_show_student_counts'),
+        "show_workload_bars": _('org_show_workload_bars'),
+        "compact_cards": _('org_compact_cards'),
+        "error": _('error')
+    }
+} | tojson }}</script>
+<script src="{{ static_url('/static/js/org-chart.js') }}" defer></script>
+{% endblock %}

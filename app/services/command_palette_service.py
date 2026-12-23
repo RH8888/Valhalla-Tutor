@@ -246,6 +246,8 @@ def _build_static_catalog(
             items.append({"key": "nav:qa_admin", "group": "navigation", "type": "link", "title": _t("مدیریت رفع اشکال علمی", "Academic Q&A Admin"), "subtitle": "/tutor/admin/qa", "url": "/tutor/admin/qa", "icon": "❓", "aliases": ["qa", "رفع اشکال"]})
         if _has("teachers.view"):
             items.append({"key": "nav:teachers", "group": "navigation", "type": "link", "title": _t("مدیریت دبیران", "Teacher Management"), "subtitle": "/tutor/admin/teachers", "url": "/tutor/admin/teachers", "icon": "👨‍🏫", "aliases": ["teachers", "دبیران"]})
+        if _has("org.view"):
+            items.append({"key": "nav:org_chart", "group": "navigation", "type": "link", "title": _t("چارت سازمانی", "Organization Chart"), "subtitle": "/tutor/admin/org-chart", "url": "/tutor/admin/org-chart", "icon": "🏛️", "aliases": ["org", "organization", "chart", "hierarchy", "چارت", "سازمانی", "ساختار"]})
         if _has("staff.view"):
             items.append({"key": "nav:staff", "group": "navigation", "type": "link", "title": _t("مدیریت کارکنان", "Staff Management"), "subtitle": "/tutor/admin/staff", "url": "/tutor/admin/staff", "icon": "🛡️", "aliases": ["staff", "admin", "کارکنان", "مدیران"]})
         if _has("roles.view"):

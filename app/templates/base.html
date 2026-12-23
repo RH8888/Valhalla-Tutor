@@ -707,7 +707,7 @@
                         {{ 'شهریه' if is_rtl() else 'Tuition' }}
                     </a>
                     {% endif %}
-                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view') %}
+                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'org.view') %}
                     <div class="relative group inline-block text-start" data-nav-dropdown>
                         <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                             class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_admin %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
@@ -721,6 +721,16 @@
                         <div data-nav-dropdown-panel
                             class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
                             <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
+                                {% if has_permission('org.view') %}
+                                <a href="/tutor/admin/org-chart"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">🏛️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('org_nav_title') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('org_nav_sub') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
                                 {% if has_permission('staff.view') %}
                                 <a href="/tutor/admin/staff"
                                     class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">

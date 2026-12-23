@@ -442,6 +442,30 @@ _register_many(
             "Configure reporting categories, enabled sources, retention, sampling, notification thresholds, and rate limits.",
             is_owner_only=True, is_sensitive=True,
         ),
+        # 19. Organizational Structure & Visual Org Chart
+        PermissionDefinition(
+            "org.view", "org", "view", "View organization chart",
+            "View interactive organization chart, departments, positions, and reporting relationships.",
+        ),
+        PermissionDefinition(
+            "org.manage", "org", "manage", "Manage organization structure",
+            "Create, edit, reorder, archive, and restructure departments, positions, reporting lines, and delegations.",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "org.transfer", "org", "transfer", "Transfer org responsibilities",
+            "Preview restructuring impact, manage temporary delegations, and initiate responsibility or student transfers (VPS approval still applies to access expansion).",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "org.export", "org", "export", "Export organization chart",
+            "Export permission-filtered PNG and printable PDF views of the organization chart.",
+        ),
+        PermissionDefinition(
+            "org.configure", "org", "configure", "Configure organization defaults",
+            "Configure workload thresholds, span-of-control warnings, and default chart display preferences.",
+            is_sensitive=True,
+        ),
     ]
 )
 
@@ -497,6 +521,7 @@ _GENERAL_ADMIN_PERMISSIONS: FrozenSet[str] = frozenset(
         "teachers.view", "teachers.create", "teachers.edit", "teachers.suspend",
         "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure",
         "radar.view", "radar.manage_rules", "radar.resolve", "radar.history", "radar.followups",
+        "org.view", "org.manage", "org.transfer", "org.export", "org.configure",
     }
 )
 
@@ -634,6 +659,7 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "curriculum.view",
                 "audit.view",
                 "radar.view", "radar.history",
+                "org.view",
             }
         ),
     ),

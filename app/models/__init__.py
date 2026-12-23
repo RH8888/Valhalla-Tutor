@@ -131,6 +131,15 @@ from app.models.workspace_ux import (
     StudentPreviewAuditLog,
     StudentPreviewSession,
 )
+from app.models.org_chart import (
+    OrgAuditLog,
+    OrgDelegation,
+    OrgDepartment,
+    OrgMembership,
+    OrgPosition,
+    OrgSettings,
+    OrgStaffProfile,
+)
 
 __all__ = [
     "Base",
@@ -254,4 +263,11 @@ __all__ = [
     "StudentPreviewSession",
     "StudentPreviewAuditLog",
     "CommandPaletteItem",
+    "OrgSettings",
+    "OrgDepartment",
+    "OrgPosition",
+    "OrgStaffProfile",
+    "OrgMembership",
+    "OrgDelegation",
+    "OrgAuditLog",
 ]
