@@ -153,7 +153,32 @@ def test_developer_role_provisioning_landing_and_strict_isolation(
     assert 'href="/developer"' not in gen_home.text
     assert client.get("/developer", cookies=gen_cookies).status_code == 403
 
-    # Strictly denied: student, financial, messaging, exam, admin & owner-only settings
+    # Developer HAS access to all settings pages & cleanup
+    for settings_url in (
+        "/developer/settings",
+        "/tutor/settings/backup",
+        "/tutor/settings/captcha",
+        "/tutor/settings/calendar",
+        "/tutor/settings/database",
+        "/tutor/settings/system",
+        "/tutor/settings/telegram",
+        "/tutor/settings/appearance",
+        "/tutor/settings/ai-support",
+    ):
+        resp = client.get(settings_url, cookies=cookies)
+        assert resp.status_code == 200, f"Expected 200 on {settings_url}, got {resp.status_code}"
+
+    assert (
+        client.post(
+            "/developer/settings/cleanup",
+            cookies=cookies,
+            headers=headers,
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
+
+    # Strictly denied: student, financial, messaging, exam, analytics & admin routes
     for denied in (
         "/tutor/students",
         f"/tutor/students/{student_user.id}",
@@ -163,19 +188,13 @@ def test_developer_role_provisioning_landing_and_strict_isolation(
         "/tutor/practice-exams",
         "/tutor/calendar",
         "/tutor/analytics",
-        "/tutor/settings/backup",
-        "/tutor/settings/database",
         "/api/admin/rbac/staff",
-        "/developer/settings",
     ):
         resp = client.get(denied, cookies=cookies)
         assert resp.status_code == 403, f"Expected 403 on {denied}, got {resp.status_code}"
 
-    # Developer cannot POST settings or cleanup
-    assert (
-        client.post("/developer/settings/cleanup", cookies=cookies, headers=headers).status_code
-        == 403
-    )
+    # General Admin still denied /developer/settings
+    assert client.get("/developer/settings", cookies=gen_cookies).status_code == 403
 
     # Student cannot access Developer Center
     stu_cookies, _, _ = _auth(db_session, student_user, "en")

@@ -3475,7 +3475,7 @@
   "Teachers": "Teachers",
   "Subject teacher answering assigned academic Q&A questions with strict privacy isolation.": "Subject teacher answering assigned academic Q&A questions with strict privacy isolation.",
   "Developer": "Developer",
-  "Maintains application reliability via sanitized error diagnostics and bug reports with no student, financial, or admin access.": "Maintains application reliability via sanitized error diagnostics and bug reports with no student, financial, or admin access.",
+  "Maintains application reliability via sanitized error diagnostics, bug reports, and system settings with no student, financial, or admin access.": "Maintains application reliability via sanitized error diagnostics, bug reports, and system settings with no student, financial, or admin access.",
   "View Developer Center & bugs": "View Developer Center & bugs",
   "View sanitized automatic error groups, occurrences, and user bug reports without student/financial access.": "View sanitized automatic error groups, occurrences, and user bug reports without student/financial access.",
   "Triage errors & bug reports": "Triage errors & bug reports",

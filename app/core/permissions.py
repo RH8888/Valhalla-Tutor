@@ -649,13 +649,25 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
     RoleTemplate(
         slug="developer",
         name="Developer",
-        description="Maintains application reliability via sanitized error diagnostics and bug reports with no student, financial, or admin access.",
+        description="Maintains application reliability via sanitized error diagnostics, bug reports, and system settings with no student, financial, or admin access.",
         default_scope_type="none",
         permissions=frozenset(
             {
                 "bugs.view",
                 "bugs.triage",
                 "bugs.export",
+                "bugs.configure",
+                "system.view",
+                "system.maintenance",
+                "system.database",
+                "system.backups",
+                "system.credentials",
+                "integrations.view",
+                "integrations.configure",
+                "ai_support.view",
+                "ai_support.configure",
+                "analytics.configure",
+                "meetings.calendar_sync",
             }
         ),
     ),

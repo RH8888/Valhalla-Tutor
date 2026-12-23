@@ -3475,7 +3475,7 @@
   "Teachers": "دبیران",
   "Subject teacher answering assigned academic Q&A questions with strict privacy isolation.": "دبیر درس برای پاسخ‌گویی به پرسش‌های رفع اشکال علمی تخصیص‌یافته با ایزوله‌سازی کامل حریم خصوصی.",
   "Developer": "توسعه‌دهنده",
-  "Maintains application reliability via sanitized error diagnostics and bug reports with no student, financial, or admin access.": "حفظ پایداری سامانه از طریق عیب‌یابی خطاهای پاک‌سازی‌شده و گزارش مشکلات، بدون دسترسی به اطلاعات دانش‌آموزان، امور مالی یا مدیریت.",
+  "Maintains application reliability via sanitized error diagnostics, bug reports, and system settings with no student, financial, or admin access.": "حفظ پایداری سامانه از طریق عیب‌یابی خطاهای پاک‌سازی‌شده، گزارش مشکلات و تنظیمات سامانه، بدون دسترسی به اطلاعات دانش‌آموزان، امور مالی یا مدیریت کارکنان.",
   "View Developer Center & bugs": "مشاهده مرکز توسعه‌دهندگان و خطاها",
   "View sanitized automatic error groups, occurrences, and user bug reports without student/financial access.": "مشاهده گروه‌های خطای خودکار پاک‌سازی‌شده، رخدادها و گزارش مشکلات کاربران بدون دسترسی به دانش‌آموزان یا امور مالی.",
   "Triage errors & bug reports": "بررسی و مدیریت خطاها و گزارش مشکلات",
