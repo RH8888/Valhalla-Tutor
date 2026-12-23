@@ -61,6 +61,7 @@ from app.services.org_chart_service import (
 VALID_RELATIONSHIP_TYPES = (
     "advisor_student",
     "advisor_assistant",
+    "advisor_scheduling",
     "advisor_finance",
     "advisor_teacher",
     "senior_advisor_supervision",
@@ -97,6 +98,21 @@ DEFAULT_TEMPLATES: Tuple[Dict[str, Any], ...] = (
         "default_read_only": False,
         "default_historical_access": "none",
         "color": "#0ea5e9",
+        "line_style": "solid",
+    },
+    {
+        "slug": "advisor_scheduling",
+        "name": "مدیر زمان‌بندی تیم",
+        "name_en": "Team Scheduling Manager",
+        "relationship_type": "advisor_scheduling",
+        "default_permission_keys": [
+            "students.view", "meetings.view", "meetings.create",
+            "meetings.edit", "meetings.approve",
+        ],
+        "default_student_scope_mode": "team_all",
+        "default_read_only": False,
+        "default_historical_access": "none",
+        "color": "#ec4899",
         "line_style": "solid",
     },
     {

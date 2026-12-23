@@ -843,6 +843,7 @@ def find_eligible_teachers(
     - if `require_available`: `TeacherProfile.is_available == True`
     - if `respect_capacity`: `daily_capacity is None` OR `today_assigned < daily_capacity`
     """
+    from app.services.org_relationship_service import get_active_relationship_grants
     from app.services.rbac_service import can_perform_on_student, get_base_role_permissions
 
     subject_rows = (
@@ -904,7 +905,22 @@ def find_eligible_teachers(
             continue
         if sa.allowed_track_ids and (not stu_track or stu_track not in sa.allowed_track_ids):
             continue
-        if prof.student_scope_mode == TeacherStudentScopeMode.ASSIGNED_ONLY.value:
+        # Restrict teachers linked via active advisor_teacher org relationships to those teams
+        # (plus any explicit TeacherStudentAssignment overrides).
+        teacher_rel_grants = [
+            g for g in get_active_relationship_grants(db, user)
+            if g.relationship_type == "advisor_teacher"
+        ]
+        if teacher_rel_grants:
+            allowed_by_team = any(
+                "qa.answer" in g.permissions
+                and student.id in g.student_ids
+                and (g.allowed_subject_ids is None or subject_id in g.allowed_subject_ids)
+                for g in teacher_rel_grants
+            )
+            if not allowed_by_team and tid not in assigned_teacher_ids:
+                continue
+        elif prof.student_scope_mode == TeacherStudentScopeMode.ASSIGNED_ONLY.value:
             if tid not in assigned_teacher_ids:
                 continue
         if require_available and not prof.is_available:

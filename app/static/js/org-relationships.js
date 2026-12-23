@@ -358,7 +358,7 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
             '<div><label class="org-field-label">' + esc(FA ? "همکار / مقصد" : "Target Staff") + '</label><select name="target_user_id" class="org-select"' + (existing ? " disabled" : "") + '>' + targetOpts.replace('value="' + esc(selTarget) + '"', 'value="' + esc(selTarget) + '" selected') + '</select></div></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
             '<div><label class="org-field-label">' + esc(FA ? "نوع ارتباط" : "Type") + '</label><select name="relationship_type" class="org-select"' + (existing ? " disabled" : "") + '>' +
-            ["advisor_assistant", "advisor_finance", "advisor_teacher", "senior_advisor_supervision", "custom"].map(function (rt) {
+            ["advisor_assistant", "advisor_scheduling", "advisor_finance", "advisor_teacher", "senior_advisor_supervision", "custom"].map(function (rt) {
                 return '<option value="' + rt + '"' + (selType === rt ? " selected" : "") + '>' + esc((function () {
                     var t = templates.find(function (x) { return x.relationship_type === rt; });
                     return t ? (FA ? t.name : t.name_en) : (FA ? "سفارشی" : "Custom");

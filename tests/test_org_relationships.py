@@ -475,3 +475,126 @@ def test_invalid_position_batch_and_global_permissions(client, db_session, tutor
                                json=dict(source_user_id=str(tutor_user.id), target_user_id=str(target.id),
                                          relationship_type="custom", permission_keys=[perm]))
         assert response.status_code == status
+
+
+def test_advisor_scheduling_and_teacher_team_isolation(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    vps_private_key: str,
+):
+    from app.models.qa import TeacherProfile, TeacherStudentScopeMode, TeacherSubjectAssignment
+    from app.models.subject import Subject
+    from app.services.org_relationship_service import ensure_default_relationship_templates
+    from app.services.teacher_service import find_eligible_teachers
+
+    ensure_default_relationship_templates(db_session)
+    owner_ck, owner_hdr = _auth(db_session, tutor_user, "en")
+
+    # 1. Template advisor_scheduling is seeded and team-scoped
+    tpls = client.get("/api/admin/org/templates", cookies=owner_ck).json()["items"]
+    sched_tpl = next((t for t in tpls if t["slug"] == "advisor_scheduling"), None)
+    assert sched_tpl is not None
+    assert "meetings.create" in sched_tpl["default_permission_keys"]
+    assert "meetings.approve" in sched_tpl["default_permission_keys"]
+
+    sa = create_student(db_session, "iso_sa", "AdvA Student", "Pass12345!", grade="12")
+    sb = create_student(db_session, "iso_sb", "AdvB Student", "Pass12345!", grade="12")
+    so = create_student(db_session, "iso_so", "Owner Student", "Pass12345!", grade="12")
+    set_staff_student_assignments(db_session, tutor_user, tutor_user.id, [so.id])
+
+    adv_a = _create_staff(
+        db_session, tutor_user, vps_private_key, "iso_adv_a",
+        ["students.view", "meetings.view"],
+        scope_type=AccessScopeType.ASSIGNED.value,
+        student_ids=[sa.id],
+    )
+    adv_b = _create_staff(
+        db_session, tutor_user, vps_private_key, "iso_adv_b",
+        ["students.view", "meetings.view"],
+        scope_type=AccessScopeType.ASSIGNED.value,
+        student_ids=[sb.id],
+    )
+    sched_a = _create_staff(
+        db_session, tutor_user, vps_private_key, "iso_sched_a",
+        [], scope_type=AccessScopeType.NONE.value, student_ids=[],
+    )
+
+    r_sch = client.post(
+        "/api/admin/org/relationships",
+        cookies=owner_ck, headers=owner_hdr,
+        json={
+            "source_user_id": str(adv_a.id),
+            "target_user_id": str(sched_a.id),
+            "relationship_type": "advisor_scheduling",
+            "permission_keys": sched_tpl["default_permission_keys"],
+            "student_scope_mode": "team_all",
+            "auto_include_future_students": True,
+        },
+    ).json()
+    approve_request_via_vps(db_session, uuid.UUID(r_sch["approval_request_id"]), vps_private_key)
+    db_session.refresh(sched_a)
+    assert can_perform_on_student(db_session, sched_a, "meetings.create", sa.id) is True
+    assert can_perform_on_student(db_session, sched_a, "meetings.create", sb.id) is False
+    assert can_perform_on_student(db_session, sched_a, "meetings.create", so.id) is False
+
+    # 2. Teacher isolation across teams and subjects
+    subj = Subject(name="Math Isolation Test")
+    subj_other = Subject(name="Physics Isolation Test")
+    db_session.add_all([subj, subj_other])
+    db_session.flush()
+
+    def _make_teacher(uname: str, scope_mode: str) -> User:
+        t = _create_staff(
+            db_session, tutor_user, vps_private_key, uname,
+            ["qa.view_assigned", "qa.answer"],
+            scope_type=AccessScopeType.NONE.value,
+        )
+        db_session.add(TeacherProfile(user_id=t.id, student_scope_mode=scope_mode, is_available=True))
+        db_session.add(TeacherSubjectAssignment(teacher_user_id=t.id, subject_id=subj.id, is_active=True))
+        db_session.add(TeacherSubjectAssignment(teacher_user_id=t.id, subject_id=subj_other.id, is_active=True))
+        db_session.commit()
+        return t
+
+    # Teacher exclusively linked to Advisor A (even though profile is all_eligible!)
+    t_adv_a = _make_teacher("iso_t_adv_a", TeacherStudentScopeMode.ALL_ELIGIBLE.value)
+    # Shared/Owner teacher linked to Owner + Advisor A (only subj), NOT Advisor B
+    t_shared = _make_teacher("iso_t_shared", TeacherStudentScopeMode.ASSIGNED_ONLY.value)
+    # Global unlinked Owner teacher (all_eligible, no advisor_teacher links)
+    t_global = _make_teacher("iso_t_global", TeacherStudentScopeMode.ALL_ELIGIBLE.value)
+
+    for src, tgt, allowed_subjs in (
+        (adv_a, t_adv_a, None),
+        (tutor_user, t_shared, [str(subj.id)]),
+        (adv_a, t_shared, [str(subj.id)]),
+    ):
+        payload = {
+            "source_user_id": str(src.id),
+            "target_user_id": str(tgt.id),
+            "relationship_type": "advisor_teacher",
+            "permission_keys": ["qa.view_assigned", "qa.answer"],
+            "student_scope_mode": "team_all",
+            "auto_include_future_students": True,
+        }
+        if allowed_subjs is not None:
+            payload["allowed_subject_ids"] = allowed_subjs
+        resp = client.post("/api/admin/org/relationships", cookies=owner_ck, headers=owner_hdr, json=payload).json()
+        approve_request_via_vps(db_session, uuid.UUID(resp["approval_request_id"]), vps_private_key)
+
+    elig_a = {e["user"].id for e in find_eligible_teachers(db_session, student=sa, subject_id=subj.id)}
+    elig_b = {e["user"].id for e in find_eligible_teachers(db_session, student=sb, subject_id=subj.id)}
+    elig_o = {e["user"].id for e in find_eligible_teachers(db_session, student=so, subject_id=subj.id)}
+    elig_a_other = {e["user"].id for e in find_eligible_teachers(db_session, student=sa, subject_id=subj_other.id)}
+
+    assert t_adv_a.id in elig_a
+    assert t_adv_a.id not in elig_b
+    assert t_adv_a.id not in elig_o
+
+    assert t_shared.id in elig_a
+    assert t_shared.id in elig_o
+    assert t_shared.id not in elig_b
+    assert t_shared.id not in elig_a_other
+
+    assert t_global.id in elig_a
+    assert t_global.id in elig_b
+    assert t_global.id in elig_o
