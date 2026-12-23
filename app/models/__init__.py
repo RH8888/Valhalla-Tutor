@@ -136,9 +136,14 @@ from app.models.org_chart import (
     OrgDelegation,
     OrgDepartment,
     OrgMembership,
+    OrgNodePosition,
     OrgPosition,
+    OrgRelationship,
+    OrgRelationshipTemplate,
     OrgSettings,
     OrgStaffProfile,
+    OrgStudentTeamHistory,
+    OrgTeam,
 )
 
 __all__ = [
@@ -270,4 +275,9 @@ __all__ = [
     "OrgMembership",
     "OrgDelegation",
     "OrgAuditLog",
+    "OrgTeam",
+    "OrgRelationshipTemplate",
+    "OrgRelationship",
+    "OrgNodePosition",
+    "OrgStudentTeamHistory",
 ]

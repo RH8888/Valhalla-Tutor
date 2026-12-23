@@ -229,7 +229,7 @@ def get_radar_history_page(
         data = list_radar_history_and_audit(db, current_user, student_id=parsed_sid, page=page)
     except RadarPermissionError as exc:
         return _redirect("/tutor/radar", err=str(exc))
-    accessible = get_accessible_student_ids(db, current_user)
+    accessible = get_accessible_student_ids(db, current_user, permission_key="radar.view")
     students = list_students(db, include_inactive=True, student_ids=accessible)
     return templates.TemplateResponse(
         request=request,
@@ -418,7 +418,7 @@ def get_radar_settings_page(
         .all()
     )
     tracks = db.query(AcademicTrack).order_by(AcademicTrack.name.asc()).all()
-    accessible = get_accessible_student_ids(db, current_user)
+    accessible = get_accessible_student_ids(db, current_user, permission_key="radar.view")
     students = list_students(db, include_inactive=False, student_ids=accessible)
     return templates.TemplateResponse(
         request=request,

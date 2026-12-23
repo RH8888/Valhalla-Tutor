@@ -208,7 +208,7 @@ def get_practice_exam_detail(
         if att.status == "IN_PROGRESS":
             finalize_expired_attempt_if_needed(db, att, exam=exam, commit=True)
 
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     all_students = list_students(db, student_ids=accessible_ids)
     eligible_students = [
         s for s in all_students
@@ -622,7 +622,7 @@ def post_assign_practice_exam(
             url=f"/tutor/practice-exams/{exam_id}?err={quote('Invalid student identifier.', safe='')}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

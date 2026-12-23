@@ -17,6 +17,7 @@
                 </h1>
                 <div class="org-seg" role="tablist" aria-label="{{ _('org_modes_aria') }}">
                     <button type="button" class="org-seg-btn is-active" data-org-mode="hierarchy">{{ _('org_mode_hierarchy') }}</button>
+                    <button type="button" class="org-seg-btn" data-org-mode="teams">{{ _('org_mode_teams') }}</button>
                     <button type="button" class="org-seg-btn" data-org-mode="departments">{{ _('org_mode_departments') }}</button>
                     <button type="button" class="org-seg-btn" data-org-mode="workload">{{ _('org_mode_workload') }}</button>
                     <button type="button" class="org-seg-btn" data-org-mode="subjects">{{ _('org_mode_subjects') }}</button>
@@ -40,6 +41,9 @@
                 </div>
 
                 <button type="button" id="org-btn-intel" class="org-btn">📊 {{ _('org_intelligence') }}</button>
+                <button type="button" id="org-btn-inspector" class="org-btn">🔍 {{ _('org_access_inspector') }}</button>
+                <button type="button" id="org-btn-connect" class="org-btn hidden">🔗 {{ _('org_connect') }}</button>
+                <button type="button" id="org-btn-reset-pos" class="org-btn hidden" title="{{ _('org_auto_layout') }}">↺</button>
                 <button type="button" id="org-btn-dept" class="org-btn hidden" data-require-manage>➕ {{ _('org_new_dept') }}</button>
                 <button type="button" id="org-btn-export-png" class="org-btn hidden" data-require-export>PNG</button>
                 <button type="button" id="org-btn-export-pdf" class="org-btn hidden" data-require-export>PDF</button>
@@ -114,6 +118,7 @@
 </div>
 
 <div id="org-toast" class="org-toast" role="status" aria-live="polite"></div>
+<div id="org-rel-ctx-menu" class="org-rel-ctx-menu hidden" role="menu"></div>
 
 <script id="org-chart-config" type="application/json">{{ {
     "locale": locale,
@@ -211,4 +216,5 @@
     }
 } | tojson }}</script>
 <script src="{{ static_url('/static/js/org-chart.js') }}" defer></script>
+<script src="{{ static_url('/static/js/org-relationships.js') }}" defer></script>
 {% endblock %}

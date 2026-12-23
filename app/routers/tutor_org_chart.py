@@ -398,3 +398,275 @@ async def api_seed_starter_structure(
         return JSONResponse({"created_count": len(created)})
     except Exception as exc:
         _raise_for_org_error(exc)
+
+
+# ---------------------------------------------------------------------------
+# Relationship-Driven Advisor Teams, Templates, Positions & Access Inspector
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/admin/org/templates")
+def api_list_org_templates(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.view")),
+):
+    from app.services.org_relationship_service import list_relationship_templates
+
+    return JSONResponse({"items": list_relationship_templates(db)})
+
+
+@router.post("/api/admin/org/templates")
+async def api_upsert_org_template(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import serialize_template, upsert_relationship_template
+
+    data = await _json_body(request)
+    try:
+        tpl = upsert_relationship_template(db, current_user, data, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_template(tpl))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.delete("/api/admin/org/templates/{tpl_id}")
+async def api_delete_org_template(
+    tpl_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import delete_relationship_template
+
+    tid = _parse_uuid_or_400(tpl_id, "tpl_id")
+    try:
+        delete_relationship_template(db, current_user, tid, ip_address=get_client_ip(request))
+        return JSONResponse({"ok": True})
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/teams")
+async def api_upsert_org_team(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import serialize_team, upsert_org_team
+
+    data = await _json_body(request)
+    try:
+        team = upsert_org_team(db, current_user, data, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_team(team))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.patch("/api/admin/org/teams/{team_id}")
+async def api_update_org_team(
+    team_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import serialize_team, update_team_settings
+
+    tid = _parse_uuid_or_400(team_id, "team_id")
+    data = await _json_body(request)
+    try:
+        team = update_team_settings(db, current_user, tid, data, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_team(team))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/relationships/preview")
+async def api_preview_org_relationship(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import preview_relationship_impact
+
+    data = await _json_body(request)
+    try:
+        return JSONResponse(preview_relationship_impact(db, current_user, data))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/relationships")
+async def api_create_org_relationship(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import create_relationship
+
+    data = await _json_body(request)
+    try:
+        res = create_relationship(db, current_user, data, ip_address=get_client_ip(request))
+        return JSONResponse(res, status_code=201)
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.patch("/api/admin/org/relationships/{rel_id}")
+async def api_update_org_relationship(
+    rel_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import update_relationship
+
+    rid = _parse_uuid_or_400(rel_id, "rel_id")
+    data = await _json_body(request)
+    try:
+        res = update_relationship(db, current_user, rid, data, ip_address=get_client_ip(request))
+        return JSONResponse(res)
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/relationships/{rel_id}/suspend")
+async def api_suspend_org_relationship(
+    rel_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import serialize_relationship, suspend_or_resume_relationship
+
+    rid = _parse_uuid_or_400(rel_id, "rel_id")
+    try:
+        rel = suspend_or_resume_relationship(db, current_user, rid, suspend=True, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_relationship(rel))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/relationships/{rel_id}/resume")
+async def api_resume_org_relationship(
+    rel_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import serialize_relationship, suspend_or_resume_relationship
+
+    rid = _parse_uuid_or_400(rel_id, "rel_id")
+    try:
+        rel = suspend_or_resume_relationship(db, current_user, rid, suspend=False, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_relationship(rel))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.delete("/api/admin/org/relationships/{rel_id}")
+async def api_delete_org_relationship(
+    rel_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import remove_relationship, serialize_relationship
+
+    rid = _parse_uuid_or_400(rel_id, "rel_id")
+    try:
+        rel = remove_relationship(db, current_user, rid, ip_address=get_client_ip(request))
+        return JSONResponse(serialize_relationship(rel))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/student-transfer")
+async def api_org_student_transfer(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.services.org_relationship_service import request_student_team_transfer
+
+    data = await _json_body(request)
+    from_id = _parse_uuid_or_400(str(data.get("from_advisor_id") or ""), "from_advisor_id")
+    to_id = _parse_uuid_or_400(str(data.get("to_advisor_id") or ""), "to_advisor_id")
+    raw_sids = data.get("student_ids") or []
+    if not isinstance(raw_sids, list):
+        raise HTTPException(status_code=400, detail="student_ids must be a list.")
+    sids = [_parse_uuid_or_400(s, "student_id") for s in raw_sids if s]
+    try:
+        res = request_student_team_transfer(
+            db,
+            current_user,
+            from_advisor_id=from_id,
+            to_advisor_id=to_id,
+            student_ids=sids,
+            ip_address=get_client_ip(request),
+        )
+        return JSONResponse(res)
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.post("/api/admin/org/node-positions")
+async def api_save_org_node_positions(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_any_permission("org.manage", "org.relationships")),
+):
+    from app.services.org_relationship_service import save_node_positions
+
+    data = await _json_body(request)
+    positions = data.get("positions") or []
+    if not isinstance(positions, list):
+        raise HTTPException(status_code=400, detail="positions must be a list.")
+    try:
+        count = save_node_positions(db, current_user, positions)
+        return JSONResponse({"saved": count})
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.delete("/api/admin/org/node-positions")
+async def api_reset_org_node_positions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_any_permission("org.manage", "org.relationships")),
+):
+    from app.services.org_relationship_service import reset_node_positions
+
+    reset_node_positions(db)
+    return JSONResponse({"ok": True})
+
+
+@router.get("/api/admin/org/inspect/staff/{user_id}")
+def api_inspect_staff_access(
+    user_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.view")),
+):
+    from app.services.org_relationship_service import inspect_staff_access
+
+    uid = _parse_uuid_or_400(user_id, "user_id")
+    try:
+        return JSONResponse(inspect_staff_access(db, current_user, uid))
+    except Exception as exc:
+        _raise_for_org_error(exc)
+
+
+@router.get("/api/admin/org/inspect/student/{student_id}")
+def api_inspect_student_access(
+    student_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.view")),
+    _stu_guard: User = Depends(require_permission("students.view")),
+):
+    from app.services.org_relationship_service import inspect_student_access
+
+    sid = _parse_uuid_or_400(student_id, "student_id")
+    try:
+        return JSONResponse(inspect_student_access(db, current_user, sid))
+    except Exception as exc:
+        _raise_for_org_error(exc)

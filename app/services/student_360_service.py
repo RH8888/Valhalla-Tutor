@@ -69,7 +69,7 @@ from app.services.radar_service import (
     PRIORITY_RANK,
     RADAR_RULE_DEFS_BY_KEY,
 )
-from app.services.rbac_service import can_access_student, get_effective_permissions, user_has_permission
+from app.services.rbac_service import can_access_student, get_effective_permissions, get_effective_permissions_for_student, user_has_permission
 from app.services.teacher_service import OPEN_QA_STATUSES, is_teacher_user
 
 # Configurable analytics & dashboard defaults
@@ -148,7 +148,7 @@ def resolve_student_360_viewer_context(
     student: User,
 ) -> Student360ViewerContext:
     """Resolve effective permissions plus teacher student/subject isolation."""
-    perms = get_effective_permissions(db, current_user)
+    perms = get_effective_permissions_for_student(db, current_user, student.id)
     if current_user.is_owner or not is_teacher_user(db, current_user):
         return Student360ViewerContext(
             user=current_user,
@@ -1473,7 +1473,7 @@ def create_student_staff_note(
     """Create a private staff note or follow-up reminder using RadarFollowup (alert_id=None)."""
     if not user_has_permission(db, actor, "radar.followups"):
         raise Student360PermissionError("Permission denied: 'radar.followups' required.")
-    if not can_access_student(db, actor, student.id):
+    if not can_access_student(db, actor, student.id, permission_key="radar.followups"):
         raise Student360PermissionError("Access denied: student is outside your scope.")
     clean_note = (note or "").strip()
     if not clean_note:
@@ -1526,7 +1526,7 @@ def toggle_student_followup_done(
 ) -> RadarFollowup:
     if not user_has_permission(db, actor, "radar.followups"):
         raise Student360PermissionError("Permission denied: 'radar.followups' required.")
-    if not can_access_student(db, actor, student_id):
+    if not can_access_student(db, actor, student_id, permission_key="radar.followups"):
         raise Student360PermissionError("Access denied: student is outside your scope.")
     fu = db.get(RadarFollowup, followup_id)
     if fu is None or fu.student_id != student_id:

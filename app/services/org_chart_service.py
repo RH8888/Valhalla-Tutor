@@ -464,6 +464,7 @@ def _viewer_caps(db: Session, viewer: User) -> Dict[str, bool]:
         "can_transfer": _has("org.transfer"),
         "can_export": _has("org.export"),
         "can_configure": _has("org.configure"),
+        "can_manage_relationships": is_owner or _has("org.relationships"),
         "can_view_students": _has("students.view"),
         "can_assign_students": _has("students.assign_staff"),
         "can_view_roles": _has("roles.view"),
@@ -1076,6 +1077,87 @@ def build_org_chart_payload(
             "inconsistencies": inconsistencies,
             "pending_approvals_count": int(pending_approvals_count),
         },
+        **_build_relationship_extensions(db, viewer, caps, staff_by_id, advisor_students_map),
+    }
+
+
+def _build_relationship_extensions(
+    db: Session,
+    viewer: User,
+    caps: Dict[str, bool],
+    staff_by_id: Dict[uuid.UUID, User],
+    advisor_students_map: Dict[uuid.UUID, List[uuid.UUID]],
+) -> Dict[str, Any]:
+    from app.core.permissions import OWNER_ONLY_PERMISSIONS, get_permissions_grouped_by_domain
+    from app.models.org_chart import OrgNodePosition, OrgRelationship, OrgTeam
+    from app.services.org_relationship_service import (
+        ensure_default_relationship_templates,
+        expire_stale_relationships,
+        list_relationship_templates,
+        serialize_relationship,
+        serialize_team,
+    )
+
+    try:
+        ensure_default_relationship_templates(db)
+        expire_stale_relationships(db, commit=True)
+        teams_rows = db.query(OrgTeam).all()
+        rel_rows = (
+            db.query(OrgRelationship)
+            .filter(OrgRelationship.status.in_(("active", "pending_vps", "suspended")))
+            .order_by(OrgRelationship.created_at.desc())
+            .all()
+        )
+        pos_rows = db.query(OrgNodePosition).all()
+        templates_list = list_relationship_templates(db)
+    except Exception:
+        return {"teams": [], "relationships": [], "templates": [], "node_positions": {}, "permissions_catalog": {}}
+
+    team_names = {t.id: t.name for t in teams_rows}
+    all_user_names = {u.id: u.full_name for u in staff_by_id.values()}
+    # Include student names for advisor_student edge labels only when authorized
+    if caps["can_view_students"]:
+        stu_ids = {r.target_user_id for r in rel_rows if r.relationship_type == "advisor_student"}
+        if stu_ids:
+            for su in db.query(User.id, User.full_name).filter(User.id.in_(stu_ids)).all():
+                all_user_names[su.id] = su.full_name
+
+    members_by_team: Dict[uuid.UUID, Set[uuid.UUID]] = defaultdict(set)
+    for r in rel_rows:
+        if r.team_id and r.relationship_type != "advisor_student" and r.status == "active":
+            members_by_team[r.team_id].add(r.target_user_id)
+
+    teams_payload = [
+        serialize_team(
+            t,
+            advisor_name=all_user_names.get(t.advisor_user_id, ""),
+            student_count=len(advisor_students_map.get(t.advisor_user_id, [])),
+            member_count=len(members_by_team.get(t.id, set())),
+        )
+        for t in teams_rows
+    ]
+    rels_payload = [
+        serialize_relationship(r, user_names=all_user_names, team_names=team_names)
+        for r in rel_rows
+        if caps["can_manage_relationships"] or r.status == "active"
+    ]
+    node_pos_map = {
+        p.node_key: {"x": float(p.pos_x), "y": float(p.pos_y), "is_pinned": bool(p.is_pinned)}
+        for p in pos_rows
+    }
+    perms_catalog: Dict[str, List[Dict[str, str]]] = {}
+    if caps["can_manage_relationships"]:
+        for dom, defs in get_permissions_grouped_by_domain().items():
+            filtered = [d for d in defs if d.key not in OWNER_ONLY_PERMISSIONS]
+            if filtered:
+                perms_catalog[dom] = [{"key": d.key, "label": d.label} for d in filtered]
+
+    return {
+        "teams": teams_payload,
+        "relationships": rels_payload,
+        "templates": templates_list,
+        "node_positions": node_pos_map,
+        "permissions_catalog": perms_catalog,
     }
 
 

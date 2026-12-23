@@ -81,7 +81,7 @@ def api_get_tutor_cohort_overview(
 ):
     """Return cohort analytics, at-risk students, and weakest topics across authorized students."""
     locale = get_locale_from_request(request)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="analytics.view")
     return get_tutor_cohort_analytics(
         db,
         subject=subject,
@@ -132,7 +132,7 @@ def get_tutor_analytics_page(
 ):
     """Render Tutor cohort & individual student progress analytics workspace."""
     locale = get_locale_from_request(request)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="analytics.view")
     cohort = get_tutor_cohort_analytics(
         db,
         subject=subject,

@@ -113,7 +113,7 @@ def get_tutor_billing_page(
 ):
     valid_tabs = ("students", "invoices", "sms", "settings")
     active_tab = tab if tab in valid_tabs else "students"
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="billing.view")
     workspace = get_tutor_billing_workspace(
         db,
         status_filter=status_filter,
@@ -204,7 +204,7 @@ def post_update_student_billing_override(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("billing.issue")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="billing.issue")
     try:
         parsed_amount = _parse_int_field(custom_tuition_amount)
         parsed_due = _parse_int_field(custom_due_days)
@@ -235,7 +235,7 @@ def post_issue_single_invoice(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("billing.issue")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="billing.issue")
     try:
         parsed_amount = _parse_int_field(base_amount)
         parsed_due = _parse_int_field(due_days)
@@ -270,7 +270,7 @@ def post_issue_bulk_invoices(
     try:
         parsed_due = _parse_int_field(due_days)
         parsed_start = _parse_date_field(start_date)
-        accessible_ids = get_accessible_student_ids(db, current_user)
+        accessible_ids = get_accessible_student_ids(db, current_user, permission_key="billing.issue")
         res = issue_bulk_invoices(
             db,
             title=title,
@@ -299,7 +299,7 @@ def post_mark_invoice_paid_manual(
 
     inv_row = db.get(Invoice, invoice_id)
     if inv_row is not None:
-        enforce_student_scope(db, current_user, inv_row.student_id)
+        enforce_student_scope(db, current_user, inv_row.student_id, permission_key="billing.settle")
     try:
         inv = mark_invoice_paid_manual(db, invoice_id)
     except BillingError as exc:
@@ -317,7 +317,7 @@ def post_cancel_invoice(
 
     inv_row = db.get(Invoice, invoice_id)
     if inv_row is not None:
-        enforce_student_scope(db, current_user, inv_row.student_id)
+        enforce_student_scope(db, current_user, inv_row.student_id, permission_key="billing.cancel")
     try:
         inv = cancel_invoice(db, invoice_id)
     except BillingError as exc:
@@ -337,7 +337,7 @@ def post_remind_invoice_telegram(
     inv = db.get(Invoice, invoice_id)
     if inv is None:
         return _billing_redirect("invoices", err="صورتحساب یافت نشد.")
-    enforce_student_scope(db, current_user, inv.student_id)
+    enforce_student_scope(db, current_user, inv.student_id, permission_key="billing.settle")
     if inv.status not in (InvoiceStatus.PENDING.value, InvoiceStatus.OVERDUE.value):
         return _billing_redirect("invoices", err="فقط برای صورتحساب‌های باز می‌توان یادآوری ارسال کرد.")
     ok, feedback = send_manual_invoice_reminder(db, inv)
@@ -357,7 +357,7 @@ def post_link_sms_to_invoice(
 
     inv_row = db.get(Invoice, invoice_id)
     if inv_row is not None:
-        enforce_student_scope(db, current_user, inv_row.student_id)
+        enforce_student_scope(db, current_user, inv_row.student_id, permission_key="billing.settle")
     try:
         _, inv = link_sms_to_invoice(db, sms_id=sms_id, invoice_id=invoice_id)
     except BillingError as exc:

@@ -466,6 +466,11 @@ _register_many(
             "Configure workload thresholds, span-of-control warnings, and default chart display preferences.",
             is_sensitive=True,
         ),
+        PermissionDefinition(
+            "org.relationships", "org", "relationships", "Manage operational org relationships",
+            "Create, configure, suspend, or remove operational team relationships, connection permissions, templates, and team settings (Owner-only by default; expansions require VPS approval).",
+            is_owner_only=True, is_sensitive=True,
+        ),
     ]
 )
 

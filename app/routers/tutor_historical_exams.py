@@ -54,8 +54,8 @@ def get_historical_exams_list(
     current_user: User = Depends(require_permission("exams.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    accessible_ids = get_accessible_student_ids(db, current_user)
-    if student_id is not None and not can_access_student(db, current_user, student_id):
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
+    if student_id is not None and not can_access_student(db, current_user, student_id, permission_key="exams.view"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: student is outside your assigned scope.",
@@ -112,8 +112,8 @@ def get_create_historical_exam_form(
     current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    accessible_ids = get_accessible_student_ids(db, current_user)
-    if student_id is not None and not can_access_student(db, current_user, student_id):
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
+    if student_id is not None and not can_access_student(db, current_user, student_id, permission_key="exams.view"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: student is outside your assigned scope.",
@@ -207,7 +207,7 @@ def post_create_historical_exam(
                     abs_path.unlink()
             except (OSError, ValueError):
                 pass
-        accessible_ids = get_accessible_student_ids(db, current_user)
+        accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
         students = list_students(db, student_ids=accessible_ids)
         tracks = list_tracks(db)
         subjects = list_subjects(db)

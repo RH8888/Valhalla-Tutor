@@ -432,11 +432,8 @@ def get_user_roles(db: Session, user_id: uuid.UUID) -> List[Role]:
     )
 
 
-def get_effective_permissions(db: Session, user: Optional[User]) -> FrozenSet[str]:
-    """Resolve effective permission keys freshly from the database.
-
-    Default-deny: inactive users, students, and staff without roles receive empty set.
-    """
+def get_base_role_permissions(db: Session, user: Optional[User]) -> FrozenSet[str]:
+    """Return ONLY role-template permissions (excluding dynamic org relationships)."""
     if user is None or not user.is_active or user.role != UserRole.TUTOR:
         return frozenset()
     if user.is_owner:
@@ -450,6 +447,81 @@ def get_effective_permissions(db: Session, user: Optional[User]) -> FrozenSet[st
     )
     valid_keys = get_permission_keys()
     return frozenset(row[0] for row in rows if row[0] in valid_keys)
+
+
+def get_effective_permissions(db: Session, user: Optional[User]) -> FrozenSet[str]:
+    """Resolve effective permission keys freshly from the database (roles + active org relationships).
+
+    Default-deny: inactive users, students, and staff without roles/relationships receive empty set.
+    NOTE: For student-scoped actions, ALWAYS use `can_access_student(db, user, student_id, permission_key=...)`
+    or `get_accessible_student_ids(db, user, permission_key=...)` so permissions from Team A never
+    combine with student access from Team B.
+    """
+    if user is None or not user.is_active or user.role != UserRole.TUTOR:
+        return frozenset()
+    if user.is_owner:
+        return get_permission_keys()
+    base = set(get_base_role_permissions(db, user))
+    from app.services.org_relationship_service import get_active_relationship_grants
+
+    for grant in get_active_relationship_grants(db, user):
+        base.update(grant.permissions)
+        if grant.historical_student_ids:
+            base.update(grant.historical_permissions)
+    return frozenset(base - OWNER_ONLY_PERMISSIONS)
+
+
+def get_effective_permissions_for_student(
+    db: Session,
+    user: Optional[User],
+    student_id: uuid.UUID,
+) -> FrozenSet[str]:
+    """Return exact permissions `user` is allowed to exercise on ONE specific `student_id`.
+
+    Evaluates base RBAC grant AND each active relationship grant independently.
+    """
+    if user is None or not user.is_active or user.role != UserRole.TUTOR:
+        return frozenset()
+    if user.is_owner:
+        return get_permission_keys()
+    out: Set[str] = set()
+    base_students = _get_base_scope_student_ids(db, user)
+    if base_students is None or student_id in base_students:
+        out.update(get_base_role_permissions(db, user))
+    from app.services.org_relationship_service import get_active_relationship_grants
+
+    for grant in get_active_relationship_grants(db, user):
+        if student_id in grant.student_ids:
+            out.update(grant.permissions)
+        elif student_id in grant.historical_student_ids:
+            out.update(grant.historical_permissions)
+    return frozenset(out - OWNER_ONLY_PERMISSIONS)
+
+
+def _get_base_scope_student_ids(db: Session, user: User) -> Optional[Set[uuid.UUID]]:
+    scope = get_staff_access_scope(db, user)
+    if scope is None:
+        return set()
+    if scope.scope_type == AccessScopeType.ALL.value:
+        return None
+    if scope.scope_type == AccessScopeType.NONE.value:
+        return set()
+    if scope.scope_type == AccessScopeType.ASSIGNED.value:
+        return get_assigned_student_ids(db, user.id)
+    if scope.scope_type == AccessScopeType.FILTERED.value:
+        grades = _normalize_grades_list(scope.allowed_grades)
+        track_ids = _parse_uuid_list(scope.allowed_track_ids)
+        if not grades and not track_ids:
+            return set()
+        query = db.query(User.id).filter(User.role == UserRole.STUDENT)
+        clauses = []
+        if grades:
+            clauses.append(User.grade.in_(grades))
+        if track_ids:
+            clauses.append(User.academic_track_id.in_(track_ids))
+        rows = query.filter(and_or_filter(clauses)).all()
+        return {row[0] for row in rows}
+    return set()
 
 
 def user_has_permission(db: Session, user: Optional[User], permission_key: str) -> bool:
@@ -513,43 +585,53 @@ def _normalize_grades_list(raw_values: Optional[Iterable[Any]]) -> List[str]:
     return out
 
 
-def get_accessible_student_ids(db: Session, user: Optional[User]) -> Optional[Set[uuid.UUID]]:
+def get_accessible_student_ids(
+    db: Session,
+    user: Optional[User],
+    *,
+    permission_key: Optional[str] = None,
+) -> Optional[Set[uuid.UUID]]:
     """Return authorized student UUIDs for `user`.
 
+    When `permission_key` is provided, evaluates base RBAC grant AND each active
+    relationship grant independently so permissions from Team A NEVER combine
+    with student access from Team B.
+
     Returns:
-        - `None` when the staff member has unrestricted access to ALL students.
+        - `None` when the staff member has unrestricted access to ALL students for that permission.
         - `set()` when the staff member has NO access to any student (default-deny).
-        - `set[UUID]` for `assigned` or `filtered` scopes.
+        - `set[UUID]` for `assigned`, `filtered`, or relationship-scoped grants.
     """
     if user is None or not user.is_active or user.role != UserRole.TUTOR:
         return set()
     if user.is_owner:
         return None
 
-    scope = get_staff_access_scope(db, user)
-    if scope is None:
-        return set()
+    result: Set[uuid.UUID] = set()
+    base_students = _get_base_scope_student_ids(db, user)
+    if permission_key is None:
+        if base_students is None:
+            return None
+        result.update(base_students)
+    else:
+        base_perms = get_base_role_permissions(db, user)
+        if permission_key in base_perms:
+            if base_students is None:
+                return None
+            result.update(base_students)
 
-    if scope.scope_type == AccessScopeType.ALL.value:
-        return None
-    if scope.scope_type == AccessScopeType.NONE.value:
-        return set()
-    if scope.scope_type == AccessScopeType.ASSIGNED.value:
-        return get_assigned_student_ids(db, user.id)
-    if scope.scope_type == AccessScopeType.FILTERED.value:
-        grades = _normalize_grades_list(scope.allowed_grades)
-        track_ids = _parse_uuid_list(scope.allowed_track_ids)
-        if not grades and not track_ids:
-            return set()
-        query = db.query(User.id).filter(User.role == UserRole.STUDENT)
-        clauses = []
-        if grades:
-            clauses.append(User.grade.in_(grades))
-        if track_ids:
-            clauses.append(User.academic_track_id.in_(track_ids))
-        rows = query.filter(and_or_filter(clauses)).all()
-        return {row[0] for row in rows}
-    return set()
+    from app.services.org_relationship_service import get_active_relationship_grants
+
+    for grant in get_active_relationship_grants(db, user):
+        if permission_key is None:
+            result.update(grant.student_ids)
+            result.update(grant.historical_student_ids)
+        else:
+            if permission_key in grant.permissions:
+                result.update(grant.student_ids)
+            if permission_key in grant.historical_permissions:
+                result.update(grant.historical_student_ids)
+    return result
 
 
 def and_or_filter(clauses: List[Any]) -> Any:
@@ -559,12 +641,50 @@ def and_or_filter(clauses: List[Any]) -> Any:
     return or_(*clauses)
 
 
-def can_access_student(db: Session, user: Optional[User], student_id: uuid.UUID) -> bool:
-    """Return True if `user`'s record-level scope allows accessing `student_id`."""
-    accessible = get_accessible_student_ids(db, user)
+def can_access_student(
+    db: Session,
+    user: Optional[User],
+    student_id: uuid.UUID,
+    *,
+    permission_key: Optional[str] = None,
+) -> bool:
+    """Return True if `user`'s record-level scope allows accessing `student_id` (optionally for `permission_key`)."""
+    accessible = get_accessible_student_ids(db, user, permission_key=permission_key)
     if accessible is None:
         return True
     return student_id in accessible
+
+
+def can_perform_on_student(
+    db: Session,
+    user: Optional[User],
+    permission_key: str,
+    student_id: uuid.UUID,
+    *,
+    subject_id: Optional[uuid.UUID] = None,
+) -> bool:
+    """Single-grant check verifying `user` holds `permission_key` ON `student_id` (and optional `subject_id`)."""
+    if user is None or not user.is_active or user.role != UserRole.TUTOR:
+        return False
+    if user.is_owner:
+        return permission_key in PERMISSION_REGISTRY
+    if permission_key in OWNER_ONLY_PERMISSIONS:
+        return False
+    base_perms = get_base_role_permissions(db, user)
+    if permission_key in base_perms:
+        base_students = _get_base_scope_student_ids(db, user)
+        if base_students is None or student_id in base_students:
+            return True
+    from app.services.org_relationship_service import get_active_relationship_grants
+
+    for grant in get_active_relationship_grants(db, user):
+        if subject_id is not None and grant.allowed_subject_ids is not None and subject_id not in grant.allowed_subject_ids:
+            continue
+        if student_id in grant.student_ids and permission_key in grant.permissions:
+            return True
+        if student_id in grant.historical_student_ids and permission_key in grant.historical_permissions:
+            return True
+    return False
 
 
 def filter_student_ids_by_scope(
@@ -644,7 +764,7 @@ def get_staff_users_with_permission(
     for staff in staff_users:
         if not user_has_permission(db, staff, permission_key):
             continue
-        if student_id is not None and not can_access_student(db, staff, student_id):
+        if student_id is not None and not can_access_student(db, staff, student_id, permission_key=permission_key):
             continue
         matched.append(staff)
     return matched
@@ -1609,6 +1729,22 @@ def set_staff_student_assignments(
         created.append(rec)
 
     target.rbac_version = int(target.rbac_version or 1) + 1
+    from app.services.org_relationship_service import (
+        bump_team_dependents_rbac_version,
+        sync_student_team_history_delta,
+    )
+
+    removed_sids = set(current_ids) - set(unique_sids)
+    added_sids = set(unique_sids) - set(current_ids)
+    if removed_sids or added_sids:
+        sync_student_team_history_delta(
+            db,
+            advisor_user_id=target.id,
+            removed_student_ids=removed_sids,
+            added_student_ids=added_sids,
+            actor_id=actor.id,
+        )
+        bump_team_dependents_rbac_version(db, target.id)
     log_rbac_audit(
         db,
         action="STAFF_STUDENTS_ASSIGNED",

@@ -94,7 +94,7 @@ def get_students_list(
     current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="students.view")
     students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     online_student_ids = get_online_user_ids(db, [s.id for s in students])
     meeting_dashboard = (

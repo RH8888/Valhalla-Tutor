@@ -207,6 +207,8 @@ class ApprovalOperationType(str, enum.Enum):
     RESET_STAFF_PASSWORD = "reset_staff_password"
     RESET_STAFF_2FA = "reset_staff_2fa"
     TRANSFER_OWNERSHIP = "transfer_ownership"
+    APPROVE_ORG_RELATIONSHIP = "approve_org_relationship"
+    TRANSFER_ORG_STUDENT = "transfer_org_student"
 
 
 class StaffApprovalRequest(Base):

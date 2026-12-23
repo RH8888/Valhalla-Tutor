@@ -207,6 +207,8 @@ def enforce_student_scope(
     db: Session,
     user: User,
     student_id: uuid.UUID,
+    *,
+    permission_key: Optional[str] = None,
 ) -> User:
     """Verify student exists (404) and is within `user`'s record-level access scope (403)."""
     from app.services.rbac_service import can_access_student
@@ -215,7 +217,7 @@ def enforce_student_scope(
     student = get_student_by_id(db, student_id)
     if not student:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
-    if not can_access_student(db, user, student.id):
+    if not can_access_student(db, user, student.id, permission_key=permission_key):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: student is outside your assigned scope.",

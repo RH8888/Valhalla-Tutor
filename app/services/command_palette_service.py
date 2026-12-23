@@ -319,7 +319,7 @@ def search_step_students(
     if not user.is_owner and not any(p in perms for p in req_perms):
         return []
 
-    acc = get_accessible_student_ids(db, user)
+    acc = get_accessible_student_ids(db, user, permission_key="students.view")
     query = db.query(User).options(joinedload(User.academic_track)).filter(User.role == UserRole.STUDENT)
     if acc is not None:
         if not acc:
@@ -374,7 +374,7 @@ def _item_still_authorized(db: Session, user: User, perms: FrozenSet[str], row: 
                 return False
             if not user.is_owner and "students.view" not in perms:
                 return False
-            return can_access_student(db, user, sid)
+            return can_access_student(db, user, sid, permission_key="students.view")
     if url.startswith("/developer"):
         return bool(not user.is_owner and "bugs.view" in perms)
     if url.startswith("/tutor/billing"):
@@ -427,7 +427,7 @@ def search_command_palette(
         if m:
             try:
                 sid = uuid.UUID(m.group(1))
-                if can_access_student(db, user, sid):
+                if can_access_student(db, user, sid, permission_key="students.view"):
                     st = db.get(User, sid)
                     if st and st.role == UserRole.STUDENT:
                         if user.is_owner or "students.view_as" in perms:

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     JSON,
@@ -330,4 +331,220 @@ class OrgAuditLog(Base):
     ip_address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=now_utc, index=True
+    )
+
+
+class OrgTeam(Base):
+    """Independent advisor team container with Owner-controlled team-level overrides."""
+
+    __tablename__ = "org_teams"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    advisor_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_en: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    color: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="#4f46e5", server_default="#4f46e5"
+    )
+    description: Mapped[str] = mapped_column(
+        String(500), nullable=False, default="", server_default=""
+    )
+    is_collapsed_default: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    advisor_student_warn_override: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    advisor_student_overload_override: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    notify_on_student_transfer: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    notify_on_overload: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    allow_team_billing_ops: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    allow_team_academic_edits: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    operational_notes: Mapped[Optional[str]] = mapped_column(String(600), nullable=True)
+    settings_json: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, onupdate=now_utc
+    )
+
+
+class OrgRelationshipTemplate(Base):
+    """Reusable relationship template with editable default permissions and scoping."""
+
+    __tablename__ = "org_relationship_templates"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_en: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    relationship_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    default_permission_keys: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    default_student_scope_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="team_all", server_default="team_all"
+    )
+    default_read_only: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    default_historical_access: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="none", server_default="none"
+    )
+    color: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="#6366f1", server_default="#6366f1"
+    )
+    line_style: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="solid", server_default="solid"
+    )
+    is_system: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, onupdate=now_utc
+    )
+
+
+class OrgRelationship(Base):
+    """Directional operational relationship granting pair-wise (permission, student) scope.
+
+    Critical Security Invariant:
+        - Only `status == 'active'`, within `[starts_at, expires_at)`, contributes access.
+        - `pending_vps`, `suspended`, `revoked`, and `expired` grant ZERO access.
+        - Permissions from one relationship NEVER combine with student access from another.
+        - Owner-only permissions are stripped unconditionally.
+    """
+
+    __tablename__ = "org_relationships"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending_vps', 'active', 'suspended', 'revoked', 'expired')",
+            name="ck_org_relationships_status",
+        ),
+        CheckConstraint(
+            "student_scope_mode IN ('team_all', 'selected', 'team_filtered')",
+            name="ck_org_relationships_scope_mode",
+        ),
+        CheckConstraint(
+            "historical_access_mode IN ('none', 'read_only')",
+            name="ck_org_relationships_hist_mode",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    source_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    team_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("org_teams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    template_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("org_relationship_templates.id", ondelete="SET NULL"), nullable=True
+    )
+    relationship_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    label: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="active", server_default="active", index=True
+    )
+    permission_keys: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    student_scope_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="team_all", server_default="team_all"
+    )
+    auto_include_future_students: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    selected_student_ids: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    allowed_subject_ids: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    allowed_grades: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    allowed_track_ids: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    read_only: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    historical_access_mode: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="none", server_default="none"
+    )
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    pending_approval_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("staff_approval_requests.id", ondelete="SET NULL"), nullable=True
+    )
+    pending_patch_json: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, onupdate=now_utc
+    )
+
+
+class OrgNodePosition(Base):
+    """Purely visual (x, y) coordinates on the interactive canvas (never affects access)."""
+
+    __tablename__ = "org_node_positions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    node_key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
+    pos_x: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    pos_y: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_pinned: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    updated_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc, onupdate=now_utc
+    )
+
+
+class OrgStudentTeamHistory(Base):
+    """Auditable history of which advisor team a student belonged to over time."""
+
+    __tablename__ = "org_student_team_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    advisor_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    removed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    transferred_to_advisor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -186,7 +186,7 @@ def can_staff_preview_student(db: Session, staff_user: User, student: User) -> b
         return False
     if not user_has_permission(db, staff_user, "students.view_as"):
         return False
-    return bool(can_access_student(db, staff_user, student.id))
+    return bool(can_access_student(db, staff_user, student.id, permission_key="students.view_as"))
 
 
 def list_switchable_students(db: Session, staff_user: User, limit: int = 60) -> List[User]:
@@ -194,7 +194,7 @@ def list_switchable_students(db: Session, staff_user: User, limit: int = 60) -> 
         return []
     if not user_has_permission(db, staff_user, "students.view_as"):
         return []
-    acc = get_accessible_student_ids(db, staff_user)
+    acc = get_accessible_student_ids(db, staff_user, permission_key="students.view_as")
     q = db.query(User).options(joinedload(User.academic_track)).filter(User.role == UserRole.STUDENT)
     if acc is not None:
         if not acc:
@@ -224,7 +224,7 @@ def start_student_preview(
     ).first()
     if student is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found.")
-    if not can_access_student(db, staff_user, student.id):
+    if not can_access_student(db, staff_user, student.id, permission_key="students.view_as"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: student is outside your assigned scope.",

@@ -405,7 +405,7 @@ def get_create_meeting_modal(
     current_session: UserSession = Depends(get_current_session),
 ):
     target_date = parse_date_or_today(date_str, current_user.timezone)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
     students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     return templates.TemplateResponse(
@@ -444,7 +444,7 @@ def post_create_meeting(
     current_session: UserSession = Depends(get_current_session),
 ):
     enforce_student_scope(db, current_user, student_id)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
     students = list_students(db, include_inactive=False, student_ids=accessible_ids)
     parsed_date = parse_date_or_today(meeting_date, current_user.timezone)
     parsed_time = parse_time_or_default(start_time)
@@ -551,7 +551,7 @@ def get_edit_meeting_modal(
         meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
     students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     local_start = to_local(meeting.start_time, current_user.timezone)
 

@@ -1222,6 +1222,83 @@ def _persist_failed_verification_audit(
             pass
 
 
+def request_org_relationship_approval(
+    db: Session,
+    actor: User,
+    *,
+    relationship_id: uuid.UUID,
+    action: str,
+    source_user: User,
+    target_user: User,
+    relationship_type: str,
+    diff: Dict[str, Any],
+    summary_extra: Optional[Dict[str, Any]] = None,
+    ip_address: Optional[str] = None,
+) -> StaffApprovalRequest:
+    payload = {
+        "relationship_id": str(relationship_id),
+        "action": action,
+        "source_user_id": str(source_user.id),
+        "target_user_id": str(target_user.id),
+        "relationship_type": relationship_type,
+    }
+    summary = {
+        "action": action,
+        "source_name": source_user.full_name,
+        "target_name": target_user.full_name,
+        "relationship_type": relationship_type,
+        **(summary_extra or {}),
+        **diff,
+    }
+    return _create_request_record(
+        db,
+        operation_type=ApprovalOperationType.APPROVE_ORG_RELATIONSHIP,
+        requester=actor,
+        target_user_id=target_user.id,
+        target_label=f"{source_user.full_name} → {target_user.full_name} ({relationship_type})",
+        payload=payload,
+        summary=summary,
+        ip_address=ip_address,
+    )
+
+
+def request_org_student_transfer_approval(
+    db: Session,
+    actor: User,
+    *,
+    from_advisor: User,
+    to_advisor: User,
+    student_ids: Sequence[uuid.UUID],
+    ip_address: Optional[str] = None,
+) -> StaffApprovalRequest:
+    sid_strs = sorted(str(s) for s in student_ids)
+    names = [
+        u.full_name for u in db.query(User).filter(User.id.in_(list(student_ids))).all()
+    ]
+    payload = {
+        "from_advisor_id": str(from_advisor.id),
+        "to_advisor_id": str(to_advisor.id),
+        "student_ids": sid_strs,
+    }
+    summary = {
+        "from_advisor": from_advisor.full_name,
+        "to_advisor": to_advisor.full_name,
+        "student_count": len(sid_strs),
+        "student_names": names[:25],
+        "historical_ownership": "preserved_unchanged",
+    }
+    return _create_request_record(
+        db,
+        operation_type=ApprovalOperationType.TRANSFER_ORG_STUDENT,
+        requester=actor,
+        target_user_id=to_advisor.id,
+        target_label=f"{len(sid_strs)} student(s): {from_advisor.full_name} → {to_advisor.full_name}",
+        payload=payload,
+        summary=summary,
+        ip_address=ip_address,
+    )
+
+
 def execute_vps_approval_decision(
     db: Session,
     *,
@@ -1472,6 +1549,28 @@ def execute_vps_approval_decision(
                 _commit=False,
             )
             result_user_id = new_owner.id
+        elif op == ApprovalOperationType.APPROVE_ORG_RELATIONSHIP.value:
+            from app.services.org_relationship_service import apply_approved_org_relationship
+
+            rel = apply_approved_org_relationship(
+                db,
+                requester,
+                p,
+                _vps_approval=proof,
+                _commit=False,
+            )
+            result_user_id = rel.target_user_id
+        elif op == ApprovalOperationType.TRANSFER_ORG_STUDENT.value:
+            from app.services.org_relationship_service import apply_approved_student_transfer
+
+            apply_approved_student_transfer(
+                db,
+                requester,
+                p,
+                _vps_approval=proof,
+                _commit=False,
+            )
+            result_user_id = uuid.UUID(p["to_advisor_id"])
         else:
             raise VpsApprovalVerificationError(f"Unsupported approval operation '{op}'.")
 

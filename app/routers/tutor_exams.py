@@ -565,7 +565,7 @@ def get_assign_students_page(
     if not exam:
         raise HTTPException(status_code=404, detail="Exam series not found")
 
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     student_q = db.query(User).filter(User.role == "STUDENT", User.is_active == True)
     if accessible_ids is not None:
         student_q = student_q.filter(User.id.in_(list(accessible_ids))) if accessible_ids else student_q.filter(User.id.is_(None))
@@ -604,7 +604,7 @@ def post_assign_students(
         raise HTTPException(status_code=404, detail="Exam series not found")
 
     student_ids_raw = form_data.getlist("student_ids")
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     try:
         student_ids = [uuid.UUID(str(sid)) for sid in student_ids_raw if sid]
         if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
@@ -1114,7 +1114,7 @@ def post_bulk_remove_students(
         student_ids = [uuid.UUID(str(sid)) for sid in student_ids_raw if sid]
     except ValueError:
         return RedirectResponse(url=f"/tutor/exams/{exam_id}?err=Invalid+student+identifier", status_code=status.HTTP_303_SEE_OTHER)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

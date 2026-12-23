@@ -4056,5 +4056,11 @@
   "org_default_layout": "چیدمان پیش‌فرض",
   "org_show_student_counts": "نمایش تعداد دانش‌آموز روی کارت",
   "org_show_workload_bars": "نمایش نوار بار کاری روی کارت",
-  "org_compact_cards": "کارت‌های فشرده پیش‌فرض"
+  "org_compact_cards": "کارت‌های فشرده پیش‌فرض",
+  "Manage operational org relationships": "مدیریت ارتباطات عملیاتی سازمان",
+  "Create, configure, suspend, or remove operational team relationships, connection permissions, templates, and team settings (Owner-only by default; expansions require VPS approval).": "ایجاد، پیکربندی، تعلیق یا حذف ارتباطات تیمی، مجوزهای اتصال، الگوها و تنظیمات تیم‌ها (فقط مالک؛ توسعه‌ها نیازمند تأیید VPS).",
+  "org_mode_teams": "تیم‌ها و ارتباطات",
+  "org_access_inspector": "بازرس دسترسی",
+  "org_connect": "اتصال جدید",
+  "org_auto_layout": "بازنشانی چیدمان خودکار"
 }

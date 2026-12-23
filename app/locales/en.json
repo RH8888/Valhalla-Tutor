@@ -4056,5 +4056,11 @@
   "org_default_layout": "Default Layout",
   "org_show_student_counts": "Show student counts on cards",
   "org_show_workload_bars": "Show workload bars on cards",
-  "org_compact_cards": "Compact cards by default"
+  "org_compact_cards": "Compact cards by default",
+  "Manage operational org relationships": "Manage operational org relationships",
+  "Create, configure, suspend, or remove operational team relationships, connection permissions, templates, and team settings (Owner-only by default; expansions require VPS approval).": "Create, configure, suspend, or remove operational team relationships, connection permissions, templates, and team settings (Owner-only by default; expansions require VPS approval).",
+  "org_mode_teams": "Teams & Connections",
+  "org_access_inspector": "Access Inspector",
+  "org_connect": "Connect",
+  "org_auto_layout": "Reset auto layout"
 }

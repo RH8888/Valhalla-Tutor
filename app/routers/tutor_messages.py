@@ -59,7 +59,7 @@ def get_tutor_inbox(
     current_session: UserSession = Depends(get_current_session),
 ):
     """Tutor messaging inbox view with conversations list and active chat pane."""
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="chat.view")
     conversations = list_tutor_conversations(db, search_query=q, accessible_student_ids=accessible_ids)
     all_students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
@@ -75,7 +75,7 @@ def get_tutor_inbox(
     if target_student_id:
         active_student = db.get(User, target_student_id)
         if active_student and active_student.role == UserRole.STUDENT:
-            if not can_access_student(db, current_user, target_student_id):
+            if not can_access_student(db, current_user, target_student_id, permission_key="chat.view"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Access denied: student is outside your assigned scope.",
@@ -119,7 +119,7 @@ def get_conversations_partial(
     current_user: User = Depends(require_permission("chat.view")),
 ):
     """Return HTMX partial for conversations list (used by search and auto-refresh)."""
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="chat.view")
     conversations = list_tutor_conversations(db, search_query=q, accessible_student_ids=accessible_ids)
     return templates.TemplateResponse(
         request=request,

@@ -67,7 +67,7 @@ def get_student_plans_page(
     current_user: User = Depends(require_permission("plans.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="plans.view")
 
     plans = list_student_plans(db, student_id, tutor_id=None)
     today = today_local(getattr(current_user, "timezone", None))
@@ -95,7 +95,7 @@ def post_create_plan(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("plans.create")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="plans.create")
 
     try:
         parsed_start = date.fromisoformat(start_date)
@@ -126,7 +126,7 @@ def get_plan_view(
     plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan.student_id)
+    enforce_student_scope(db, current_user, plan.student_id, permission_key="plans.view")
 
     student = plan.student
     effective_subjects = get_student_effective_subjects(student)
@@ -183,7 +183,7 @@ def export_tutor_plan_sheet(
     plan_row = get_study_plan(db, plan_id, tutor_id=None)
     if not plan_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
-    enforce_student_scope(db, current_user, plan_row.student_id)
+    enforce_student_scope(db, current_user, plan_row.student_id, permission_key="plans.export")
     locale = get_locale_from_request(request)
     sheet = build_plan_export_sheet_data(
         db,
@@ -383,7 +383,7 @@ def post_publish_plan(
     plan_row = get_study_plan(db, plan_id, tutor_id=None)
     if not plan_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan_row.student_id)
+    enforce_student_scope(db, current_user, plan_row.student_id, permission_key="plans.publish")
     try:
         plan = publish_study_plan(db, plan_id, tutor_id=None)
     except PlanNotFoundError:
@@ -405,7 +405,7 @@ def post_archive_plan(
     plan_row = get_study_plan(db, plan_id, tutor_id=None)
     if not plan_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan_row.student_id)
+    enforce_student_scope(db, current_user, plan_row.student_id, permission_key="plans.publish")
     try:
         plan = archive_study_plan(db, plan_id, tutor_id=None)
     except PlanNotFoundError:
@@ -425,7 +425,7 @@ def post_delete_plan(
     plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan.student_id)
+    enforce_student_scope(db, current_user, plan.student_id, permission_key="plans.delete")
     student_id = plan.student_id
     try:
         delete_study_plan(db, plan_id, tutor_id=None)
@@ -473,7 +473,7 @@ def post_create_assignment(
     plan_row = get_study_plan(db, plan_id, tutor_id=None)
     if not plan_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan_row.student_id)
+    enforce_student_scope(db, current_user, plan_row.student_id, permission_key="plans.create")
     try:
         parsed_date = date.fromisoformat(scheduled_date)
     except ValueError:
@@ -529,7 +529,7 @@ def get_edit_assignment_modal(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.edit")
 
     plan = assignment.study_plan
     effective_subjects = get_student_effective_subjects(plan.student)
@@ -561,7 +561,7 @@ def post_edit_assignment(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.edit")
 
     plan_id = assignment.study_plan_id
     try:
@@ -597,7 +597,7 @@ def post_move_assignment(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.edit")
 
     if assignment.is_completed:
         raise HTTPException(
@@ -637,7 +637,7 @@ def post_reorder_assignment(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.edit")
 
     plan_id = assignment.study_plan_id
     try:
@@ -659,7 +659,7 @@ def post_delete_assignment(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.delete")
 
     plan_id = assignment.study_plan_id
     try:
