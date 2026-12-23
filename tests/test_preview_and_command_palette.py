@@ -449,7 +449,7 @@ def test_workspace_ux_alembic_upgrade_downgrade(tmp_path: Path):
             cols = {c["name"] for c in insp.get_columns("system_settings")}
             assert "student_preview_ttl_minutes" in cols
             assert "command_palette_max_results" in cols
-        command.downgrade(cfg, "-1")
+        command.downgrade(cfg, "d4f5a6b7c8d9")
         with eng.connect() as conn:
             assert expected.isdisjoint(set(inspect(conn).get_table_names()))
         command.upgrade(cfg, "head")
