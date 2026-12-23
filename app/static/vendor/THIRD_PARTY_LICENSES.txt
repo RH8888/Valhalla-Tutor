@@ -31,3 +31,7 @@ with their original upstream licenses preserved.
    - License: MIT
 
 KaTeX v0.19.1 - MIT License - see app/static/vendor/katex/LICENSE
+
+7. S+ Study Plan Export Fonts (Bodoni Moda, Noto Sans Arabic, DM Sans)
+   - Path: app/static/vendor/splus-export/splus-fonts.css
+   - License: SIL Open Font License 1.1 (see app/static/vendor/splus-export/OFL-LICENSE.txt)

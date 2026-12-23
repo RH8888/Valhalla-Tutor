@@ -195,8 +195,8 @@ def export_tutor_plan_sheet(
     )
     if not sheet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
-    clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf") else "sheet"
-    if clean_fmt == "png":
+    clean_fmt = format.strip().lower() if format and format.strip().lower() in ("sheet", "png", "pdf", "png_raw") else "sheet"
+    if clean_fmt == "png_raw":
         png_bytes = render_study_plan_png_bytes(sheet)
         raw_name = f"{sheet['student']['full_name']}-{sheet['plan']['title']}.png"
         return Response(

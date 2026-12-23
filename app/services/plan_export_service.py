@@ -1,10 +1,21 @@
 from datetime import timedelta
+import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.i18n import format_jalali_short, format_persian_duration, to_persian_digits, translate, translate_weekday
+from app.core.i18n import (
+    _JALALI_MONTH_NAMES,
+    format_jalali_short,
+    format_persian_duration,
+    gregorian_to_jalali,
+    to_persian_digits,
+    translate,
+    translate_weekday,
+)
+from app.core.timezone import to_local
 from app.models.user import User, UserRole
 from app.services.academic_service import get_student_effective_subjects
 from app.services.appearance_service import (
@@ -92,12 +103,81 @@ def _format_pct(value: float, locale: str) -> str:
     return f"{raw}%"
 
 
+_GREGORIAN_MONTHS_FA = (
+    "",
+    "ژانویه",
+    "فوریه",
+    "مارس",
+    "آوریل",
+    "مه",
+    "ژوئن",
+    "ژوئیه",
+    "اوت",
+    "سپتامبر",
+    "اکتبر",
+    "نوامبر",
+    "دسامبر",
+)
+
+
 def _format_gregorian_range(start_date, end_date, locale: str) -> str:
     if start_date.year == end_date.year and start_date.month == end_date.month:
-        return f"{start_date.day} – {end_date.day} {end_date.strftime('%b %Y').upper()}"
+        return f"{start_date.day} – {end_date.day}  {end_date.strftime('%b %Y').upper()}"
     if start_date.year == end_date.year:
         return f"{start_date.strftime('%d %b').upper()} – {end_date.strftime('%d %b %Y').upper()}"
     return f"{start_date.strftime('%d %b %Y').upper()} – {end_date.strftime('%d %b %Y').upper()}"
+
+
+def _format_jalali_range(start_date, end_date) -> str:
+    sy, sm, sd = gregorian_to_jalali(start_date.year, start_date.month, start_date.day)
+    ey, em, ed = gregorian_to_jalali(end_date.year, end_date.month, end_date.day)
+    sm_name = _JALALI_MONTH_NAMES[sm] if 1 <= sm <= 12 else str(sm)
+    em_name = _JALALI_MONTH_NAMES[em] if 1 <= em <= 12 else str(em)
+    if sy == ey:
+        return f"{to_persian_digits(sd)} {sm_name} تا {to_persian_digits(ed)} {em_name} {to_persian_digits(ey)}"
+    return (
+        f"{to_persian_digits(sd)} {sm_name} {to_persian_digits(sy)} تا "
+        f"{to_persian_digits(ed)} {em_name} {to_persian_digits(ey)}"
+    )
+
+
+def _format_gregorian_fa_range(start_date, end_date, locale: str) -> str:
+    if locale != "fa":
+        if start_date.year == end_date.year and start_date.month == end_date.month:
+            return f"{start_date.day} – {end_date.day} {end_date.strftime('%b %Y')}"
+        if start_date.year == end_date.year:
+            return f"{start_date.strftime('%d %b')} – {end_date.strftime('%d %b %Y')}"
+        return f"{start_date.strftime('%d %b %Y')} – {end_date.strftime('%d %b %Y')}"
+    sm_name = _GREGORIAN_MONTHS_FA[start_date.month]
+    em_name = _GREGORIAN_MONTHS_FA[end_date.month]
+    if start_date.year == end_date.year and start_date.month == end_date.month:
+        return f"{to_persian_digits(start_date.day)} تا {to_persian_digits(end_date.day)} {em_name} {to_persian_digits(end_date.year)}"
+    if start_date.year == end_date.year:
+        return f"{to_persian_digits(start_date.day)} {sm_name} تا {to_persian_digits(end_date.day)} {em_name} {to_persian_digits(end_date.year)}"
+    return (
+        f"{to_persian_digits(start_date.day)} {sm_name} {to_persian_digits(start_date.year)} تا "
+        f"{to_persian_digits(end_date.day)} {em_name} {to_persian_digits(end_date.year)}"
+    )
+
+
+def _format_completion_stamp(completed_at, locale: str) -> Optional[str]:
+    if not completed_at:
+        return None
+    local_dt = to_local(completed_at)
+    if locale == "fa":
+        jy, jm, jd = gregorian_to_jalali(local_dt.year, local_dt.month, local_dt.day)
+        jm_name = _JALALI_MONTH_NAMES[jm] if 1 <= jm <= 12 else str(jm)
+        return (
+            f"{to_persian_digits(jd)} {jm_name} {to_persian_digits(jy)} "
+            f"{to_persian_digits(f'{local_dt.hour:02d}:{local_dt.minute:02d}')}"
+        )
+    return local_dt.strftime("%Y-%m-%d %H:%M")
+
+
+def _safe_file_slug(raw: str) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", str(raw or "")).strip(" .-")
+    cleaned = re.sub(r"\s+", "-", cleaned)
+    return cleaned[:80] if cleaned else "SPlus-14-Day-Plan"
 
 
 def _build_palette_from_preset(
@@ -497,6 +577,121 @@ def build_plan_export_sheet_data(
     completion_pct = round((completed_count / total_assignments_count) * 100.0, 1) if total_assignments_count > 0 else 0.0
     greg_range = _format_gregorian_range(plan.start_date, plan.end_date, locale)
 
+    # Build exact SPlus-14-Day-Plan.html payload for client-side SVG/Canvas/A4-PDF renderer
+    subject_idx_by_id = {subj.id: idx_s for idx_s, subj in enumerate(effective_subjects)}
+    sorted_all_assignments = sorted(plan.assignments, key=lambda x: (x.scheduled_date, x.display_order, x.created_at))
+    assignments_by_day: Dict[Any, List[Any]] = {d: [] for d in days}
+    for a in sorted_all_assignments:
+        if a.scheduled_date in assignments_by_day and a.subject_id in subject_idx_by_id:
+            assignments_by_day[a.scheduled_date].append(a)
+
+    splus_subjects: List[Dict[str, Any]] = [
+        {
+            "name": subj.name,
+            "mins": int(subject_totals.get(subj.id, 0)),
+            "icon": _pick_subject_icon(subj.name),
+        }
+        for subj in effective_subjects
+    ]
+
+    splus_days: List[Dict[str, Any]] = []
+    exam_notes: List[str] = []
+    next_task_id = 1
+    for idx, d in enumerate(days):
+        weekday_str = translate_weekday(d, locale=locale)
+        date_str = format_jalali_short(d) if locale == "fa" else d.strftime("%b %d")
+        if locale == "fa":
+            jy, _, _ = gregorian_to_jalali(d.year, d.month, d.day)
+            full_date_str = f"{date_str} {to_persian_digits(jy)}"
+        else:
+            full_date_str = d.strftime("%b %d, %Y")
+        day_exams = external_exams_by_day.get(d, [])
+        if day_exams:
+            exam_notes.append(f"{date_str}: " + "، ".join(day_exams) if locale == "fa" else f"{date_str}: " + ", ".join(day_exams))
+
+        day_tasks: List[Dict[str, Any]] = []
+        day_items = sorted(
+            assignments_by_day.get(d, []),
+            key=lambda x: (subject_idx_by_id.get(x.subject_id, 999), x.display_order, x.created_at),
+        )
+        for a in day_items:
+            t_type = getattr(a.task_type, "value", str(a.task_type))
+            desc_text = (a.description or "").strip() or None
+            day_tasks.append(
+                {
+                    "id": next_task_id,
+                    "sub": subject_idx_by_id[a.subject_id],
+                    "title": a.title,
+                    "desc": desc_text,
+                    "mins": int(a.recommended_duration_minutes or 0),
+                    "tests": int(a.test_count) if a.test_count else None,
+                    "videos": int(a.video_count) if a.video_count else None,
+                    "done": bool(a.is_completed),
+                    "type": t_type,
+                    "stamp": _format_completion_stamp(a.completed_at, locale),
+                    "actual": int(a.actual_duration_minutes) if a.actual_duration_minutes is not None else None,
+                    "solved": int(a.actual_test_count) if a.actual_test_count is not None else None,
+                }
+            )
+            next_task_id += 1
+
+        splus_days.append(
+            {
+                "id": idx + 1,
+                "week": weekday_str,
+                "date": date_str,
+                "fullDate": full_date_str,
+                "mins": int(daily_totals.get(d, 0)),
+                "exams": day_exams,
+                "tasks": day_tasks,
+            }
+        )
+
+    grade_parts: List[str] = []
+    if student.grade:
+        grade_parts.append(f"پایهٔ {to_persian_digits(student.grade)}" if locale == "fa" else f"Grade {student.grade}")
+    if student.academic_track and student.academic_track.name:
+        grade_parts.append(student.academic_track.name)
+    grade_track_label = " ".join(grade_parts).strip()
+
+    default_title = (
+        f"برنامه مطالعاتی {to_persian_digits(total_days)} روزه من"
+        if locale == "fa"
+        else f"My {total_days}-Day Study Plan"
+    )
+    plan_title = (plan.title or "").strip() or default_title
+    date_range_label = (
+        _format_jalali_range(plan.start_date, plan.end_date)
+        if locale == "fa"
+        else f"{start_label} – {end_label}"
+    )
+    footnote_text = ""
+    if exam_notes:
+        prefix = "آزمون‌های این بازه: " if locale == "fa" else "Exams in this period: "
+        sep = "  ·  "
+        footnote_text = prefix + sep.join(exam_notes)
+
+    splus_payload: Dict[str, Any] = {
+        "planId": str(plan.id),
+        "locale": locale,
+        "title": plan_title,
+        "name": student.full_name,
+        "grade": grade_track_label,
+        "dateRange": date_range_label,
+        "greg": _format_gregorian_fa_range(plan.start_date, plan.end_date, locale),
+        "gregFooter": f"S+   /   {greg_range}",
+        "footnote": footnote_text,
+        "fileSlug": _safe_file_slug(f"SPlus-{total_days}-Day-Plan-{student.full_name}"),
+        "subjects": splus_subjects,
+        "days": splus_days,
+    }
+    splus_payload_json = (
+        json.dumps(splus_payload, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
     return {
         "plan": {
             "id": str(plan.id),
@@ -535,6 +730,8 @@ def build_plan_export_sheet_data(
             "subj_area_x1": SPLUS_SUBJ_AREA_X1,
             "row_y": SPLUS_ROW_Y,
         },
+        "splus_payload": splus_payload,
+        "splus_payload_json": splus_payload_json,
         "locale": locale,
         "is_rtl": locale == "fa",
     }

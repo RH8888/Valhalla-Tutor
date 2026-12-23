@@ -60,18 +60,28 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
 
 def test_splus_assets_fonts_prototype_removed_and_pdf_template():
     assert not Path("valhalla-splus-plan-v2 (1).html").exists()
-    assert Path("app/static/img/splus-plan-template.jpg").is_file()
-    assert Path("app/static/fonts/Vazirmatn-Regular.ttf").is_file()
-    assert Path("app/static/fonts/Vazirmatn-Bold.ttf").is_file()
+    for asset in (
+        "app/static/vendor/splus-export/splus-logo.webp",
+        "app/static/vendor/splus-export/splus-book-art.jpg",
+        "app/static/vendor/splus-export/splus-fonts.css",
+        "app/static/vendor/splus-export/OFL-LICENSE.txt",
+        "app/static/css/splus-plan-sheet.css",
+        "app/static/js/plan-sheet-export.js",
+    ):
+        p = Path(asset)
+        assert p.is_file(), f"Missing asset: {asset}"
+        assert p.stat().st_size > 0, f"Empty asset: {asset}"
 
     sheet_tpl = Path("app/templates/export/study_plan_sheet.html").read_text(encoding="utf-8")
-    assert "Vazirmatn" in sheet_tpl
-    assert "STUDY PLANNER" in sheet_tpl
-    assert "روز استراحت" in sheet_tpl
-    assert "سهم هر درس از زمان مطالعه" in sheet_tpl
-    assert "یادداشت" in sheet_tpl
-    assert "vt-view-grid" in sheet_tpl
-    assert "vt-notes-dialog" in sheet_tpl
+    assert "splus-fonts.css" in sheet_tpl
+    assert "splus-plan-sheet.css" in sheet_tpl
+    assert "plan-sheet-export.js" in sheet_tpl
+    assert "splus-logo.webp" in sheet_tpl
+    assert "splus-book-art.jpg" in sheet_tpl
+    assert 'id="payload"' in sheet_tpl
+    assert 'id="planner-canvas"' in sheet_tpl
+    assert 'id="print"' in sheet_tpl
+    assert "<nav" not in sheet_tpl.lower()
     assert "<script>" not in sheet_tpl.lower()
     assert "onclick=" not in sheet_tpl.lower()
 
@@ -79,6 +89,8 @@ def test_splus_assets_fonts_prototype_removed_and_pdf_template():
 def test_splus_pillow_png_and_pdf_export_routes(
     client, db_session, tutor_user, student_user, tutor_session, student_session
 ):
+    import json
+
     subj_phys = Subject(name="فیزیک")
     subj_math = Subject(name="ریاضی")
     db_session.add_all([subj_phys, subj_math])
@@ -115,7 +127,7 @@ def test_splus_pillow_png_and_pdf_export_routes(
         scheduled_date=today,
         task_type=TaskType.TEST,
         title="تست حرکت‌شناسی فصل اول",
-        description="مرور نکات نمودار سرعت-زمان",
+        description="مرور نکات نمودار سرعت-زمان <script>",
         recommended_duration_minutes=75,
         test_count=25,
         is_completed=True,
@@ -134,7 +146,7 @@ def test_splus_pillow_png_and_pdf_export_routes(
     db_session.add_all([task_done, task_pending])
     db_session.commit()
 
-    # 1. Verify S+ fixed canvas 941x1672 @ 2x -> 1882x3344 PNG
+    # 1. Verify S+ payload + fallback Pillow canvas 941x1672 @ 2x -> 1882x3344 PNG
     sheet = build_plan_export_sheet_data(db_session, viewer_user=student_user, locale="fa")
     assert sheet is not None
     assert sheet["layout"]["sheet_width_px"] == 941
@@ -143,6 +155,17 @@ def test_splus_pillow_png_and_pdf_export_routes(
     assert sheet["plan"]["completion_pct"] == 50.0
     assert any(r["is_rest_day"] for r in sheet["day_rows"])
     assert all("clock_label" in c and "share_pct" in c for c in sheet["subject_columns"])
+
+    payload = sheet["splus_payload"]
+    assert payload["planId"] == str(plan.id)
+    assert payload["title"] == "برنامه مطالعاتی S+"
+    assert len(payload["subjects"]) == 2
+    assert len(payload["days"]) == 14
+    assert any(len(d["tasks"]) == 0 for d in payload["days"])
+    # Safe JSON escaping prevents closing script tag / XSS
+    assert "<script>" not in sheet["splus_payload_json"]
+    parsed_payload = json.loads(sheet["splus_payload_json"])
+    assert parsed_payload["days"][0]["tasks"][0]["title"] == "تست حرکت‌شناسی فصل اول"
 
     png_bytes = render_study_plan_png_bytes(sheet)
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
@@ -162,18 +185,29 @@ def test_splus_pillow_png_and_pdf_export_routes(
     assert dark_img.size == (1882, 3344)
     assert img.getpixel((900, 30)) != dark_img.getpixel((900, 30))
 
-    # 2. Student PNG & PDF routes
+    # 2. Student PNG (exact HTML/SVG engine), PDF, and png_raw fallback routes
     s_tok, _ = student_session
     client.cookies.set("valhalla_session", s_tok)
 
     s_png_resp = client.get("/student/plan/export?format=png")
     assert s_png_resp.status_code == 200
-    assert s_png_resp.headers["content-type"].startswith("image/png")
-    assert Image.open(BytesIO(s_png_resp.content)).size == (1882, 3344)
+    assert s_png_resp.headers["content-type"].startswith("text/html")
+    assert 'id="planner-canvas"' in s_png_resp.text
+    assert 'id="payload"' in s_png_resp.text
+    assert 'data-export-format="png"' in s_png_resp.text
+    assert "برنامه مطالعاتی S+" in s_png_resp.text
+    assert "تست حرکت‌شناسی فصل اول" in s_png_resp.text
+    assert "<nav" not in s_png_resp.text.lower()
+
+    s_png_raw_resp = client.get("/student/plan/export?format=png_raw")
+    assert s_png_raw_resp.status_code == 200
+    assert s_png_raw_resp.headers["content-type"].startswith("image/png")
+    assert Image.open(BytesIO(s_png_raw_resp.content)).size == (1882, 3344)
 
     s_pdf_resp = client.get("/student/plan/export?format=pdf")
     assert s_pdf_resp.status_code == 200
     assert 'id="planner-canvas"' in s_pdf_resp.text
+    assert 'id="payload"' in s_pdf_resp.text
     assert 'data-export-format="pdf"' in s_pdf_resp.text
     assert "برنامه مطالعاتی S+" in s_pdf_resp.text
     assert "تست حرکت‌شناسی فصل اول" in s_pdf_resp.text
@@ -191,17 +225,26 @@ def test_splus_pillow_png_and_pdf_export_routes(
     db_session.commit()
     assert build_plan_export_sheet_data(db_session, viewer_user=other_student, plan_id=plan.id, locale="fa") is None
 
-    # 4. Tutor PNG & PDF routes
+    # 4. Tutor PNG, PDF, and png_raw fallback routes
     t_tok, _ = tutor_session
     client.cookies.set("valhalla_session", t_tok)
 
     t_png_resp = client.get(f"/tutor/plans/{plan.id}/export?format=png")
     assert t_png_resp.status_code == 200
-    assert t_png_resp.headers["content-type"].startswith("image/png")
-    assert Image.open(BytesIO(t_png_resp.content)).size == (1882, 3344)
+    assert t_png_resp.headers["content-type"].startswith("text/html")
+    assert 'id="planner-canvas"' in t_png_resp.text
+    assert 'id="payload"' in t_png_resp.text
+    assert 'data-export-format="png"' in t_png_resp.text
+    assert "<nav" not in t_png_resp.text.lower()
+
+    t_png_raw_resp = client.get(f"/tutor/plans/{plan.id}/export?format=png_raw")
+    assert t_png_raw_resp.status_code == 200
+    assert t_png_raw_resp.headers["content-type"].startswith("image/png")
+    assert Image.open(BytesIO(t_png_raw_resp.content)).size == (1882, 3344)
 
     t_pdf_resp = client.get(f"/tutor/plans/{plan.id}/export?format=pdf")
     assert t_pdf_resp.status_code == 200
     assert 'id="planner-canvas"' in t_pdf_resp.text
+    assert 'id="payload"' in t_pdf_resp.text
     assert 'data-export-format="pdf"' in t_pdf_resp.text
     assert "<nav" not in t_pdf_resp.text.lower()
