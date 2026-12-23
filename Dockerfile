@@ -2,6 +2,8 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+ARG AGE_VERSION=1.4.0
+
 # Install system dependencies for building python packages and PostgreSQL 16 + 19 client tools (pg_dump / pg_restore)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
@@ -9,7 +11,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     gnupg \
-    age \
+    tar \
+    && ARCH="$(dpkg --print-architecture)" \
+    && case "$ARCH" in \
+        amd64) AGE_SHA256="63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd" ;; \
+        arm64) AGE_SHA256="2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436" ;; \
+        *) echo "Unsupported architecture for age: $ARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/age.tar.gz "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${ARCH}.tar.gz" \
+    && echo "${AGE_SHA256}  /tmp/age.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/age.tar.gz -C /tmp age/age age/age-keygen \
+    && install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/local/bin/ \
+    && rm -rf /tmp/age /tmp/age.tar.gz \
+    && age --version \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg \
     && . /etc/os-release \

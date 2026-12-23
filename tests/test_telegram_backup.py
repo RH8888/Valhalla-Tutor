@@ -460,3 +460,56 @@ def test_pg_dump_called_process_error_never_leaks_password(db_session, tmp_path:
     rec = get_or_create_telegram_settings(db_session)
     assert rec.last_backup_success is False
     assert db_secret not in (rec.last_backup_message or "")
+
+
+def test_encrypt_archive_supports_pq_recipient_and_strips_quotes(tmp_path: Path, monkeypatch):
+    pq_recipient = "age1pq1" + ("q" * 1952)
+    src = tmp_path / "bundle.tar.gz"
+    src.write_bytes(b"hello-world-backup-data")
+    out_dir = tmp_path / "enc"
+    out_dir.mkdir()
+
+    monkeypatch.setattr("app.core.config.settings.BACKUP_AGE_RECIPIENT", f'  "{pq_recipient}"  ')
+    captured = {}
+
+    def fake_run(cmd, stdin=None, stdout=None, stderr=None, check=False, timeout=None):
+        captured["cmd"] = cmd
+        captured["stderr"] = stderr
+        stdout.write(b"age-pq-ciphertext-" + stdin.read() + b"-padded-header")
+
+    monkeypatch.setattr("app.services.telegram_backup_service.subprocess.run", fake_run)
+    enc = telegram_backup_service._encrypt_archive(src, out_dir)
+    assert enc.name == "bundle.tar.gz.age"
+    assert captured["cmd"] == ["age", "--encrypt", "--recipient", pq_recipient]
+    assert captured["stderr"] == subprocess.PIPE
+
+
+def test_encrypt_archive_reports_actionable_error_for_old_age_on_pq_key(tmp_path: Path, monkeypatch):
+    pq_recipient = "age1pq1" + ("p" * 1952)
+    src = tmp_path / "bundle.tar.gz"
+    src.write_bytes(b"hello-world-backup-data")
+    out_dir = tmp_path / "enc"
+    out_dir.mkdir()
+
+    monkeypatch.setattr("app.core.config.settings.BACKUP_AGE_RECIPIENT", pq_recipient)
+
+    def fake_fail(cmd, **kwargs):
+        raise subprocess.CalledProcessError(
+            returncode=1,
+            cmd=cmd,
+            stderr=b'age: error: unknown recipient type: "age1pq1..."\n',
+        )
+
+    monkeypatch.setattr("app.services.telegram_backup_service.subprocess.run", fake_fail)
+    with pytest.raises(TelegramBackupValidationError, match=r"v1\.3\.0\+"):
+        telegram_backup_service._encrypt_archive(src, out_dir)
+    assert not (out_dir / "bundle.tar.gz.age").exists()
+
+
+def test_dockerfile_pins_age_v140_with_sha256():
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    assert "ARG AGE_VERSION=1.4.0" in dockerfile
+    assert "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd" in dockerfile
+    assert "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436" in dockerfile
+    assert "sha256sum -c -" in dockerfile
+    assert "age --version" in dockerfile

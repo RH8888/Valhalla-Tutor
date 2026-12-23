@@ -373,7 +373,7 @@ def _send_document_part(
 
 
 def _encrypt_archive(source: Path, directory: Path) -> Path:
-    recipient = (settings.BACKUP_AGE_RECIPIENT or "").strip()
+    recipient = (settings.BACKUP_AGE_RECIPIENT or "").strip().strip('"').strip("'")
     if not re.fullmatch(r"age(?:1|1pq1)[023456789acdefghjklmnpqrstuvwxyz]{58,4096}", recipient):
         raise TelegramBackupValidationError("Configure a valid BACKUP_AGE_RECIPIENT before Telegram delivery.")
 
@@ -385,13 +385,25 @@ def _encrypt_archive(source: Path, directory: Path) -> Path:
                 ["age", "--encrypt", "--recipient", recipient],
                 stdin=plaintext,
                 stdout=ciphertext,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 check=True,
                 timeout=900,
             )
         if encrypted.stat().st_size <= source.stat().st_size:
             raise OSError("Incomplete age output")
+    except subprocess.CalledProcessError as exc:
+        encrypted.unlink(missing_ok=True)
+        err_text = (exc.stderr or b"").decode("utf-8", errors="ignore").lower()
+        if recipient.startswith("age1pq1") and any(
+            marker in err_text
+            for marker in ("unknown recipient", "malformed recipient", "invalid recipient")
+        ):
+            raise TelegramBackupValidationError(
+                "Installed age binary does not support post-quantum age1pq1 recipients. Rebuild image or upgrade age to v1.3.0+."
+            ) from None
+        raise TelegramBackupValidationError("Backup encryption failed. Check age and the public recipient.") from None
     except (OSError, subprocess.SubprocessError):
+        encrypted.unlink(missing_ok=True)
         raise TelegramBackupValidationError("Backup encryption failed. Check age and the public recipient.") from None
     return encrypted
 
