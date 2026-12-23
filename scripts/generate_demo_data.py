@@ -29,8 +29,13 @@ def run_generator() -> None:
         tracks = ensure_tracks_and_subjects(db)
         ensure_demo_curriculum(db)
 
-        # Get or identify active tutor
-        tutor = db.query(User).filter(User.role == UserRole.TUTOR).first()
+        # Get or identify active tutor (prefer Owner over sub-admins/teachers)
+        tutor = (
+            db.query(User)
+            .filter(User.role == UserRole.TUTOR)
+            .order_by(User.is_owner.desc(), User.is_active.desc())
+            .first()
+        )
         if not tutor:
             tutor = User(
                 username="headtutor",
@@ -38,6 +43,7 @@ def run_generator() -> None:
                 email="headtutor@valhalla.test",
                 hashed_password=hash_password(DEFAULT_PASSWORD),
                 role=UserRole.TUTOR,
+                is_owner=True,
                 is_active=True,
             )
             db.add(tutor)

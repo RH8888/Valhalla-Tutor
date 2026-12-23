@@ -3,7 +3,6 @@ import uuid
 from sqlalchemy.orm import Session
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack
-from app.models.course import Course, CourseChapter
 from app.models.book import Book, BookChapter
 
 GRADES = ["10", "11", "12"]
@@ -53,9 +52,8 @@ def ensure_tracks_and_subjects(db: Session) -> dict[str, AcademicTrack]:
 
 
 def ensure_demo_curriculum(db: Session) -> None:
-    """Ensure sample books and video courses exist for planning."""
+    """Ensure sample books exist for planning."""
     fizik = ensure_subject(db, "فیزیک")
-    hesaban = ensure_subject(db, "حسابان")
 
     # Sample demo book
     book = db.query(Book).filter(Book.title == "[دمو] تست فیزیک جامع خیلی‌سبز").first()
@@ -70,19 +68,5 @@ def ensure_demo_curriculum(db: Session) -> None:
         book.chapters.append(BookChapter(title="فصل دوم: جریان الکتریکی", test_count=95, display_order=2))
         book.chapters.append(BookChapter(title="فصل سوم: مغناطیس", test_count=80, display_order=3))
         db.add(book)
-
-    # Sample demo course
-    course = db.query(Course).filter(Course.name == "[دمو] دوره جامع حسابان کنکور").first()
-    if not course:
-        course = Course(
-            subject_id=hesaban.id,
-            teacher_name="استاد دمو",
-            name="[دمو] دوره جامع حسابان کنکور",
-            grade="11",
-            description="تدریس کامل مباحث حسابان یازدهم با حل تمرین",
-        )
-        course.chapters.append(CourseChapter(name="جلسه ۱ تا ۳: تابع و معادلات درجه دو", video_count=6, display_order=1))
-        course.chapters.append(CourseChapter(name="جلسه ۴ تا ۶: مثلثات و توابع نمایی", video_count=5, display_order=2))
-        db.add(course)
 
     db.flush()

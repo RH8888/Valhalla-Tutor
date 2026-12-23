@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import get_upload_base_path
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.exam import (
     Exam,
     ExamAuditLog,
@@ -43,6 +42,8 @@ from app.models.practice_exam import (
     StudentPracticeAttempt,
     StudentPracticeBookletAttempt,
 )
+from app.models.qa import QaQuestion, TeacherSubjectAssignment
+from app.models.radar import RadarAlert, RadarRuleOverride, RadarStudentAbsence
 from app.models.session import UserSession
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack, student_custom_subjects, track_subjects
@@ -85,7 +86,6 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
         db, select(PracticeExam.id).where(PracticeExam.title.startswith(DEMO_TITLE_PREFIX))
     )
     demo_book_ids = _scalar_ids(db, select(Book.id).where(Book.title.startswith(DEMO_TITLE_PREFIX)))
-    demo_course_ids = _scalar_ids(db, select(Course.id).where(Course.name.startswith(DEMO_TITLE_PREFIX)))
 
     # 1. Study plans, assignments, and completion audit logs (RESTRICT on assignment_id & performed_by_id)
     plan_filters = [StudyPlan.title.startswith(DEMO_TITLE_PREFIX)]
@@ -109,11 +109,6 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
         for chunk in _chunked(demo_book_ids):
             assignment_id_set.update(
                 _scalar_ids(db, select(PlanAssignment.id).where(PlanAssignment.book_id.in_(chunk)))
-            )
-    if demo_course_ids:
-        for chunk in _chunked(demo_course_ids):
-            assignment_id_set.update(
-                _scalar_ids(db, select(PlanAssignment.id).where(PlanAssignment.course_id.in_(chunk)))
             )
     demo_assignment_ids = list(assignment_id_set)
 
@@ -349,11 +344,15 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
     )
     counts["historical_exams"] = _delete_where_in(db, HistoricalExamResult, HistoricalExamResult.id, demo_hist_ids)
 
-    # 6. Books & Courses
+    # 6. Books
     counts["book_chapters"] = _delete_where_in(db, BookChapter, BookChapter.book_id, demo_book_ids)
     counts["books"] = _delete_where_in(db, Book, Book.id, demo_book_ids)
-    counts["course_chapters"] = _delete_where_in(db, CourseChapter, CourseChapter.course_id, demo_course_ids)
-    counts["courses"] = _delete_where_in(db, Course, Course.id, demo_course_ids)
+
+    # 6b. Q&A and Smart Radar rows owned by demo users
+    counts["qa_questions"] = _delete_where_in(db, QaQuestion, QaQuestion.student_id, demo_user_ids)
+    counts["radar_alerts"] = _delete_where_in(db, RadarAlert, RadarAlert.student_id, demo_user_ids)
+    counts["radar_rule_overrides"] = _delete_where_in(db, RadarRuleOverride, RadarRuleOverride.student_id, demo_user_ids)
+    counts["radar_student_absences"] = _delete_where_in(db, RadarStudentAbsence, RadarStudentAbsence.student_id, demo_user_ids)
 
     # 7. User sessions, custom subjects, and demo users
     counts["user_sessions"] = _delete_where_in(db, UserSession, UserSession.user_id, demo_user_ids)
@@ -373,7 +372,6 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
         in_use = any([
             db.execute(select(User.id).where(User.academic_track_id == trk.id).limit(1)).first(),
             db.execute(select(Book.id).where(Book.academic_track_id == trk.id).limit(1)).first(),
-            db.execute(select(Course.id).where(Course.academic_track_id == trk.id).limit(1)).first(),
             db.execute(select(PracticeExam.id).where(PracticeExam.academic_track_id == trk.id).limit(1)).first(),
             db.execute(select(ExamTrackConfiguration.id).where(ExamTrackConfiguration.track_id == trk.id).limit(1)).first(),
             db.execute(select(ExamGradeTrackConfig.id).where(ExamGradeTrackConfig.track_id == trk.id).limit(1)).first(),
@@ -395,12 +393,13 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
             db.execute(select(track_subjects.c.subject_id).where(track_subjects.c.subject_id == sub.id).limit(1)).first(),
             db.execute(select(student_custom_subjects.c.subject_id).where(student_custom_subjects.c.subject_id == sub.id).limit(1)).first(),
             db.execute(select(Book.id).where(Book.subject_id == sub.id).limit(1)).first(),
-            db.execute(select(Course.id).where(Course.subject_id == sub.id).limit(1)).first(),
             db.execute(select(PlanAssignment.id).where(PlanAssignment.subject_id == sub.id).limit(1)).first(),
             db.execute(select(ExamSubjectConfiguration.id).where(ExamSubjectConfiguration.subject_id == sub.id).limit(1)).first(),
             db.execute(select(StudentExamSubjectResult.id).where(StudentExamSubjectResult.subject_id == sub.id).limit(1)).first(),
             db.execute(select(ExamReportingGroupSubject.subject_id).where(ExamReportingGroupSubject.subject_id == sub.id).limit(1)).first(),
             db.execute(select(PracticeExamQuestion.id).where(PracticeExamQuestion.subject_id == sub.id).limit(1)).first(),
+            db.execute(select(TeacherSubjectAssignment.subject_id).where(TeacherSubjectAssignment.subject_id == sub.id).limit(1)).first(),
+            db.execute(select(QaQuestion.subject_id).where(QaQuestion.subject_id == sub.id).limit(1)).first(),
         ])
         if not in_use:
             db.execute(delete(SubjectGrade).where(SubjectGrade.subject_id == sub.id))

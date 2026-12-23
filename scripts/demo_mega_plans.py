@@ -12,7 +12,12 @@ from app.core.timezone import today_local
 from app.models.plan import CompletionAuditAction, CompletionAuditLog, PlanAssignment, PlanStatus, StudyPlan, TaskType
 from app.models.user import User
 from scripts.demo_mega_common import DEMO_TITLE_PREFIX, MegaStats, ScaleConfig, batched_insert, deterministic_uuid
-from scripts.demo_mega_curriculum import ResourceCatalog, StudentProfile
+from scripts.demo_mega_curriculum import (
+    COURSE_INSTRUCTORS,
+    SUBJECT_CHAPTER_TEMPLATES,
+    ResourceCatalog,
+    StudentProfile,
+)
 
 CUSTOM_TASK_TITLES = [
     "مرور نکات مهم و خلاصه‌نویسی",
@@ -31,20 +36,14 @@ def _most_recent_saturday(ref: date) -> date:
 
 
 def _build_resource_lookup(catalog: ResourceCatalog) -> tuple[dict, dict]:
-    """Index books and courses by (subject_id, grade) with subject_id fallback."""
+    """Index books by (subject_id, grade) with subject_id fallback."""
     books_by_sub_grade: dict[tuple[uuid.UUID, str], list[dict[str, Any]]] = {}
     books_by_sub: dict[uuid.UUID, list[dict[str, Any]]] = {}
     for b in catalog.books:
         books_by_sub_grade.setdefault((b["subject_id"], b["grade"]), []).append(b)
         books_by_sub.setdefault(b["subject_id"], []).append(b)
 
-    courses_by_sub_grade: dict[tuple[uuid.UUID, str], list[dict[str, Any]]] = {}
-    courses_by_sub: dict[uuid.UUID, list[dict[str, Any]]] = {}
-    for c in catalog.courses:
-        courses_by_sub_grade.setdefault((c["subject_id"], c["grade"]), []).append(c)
-        courses_by_sub.setdefault(c["subject_id"], []).append(c)
-
-    return (books_by_sub_grade, books_by_sub), (courses_by_sub_grade, courses_by_sub)
+    return books_by_sub_grade, books_by_sub
 
 
 def generate_plans_and_assignments(
@@ -60,7 +59,7 @@ def generate_plans_and_assignments(
     today = today_local("Asia/Tehran")
     current_sat = _most_recent_saturday(today)
 
-    (books_sg, books_s), (courses_sg, courses_s) = _build_resource_lookup(catalog)
+    books_sg, books_s = _build_resource_lookup(catalog)
 
     plan_rows: list[dict[str, Any]] = []
     assignment_rows: list[dict[str, Any]] = []
@@ -190,13 +189,9 @@ def generate_plans_and_assignments(
                     book_snap = None
                     book_ch_snap = None
 
-                    course_id = None
-                    course_ch_id = None
                     vid_start = None
                     vid_end = None
                     vid_cnt = None
-                    course_snap = None
-                    course_ch_snap = None
 
                     rec_dur = rng.choice([30, 45, 60, 75, 90, 105])
                     est_dur = None
@@ -223,21 +218,16 @@ def generate_plans_and_assignments(
                             is_est = True
                             est_dur = max(15, int(test_cnt * 1.8))
                     elif t_type == TaskType.VIDEO.value:
-                        pool = courses_sg.get((sid, grade)) or courses_s.get(sid) or catalog.courses
-                        course = pool[rng.randrange(len(pool))]
-                        chapters = catalog.course_chapters_by_course[course["id"]]
-                        ch = chapters[rng.randrange(len(chapters))]
-                        max_v = ch["video_count"]
-                        v_start = rng.randint(1, max(1, max_v - 2))
-                        v_end = min(max_v, v_start + rng.randint(1, 3) - 1)
-                        course_id = course["id"]
-                        course_ch_id = ch["id"]
+                        instructors = COURSE_INSTRUCTORS.get(sub_obj.name, ["استاد دمو"])
+                        teacher = instructors[rng.randrange(len(instructors))]
+                        ch_templates = SUBJECT_CHAPTER_TEMPLATES.get(sub_obj.name, ["فصل اول", "فصل دوم", "فصل سوم"])
+                        ch_name = ch_templates[rng.randrange(len(ch_templates))]
+                        v_start = rng.randint(1, 8)
+                        v_end = v_start + rng.randint(0, 2)
                         vid_start = v_start
                         vid_end = v_end
                         vid_cnt = v_end - v_start + 1
-                        course_snap = f"{course['teacher_name']} - {course['name']}"[:200]
-                        course_ch_snap = ch["name"][:200]
-                        title_str = f"{course['teacher_name']}: {ch['name']} (جلسه {v_start}-{v_end})"[:200]
+                        title_str = f"{teacher}: {ch_name} (جلسه {v_start}-{v_end})"[:200]
                         if rng.random() < 0.40:
                             is_est = True
                             est_dur = vid_cnt * 35
@@ -336,13 +326,9 @@ def generate_plans_and_assignments(
                             "recommended_duration_minutes": rec_dur,
                             "estimated_duration_minutes": est_dur,
                             "is_estimated": is_est,
-                            "course_id": course_id,
-                            "course_chapter_id": course_ch_id,
                             "video_start_num": vid_start,
                             "video_end_num": vid_end,
                             "video_count": vid_cnt,
-                            "course_name_snapshot": course_snap,
-                            "course_chapter_name_snapshot": course_ch_snap,
                             "book_id": book_id,
                             "book_chapter_id": book_ch_id,
                             "test_start_num": test_start,

@@ -64,7 +64,7 @@ def generate_demo_external_results(
             res = StudentExamResult(
                 student_id=student.id,
                 exam_session_id=sess.id,
-                overall_rank=rank,
+                taraz=int(max(3200, min(8600, 3800 + base_pct * 44))),
                 notes=f"کارنامه رسمی دمو برای {student.full_name}",
                 report_card_file_path=rel_path,
                 report_card_file_name=orig_name,

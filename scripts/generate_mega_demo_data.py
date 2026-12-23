@@ -118,7 +118,7 @@ def run_mega_generator(scale_name: str, seed: int, clean_first: bool) -> MegaSta
         tutor, created_demo_tutor = resolve_or_create_tutor(db, stats, rng)
         tracks_by_key, subjects_by_name = ensure_curriculum(db, stats)
 
-        print(f"   [2/7] Generating {scale.books_count} books and {scale.courses_count} video courses...")
+        print(f"   [2/7] Generating {scale.books_count} books and chapters...")
         catalog = generate_books_and_courses(db, scale, rng, stats, tracks_by_key, subjects_by_name)
 
         print(f"   [3/7] Generating {scale.total_students} students (including 4 edge-case personas)...")

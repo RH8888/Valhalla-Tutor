@@ -40,7 +40,7 @@ def generate_demo_historical_exams(db: Session, students: list[User]) -> None:
             exam_date=exam_date,
             grade=past_grade,
             academic_track_id=student.academic_track_id,
-            overall_rank=rank,
+            taraz=int(max(3200, min(8600, 3800 + base_pct * 44))),
             notes=f"سوابق آزمون‌های سال تحصیلی گذشته ثبت شده توسط مشاور برای {student.full_name}",
             report_card_file_path=rel_path,
             report_card_file_name=orig_name,

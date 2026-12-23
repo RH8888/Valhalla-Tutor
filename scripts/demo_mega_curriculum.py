@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.core.timezone import now_utc
 from app.models.book import Book, BookChapter
-from app.models.course import Course, CourseChapter
 from app.models.subject import Subject, SubjectGrade
 from app.models.track import AcademicTrack, student_custom_subjects, track_subjects
 from app.models.user import User, UserRole
@@ -137,17 +136,25 @@ class ResourceCatalog:
     track_subject_ids: dict[uuid.UUID, list[uuid.UUID]]
     books: list[dict[str, Any]]
     book_chapters_by_book: dict[uuid.UUID, list[dict[str, Any]]]
-    courses: list[dict[str, Any]]
-    course_chapters_by_course: dict[uuid.UUID, list[dict[str, Any]]]
 
 
 def resolve_or_create_tutor(db: Session, stats: MegaStats, rng: random.Random) -> tuple[User, bool]:
-    """Return existing active tutor untouched, or create a demo tutor if none exists."""
-    existing_tutor = db.query(User).filter(User.role == UserRole.TUTOR, User.is_active.is_(True)).first()
+    """Return existing active tutor untouched (preferring Owner), or create a demo owner tutor if none exists."""
+    existing_tutor = (
+        db.query(User)
+        .filter(User.role == UserRole.TUTOR, User.is_active.is_(True))
+        .order_by(User.is_owner.desc())
+        .first()
+    )
     if existing_tutor:
         return existing_tutor, False
 
-    any_tutor = db.query(User).filter(User.role == UserRole.TUTOR).first()
+    any_tutor = (
+        db.query(User)
+        .filter(User.role == UserRole.TUTOR)
+        .order_by(User.is_owner.desc())
+        .first()
+    )
     if any_tutor:
         return any_tutor, False
 
@@ -160,6 +167,7 @@ def resolve_or_create_tutor(db: Session, stats: MegaStats, rng: random.Random) -
         role=UserRole.TUTOR,
         full_name="مشاور ارشد والهالا (دمو)",
         timezone="Asia/Tehran",
+        is_owner=True,
         is_active=True,
         created_at=now - timedelta(days=400),
         updated_at=now,
@@ -313,57 +321,8 @@ def generate_books_and_courses(
             ch_list.append(ch_row)
         book_chapters_by_book[book_id] = ch_list
 
-    course_rows: list[dict[str, Any]] = []
-    course_chapter_rows: list[dict[str, Any]] = []
-    course_chapters_by_course: dict[uuid.UUID, list[dict[str, Any]]] = {}
-
-    for i in range(scale.courses_count):
-        sub, trk = subject_track_pairs[(i * 3) % len(subject_track_pairs)]
-        grade = GRADES[(i + 1) % len(GRADES)]
-        instructors = COURSE_INSTRUCTORS.get(sub.name, ["استاد دمو"])
-        teacher = instructors[i % len(instructors)]
-        grade_fa = {"10": "دهم", "11": "یازدهم", "12": "دوازدهم"}[grade]
-        cname = f"{DEMO_TITLE_PREFIX} دوره سالیانه {sub.name} {grade_fa} ({i + 1})"[:150]
-        course_id = deterministic_uuid(rng)
-        created = now - timedelta(days=rng.randint(180, 360))
-        c_row = {
-            "id": course_id,
-            "subject_id": sub.id,
-            "teacher_name": teacher[:100],
-            "name": cname,
-            "grade": grade,
-            "academic_track_id": trk.id if trk else None,
-            "description": f"کلاس آنلاین و تدریس خط‌به‌خط {sub.name} | لینک: https://lms.valhalla.test/c/{i + 1}",
-            "created_at": created,
-            "updated_at": created,
-        }
-        course_rows.append(c_row)
-
-        templates = SUBJECT_CHAPTER_TEMPLATES.get(sub.name, ["بخش اول", "بخش دوم", "بخش سوم", "بخش چهارم", "بخش پنجم"])
-        n_chapters = rng.randint(4, min(7, max(4, len(templates))))
-        cch_list: list[dict[str, Any]] = []
-        for order_idx in range(1, n_chapters + 1):
-            ch_name = templates[(order_idx - 1) % len(templates)]
-            vid_cnt = rng.randint(4, 14)
-            dur_hours = round(vid_cnt * rng.uniform(0.6, 1.2), 1)
-            cch_row = {
-                "id": deterministic_uuid(rng),
-                "course_id": course_id,
-                "name": f"بخش {order_idx}: {ch_name}"[:150],
-                "video_count": vid_cnt,
-                "description": f"{vid_cnt} جلسه آموزشی ({dur_hours} ساعت) | https://lms.valhalla.test/c/{i + 1}/ch/{order_idx}",
-                "display_order": order_idx,
-                "created_at": created,
-                "updated_at": created,
-            }
-            course_chapter_rows.append(cch_row)
-            cch_list.append(cch_row)
-        course_chapters_by_course[course_id] = cch_list
-
     batched_insert(db, Book, book_rows, stats=stats)
     batched_insert(db, BookChapter, book_chapter_rows, stats=stats)
-    batched_insert(db, Course, course_rows, stats=stats)
-    batched_insert(db, CourseChapter, course_chapter_rows, stats=stats)
     db.flush()
 
     return ResourceCatalog(
@@ -374,8 +333,6 @@ def generate_books_and_courses(
         track_subject_ids=track_subject_ids,
         books=book_rows,
         book_chapters_by_book=book_chapters_by_book,
-        courses=course_rows,
-        course_chapters_by_course=course_chapters_by_course,
     )
 
 
