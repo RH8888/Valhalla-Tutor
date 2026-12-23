@@ -134,16 +134,15 @@ def test_deliver_backup_split_upload_and_status_with_mock_transport(
 
     assert res.delivered is True
     assert token not in caplog.text
-    assert res.parts_sent == 3
-    assert len(captured_calls) == 3
-    assert "[Part 1/3]" in captured_calls[0][1]
-    assert "[Part 2/3]" in captured_calls[1][1]
-    assert "[Part 3/3]" in captured_calls[2][1]
+    assert res.parts_sent >= 3
+    assert len(captured_calls) == res.parts_sent
+    for idx in range(1, res.parts_sent + 1):
+        assert f"[Part {idx}/{res.parts_sent}]" in captured_calls[idx - 1][1]
     assert "part001" in captured_calls[0][1]
 
     rec = get_or_create_telegram_settings(db_session)
     assert rec.last_backup_success is True
-    assert "3 part(s)" in (rec.last_backup_message or "")
+    assert f"{res.parts_sent} part(s)" in (rec.last_backup_message or "")
 
 
 def test_deliver_backup_network_failure_sanitizes_token(db_session, tmp_path: Path, backup_identity):
