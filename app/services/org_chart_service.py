@@ -40,7 +40,6 @@ from app.models.rbac import (
     Role,
     StaffAccessScope,
     StaffApprovalRequest,
-    StaffStudentAssignment,
     StaffUserRole,
 )
 from app.models.subject import Subject
@@ -49,7 +48,7 @@ from app.services.rbac_service import (
     get_accessible_student_ids,
     get_assigned_student_ids,
     get_effective_permissions,
-    set_staff_student_assignments,
+    active_assignments,
     user_has_permission,
 )
 from app.services.vps_approval_service import (
@@ -205,7 +204,10 @@ def _bump_structure_version(
     *,
     expected_structure_version: Optional[int] = None,
 ) -> OrgSettings:
-    cfg = get_org_settings(db)
+    cfg = db.query(OrgSettings).populate_existing().with_for_update().filter_by(id=1).first()
+    if cfg is None:
+        cfg = OrgSettings(id=1, structure_version=1)
+        db.add(cfg)
     if expected_structure_version is not None and int(cfg.structure_version) != int(expected_structure_version):
         raise OrgConflictError(
             "Organization structure was modified by another user. Please refresh and try again."
@@ -249,6 +251,7 @@ def update_org_settings(
 ) -> OrgSettings:
     cfg = get_org_settings(db)
     before = serialize_org_settings(cfg)
+    cfg = _bump_structure_version(db, expected_structure_version=data.get("expected_structure_version"))
 
     def _pos_int(key: str, current: int, lo: int = 1, hi: int = 500) -> int:
         if key not in data or data[key] is None:
@@ -419,7 +422,7 @@ def _assert_no_manager_cycle(
 
 
 def _get_or_create_profile(db: Session, user_id: uuid.UUID) -> OrgStaffProfile:
-    prof = db.query(OrgStaffProfile).filter(OrgStaffProfile.user_id == user_id).first()
+    prof = db.query(OrgStaffProfile).populate_existing().with_for_update().filter(OrgStaffProfile.user_id == user_id).first()
     if prof is None:
         prof = OrgStaffProfile(user_id=user_id, employment_status="active", version=1)
         db.add(prof)
@@ -507,14 +510,19 @@ def build_org_chart_payload(
     include_archived: bool = False,
 ) -> Dict[str, Any]:
     """Assemble the complete permission-filtered org chart dataset in batched queries."""
+    from app.services.org_relationship_service import _tables_ready, expire_stale_relationships, ensure_default_relationship_templates
+
     _expire_stale_delegations(db)
+    if _tables_ready(db):
+        ensure_default_relationship_templates(db)
+        expire_stale_relationships(db, commit=True)
     cfg = get_org_settings(db)
     caps = _viewer_caps(db, viewer)
 
     # Accessible students for server-side redaction
     accessible_student_ids: Optional[Set[uuid.UUID]] = None
     if caps["can_view_students"]:
-        accessible_student_ids = get_accessible_student_ids(db, viewer)
+        accessible_student_ids = get_accessible_student_ids(db, viewer, permission_key="students.view")
     else:
         accessible_student_ids = set()
 
@@ -528,17 +536,14 @@ def build_org_chart_payload(
     staff_by_id = {u.id: u for u in staff_users}
     owner_user = next((u for u in staff_users if u.is_owner), None)
 
-    dept_q = db.query(OrgDepartment).order_by(OrgDepartment.sort_order.asc(), OrgDepartment.name.asc())
-    if not include_archived:
-        dept_q = dept_q.filter(OrgDepartment.is_archived.is_(False))
-    departments: List[OrgDepartment] = dept_q.all()
-    all_departments_map = {d.id: d for d in db.query(OrgDepartment).all()}
-
-    pos_q = db.query(OrgPosition).order_by(OrgPosition.sort_order.asc(), OrgPosition.title.asc())
-    if not include_archived:
-        pos_q = pos_q.filter(OrgPosition.is_archived.is_(False))
-    positions: List[OrgPosition] = pos_q.all()
-    all_positions_map = {p.id: p for p in db.query(OrgPosition).all()}
+    all_departments_map = {d.id: d for d in db.query(OrgDepartment).order_by(
+        OrgDepartment.sort_order, OrgDepartment.name
+    )}
+    departments = [d for d in all_departments_map.values() if include_archived or not d.is_archived]
+    all_positions_map = {p.id: p for p in db.query(OrgPosition).order_by(
+        OrgPosition.sort_order, OrgPosition.title
+    )}
+    positions = [p for p in all_positions_map.values() if include_archived or not p.is_archived]
 
     profiles = {p.user_id: p for p in db.query(OrgStaffProfile).all()}
     memberships = db.query(OrgMembership).all()
@@ -585,7 +590,7 @@ def build_org_chart_payload(
 
     advisor_students_map: Dict[uuid.UUID, List[uuid.UUID]] = defaultdict(list)
     assigned_student_global: Set[uuid.UUID] = set()
-    for ssa in db.query(StaffStudentAssignment).all():
+    for ssa in active_assignments(db):
         if ssa.student_id in students_by_id:
             advisor_students_map[ssa.staff_user_id].append(ssa.student_id)
             assigned_student_global.add(ssa.student_id)
@@ -659,6 +664,9 @@ def build_org_chart_payload(
             effective_manager_map[u.id] = None
 
     # Build serialized staff cards
+    extensions = _build_relationship_extensions(db, viewer, caps, staff_by_id, advisor_students_map)
+    team_permissions = extensions.pop("team_permissions", {})
+    teams = {team["advisor_user_id"]: team for team in extensions["teams"]}
     staff_nodes: List[Dict[str, Any]] = []
     overloaded_staff: List[Dict[str, Any]] = []
     warning_staff: List[Dict[str, Any]] = []
@@ -702,16 +710,10 @@ def build_org_chart_payload(
 
         # Effective permissions (strictly redacted unless viewer has roles.view)
         if caps["can_view_roles"]:
-            if u.is_owner:
-                eff_perms = sorted(
-                    {rp.permission_key for r in user_roles for rp in r.role_permissions}
-                )
-                if not eff_perms:
-                    eff_perms = sorted(get_effective_permissions(db, u))
-            else:
-                eff_perms = sorted(
-                    {rp.permission_key for r in user_roles for rp in r.role_permissions}
-                )
+            eff_perms = sorted(get_effective_permissions(db, u) if u.is_owner else (
+                {rp.permission_key for r in user_roles for rp in r.role_permissions}
+                | team_permissions.get(str(u.id), set())
+            )) if u.is_active else []
             sc = scopes_by_user.get(u.id)
             scope_summary = sc.scope_type if sc else AccessScopeType.NONE.value
             perms_redacted = False
@@ -720,6 +722,7 @@ def build_org_chart_payload(
             scope_summary = None
             perms_redacted = True
 
+        team = teams.get(str(u.id), {})
         # Workload metrics
         adv_cap = (
             prof.max_student_capacity
@@ -727,7 +730,7 @@ def build_org_chart_payload(
             else (
                 primary_pos.max_student_capacity
                 if primary_pos and primary_pos.max_student_capacity is not None
-                else int(cfg.advisor_student_overload_threshold)
+                else int(team.get("advisor_student_overload_override") or cfg.advisor_student_overload_threshold)
             )
         )
         qa_cap = (
@@ -742,7 +745,7 @@ def build_org_chart_payload(
         wl_status, load_pct = _compute_workload_status(
             student_count,
             max(1, adv_cap),
-            int(cfg.advisor_student_warn_threshold),
+            int(team.get("advisor_student_warn_override") or cfg.advisor_student_warn_threshold),
             qa_open,
             max(1, qa_cap),
             int(cfg.teacher_open_qa_warn_threshold),
@@ -805,6 +808,10 @@ def build_org_chart_payload(
             "permissions_redacted": perms_redacted,
             "student_count": student_count,
             "advisor_student_count": len(adv_sids),
+            "advisor_students": [
+                {"id": str(sid), "full_name": students_by_id[sid].full_name, "grade": students_by_id[sid].grade or ""}
+                for sid in adv_sids
+            ] if caps["can_manage_relationships"] else [],
             "teacher_student_count": len(tch_sids),
             "visible_student_count": len(visible_sids),
             "students_redacted": not caps["can_view_students"],
@@ -1077,7 +1084,7 @@ def build_org_chart_payload(
             "inconsistencies": inconsistencies,
             "pending_approvals_count": int(pending_approvals_count),
         },
-        **_build_relationship_extensions(db, viewer, caps, staff_by_id, advisor_students_map),
+        **extensions,
     }
 
 
@@ -1088,35 +1095,34 @@ def _build_relationship_extensions(
     staff_by_id: Dict[uuid.UUID, User],
     advisor_students_map: Dict[uuid.UUID, List[uuid.UUID]],
 ) -> Dict[str, Any]:
-    from app.core.permissions import OWNER_ONLY_PERMISSIONS, get_permissions_grouped_by_domain
-    from app.models.org_chart import OrgNodePosition, OrgRelationship, OrgTeam
+    from app.core.permissions import get_permissions_grouped_by_domain
+    from app.models.org_chart import OrgNodePosition, OrgRelationship, OrgRelationshipTemplate, OrgTeam
     from app.services.org_relationship_service import (
-        ensure_default_relationship_templates,
-        expire_stale_relationships,
-        list_relationship_templates,
+        TEAM_PERMISSIONS, _apply_team_and_readonly_filters, _tables_ready, serialize_template,
         serialize_relationship,
         serialize_team,
     )
 
-    try:
-        ensure_default_relationship_templates(db)
-        expire_stale_relationships(db, commit=True)
-        teams_rows = db.query(OrgTeam).all()
-        rel_rows = (
-            db.query(OrgRelationship)
-            .filter(OrgRelationship.status.in_(("active", "pending_vps", "suspended")))
-            .order_by(OrgRelationship.created_at.desc())
-            .all()
-        )
-        pos_rows = db.query(OrgNodePosition).all()
-        templates_list = list_relationship_templates(db)
-    except Exception:
+    if not _tables_ready(db):
         return {"teams": [], "relationships": [], "templates": [], "node_positions": {}, "permissions_catalog": {}}
-
+    teams_rows = db.query(OrgTeam).all()
+    rel_rows = (
+        db.query(OrgRelationship)
+        .filter(OrgRelationship.status.in_(("active", "pending_vps", "suspended")))
+        .order_by(OrgRelationship.created_at.desc())
+        .all()
+    )
+    pos_rows = db.query(OrgNodePosition).all()
+    templates_list = [serialize_template(t) for t in db.query(OrgRelationshipTemplate).order_by(
+        OrgRelationshipTemplate.is_system.desc(), OrgRelationshipTemplate.name
+    )]
+    team_by_advisor = {t.advisor_user_id: t for t in teams_rows}
+    team_permissions = defaultdict(set)
+    now = now_utc()
     team_names = {t.id: t.name for t in teams_rows}
     all_user_names = {u.id: u.full_name for u in staff_by_id.values()}
     # Include student names for advisor_student edge labels only when authorized
-    if caps["can_view_students"]:
+    if caps["can_manage_relationships"]:
         stu_ids = {r.target_user_id for r in rel_rows if r.relationship_type == "advisor_student"}
         if stu_ids:
             for su in db.query(User.id, User.full_name).filter(User.id.in_(stu_ids)).all():
@@ -1124,8 +1130,12 @@ def _build_relationship_extensions(
 
     members_by_team: Dict[uuid.UUID, Set[uuid.UUID]] = defaultdict(set)
     for r in rel_rows:
-        if r.team_id and r.relationship_type != "advisor_student" and r.status == "active":
+        if r.relationship_type != "advisor_student" and r.status == "active" and _as_utc(r.starts_at) <= now:
             members_by_team[r.team_id].add(r.target_user_id)
+            if caps["can_view_roles"]:
+                team_permissions[str(r.target_user_id)].update(_apply_team_and_readonly_filters(
+                    r.permission_keys, read_only=r.read_only, team=team_by_advisor.get(r.source_user_id)
+                ))
 
     teams_payload = [
         serialize_team(
@@ -1136,11 +1146,20 @@ def _build_relationship_extensions(
         )
         for t in teams_rows
     ]
-    rels_payload = [
-        serialize_relationship(r, user_names=all_user_names, team_names=team_names)
-        for r in rel_rows
-        if caps["can_manage_relationships"] or r.status == "active"
-    ]
+    rels_payload = []
+    for r in rel_rows:
+        if not caps["can_manage_relationships"] and (
+            r.status != "active" or r.relationship_type == "advisor_student" or _as_utc(r.starts_at) > now
+        ):
+            continue
+        item = serialize_relationship(r, user_names=all_user_names, team_names=team_names)
+        if not caps["can_manage_relationships"]:
+            for key in ("notes", "pending_approval_id", "selected_student_ids", "permission_keys"):
+                item.pop(key)
+        rels_payload.append(item)
+    if not caps["can_manage_relationships"]:
+        for item in teams_payload:
+            item.pop("operational_notes")
     node_pos_map = {
         p.node_key: {"x": float(p.pos_x), "y": float(p.pos_y), "is_pinned": bool(p.is_pinned)}
         for p in pos_rows
@@ -1148,12 +1167,13 @@ def _build_relationship_extensions(
     perms_catalog: Dict[str, List[Dict[str, str]]] = {}
     if caps["can_manage_relationships"]:
         for dom, defs in get_permissions_grouped_by_domain().items():
-            filtered = [d for d in defs if d.key not in OWNER_ONLY_PERMISSIONS]
+            filtered = [d for d in defs if d.key in TEAM_PERMISSIONS]
             if filtered:
                 perms_catalog[dom] = [{"key": d.key, "label": d.label} for d in filtered]
 
     return {
         "teams": teams_payload,
+        "team_permissions": team_permissions,
         "relationships": rels_payload,
         "templates": templates_list,
         "node_positions": node_pos_map,
@@ -1188,8 +1208,7 @@ def get_staff_org_detail(
     manager = staff_map.get(node["effective_manager_id"]) if node["effective_manager_id"] else None
     prof = db.query(OrgStaffProfile).filter(OrgStaffProfile.user_id == target_user_id).first()
 
-    # Delegations involving this user
-    _expire_stale_delegations(db)
+    # Delegations involving this user (expiration already handled by chart loading)
     dlgs = (
         db.query(OrgDelegation)
         .filter(
@@ -1350,7 +1369,7 @@ def preview_restructure_impact(
         migrate_id = _parse_uuid(data.get("migrate_to_department_id"), "migrate_to_department_id")
         if dept_id is None:
             raise OrgValidationError("department_id is required.")
-        dept = db.query(OrgDepartment).filter(OrgDepartment.id == dept_id).first()
+        dept = db.query(OrgDepartment).filter_by(id=dept_id).first()
         if dept is None:
             raise OrgNotFoundError("Department not found.")
         child_count = db.query(func.count(OrgDepartment.id)).filter(
@@ -1358,6 +1377,11 @@ def preview_restructure_impact(
         ).scalar() or 0
         mem_count = db.query(func.count(OrgMembership.id)).filter(OrgMembership.department_id == dept_id).scalar() or 0
         affected_staff_count = int(mem_count)
+        if migrate_id:
+            try:
+                _assert_no_department_cycle(db, dept_id, migrate_id)
+            except OrgValidationError as exc:
+                blockers.append(str(exc))
         if child_count > 0 and migrate_id is None:
             warnings.append(f"{child_count} child subdepartments will be detached to top level.")
         if mem_count > 0 and migrate_id is None:
@@ -1374,11 +1398,19 @@ def preview_restructure_impact(
         raw_sids = data.get("student_ids") or []
         sids = [_parse_uuid(s, "student_id") for s in raw_sids if s]
         valid_sids = {s for s in sids if s is not None}
+        source_id = _parse_uuid(data.get("from_user_id"), "from_user_id")
+        if source_id and (valid_sids or data.get("transfer_students")):
+            if not valid_sids:
+                valid_sids = get_assigned_student_ids(db, source_id)
+            if valid_sids:
+                from app.services.org_relationship_service import _validate_transfer
+
+                _validate_transfer(db, viewer, source_id, target_id, list(valid_sids))
         if valid_sids:
             affected_student_count = len(valid_sids)
             cur_assigned = get_assigned_student_ids(db, to_user.id)
             needs_vps, diff = does_student_assignment_require_approval(cur_assigned, cur_assigned | valid_sids)
-            if needs_vps:
+            if needs_vps or source_id:
                 vps_required = True
                 access_impact = "vps_approval_required"
                 access_note = (
@@ -1479,7 +1511,7 @@ def update_department(
     *,
     ip_address: Optional[str] = None,
 ) -> OrgDepartment:
-    dept = db.query(OrgDepartment).filter(OrgDepartment.id == dept_id).first()
+    dept = db.query(OrgDepartment).populate_existing().with_for_update().filter_by(id=dept_id).first()
     if dept is None:
         raise OrgNotFoundError("Department not found.")
     _check_entity_version(dept.version, data.get("expected_version"), "Department")
@@ -1499,7 +1531,9 @@ def update_department(
         if new_head is not None:
             _get_staff_user(db, new_head)
         dept.head_user_id = new_head
-    if "name" in data and str(data["name"]).strip():
+    if "name" in data and not str(data["name"] or "").strip():
+        raise OrgValidationError("Department name is required.")
+    if "name" in data:
         dept.name = str(data["name"]).strip()[:120]
     if "name_en" in data:
         dept.name_en = (str(data["name_en"] or "").strip()[:120] or None)
@@ -1548,30 +1582,32 @@ def archive_department(
     migrate_to_department_id: Optional[uuid.UUID] = None,
     ip_address: Optional[str] = None,
 ) -> OrgDepartment:
-    dept = db.query(OrgDepartment).filter(OrgDepartment.id == dept_id).first()
+    dept = db.query(OrgDepartment).populate_existing().with_for_update().filter_by(id=dept_id).first()
     if dept is None:
         raise OrgNotFoundError("Department not found.")
     if migrate_to_department_id is not None:
-        if migrate_to_department_id == dept_id:
-            raise OrgValidationError("Cannot migrate a department into itself.")
+        _assert_no_department_cycle(db, dept_id, migrate_to_department_id)
         target_dept = db.query(OrgDepartment).filter(
             OrgDepartment.id == migrate_to_department_id, OrgDepartment.is_archived.is_(False)
         ).first()
         if target_dept is None:
             raise OrgValidationError("Migration target department not found or archived.")
+        db.query(OrgPosition).filter(OrgPosition.department_id == dept_id).update(
+            {"department_id": migrate_to_department_id, "version": OrgPosition.version + 1}, synchronize_session=False
+        )
         # Reparent child departments, memberships, and primary department profiles
         db.query(OrgDepartment).filter(OrgDepartment.parent_department_id == dept_id).update(
-            {"parent_department_id": migrate_to_department_id}, synchronize_session=False
+            {"parent_department_id": migrate_to_department_id, "version": OrgDepartment.version + 1}, synchronize_session=False
         )
         db.query(OrgMembership).filter(OrgMembership.department_id == dept_id).update(
             {"department_id": migrate_to_department_id}, synchronize_session=False
         )
         db.query(OrgStaffProfile).filter(OrgStaffProfile.primary_department_id == dept_id).update(
-            {"primary_department_id": migrate_to_department_id}, synchronize_session=False
+            {"primary_department_id": migrate_to_department_id, "version": OrgStaffProfile.version + 1}, synchronize_session=False
         )
     else:
         db.query(OrgDepartment).filter(OrgDepartment.parent_department_id == dept_id).update(
-            {"parent_department_id": None}, synchronize_session=False
+            {"parent_department_id": None, "version": OrgDepartment.version + 1}, synchronize_session=False
         )
 
     dept.is_archived = True
@@ -1679,7 +1715,7 @@ def update_position(
     *,
     ip_address: Optional[str] = None,
 ) -> OrgPosition:
-    pos = db.query(OrgPosition).filter(OrgPosition.id == pos_id).first()
+    pos = db.query(OrgPosition).populate_existing().with_for_update().filter_by(id=pos_id).first()
     if pos is None:
         raise OrgNotFoundError("Position not found.")
     _check_entity_version(pos.version, data.get("expected_version"), "Position")
@@ -1781,20 +1817,26 @@ def update_staff_org_profile(
         prof.notes = (str(data.get("notes") or "").strip()[:600] or None)
 
     # Multi-department / multi-position memberships replacement (transactional)
-    if "memberships" in data and isinstance(data["memberships"], list):
+    if "memberships" in data:
+        if not isinstance(data["memberships"], list):
+            raise OrgValidationError("Memberships must be a list.")
+        seen_memberships = set()
         db.query(OrgMembership).filter(OrgMembership.user_id == target.id).delete(synchronize_session=False)
         primary_seen = False
         for idx, raw_m in enumerate(data["memberships"]):
             if not isinstance(raw_m, dict):
-                continue
+                raise OrgValidationError("Invalid department membership.")
             m_dept_id = _parse_uuid(raw_m.get("department_id"), "department_id")
             if m_dept_id is None:
-                continue
+                raise OrgValidationError("Membership department is required.")
             if db.query(OrgDepartment.id).filter(OrgDepartment.id == m_dept_id).first() is None:
                 raise OrgValidationError("One or more membership departments do not exist.")
             m_pos_id = _parse_uuid(raw_m.get("position_id"), "position_id")
-            if m_pos_id is not None and db.query(OrgPosition.id).filter(OrgPosition.id == m_pos_id).first() is None:
-                raise OrgValidationError("One or more membership positions do not exist.")
+            if (m_dept_id, m_pos_id) in seen_memberships:
+                raise OrgValidationError("Duplicate department and position membership.")
+            seen_memberships.add((m_dept_id, m_pos_id))
+            if m_pos_id and not db.query(OrgPosition.id).filter_by(id=m_pos_id, department_id=m_dept_id).first():
+                raise OrgValidationError("The position must belong to the selected department.")
             alloc = int(raw_m.get("allocation_pct") if raw_m.get("allocation_pct") is not None else 100)
             if alloc < 0 or alloc > 200:
                 raise OrgValidationError("Allocation percentage must be between 0 and 200.")
@@ -2029,6 +2071,8 @@ def execute_responsibility_transfer(
             moved_heads += 1
 
     student_result: Optional[Dict[str, Any]] = None
+    if not (transfer_students or transfer_reports or transfer_heads):
+        raise OrgValidationError("Select at least one responsibility to transfer.")
     if transfer_students:
         if not user_has_permission(db, actor, "students.assign_staff"):
             raise OrgPermissionError("Missing 'students.assign_staff' permission to transfer student assignments.")
@@ -2045,6 +2089,7 @@ def execute_responsibility_transfer(
                 student_ids=sids,
                 from_user_id=from_user.id,
                 ip_address=ip_address,
+                _commit=False,
             )
 
     if moved_reports > 0 or moved_heads > 0:
@@ -2060,7 +2105,7 @@ def execute_responsibility_transfer(
             after_json={"moved_reports": moved_reports, "moved_heads": moved_heads},
             ip_address=ip_address,
         )
-        db.commit()
+    db.commit()
 
     return {
         "moved_direct_reports": moved_reports,
@@ -2078,6 +2123,7 @@ def bulk_reassign_students(
     from_user_id: Optional[uuid.UUID] = None,
     relationship_type: str = "advisor",
     ip_address: Optional[str] = None,
+    _commit: bool = True,
 ) -> Dict[str, Any]:
     """Reassign students preserving mandatory VPS approval for ANY student access expansion."""
     if not user_has_permission(db, actor, "students.assign_staff"):
@@ -2089,6 +2135,13 @@ def bulk_reassign_students(
     if not unique_sids:
         raise OrgValidationError("At least one student must be selected.")
 
+    if from_user_id is not None:
+        from app.services.org_relationship_service import request_student_team_transfer
+
+        return request_student_team_transfer(
+            db, actor, from_advisor_id=from_user_id, to_advisor_id=to_user_id,
+            student_ids=unique_sids, ip_address=ip_address, _commit=_commit,
+        )
     cur_target_sids = get_assigned_student_ids(db, to_user.id)
     combined = cur_target_sids | set(unique_sids)
     needs_vps, diff = does_student_assignment_require_approval(cur_target_sids, combined)
@@ -2123,26 +2176,7 @@ def bulk_reassign_students(
             "message": "VPS approval required before any new student access is granted.",
         }
 
-    # Narrowing only (zero new student access granted): may execute immediately
-    set_staff_student_assignments(
-        db, actor, to_user.id, student_ids=combined, relationship_type=relationship_type, ip_address=ip_address
-    )
-    if from_user_id is not None and from_user_id != to_user.id:
-        rem = get_assigned_student_ids(db, from_user_id) - set(unique_sids)
-        set_staff_student_assignments(
-            db, actor, from_user_id, student_ids=rem, relationship_type=relationship_type, ip_address=ip_address
-        )
-    log_org_audit(
-        db,
-        actor_id=actor.id,
-        action="STUDENTS_REASSIGNED",
-        entity_type="staff",
-        entity_id=str(to_user.id),
-        target_user_id=to_user.id,
-        summary=f"Updated student assignments for {to_user.full_name} (no expansion)",
-        ip_address=ip_address,
-    )
-    db.commit()
+    # Every selected student is already assigned. Preserve assignment metadata.
     return {
         "vps_approval_required": False,
         "added_count": 0,

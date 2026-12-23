@@ -388,6 +388,10 @@ def test_grade_and_track_restrictions_and_direct_assignment(db_session: Session,
     avail_after_assign = get_student_available_practice_exams(db_session, ineligible_track)
     assert any(e.id == exam.id for e in avail_after_assign)
 
+    # Saving another team's roster must not revoke this student's assignment.
+    assign_practice_exam_to_students(db_session, exam.id, [], scope_ids={eligible_st.id})
+    assert any(e.id == exam.id for e in get_student_available_practice_exams(db_session, ineligible_track))
+
     # Now the assigned student can start and take the exam
     att = start_practice_attempt(db_session, ineligible_track, exam.id)
     assert att.id is not None

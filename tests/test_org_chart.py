@@ -240,6 +240,11 @@ def test_org_chart_departments_positions_delegations_settings_vps_transfer_and_i
         json={"parent_department_id": d2["id"]},
     ).status_code == 400
     assert client.post(
+        f"/api/admin/org/departments/{d1['id']}/archive",
+        cookies=owner_ck, headers=owner_hdr,
+        json={"migrate_to_department_id": d2["id"]},
+    ).status_code == 400
+    assert client.post(
         "/api/admin/org/departments/reorder",
         cookies=owner_ck,
         headers=owner_hdr,

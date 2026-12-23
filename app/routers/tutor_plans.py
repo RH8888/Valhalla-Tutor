@@ -227,7 +227,7 @@ def get_resources_for_subject(
     plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan.student_id)
+    enforce_student_scope(db, current_user, plan.student_id, permission_key="plans.view")
     student = plan.student
     student_grade = student.grade if student else None
     student_track_id = student.academic_track_id if student else None
@@ -277,7 +277,7 @@ def get_chapters_for_book(
     plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-    enforce_student_scope(db, current_user, plan.student_id)
+    enforce_student_scope(db, current_user, plan.student_id, permission_key="plans.view")
 
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
@@ -310,7 +310,7 @@ def get_test_estimate_badge(
     plan = get_study_plan(db, plan_id, tutor_id=None)
     if not plan or not book_id:
         return HTMLResponse("")
-    enforce_student_scope(db, current_user, plan.student_id)
+    enforce_student_scope(db, current_user, plan.student_id, permission_key="plans.view")
 
     resolved_count = test_count if test_count is not None else (test_end - test_start + 1)
     if resolved_count <= 0:

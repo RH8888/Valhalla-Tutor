@@ -494,7 +494,8 @@ def test_student_comparison_alembic_upgrade_downgrade(tmp_path: Path):
     try:
         with eng.connect() as conn:
             assert expected.issubset(set(inspect(conn).get_table_names()))
-        command.downgrade(cfg, "-1")
+        # Later chart migrations also follow comparison in the revision chain.
+        command.downgrade(cfg, "c3e4f5a6b7c8")
         with eng.connect() as conn:
             assert expected.isdisjoint(set(inspect(conn).get_table_names()))
         command.upgrade(cfg, "head")

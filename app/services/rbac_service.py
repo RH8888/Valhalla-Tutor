@@ -464,10 +464,10 @@ def get_effective_permissions(db: Session, user: Optional[User]) -> FrozenSet[st
     base = set(get_base_role_permissions(db, user))
     from app.services.org_relationship_service import get_active_relationship_grants
 
-    for grant in get_active_relationship_grants(db, user):
-        base.update(grant.permissions - OWNER_ONLY_PERMISSIONS)
-        if grant.historical_student_ids:
-            base.update(grant.historical_permissions - OWNER_ONLY_PERMISSIONS)
+    # Historical permissions are a subset of the same grant, so module-level
+    # permission checks need no roster or student history queries.
+    for grant in get_active_relationship_grants(db, user, include_students=False):
+        base.update(grant.permissions)
     return frozenset(base)
 
 
@@ -548,10 +548,31 @@ def get_staff_access_scope(db: Session, user: User) -> Optional[StaffAccessScope
     return db.query(StaffAccessScope).filter(StaffAccessScope.user_id == user.id).first()
 
 
+def active_assignments(db: Session):
+    """Exclude time-limited chart assignments outside their approved window, even before cleanup."""
+    from app.models.org_chart import OrgRelationship
+    from app.services.org_relationship_service import _tables_ready
+
+    query = db.query(StaffStudentAssignment)
+    if not _tables_ready(db):
+        return query
+    from app.core.timezone import now_utc
+
+    now = now_utc()
+    outside_window = db.query(OrgRelationship.id).filter(
+        OrgRelationship.relationship_type == "advisor_student",
+        OrgRelationship.source_user_id == StaffStudentAssignment.staff_user_id,
+        OrgRelationship.target_user_id == StaffStudentAssignment.student_id,
+        OrgRelationship.status == "active",
+        or_(OrgRelationship.starts_at > now, OrgRelationship.expires_at <= now),
+    ).exists()
+    return query.filter(~outside_window)
+
+
 def get_assigned_student_ids(db: Session, staff_user_id: uuid.UUID) -> Set[uuid.UUID]:
     """Return student UUIDs explicitly assigned to `staff_user_id`."""
     rows = (
-        db.query(StaffStudentAssignment.student_id)
+        active_assignments(db).with_entities(StaffStudentAssignment.student_id)
         .join(User, User.id == StaffStudentAssignment.student_id)
         .filter(
             StaffStudentAssignment.staff_user_id == staff_user_id,
@@ -819,7 +840,7 @@ def _assert_can_grant_permissions(
             f"Only the Owner can grant reserved permissions: {', '.join(owner_only_requested)}."
         )
 
-    actor_perms = get_effective_permissions(db, actor)
+    actor_perms = get_base_role_permissions(db, actor)
     missing = sorted(set(clean_keys) - actor_perms)
     if missing:
         _persist_blocked_escalation_audit(
@@ -934,7 +955,7 @@ def _assert_can_manage_target_staff(
         raise PrivilegeEscalationError("Staff members cannot modify their own roles, scope, or account status.")
 
     if not actor.is_owner:
-        actor_perms = get_effective_permissions(db, actor)
+        actor_perms = get_base_role_permissions(db, actor)
         target_perms = get_effective_permissions(db, target)
         if not target_perms.issubset(actor_perms):
             _persist_blocked_escalation_audit(
@@ -1190,7 +1211,7 @@ def duplicate_role(
         raise RbacNotFoundError("Source role not found.")
     source_keys = [rp.permission_key for rp in source.role_permissions]
     if not actor.is_owner:
-        actor_perms = get_effective_permissions(db, actor)
+        actor_perms = get_base_role_permissions(db, actor)
         source_keys = [
             k for k in source_keys
             if k not in OWNER_ONLY_PERMISSIONS and k in actor_perms
@@ -1347,7 +1368,7 @@ def _validate_student_ids_for_actor(
     if len(found_students) != len(unique_sids):
         raise RbacValidationError("One or more assigned student IDs are invalid.")
     if not actor.is_owner:
-        actor_accessible = get_accessible_student_ids(db, actor)
+        actor_accessible = _get_base_scope_student_ids(db, actor)
         if actor_accessible is not None and not set(unique_sids).issubset(actor_accessible):
             raise PrivilegeEscalationError("Cannot assign students outside your own access scope.")
     return unique_sids
@@ -1713,13 +1734,20 @@ def set_staff_student_assignments(
     clean_rel = (relationship_type or "advisor").strip()[:30] or "advisor"
     prev_ids = sorted(str(sid) for sid in current_ids)
 
-    db.query(StaffStudentAssignment).filter(
-        StaffStudentAssignment.staff_user_id == target.id
-    ).delete(synchronize_session=False)
-    db.flush()
-
+    # Preserve unchanged rows and scheduled assignments. Removing a student
+    # also retires the corresponding chart link in the same transaction.
+    existing = db.query(StaffStudentAssignment).filter_by(staff_user_id=target.id).with_for_update().all()
+    by_id = {row.student_id: row for row in existing}
+    for sid in current_ids - set(unique_sids):
+        db.delete(by_id[sid])
     created: List[StaffStudentAssignment] = []
     for sid in unique_sids:
+        if sid in by_id:
+            if sid not in current_ids:
+                raise RbacValidationError("Student already has a scheduled chart assignment.")
+            by_id[sid].relationship_type = clean_rel
+            created.append(by_id[sid])
+            continue
         rec = StaffStudentAssignment(
             staff_user_id=target.id,
             student_id=sid,
@@ -1729,7 +1757,6 @@ def set_staff_student_assignments(
         db.add(rec)
         created.append(rec)
 
-    target.rbac_version = int(target.rbac_version or 1) + 1
     from app.services.org_relationship_service import (
         bump_team_dependents_rbac_version,
         sync_student_team_history_delta,
@@ -1738,6 +1765,9 @@ def set_staff_student_assignments(
     removed_sids = set(current_ids) - set(unique_sids)
     added_sids = set(unique_sids) - set(current_ids)
     if removed_sids or added_sids:
+        from app.services.org_relationship_service import retire_student_links
+
+        retire_student_links(db, target.id, removed_sids)
         sync_student_team_history_delta(
             db,
             advisor_user_id=target.id,
@@ -1746,6 +1776,8 @@ def set_staff_student_assignments(
             actor_id=actor.id,
         )
         bump_team_dependents_rbac_version(db, target.id)
+    else:
+        target.rbac_version = int(target.rbac_version or 1) + 1
     log_rbac_audit(
         db,
         action="STAFF_STUDENTS_ASSIGNED",

@@ -2,7 +2,7 @@
  * Relationship-Driven Advisor Teams, n8n-Style Connection Editor, Team Settings & Access Inspector.
  * Extends the existing Organization Chart Studio cleanly with zero external dependencies.
  */
-(function () {
+window.initOrgRelationships = function (api, esc, toast, reload) {
     "use strict";
 
     var cfgEl = document.getElementById("org-chart-config");
@@ -17,55 +17,12 @@
         wiringSourceId: null,
     };
 
-    function csrf() {
-        var m = document.querySelector('meta[name="csrf-token"]');
-        return (m && m.content) || CFG.csrf_token || "";
-    }
-
-    function api(url, opts) {
-        opts = opts || {};
-        var headers = Object.assign({ "Accept": "application/json" }, opts.headers || {});
-        if (opts.body && typeof opts.body === "object") {
-            headers["Content-Type"] = "application/json";
-            opts.body = JSON.stringify(opts.body);
-        }
-        var tok = csrf();
-        if (tok && opts.method && opts.method !== "GET") headers["X-CSRF-Token"] = tok;
-        return fetch(url, Object.assign({ headers: headers, credentials: "same-origin" }, opts)).then(function (r) {
-            return r.json().catch(function () { return {}; }).then(function (data) {
-                if (!r.ok) {
-                    var err = new Error(data.detail || ("HTTP " + r.status));
-                    err.status = r.status;
-                    throw err;
-                }
-                return data;
-            });
-        });
-    }
-
-    function esc(s) {
-        var d = document.createElement("div");
-        d.textContent = s == null ? "" : String(s);
-        return d.innerHTML;
-    }
-
-    function toast(msg, isErr) {
-        var el = document.getElementById("org-toast");
-        if (!el) return;
-        el.textContent = msg;
-        el.classList.toggle("is-error", Boolean(isErr));
-        el.classList.add("is-visible");
-        clearTimeout(el._timer);
-        el._timer = setTimeout(function () { el.classList.remove("is-visible"); }, 3600);
-    }
-
     var modalBackdrop = document.getElementById("org-modal-backdrop");
     var modalTitle = document.getElementById("org-modal-title");
     var modalBody = document.getElementById("org-modal-body");
     var ctxMenu = document.getElementById("org-rel-ctx-menu");
     var nodesLayer = document.getElementById("org-nodes-layer");
     var edgesSvg = document.getElementById("org-edges-svg");
-    var stageEl = document.getElementById("org-stage");
 
     function openModal(title, html) {
         if (!modalBackdrop) return;
@@ -76,20 +33,6 @@
 
     function closeModal() {
         if (modalBackdrop) modalBackdrop.classList.add("hidden");
-    }
-
-    function fetchChartData() {
-        return api("/api/admin/org/chart?include_archived=false").then(function (d) {
-            relState.data = d;
-            var canRel = Boolean(d.viewer && d.viewer.can_manage_relationships);
-            var canPos = Boolean(d.viewer && (d.viewer.can_manage_relationships || d.viewer.can_manage));
-            var cBtn = document.getElementById("org-btn-connect");
-            var rBtn = document.getElementById("org-btn-reset-pos");
-            if (cBtn) cBtn.classList.toggle("hidden", !canRel);
-            if (rBtn) rBtn.classList.toggle("hidden", !canPos);
-            injectTeamOverlayAndEdges();
-            return d;
-        }).catch(function () { return null; });
     }
 
     function clearHighlights() {
@@ -131,8 +74,11 @@
         var d = relState.data;
         var canRel = Boolean(d.viewer && d.viewer.can_manage_relationships);
         var rels = (d.relationships || []).filter(function (r) { return r.relationship_type !== "advisor_student"; });
-        var tplByType = {};
-        (d.templates || []).forEach(function (t) { tplByType[t.relationship_type] = t; });
+        var tplByType = {}, tplById = {};
+        (d.templates || []).forEach(function (t) {
+            tplById[t.id] = t;
+            if (!tplByType[t.relationship_type]) tplByType[t.relationship_type] = t;
+        });
 
         var nodeRects = {};
         nodesLayer.querySelectorAll(".org-node[data-staff-id]").forEach(function (el) {
@@ -141,7 +87,9 @@
             var y = parseFloat(el.style.top) || 0;
             nodeRects[sid] = { x: x, y: y, w: el.offsetWidth || 256, h: el.offsetHeight || 140, el: el };
 
-            // Add n8n-style connection ports when Owner can wire relationships
+        });
+        Object.keys(nodeRects).forEach(function (sid) {
+            var el = nodeRects[sid].el;
             if (canRel) {
                 var pOut = document.createElement("span");
                 pOut.className = "org-port org-port-out";
@@ -153,6 +101,7 @@
                 });
                 el.appendChild(pOut);
 
+                if (sid === d.owner_id) return;
                 var pIn = document.createElement("span");
                 pIn.className = "org-port org-port-in";
                 pIn.setAttribute("data-port-target", sid);
@@ -177,6 +126,17 @@
                     maxX = Math.max(maxX, tr.x + tr.w); maxY = Math.max(maxY, tr.y + tr.h);
                 }
             });
+            // Don't frame unrelated people between two distant team members.
+            if (Object.keys(nodeRects).some(function (sid) {
+                var rect = nodeRects[sid];
+                return rect !== advRect && rect.x < maxX && rect.y < maxY && rect.x + rect.w > minX &&
+                    rect.y + rect.h > minY && !rels.some(function (r) {
+                        return r.source_user_id === tm.advisor_user_id && r.target_user_id === sid;
+                    });
+            })) {
+                minX = advRect.x; minY = advRect.y;
+                maxX = minX + advRect.w; maxY = minY + advRect.h;
+            }
             var frame = document.createElement("div");
             frame.className = "org-team-frame";
             frame.style.left = (minX - 18) + "px";
@@ -186,6 +146,9 @@
             frame.style.borderColor = tm.color || "#6366f1";
             var lbl = document.createElement("button");
             lbl.type = "button";
+            lbl.disabled = !canRel;
+            lbl.style.left = (advRect.x - minX + 18) + "px";
+            lbl.style.top = (advRect.y - minY - 12) + "px";
             lbl.className = "org-team-label";
             lbl.innerHTML = esc(FA ? tm.name : tm.name_en) + " · 🎓 " + tm.student_count + (canRel ? " ⚙" : "");
             lbl.addEventListener("click", function (ev) {
@@ -197,22 +160,34 @@
         });
 
         // Draw operational relationship edges + clickable midpoint labels
-        rels.forEach(function (r, idx) {
+        var lanes = {};
+        rels.forEach(function (r) {
             var a = nodeRects[r.source_user_id];
             var b = nodeRects[r.target_user_id];
             if (!a || !b) return;
-            var tpl = tplByType[r.relationship_type] || {};
+            var tpl = tplById[r.template_id] || tplByType[r.relationship_type] || {};
             var stroke = r.status === "pending_vps" ? "#f59e0b" : (r.status === "suspended" ? "#94a3b8" : (tpl.color || "#6366f1"));
-            var x1 = a.x + a.w - ox;
-            var y1 = a.y + a.h * 0.5 - oy;
-            var x2 = b.x - ox;
-            var y2 = b.y + b.h * 0.5 - oy;
-            var cx = (x1 + x2) / 2;
-            var bend = (idx % 2 === 0 ? -24 : 24);
-            var cy = (y1 + y2) / 2 + bend;
+            var x1 = a.x + (FA ? 0 : a.w) - ox;
+            var y1 = a.y + a.h / 2 - oy;
+            var x2 = b.x + (FA ? b.w : 0) - ox;
+            var y2 = b.y + b.h / 2 - oy;
+            var cx = (a.x + a.w / 2 + b.x + b.w / 2) / 2 - ox;
+            var laneKey = Math.round(cx) + ":" + Math.round(Math.max(a.y, b.y));
+            var lane = lanes[laneKey] || 0;
+            lanes[laneKey] = lane + 1;
+            var sameRow = a.y < b.y + b.h && b.y < a.y + a.h;
+            var cy = sameRow ? Math.max(a.y + a.h, b.y + b.h) - oy + 36 + lane * 28
+                : Math.max(a.y, b.y) - oy - 52 - lane * 28;
+            var out = x1 + (FA ? -22 : 22);
+            var into = x2 + (FA ? 22 : -22);
+            var route = "M" + x1 + " " + y1 + " Q" + out + " " + y1 + " " + out + " " + (y1 + Math.sign(cy-y1)*12) +
+                " V" + cy + " H" + into + " V" + (y2 + Math.sign(cy-y2)*12) + " Q" + into + " " + y2 + " " + x2 + " " + y2;
 
             var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            path.setAttribute("d", "M" + x1 + " " + y1 + " Q" + cx + " " + cy + " " + x2 + " " + y2);
+            path.setAttribute("d", route);
+            if (r.status === "active" && tpl.line_style && tpl.line_style !== "solid") {
+                path.setAttribute("stroke-dasharray", tpl.line_style === "dotted" ? "2 4" : "7 5");
+            }
             path.setAttribute("stroke", stroke);
             path.setAttribute("class", "org-rel-edge" + (r.status === "pending_vps" ? " is-pending" : "") + (r.status === "suspended" ? " is-suspended" : "") + (relState.highlightEdges[r.id] ? " is-highlighted" : ""));
             path.setAttribute("data-rel-id", r.id);
@@ -225,11 +200,12 @@
             var badge = document.createElement("button");
             badge.type = "button";
             badge.className = "org-rel-badge" + (r.status === "pending_vps" ? " is-pending" : "") + (r.status === "suspended" ? " is-suspended" : "");
-            badge.style.left = (0.25 * x1 + 0.5 * cx + 0.25 * x2 + ox) + "px";
-            badge.style.top = (0.25 * y1 + 0.5 * cy + 0.25 * y2 + oy) + "px";
+            badge.style.left = (cx + ox) + "px";
+            badge.style.top = (cy + oy) + "px";
             badge.style.borderColor = stroke;
             var statusTag = r.status === "pending_vps" ? " ⏳" : (r.status === "suspended" ? " ⏸" : "");
             badge.textContent = (r.label || (FA ? (tpl.name || r.relationship_type) : (tpl.name_en || r.relationship_type))) + statusTag;
+            badge.title = r.source_name + " → " + r.target_name + " · " + badge.textContent;
             badge.addEventListener("click", function (ev) {
                 ev.stopPropagation();
                 openRelationshipEditor(r);
@@ -240,22 +216,17 @@
 
     // ---------- Drag-to-Connect Live Wire ----------
     function startWireDrag(sourceId, startEvent) {
+        if (startEvent.button !== 0 || !startEvent.isPrimary || relState.wiringSourceId) return;
         relState.wiringSourceId = sourceId;
-        var svgTf = (edgesSvg.style.transform || "").match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/);
-        var ox = svgTf ? parseFloat(svgTf[1]) : 0;
-        var oy = svgTf ? parseFloat(svgTf[2]) : 0;
         var wire = document.createElementNS("http://www.w3.org/2000/svg", "path");
         wire.setAttribute("class", "org-live-wire");
         edgesSvg.appendChild(wire);
 
         function toWorld(ev) {
-            var wEl = document.getElementById("org-world");
-            var rect = stageEl.getBoundingClientRect();
-            var m = (wEl.style.transform || "").match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)\s*scale\(([-\d.]+)\)/);
-            var px = m ? parseFloat(m[1]) : 0;
-            var py = m ? parseFloat(m[2]) : 0;
-            var sc = m ? parseFloat(m[3]) : 1;
-            return { x: (ev.clientX - rect.left - px) / sc - ox, y: (ev.clientY - rect.top - py) / sc - oy };
+            var point = edgesSvg.createSVGPoint();
+            point.x = ev.clientX;
+            point.y = ev.clientY;
+            return point.matrixTransform(edgesSvg.getScreenCTM().inverse());
         }
         var p0 = toWorld(startEvent);
 
@@ -267,17 +238,20 @@
         function onUp(ev) {
             document.removeEventListener("pointermove", onMove);
             document.removeEventListener("pointerup", onUp);
+            document.removeEventListener("pointercancel", onUp);
+            relState.wiringSourceId = null;
             wire.remove();
+            if (ev.type === "pointercancel") return;
             var hit = document.elementFromPoint(ev.clientX, ev.clientY);
             var nodeEl = hit && hit.closest ? hit.closest(".org-node[data-staff-id]") : null;
             var targetId = nodeEl ? nodeEl.getAttribute("data-staff-id") : null;
-            relState.wiringSourceId = null;
-            if (targetId && targetId !== sourceId) {
+            if (targetId && targetId !== sourceId && targetId !== relState.data.owner_id) {
                 showContextMenu(ev.clientX, ev.clientY, sourceId, targetId);
             }
         }
         document.addEventListener("pointermove", onMove);
         document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onUp);
     }
 
     function showContextMenu(cx, cy, sourceId, targetId) {
@@ -292,15 +266,15 @@
                     '<span class="inline-block w-2.5 h-2.5 rounded-full" style="background:' + esc(t.color) + '"></span></button>';
             }).join("") +
             '<button type="button" class="org-rel-ctx-btn" data-tpl-slug="__custom__">' + esc(FA ? "ارتباط سفارشی…" : "Custom relationship…") + '</button>';
-        ctxMenu.style.left = Math.min(window.innerWidth - 240, cx) + "px";
-        ctxMenu.style.top = Math.min(window.innerHeight - 260, cy) + "px";
         ctxMenu.classList.remove("hidden");
+        ctxMenu.style.left = Math.max(8, Math.min(window.innerWidth - ctxMenu.offsetWidth - 8, cx)) + "px";
+        ctxMenu.style.top = Math.max(8, Math.min(window.innerHeight - ctxMenu.offsetHeight - 8, cy)) + "px";
         ctxMenu.querySelectorAll("[data-tpl-slug]").forEach(function (btn) {
             btn.addEventListener("click", function () {
                 ctxMenu.classList.add("hidden");
                 var slug = btn.getAttribute("data-tpl-slug");
                 var tpl = tpls.find(function (x) { return x.slug === slug; }) || null;
-                openRelationshipEditor(null, sourceId, targetId, tpl);
+                openRelationshipEditor(null, sourceId, targetId, tpl || {relationship_type: "custom"});
             });
         });
     }
@@ -309,13 +283,30 @@
     function openRelationshipEditor(existing, sourceId, targetId, template) {
         var d = relState.data || {};
         var canRel = Boolean(d.viewer && d.viewer.can_manage_relationships);
-        var staffOpts = (d.staff || []).map(function (s) {
+        if (!canRel) {
+            openModal(existing.label || (FA ? "ارتباط" : "Connection"),
+                '<p dir="auto">' + esc(existing.source_name) + ' → ' + esc(existing.target_name) + '</p>');
+            return;
+        }
+        var templates = (d.templates || []).filter(function (t) { return t.relationship_type !== "advisor_student"; });
+        if (!existing && !template) template = templates.find(function (t) { return t.slug === "advisor_assistant"; });
+        var staff = (d.staff || []).filter(function (s) { return existing || s.is_active; });
+        if (!existing && staff.length < 2) {
+            toast(FA ? "برای ارتباط دو عضو فعال لازم است." : "A connection requires two active staff members.", true);
+            return;
+        }
+        var staffOpts = staff.map(function (s) {
             return '<option value="' + esc(s.id) + '">' + esc(s.full_name) + '</option>';
         }).join("");
         var selSource = existing ? existing.source_user_id : (sourceId || "");
+        selSource = selSource || (staff[0] || {}).id;
         var selTarget = existing ? existing.target_user_id : (targetId || "");
+        var targets = staff.filter(function (s) { return s.id !== d.owner_id; });
+        var targetOpts = targets.map(function (s) {
+            return '<option value="' + esc(s.id) + '">' + esc(s.full_name) + '</option>';
+        }).join("");
         var selType = existing ? existing.relationship_type : (template ? template.relationship_type : "advisor_assistant");
-        var selLabel = existing ? existing.label : (template ? (FA ? template.name : template.name_en) : "");
+        var selLabel = existing ? existing.label : "";
         var selPerms = existing ? (existing.permission_keys || []) : (template ? (template.default_permission_keys || []) : []);
         var selScope = existing ? existing.student_scope_mode : (template ? template.default_student_scope_mode : "team_all");
         var selRO = existing ? existing.read_only : (template ? template.default_read_only : false);
@@ -332,7 +323,9 @@
         });
 
         var statusBanner = "";
-        if (existing && existing.status === "pending_vps") {
+        if (existing && existing.has_pending_patch) {
+            statusBanner = '<p class="org-field-label">' + esc(FA ? "تغییرات در انتظار تأیید VPS است." : "Changes are awaiting VPS approval. Current settings are shown.") + '</p>';
+        } else if (existing && existing.status === "pending_vps") {
             statusBanner = '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">⏳ ' + esc(FA ? "در انتظار تأیید VPS — هیچ دسترسی فعالی ایجاد نشده است." : "Pending VPS approval — zero operational access is active yet.") + '</div>';
         } else if (existing && existing.status === "suspended") {
             statusBanner = '<div class="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-xs">⏸ ' + esc(FA ? "این ارتباط موقتاً معلق است." : "This relationship is currently suspended.") + '</div>';
@@ -353,24 +346,30 @@
                 '<button type="submit" class="org-btn org-btn-primary">' + esc(existing ? (FA ? "ذخیره تغییرات" : "Save Changes") : (FA ? "ایجاد ارتباط" : "Create Connection")) + '</button></div></div>';
         }
 
+        var scopeNames = FA ? {team_all:"همه اعضای تیم", selected:"انتخاب دانش‌آموزان", team_filtered:"فیلتر بر اساس پایه"}
+            : {team_all:"All team students", selected:"Selected students", team_filtered:"Filter by grade"};
         var html = '<form id="org-rel-form" class="space-y-3 text-xs">' + statusBanner +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
             '<div><label class="org-field-label">' + esc(FA ? "مشاور / مبدا" : "Source Advisor") + '</label><select name="source_user_id" class="org-select"' + (existing ? " disabled" : "") + '>' + staffOpts.replace('value="' + esc(selSource) + '"', 'value="' + esc(selSource) + '" selected') + '</select></div>' +
-            '<div><label class="org-field-label">' + esc(FA ? "همکار / مقصد" : "Target Staff") + '</label><select name="target_user_id" class="org-select"' + (existing ? " disabled" : "") + '>' + staffOpts.replace('value="' + esc(selTarget) + '"', 'value="' + esc(selTarget) + '" selected') + '</select></div></div>' +
+            '<div><label class="org-field-label">' + esc(FA ? "همکار / مقصد" : "Target Staff") + '</label><select name="target_user_id" class="org-select"' + (existing ? " disabled" : "") + '>' + targetOpts.replace('value="' + esc(selTarget) + '"', 'value="' + esc(selTarget) + '" selected') + '</select></div></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
             '<div><label class="org-field-label">' + esc(FA ? "نوع ارتباط" : "Type") + '</label><select name="relationship_type" class="org-select"' + (existing ? " disabled" : "") + '>' +
             ["advisor_assistant", "advisor_finance", "advisor_teacher", "senior_advisor_supervision", "custom"].map(function (rt) {
-                return '<option value="' + rt + '"' + (selType === rt ? " selected" : "") + '>' + rt + '</option>';
+                return '<option value="' + rt + '"' + (selType === rt ? " selected" : "") + '>' + esc((function () {
+                    var t = templates.find(function (x) { return x.relationship_type === rt; });
+                    return t ? (FA ? t.name : t.name_en) : (FA ? "سفارشی" : "Custom");
+                })()) + '</option>';
             }).join("") + '</select></div>' +
             '<div><label class="org-field-label">' + esc(FA ? "برچسب نمایشی" : "Label") + '</label><input name="label" class="org-input" value="' + esc(selLabel) + '"></div></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
             '<div><label class="org-field-label">' + esc(FA ? "محدوده دانش‌آموزان تیم" : "Team Student Scope") + '</label><select name="student_scope_mode" class="org-select">' +
             ["team_all", "selected", "team_filtered"].map(function (sm) {
-                return '<option value="' + sm + '"' + (selScope === sm ? " selected" : "") + '>' + sm + '</option>';
+                return '<option value="' + sm + '"' + (selScope === sm ? " selected" : "") + '>' + esc(scopeNames[sm]) + '</option>';
             }).join("") + '</select></div>' +
             '<div><label class="org-field-label">' + esc(FA ? "دسترسی به سوابق قدیمی" : "Historical Access") + '</label><select name="historical_access_mode" class="org-select">' +
-            '<option value="none"' + (selHist === "none" ? " selected" : "") + '>none</option>' +
-            '<option value="read_only"' + (selHist === "read_only" ? " selected" : "") + '>read_only</option></select></div></div>' +
+            '<option value="none"' + (selHist === "none" ? " selected" : "") + '>' + esc(FA ? 'بدون دسترسی' : 'None') + '</option>' +
+            '<option value="read_only"' + (selHist === "read_only" ? " selected" : "") + '>' + esc(FA ? 'فقط‌خواندنی' : 'Read-only') + '</option></select></div></div>' +
+            '<div id="org-scope-values"></div>' +
             '<div class="flex flex-wrap gap-3">' +
             '<label class="flex items-center gap-1.5"><input type="checkbox" name="auto_include_future_students"' + (selAuto ? " checked" : "") + '> ' + esc(FA ? "شامل دانش‌آموزان آینده تیم" : "Auto-include future students") + '</label>' +
             '<label class="flex items-center gap-1.5"><input type="checkbox" name="read_only"' + (selRO ? " checked" : "") + '> ' + esc(FA ? "فقط‌خواندنی" : "Read-only") + '</label></div>' +
@@ -381,6 +380,56 @@
 
         var form = document.getElementById("org-rel-form");
         if (form && canRel) {
+            var fields = form.elements;
+            function showScope() {
+                var source = staff.find(function (s) { return s.id === fields.source_user_id.value; });
+                var students = source ? source.advisor_students || [] : [];
+                var scope = fields.student_scope_mode.value;
+                var selected = scope === "selected";
+                fields.auto_include_future_students.closest("label").hidden = selected;
+                var box = form.querySelector("#org-scope-values");
+                box.innerHTML = "";
+                if (scope === "team_all") return;
+                if (!selected) {
+                    box.innerHTML = '<label class="org-field-label">' + esc(FA ? "پایه‌ها با ویرگول جدا شوند" : "Grades, separated by commas") +
+                        '<input class="org-input" name="grades" value="' + esc(((existing && existing.allowed_grades) || []).join(", ")) + '"></label>';
+                    return;
+                }
+                var ids = existing ? existing.selected_student_ids || [] : [];
+                box.innerHTML = '<div class="org-perm-grid">' + (students.map(function (st) {
+                    return '<label><input type="checkbox" name="sid" value="' + esc(st.id) + '"' +
+                        (ids.includes(st.id) ? ' checked' : '') + '> ' + esc(st.full_name) + '</label>';
+                }).join("") || esc(FA ? "تیم دانش‌آموزی ندارد." : "No students assigned to this advisor.")) + '</div>';
+            }
+            function updateSource() {
+                Array.from(fields.target_user_id.options).forEach(function (opt) {
+                    opt.disabled = opt.value === fields.source_user_id.value;
+                });
+                if (fields.target_user_id.value === fields.source_user_id.value) {
+                    var first = Array.from(fields.target_user_id.options).find(function (opt) { return !opt.disabled; });
+                    fields.target_user_id.value = first ? first.value : "";
+                }
+                fields.target_user_id.required = true;
+                showScope();
+            }
+            fields.source_user_id.onchange = updateSource;
+            fields.student_scope_mode.onchange = showScope;
+            fields.relationship_type.onchange = function () {
+                template = templates.find(function (t) { return t.relationship_type === fields.relationship_type.value; });
+                var defaults = template || {};
+                fields.student_scope_mode.value = defaults.default_student_scope_mode || "team_all";
+                fields.historical_access_mode.value = defaults.default_historical_access || "none";
+                fields.read_only.checked = Boolean(defaults.default_read_only);
+                form.querySelectorAll('[name="perm"]').forEach(function (input) {
+                    input.checked = (defaults.default_permission_keys || []).includes(input.value);
+                });
+                showScope();
+            };
+            updateSource();
+            var submit = form.querySelector('[type="submit"]');
+            if (existing && existing.status === "pending_vps") {
+                form.querySelectorAll("input, select, [type=submit]").forEach(function (el) { el.disabled = true; });
+            }
             form.addEventListener("submit", function (ev) {
                 ev.preventDefault();
                 var fd = new FormData(form);
@@ -394,47 +443,63 @@
                     auto_include_future_students: Boolean(fd.get("auto_include_future_students")),
                     read_only: Boolean(fd.get("read_only")),
                 };
+                if (submit.disabled) return;
+                if (!perms.length && !existing) {
+                    return toast(FA ? "حداقل یک مجوز انتخاب کنید." : "Select at least one permission for this connection.", true);
+                }
+                if (body.student_scope_mode === "selected") {
+                    body.selected_student_ids = fd.getAll("sid");
+                    if (existing) (existing.selected_student_ids || []).forEach(function (id) {
+                        if (!form.querySelector('[name="sid"][value="' + id + '"]')) body.selected_student_ids.push(id);
+                    });
+                    if (!body.selected_student_ids.length) return toast(FA ? "دانش‌آموز انتخاب کنید." : "Select a team student.", true);
+                } else if (body.student_scope_mode === "team_filtered") {
+                    body.allowed_grades = fd.get("grades").split(/[,،]/).map(function (g) { return g.trim(); }).filter(Boolean);
+                }
+                submit.disabled = true;
                 if (existing) {
                     body.expected_version = existing.version;
                 } else {
                     body.source_user_id = fd.get("source_user_id");
                     body.target_user_id = fd.get("target_user_id");
                     body.relationship_type = fd.get("relationship_type");
-                    if (template) body.template_id = template.id;
+                    if (template && template.id) body.template_id = template.id;
                 }
                 api(existing ? "/api/admin/org/relationships/" + existing.id : "/api/admin/org/relationships", {
                     method: existing ? "PATCH" : "POST",
                     body: body,
                 }).then(function (res) {
                     if (res.vps_approval_required) {
-                        document.getElementById("org-rel-vps-box").innerHTML =
+                        form.querySelectorAll("input, select, button:not([data-close-modal])").forEach(function (el) { el.disabled = true; });
+                        form.querySelector("#org-rel-vps-box").innerHTML =
                             '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">🔐 <strong>' +
                             esc(FA ? "تأیید مستقل VPS لازم است (هنوز فعال نشده):" : "Independent VPS approval required (inactive until signed):") +
                             '</strong><div class="font-mono mt-1" dir="ltr">' + esc(res.ssh_command) + '</div></div>';
-                        fetchChartData();
+                        reload();
                     } else {
                         closeModal();
                         toast(FA ? "ارتباط ذخیره شد." : "Connection saved.");
-                        fetchChartData();
+                        reload();
                     }
-                }).catch(function (err) { toast(err.message, true); });
+                }).catch(function (err) { submit.disabled = false; toast(err.message, true); });
             });
             var sb = document.getElementById("org-rel-suspend");
             if (sb) sb.addEventListener("click", function () {
                 api("/api/admin/org/relationships/" + existing.id + "/suspend", { method: "POST", body: {} })
-                    .then(function () { closeModal(); toast(FA ? "معلق شد." : "Suspended."); fetchChartData(); })
+                    .then(function () { closeModal(); toast(FA ? "معلق شد." : "Suspended."); reload(); })
                     .catch(function (e) { toast(e.message, true); });
             });
             var rb = document.getElementById("org-rel-resume");
             if (rb) rb.addEventListener("click", function () {
                 api("/api/admin/org/relationships/" + existing.id + "/resume", { method: "POST", body: {} })
-                    .then(function () { closeModal(); toast(FA ? "فعال شد." : "Resumed."); fetchChartData(); })
+                    .then(function () { closeModal(); toast(FA ? "فعال شد." : "Resumed."); reload(); })
                     .catch(function (e) { toast(e.message, true); });
             });
             var dbBtn = document.getElementById("org-rel-delete");
             if (dbBtn) dbBtn.addEventListener("click", function () {
+                if (!confirm(FA ? "این ارتباط حذف شود؟" : "Remove this connection?")) return;
                 api("/api/admin/org/relationships/" + existing.id, { method: "DELETE" })
-                    .then(function () { closeModal(); toast(FA ? "حذف شد." : "Removed."); fetchChartData(); })
+                    .then(function () { closeModal(); toast(FA ? "حذف شد." : "Removed."); reload(); })
                     .catch(function (e) { toast(e.message, true); });
             });
         }
@@ -451,7 +516,6 @@
             '<div><label class="org-field-label">' + esc(FA ? "آستانه اشباع دانش‌آموز" : "Overload Student Limit") + '</label><input name="advisor_student_overload_override" type="number" min="1" class="org-input" value="' + esc(team.advisor_student_overload_override == null ? "" : team.advisor_student_overload_override) + '"></div></div>' +
             '<label class="flex items-center gap-2"><input type="checkbox" name="allow_team_billing_ops"' + (team.allow_team_billing_ops ? " checked" : "") + '> ' + esc(FA ? "اجازه عملیات مالی تیمی" : "Allow team billing operations") + '</label>' +
             '<label class="flex items-center gap-2"><input type="checkbox" name="allow_team_academic_edits"' + (team.allow_team_academic_edits ? " checked" : "") + '> ' + esc(FA ? "اجازه ویرایش برنامه و آزمون تیمی" : "Allow team academic edits") + '</label>' +
-            '<label class="flex items-center gap-2"><input type="checkbox" name="notify_on_student_transfer"' + (team.notify_on_student_transfer ? " checked" : "") + '> ' + esc(FA ? "اطلاع‌رسانی انتقال دانش‌آموز" : "Notify on student transfer") + '</label>' +
             '<div class="flex justify-end gap-2 pt-2"><button type="button" class="org-btn" data-close-modal>' + esc(FA ? "بستن" : "Close") + '</button>' +
             '<button type="submit" class="org-btn org-btn-primary">' + esc(FA ? "ذخیره" : "Save") + '</button></div></form>';
         openModal((FA ? "تنظیمات تیم: " : "Team Settings: ") + (FA ? team.name : team.name_en), html);
@@ -467,10 +531,9 @@
                     advisor_student_overload_override: fd.get("advisor_student_overload_override") === "" ? null : Number(fd.get("advisor_student_overload_override")),
                     allow_team_billing_ops: Boolean(fd.get("allow_team_billing_ops")),
                     allow_team_academic_edits: Boolean(fd.get("allow_team_academic_edits")),
-                    notify_on_student_transfer: Boolean(fd.get("notify_on_student_transfer")),
                     expected_version: team.version,
                 },
-            }).then(function () { closeModal(); toast(FA ? "ذخیره شد." : "Saved."); fetchChartData(); })
+            }).then(function () { closeModal(); toast(FA ? "ذخیره شد." : "Saved."); reload(); })
                 .catch(function (e) { toast(e.message, true); });
         });
     }
@@ -487,17 +550,22 @@
             '<button type="button" id="org-insp-clear-btn" class="org-btn">' + esc(FA ? "پاک کردن هایلایت" : "Clear") + '</button></div>' +
             '<div id="org-insp-results" class="space-y-2 max-h-96 overflow-y-auto"></div></div>';
         openModal(FA ? "بازرس دسترسی و منشأ مجوزها" : "Interactive Access Inspector", html);
-        document.getElementById("org-insp-clear-btn").addEventListener("click", clearHighlights);
+        document.getElementById("org-insp-clear-btn").addEventListener("click", function () {
+            clearHighlights();
+            document.getElementById("org-insp-results").textContent = "";
+        });
         document.getElementById("org-insp-run-btn").addEventListener("click", function () {
-            var uid = document.getElementById("org-insp-staff-sel").value;
+            var select = document.getElementById("org-insp-staff-sel");
+            var uid = select.value;
             api("/api/admin/org/inspect/staff/" + uid).then(function (res) {
+                if (!select.isConnected || select.value !== uid || modalBackdrop.classList.contains("hidden")) return;
                 applyHighlights(res.highlight_node_ids, res.highlight_relationship_ids);
                 var box = document.getElementById("org-insp-results");
                 var relCards = (res.relationships || []).map(function (r) {
                     return '<div class="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">' +
-                        '<div class="font-bold">🔗 ' + esc(r.source_name) + ' → ' + esc(r.label) + (r.read_only ? " (read-only)" : "") + '</div>' +
+                        '<div class="font-bold">🔗 ' + esc(r.source_name) + ' → ' + esc(r.label) + (r.read_only ? (FA ? " (فقط‌خواندنی)" : " (read-only)") : "") + '</div>' +
                         '<div class="text-[11px] text-slate-500 mt-0.5">' + esc(FA ? "دانش‌آموزان جاری:" : "Current students:") + ' ' + r.current_student_count + ' | ' + esc(FA ? "سوابق:" : "Historical:") + ' ' + r.historical_student_count + '</div>' +
-                        '<div class="text-[11px] text-rose-700 dark:text-rose-400 mt-1">' + esc(FA ? "اگر حذف شود:" : "If removed:") + ' −' + r.what_if_removed.lost_team_student_count + ' students, −' + r.what_if_removed.lost_permissions.length + ' perms</div></div>';
+                        '<div class="text-[11px] text-rose-700 dark:text-rose-400 mt-1">' + esc(FA ? "اگر حذف شود:" : "If removed:") + ' −' + r.what_if_removed.lost_team_student_count + (FA ? ' دانش‌آموز، −' : ' students, −') + r.what_if_removed.lost_permissions.length + (FA ? ' مجوز' : ' permissions') + '</div></div>';
                 }).join("") || '<div class="text-slate-400">' + esc(FA ? "ارتباط عملیاتی فعالی وجود ندارد." : "No active relationship grants.") + '</div>';
                 box.innerHTML =
                     '<div class="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50"><strong>' + esc(res.user.full_name) + '</strong> · ' +
@@ -508,7 +576,7 @@
     }
 
     // ---------- Wire UI Hooks ----------
-    document.addEventListener("DOMContentLoaded", function () {
+    function bindControls() {
         var cBtn = document.getElementById("org-btn-connect");
         if (cBtn) cBtn.addEventListener("click", function () { openRelationshipEditor(null, null, null, null); });
         var iBtn = document.getElementById("org-btn-inspector");
@@ -516,18 +584,26 @@
         var rBtn = document.getElementById("org-btn-reset-pos");
         if (rBtn) rBtn.addEventListener("click", function () {
             api("/api/admin/org/node-positions", { method: "DELETE" })
-                .then(function () { toast(FA ? "چیدمان خودکار بازیابی شد." : "Auto-layout restored."); fetchChartData(); });
+                .then(function () { toast(FA ? "چیدمان خودکار بازیابی شد." : "Auto-layout restored."); reload(true); })
+                .catch(function (err) { toast(err.message, true); });
         });
-        document.addEventListener("click", function (ev) {
+        document.addEventListener("pointerdown", function (ev) {
             if (!ev.target.closest("#org-rel-ctx-menu")) ctxMenu.classList.add("hidden");
         });
-        // Wait for org-chart.js initial render and re-sync whenever nodes change
-        var mo = new MutationObserver(function () {
-            if (nodesLayer.querySelector(".org-node[data-staff-id]") && !nodesLayer.querySelector(".org-port") && relState.data) {
-                injectTeamOverlayAndEdges();
-            }
-        });
-        mo.observe(nodesLayer, { childList: true });
-        setTimeout(fetchChartData, 250);
-    });
-})();
+    }
+
+    bindControls();
+    return function (data, canvas) {
+        relState.data = data;
+        var viewer = data.viewer;
+        document.getElementById("org-btn-connect").classList.toggle("hidden", !viewer.can_manage_relationships);
+        document.getElementById("org-btn-inspector").classList.toggle("hidden", !viewer.can_view_roles);
+        document.getElementById("org-btn-reset-pos").classList.toggle("hidden",
+            !canvas || !(viewer.can_manage || viewer.can_manage_relationships) || !Object.keys(data.node_positions || {}).length);
+        if (!canvas) return;
+        injectTeamOverlayAndEdges();
+        if (Object.keys(relState.highlightNodes).length) {
+            applyHighlights(Object.keys(relState.highlightNodes), Object.keys(relState.highlightEdges));
+        }
+    };
+};

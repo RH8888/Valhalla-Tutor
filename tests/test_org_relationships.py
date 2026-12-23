@@ -5,6 +5,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -18,6 +19,10 @@ from app.models.billing import Invoice, InvoiceStatus
 from app.models.org_chart import OrgRelationship, OrgStudentTeamHistory, OrgTeam
 from app.models.rbac import AccessScopeType, StaffApprovalRequest, StaffStudentAssignment
 from app.models.user import User
+from app.services.org_chart_service import OrgConflictError
+from app.services.org_relationship_service import (
+    create_relationship, remove_relationship, suspend_or_resume_relationship, update_relationship,
+)
 from app.services.auth_service import create_session
 from app.services.rbac_service import (
     can_access_student,
@@ -173,6 +178,10 @@ def test_cross_team_permission_isolation_dynamic_scopes_and_revocation(
     assert "TeamA Student 1" in bill_page.text
     assert "TeamB Student 1" not in bill_page.text
 
+    assert client.get(f"/tutor/messages/student/{sa1.id}", cookies=ali_ck).status_code == 403
+    assert client.get(f"/tutor/students/{sb1.id}/360/tab/finance", cookies=ali_ck).status_code == 403
+    assert client.get(f"/api/admin/org/inspect/staff/{shared_ali.id}", cookies=adv_a_ck).status_code == 403
+
     # Dynamic scope: adding sa3 to Advisor A automatically includes sa3 for Ali!
     from app.services.vps_approval_service import request_expand_staff_students_approval
     exp_req = request_expand_staff_students_approval(
@@ -213,6 +222,10 @@ def test_cross_team_permission_isolation_dynamic_scopes_and_revocation(
     )
     insp_staff = client.get(f"/api/admin/org/inspect/staff/{shared_ali.id}", cookies=owner_ck).json()
     assert len(insp_staff["relationships"]) == 2
+    redacted = client.get("/api/admin/org/chart", cookies=adv_a_ck).json()
+    assert all("permission_keys" not in r and "selected_student_ids" not in r for r in redacted["relationships"])
+    assert "billing.view" in next(s["effective_permissions"] for s in
+        client.get("/api/admin/org/chart", cookies=owner_ck).json()["staff"] if s["id"] == str(shared_ali.id))
     insp_stu = client.get(f"/api/admin/org/inspect/student/{sa1.id}", cookies=owner_ck).json()
     assert any(e["user_id"] == str(shared_ali.id) for e in insp_stu["access_list"])
 
@@ -339,3 +352,126 @@ def test_org_relationships_alembic_roundtrip(tmp_path: Path):
     eng3 = create_engine(f"sqlite:///{db_file}")
     assert expected.issubset(set(inspect(eng3).get_table_names()))
     eng3.dispose()
+
+def test_relationship_approvals_bind_requested_scope_and_cannot_revive_links(db_session, tutor_user, vps_private_key):
+    db = db_session
+    target = _create_staff(db, tutor_user, vps_private_key, "rel_pending", [])
+    data = dict(source_user_id=str(tutor_user.id), target_user_id=str(target.id),
+                relationship_type="advisor_teacher", permission_keys=["qa.answer"],
+                student_scope_mode="team_filtered", allowed_grades=["12"],
+                expires_at=(now_utc() + timedelta(days=1)).isoformat())
+    pending = create_relationship(db, tutor_user, data)
+    rid = uuid.UUID(pending["relationship"]["id"])
+    with pytest.raises(OrgConflictError):
+        update_relationship(db, tutor_user, rid, {"allowed_grades": []})
+    with pytest.raises(OrgConflictError):
+        create_relationship(db, tutor_user, data)
+    approve_request_via_vps(db, uuid.UUID(pending["approval_request_id"]), vps_private_key)
+    patch = update_relationship(db, tutor_user, rid, {"allowed_grades": [], "expires_at": None})
+    assert patch["vps_approval_required"]
+    assert patch["relationship"]["allowed_grades"] == ["12"]
+    remove_relationship(db, tutor_user, rid)
+    with pytest.raises(OrgConflictError):
+        approve_request_via_vps(db, uuid.UUID(patch["approval_request_id"]), vps_private_key)
+    assert db.get(OrgRelationship, rid).status == "revoked"
+
+
+def test_student_link_lifecycle_and_drawer_transfer(client, db_session, tutor_user, student_user, vps_private_key):
+    db = db_session
+    a, b = [_create_staff(db, tutor_user, vps_private_key, "rel_move_" + name, ["students.view"],
+                          AccessScopeType.ASSIGNED.value) for name in ("a", "b")]
+    sid = student_user.id
+    link = create_relationship(db, tutor_user, dict(source_user_id=str(a.id), target_user_id=str(sid),
+                                                   relationship_type="advisor_student"))
+    rid = uuid.UUID(link["relationship"]["id"])
+    approve_request_via_vps(db, uuid.UUID(link["approval_request_id"]), vps_private_key)
+    assert can_access_student(db, a, sid)
+    suspend_or_resume_relationship(db, tutor_user, rid, suspend=True)
+    assert not can_access_student(db, a, sid)
+    suspend_or_resume_relationship(db, tutor_user, rid, suspend=False)
+    assert can_access_student(db, a, sid)
+    cookies, headers = _auth(db, tutor_user)
+    transfer = dict(from_advisor_id=str(b.id), to_advisor_id=str(a.id), student_ids=[str(sid)])
+    assert client.post("/api/admin/org/student-transfer", cookies=cookies, headers=headers,
+                       json=transfer).status_code == 400
+    result = client.post("/api/admin/org/transfer", cookies=cookies, headers=headers,
+                         json=dict(from_user_id=str(a.id), to_user_id=str(b.id), transfer_students=True)).json()
+    assert can_access_student(db, a, sid) and not can_access_student(db, b, sid)
+    approve_request_via_vps(db, uuid.UUID(result["student_transfer"]["approval_request_id"]), vps_private_key)
+    assert not can_access_student(db, a, sid) and can_access_student(db, b, sid)
+    assert db.get(OrgRelationship, rid).status == "revoked"
+
+
+def test_selected_history_and_fixed_roster(db_session, tutor_user, student_user, vps_private_key):
+    db = db_session
+    other = create_student(db, "rel_other", "Other", "Pass12345!", grade="11")
+    advisor = _create_staff(db, tutor_user, vps_private_key, "rel_scope", [], AccessScopeType.ASSIGNED.value,
+                            [student_user.id, other.id])
+    shared = _create_staff(db, tutor_user, vps_private_key, "rel_shared", [])
+    for params in [
+        dict(relationship_type="advisor_finance", permission_keys=["billing.view"],
+             student_scope_mode="selected", selected_student_ids=[str(student_user.id)],
+             historical_access_mode="read_only"),
+        dict(relationship_type="advisor_assistant", permission_keys=["plans.view"],
+             auto_include_future_students=False),
+    ]:
+        result = create_relationship(db, tutor_user, dict(source_user_id=str(advisor.id),
+                                                          target_user_id=str(shared.id), **params))
+        approve_request_via_vps(db, uuid.UUID(result["approval_request_id"]), vps_private_key)
+    assert can_perform_on_student(db, shared, "plans.view", other.id)
+    set_staff_student_assignments(db, tutor_user, advisor.id, student_ids=[])
+    assert can_perform_on_student(db, shared, "billing.view", student_user.id)
+    assert not can_perform_on_student(db, shared, "billing.view", other.id)
+    assert not can_perform_on_student(db, shared, "plans.view", other.id)
+
+def test_teacher_subject_scope_expiration_and_independent_grants(db_session, tutor_user, student_user, vps_private_key):
+    from types import SimpleNamespace
+    from app.services.qa_service import QaPermissionError, assert_can_access_question
+    from app.services.org_relationship_service import expire_stale_relationships
+
+    db = db_session
+    advisor = _create_staff(db, tutor_user, vps_private_key, "rel_teacher_a", ["students.view"],
+                            AccessScopeType.ASSIGNED.value, [student_user.id])
+    teacher = _create_staff(db, tutor_user, vps_private_key, "rel_teacher_t", [])
+    subject = uuid.uuid4()
+    links = []
+    for kind, keys in [("advisor_teacher", ["qa.answer", "qa.view_assigned", "students.view"]),
+                       ("advisor_assistant", ["students.view"])]:
+        result = create_relationship(db, tutor_user, dict(
+            source_user_id=str(advisor.id), target_user_id=str(teacher.id), relationship_type=kind,
+            permission_keys=keys, allowed_subject_ids=[str(subject)] if kind == "advisor_teacher" else [],
+        ))
+        approve_request_via_vps(db, result["approval_request_id"], vps_private_key)
+        links.append(uuid.UUID(result["relationship"]["id"]))
+    question = SimpleNamespace(assigned_teacher_id=teacher.id, subject_id=subject, student_id=student_user.id)
+    assert assert_can_access_question(db, teacher, question, require_write=True) == "teacher"
+    question.subject_id = uuid.uuid4()
+    with pytest.raises(QaPermissionError):
+        assert_can_access_question(db, teacher, question, require_write=True)
+    remove_relationship(db, tutor_user, links[1])
+    assert can_perform_on_student(db, teacher, "students.view", student_user.id)
+    db.get(OrgRelationship, links[0]).expires_at = now_utc() - timedelta(seconds=1)
+    db.commit()
+    assert not can_perform_on_student(db, teacher, "students.view", student_user.id)
+    assert expire_stale_relationships(db, commit=True) == 1
+    assert db.get(OrgRelationship, links[0]).status == "expired"
+
+
+def test_invalid_position_batch_and_global_permissions(client, db_session, tutor_user, vps_private_key):
+    target = _create_staff(db_session, tutor_user, vps_private_key, "rel_position", [])
+    cookies, headers = _auth(db_session, tutor_user)
+    key = f"staff:{target.id}"
+    url = "/api/admin/org/node-positions"
+    positions = [{"node_key": key, "x": 12, "y": -3}, {"node_key": key, "x": 45, "y": 2}]
+    assert client.post(url, cookies=cookies, headers=headers, json={"positions": positions}).json()["saved"] == 1
+    assert client.post(url, cookies=cookies, headers=headers, json={"positions": [
+        positions[0], {"node_key": key, "x": "nan", "y": 0}
+    ]}).status_code == 400
+    assert client.get("/api/admin/org/chart", cookies=cookies).json()["node_positions"][key]["x"] == 45
+    assert client.delete(url, cookies=cookies, headers=headers).status_code == 200
+    assert client.get("/api/admin/org/chart", cookies=cookies).json()["node_positions"] == {}
+    for perm, status in [("roles.manage", 400), ("system.ownership", 403)]:
+        response = client.post("/api/admin/org/relationships", cookies=cookies, headers=headers,
+                               json=dict(source_user_id=str(tutor_user.id), target_user_id=str(target.id),
+                                         relationship_type="custom", permission_keys=[perm]))
+        assert response.status_code == status

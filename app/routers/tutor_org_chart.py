@@ -74,6 +74,8 @@ def _parse_uuid_or_400(raw: str, label: str = "id") -> uuid.UUID:
 def _raise_for_org_error(exc: Exception) -> None:
     if isinstance(exc, OrgNotFoundError) or isinstance(exc, RbacNotFoundError):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if isinstance(exc, (ValueError, TypeError, OverflowError)):
+        raise HTTPException(status_code=400, detail="Invalid field value.") from exc
     if isinstance(exc, OrgConflictError):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if isinstance(exc, (OrgPermissionError, RbacPermissionError, PrivilegeEscalationError, OwnerProtectionError)):
@@ -648,6 +650,10 @@ def api_inspect_staff_access(
     current_user: User = Depends(require_permission("org.view")),
 ):
     from app.services.org_relationship_service import inspect_staff_access
+    from app.services.rbac_service import user_has_permission
+
+    if not user_has_permission(db, current_user, "roles.view"):
+        raise HTTPException(status_code=403, detail="Role visibility is required to inspect access.")
 
     uid = _parse_uuid_or_400(user_id, "user_id")
     try:
@@ -664,6 +670,10 @@ def api_inspect_student_access(
     _stu_guard: User = Depends(require_permission("students.view")),
 ):
     from app.services.org_relationship_service import inspect_student_access
+    from app.services.rbac_service import user_has_permission
+
+    if not user_has_permission(db, current_user, "roles.view"):
+        raise HTTPException(status_code=403, detail="Role visibility is required to inspect access.")
 
     sid = _parse_uuid_or_400(student_id, "student_id")
     try:

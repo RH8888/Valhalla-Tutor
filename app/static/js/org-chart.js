@@ -35,7 +35,7 @@
         if (csrf && opts.method && opts.method !== "GET") headers["X-CSRF-Token"] = csrf;
         return fetch(url, Object.assign({ headers: headers, credentials: "same-origin" }, opts))
             .then(function (r) {
-                return r.json().catch(function () { return {}; }).then(function (data) {
+                return r.json().catch(function () { throw new Error(tr("error")); }).then(function (data) {
                     if (!r.ok) {
                         var err = new Error(data.detail || ("HTTP " + r.status));
                         err.status = r.status;
@@ -50,7 +50,7 @@
     function esc(s) {
         var d = document.createElement("div");
         d.textContent = s == null ? "" : String(s);
-        return d.innerHTML;
+        return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
 
     function showToast(msg, isError) {
@@ -104,15 +104,23 @@
         return FA ? (s.job_title || s.job_title_en || "") : (s.job_title_en || s.job_title || "");
     }
 
+    var loadSequence = 0;
+    var renderRelationships = window.initOrgRelationships(api, esc, showToast, function (fit) {
+        return loadData(!fit);
+    });
+
     function loadData(keepTransform) {
+        var sequence = ++loadSequence;
         return api("/api/admin/org/chart?include_archived=" + (state.showArchived ? "true" : "false"))
             .then(function (data) {
+                if (sequence !== loadSequence) return;
                 state.data = data;
                 if (state.mode === "permissions" && !data.viewer.can_view_roles) {
                     state.mode = "hierarchy";
                 }
                 renderToolbarState();
                 renderKpiStrip();
+                renderPrintReport();
                 renderSubjectFilter();
                 render();
                 if (!keepTransform && state.layout === "canvas") {
@@ -129,7 +137,7 @@
         document.querySelectorAll("[data-org-mode]").forEach(function (btn) {
             var m = btn.getAttribute("data-org-mode");
             if (m === "permissions") btn.classList.toggle("hidden", !viewer.can_view_roles);
-            btn.classList.toggle("is-active", m === state.mode);
+            btn.classList.toggle("is-active", state.layout === "canvas" && m === state.mode);
         });
         document.querySelectorAll("[data-org-layout]").forEach(function (btn) {
             btn.classList.toggle("is-active", btn.getAttribute("data-org-layout") === state.layout);
@@ -180,7 +188,7 @@
     function renderSubjectFilter() {
         var sel = document.getElementById("org-subject-filter");
         if (!sel || !state.data) return;
-        sel.classList.toggle("hidden", state.mode !== "subjects");
+        sel.classList.toggle("hidden", state.layout !== "canvas" || state.mode !== "subjects");
         var cur = state.subjectFilter;
         var opts = ['<option value="">' + esc(tr("all_subjects")) + '</option>'];
         (state.data.subjects || []).forEach(function (sub) {
@@ -201,13 +209,14 @@
             if (state.mode === "departments") renderDepartmentCanvas();
             else renderHierarchyCanvas();
             applyTransform(false);
-            renderMinimap();
         } else if (state.layout === "tree") {
             renderTreeView();
         } else {
             renderListView();
         }
-        renderPrintReport();
+        renderRelationships(state.data, isCanvas && state.mode !== "departments");
+        document.getElementById("org-btn-export-png").classList.toggle("hidden",
+            !isCanvas || !state.layoutNodes.length || !state.data.viewer.can_export);
     }
 
     // ---------- Automatic Subtree Layout Algorithm ----------
@@ -258,8 +267,8 @@
         var compact = Boolean(state.data.settings && state.data.settings.compact_cards);
         var cardW = compact ? 224 : 256;
         var cardH = state.mode === "hierarchy" ? (compact ? 116 : 148) : 178;
-        var hGap = 36;
-        var vGap = 68;
+        var hGap = 56;
+        var vGap = 100;
 
         var g = buildChildrenMap(staffList);
         var widthCache = {};
@@ -301,17 +310,9 @@
             if (kidsTotal < totalW) cursor += (totalW - kidsTotal) / 2;
             kids.forEach(function (k) {
                 var kw = measure(k.id);
-                var kx = cursor + (kw - cardW) / 2;
                 var ky = y + cardH + vGap;
-                edges.push({
-                    fromX: x + cardW / 2,
-                    fromY: y + cardH,
-                    toX: kx + cardW / 2,
-                    toY: ky,
-                    implicit: Boolean(k.is_implicit_root_link),
-                    highlight: state.selectedId === s.id || state.selectedId === k.id,
-                    type: "hierarchy",
-                });
+                edges.push({ parent: s.id, child: k.id, implicit: Boolean(k.is_implicit_root_link),
+                    highlight: state.selectedId === s.id || state.selectedId === k.id, type: "hierarchy" });
                 place(k, cursor, ky);
                 cursor += kw + hGap;
             });
@@ -323,9 +324,34 @@
             rootCursor += measure(r.id) + hGap * 2;
         });
 
-        // Delegation dashed edges
+        // Measure the real card heights once, including expanded student lists.
+        drawStaffNodes(nodes, g.children, compact);
         var posById = {};
-        nodes.forEach(function (n) { posById[n.staff.id] = n; });
+        var pinned = state.data.node_positions || {};
+        nodes.forEach(function (n) {
+            n.h = n.el.offsetHeight || cardH;
+            posById[n.staff.id] = n;
+        });
+        edges.forEach(function (e) {
+            var parent = posById[e.parent];
+            posById[e.child].y = parent.y + parent.h + vGap;
+        });
+        nodes.forEach(function (n) {
+            var saved = pinned["staff:" + n.staff.id];
+            if (saved && saved.is_pinned) {
+                n.x = saved.x;
+                n.y = saved.y;
+            }
+            n.el.style.left = n.x + "px";
+            n.el.style.top = n.y + "px";
+        });
+        edges.forEach(function (e) {
+            var a = posById[e.parent], b = posById[e.child];
+            e.fromX = a.x + a.w / 2;
+            e.fromY = a.y + a.h;
+            e.toX = b.x + b.w / 2;
+            e.toY = b.y;
+        });
         (state.data.delegations || []).forEach(function (d) {
             var a = posById[d.delegator_user_id];
             var b = posById[d.delegate_user_id];
@@ -344,7 +370,6 @@
         state.layoutEdges = edges;
         computeBounds(nodes);
         drawSvgEdges(edges);
-        drawStaffNodes(nodes, g.children, compact);
     }
 
     function drawSvgEdges(edges) {
@@ -378,11 +403,19 @@
         var showStudents = state.data.settings.show_student_counts_on_cards;
         var showBars = state.data.settings.show_workload_bars_on_cards;
         var canDrag = Boolean(viewer.can_manage);
+        var connectionCounts = {};
+        if (state.mode === "teams") (state.data.relationships || []).forEach(function (r) {
+            if (r.relationship_type === "advisor_student") return;
+            [r.source_user_id, r.target_user_id].forEach(function (id) {
+                connectionCounts[id] = (connectionCounts[id] || 0) + 1;
+            });
+        });
 
         nodesLayer.innerHTML = "";
         nodes.forEach(function (item) {
             var s = item.staff;
             var card = document.createElement("div");
+            item.el = card;
             card.className = "org-node"
                 + (s.is_owner ? " is-owner" : "")
                 + (!s.is_active ? " is-inactive" : "")
@@ -411,7 +444,10 @@
                 : "";
 
             var extraHtml = "";
-            if (state.mode === "subjects") {
+            if (state.mode === "teams") {
+                extraHtml = '<div class="org-chip-row"><span class="org-chip">' +
+                    esc(FA ? "ارتباط‌ها" : "Connections") + ' · ' + (connectionCounts[s.id] || 0) + '</span></div>';
+            } else if (state.mode === "subjects") {
                 var subjTags = (s.teacher_subjects || []).slice(0, 4).map(function (ts) {
                     return '<span class="org-chip is-subj">' + esc(ts.name) + '</span>';
                 }).join("");
@@ -443,7 +479,7 @@
                         listHtml = '<div class="text-[10px] text-slate-400 mt-1">🔒 ' + esc(tr("students_redacted")) + '</div>';
                     } else if (s.students && s.students.length) {
                         listHtml = '<div class="org-student-list">' + s.students.map(function (st) {
-                            return '<a class="org-student-item" href="/tutor/students/' + esc(st.id) + '" onclick="event.stopPropagation()"><span>' + esc(st.full_name) + '</span><span class="opacity-70">' + esc(st.grade) + '</span></a>';
+                            return '<a class="org-student-item" href="/tutor/students/' + esc(st.id) + '"><span>' + esc(st.full_name) + '</span><span class="opacity-70">' + esc(st.grade) + '</span></a>';
                         }).join("") + '</div>';
                     } else {
                         listHtml = '<div class="text-[10px] text-slate-400 mt-1">' + esc(tr("none_in_scope")) + '</div>';
@@ -479,6 +515,7 @@
 
             // Interactions
             card.addEventListener("click", function (ev) {
+                if (ev.target.closest("a, .org-port")) return;
                 var colBtn = ev.target.closest("[data-toggle-collapse]");
                 if (colBtn) {
                     ev.stopPropagation();
@@ -498,7 +535,7 @@
                 openStaffDrawer(s.id);
             });
             card.addEventListener("keydown", function (ev) {
-                if (ev.key === "Enter" || ev.key === " ") {
+                if (ev.target === card && (ev.key === "Enter" || ev.key === " ")) {
                     ev.preventDefault();
                     openStaffDrawer(s.id);
                 }
@@ -510,6 +547,8 @@
                 card.addEventListener("dragstart", function (ev) {
                     if (s.is_owner) { ev.preventDefault(); return; }
                     state.dragStaffId = s.id;
+                    var rect = card.getBoundingClientRect();
+                    state.dragOffset = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
                     ev.dataTransfer.effectAllowed = "move";
                     ev.dataTransfer.setData("text/plain", s.id);
                     var invalidSet = collectDescendantIds(s.id, children, {});
@@ -533,8 +572,9 @@
                     ev.dataTransfer.dropEffect = "move";
                 });
                 card.addEventListener("drop", function (ev) {
+                    ev.stopPropagation();
                     ev.preventDefault();
-                    var srcId = state.dragStaffId || ev.dataTransfer.getData("text/plain");
+                    var srcId = state.dragStaffId;
                     if (!srcId || srcId === s.id) return;
                     var invalidSet = collectDescendantIds(srcId, children, {});
                     if (invalidSet[s.id]) return;
@@ -545,6 +585,34 @@
             nodesLayer.appendChild(card);
         });
     }
+
+    // A card drop changes reporting only after preview. A blank drop only pins layout.
+    stageEl.addEventListener("dragover", function (ev) {
+        if (state.dragStaffId && !ev.target.closest(".org-node")) ev.preventDefault();
+    });
+    stageEl.addEventListener("drop", function (ev) {
+        if (!state.dragStaffId || ev.target.closest(".org-node")) return;
+        ev.preventDefault();
+        var rect = worldEl.getBoundingClientRect();
+        var x = Math.round((ev.clientX - rect.left - state.dragOffset.x) / state.zoom);
+        var y = Math.round((ev.clientY - rect.top - state.dragOffset.y) / state.zoom);
+        var item = state.layoutNodes.find(function (n) { return n.staff.id === state.dragStaffId; });
+        if (!item) return;
+        if (state.layoutNodes.some(function (n) {
+            return n !== item && x < n.x + n.w + 16 && x + item.w + 16 > n.x &&
+                y < n.y + n.h + 16 && y + item.h + 16 > n.y;
+        })) {
+            showToast(FA ? "فضای خالی بیشتری انتخاب کنید." : "Choose an open space away from other cards.", true);
+            return;
+        }
+        var key = "staff:" + item.staff.id;
+        api("/api/admin/org/node-positions", {
+            method: "POST", body: { positions: [{ node_key: key, x: x, y: y }] },
+        }).then(function () {
+            state.data.node_positions[key] = { x: x, y: y, is_pinned: true };
+            render();
+        }).catch(function (err) { showToast(err.message, true); });
+    });
 
     function renderDepartmentCanvas() {
         var depts = state.data.departments || [];
@@ -609,6 +677,11 @@
                 + '</div>';
             var sb = document.getElementById("org-empty-starter-btn");
             if (sb) sb.addEventListener("click", seedStarter);
+            var empty = nodesLayer.firstElementChild;
+            empty.style.left = empty.style.top = "0px";
+            state.zoom = Math.min(1, (stageEl.clientWidth - 24) / empty.offsetWidth);
+            state.panX = (stageEl.clientWidth - empty.offsetWidth * state.zoom) / 2;
+            state.panY = Math.max(12, (stageEl.clientHeight - empty.offsetHeight * state.zoom) / 2);
             return;
         }
 
@@ -660,7 +733,12 @@
         worldEl.style.transform = "translate(" + state.panX + "px," + state.panY + "px) scale(" + state.zoom + ")";
         var zEl = document.getElementById("org-zoom-label");
         if (zEl) zEl.textContent = Math.round(state.zoom * 100) + "%";
-        renderMinimap();
+        if (!state.minimapFrame) {
+            state.minimapFrame = requestAnimationFrame(function () {
+                state.minimapFrame = null;
+                renderMinimap();
+            });
+        }
     }
 
     function fitToScreen() {
@@ -672,21 +750,22 @@
         var scale = Math.min(1.15, Math.max(0.28, Math.min((rect.width - 40) / contentW, (rect.height - 80) / contentH)));
         state.zoom = scale;
         state.panX = (rect.width - (b.maxX - b.minX) * scale) / 2 - b.minX * scale;
-        state.panY = Math.max(28, (rect.height - (b.maxY - b.minY) * scale) / 2 - b.minY * scale);
+        state.panY = Math.max(36, (rect.height - (b.maxY - b.minY) * scale) / 2) - b.minY * scale;
         applyTransform(false);
     }
 
     function focusStaffNode(staffId) {
         state.selectedId = staffId;
-        if (state.layout !== "canvas") {
+        if (state.layout !== "canvas" || state.mode === "departments") {
             openStaffDrawer(staffId);
             return;
         }
         // Auto-expand ancestor chain
         var byId = {};
         (state.data.staff || []).forEach(function (s) { byId[s.id] = s; });
-        var cur = byId[staffId];
-        while (cur && cur.effective_manager_id) {
+        var cur = byId[staffId], visited = new Set();
+        while (cur && cur.effective_manager_id && !visited.has(cur.id)) {
+            visited.add(cur.id);
             state.collapsed[cur.effective_manager_id] = false;
             cur = byId[cur.effective_manager_id];
         }
@@ -705,8 +784,9 @@
     function renderMinimap() {
         if (!minimapCanvas || !state.showMinimap || state.layout !== "canvas") return;
         var ctx = minimapCanvas.getContext("2d");
-        var w = minimapCanvas.width = 184 * 2;
-        var h = minimapCanvas.height = 120 * 2;
+        var w = 184 * 2, h = 120 * 2;
+        if (minimapCanvas.width !== w) minimapCanvas.width = w;
+        if (minimapCanvas.height !== h) minimapCanvas.height = h;
         ctx.clearRect(0, 0, w, h);
         var b = state.bounds;
         var bw = Math.max(1, b.maxX - b.minX + 160);
@@ -729,10 +809,10 @@
     }
 
     // ---------- Pan & Zoom Events ----------
-    var panActive = false, panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
+    var panActive = null, panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
     stageEl.addEventListener("pointerdown", function (ev) {
-        if (ev.target.closest(".org-node") || ev.target.closest(".org-dept-node") || ev.target.closest(".org-dock") || ev.target.closest(".org-minimap")) return;
-        panActive = true;
+        if (ev.button !== 0 || !ev.isPrimary || ev.target.closest("button, .org-node, .org-dept-node, .org-rel-edge, .org-dock, .org-minimap")) return;
+        panActive = ev.pointerId;
         panStartX = ev.clientX;
         panStartY = ev.clientY;
         startPanX = state.panX;
@@ -741,28 +821,34 @@
         stageEl.setPointerCapture(ev.pointerId);
     });
     stageEl.addEventListener("pointermove", function (ev) {
-        if (!panActive) return;
+        if (panActive !== ev.pointerId) return;
         state.panX = startPanX + (ev.clientX - panStartX);
         state.panY = startPanY + (ev.clientY - panStartY);
         applyTransform(true);
     });
-    stageEl.addEventListener("pointerup", function () {
-        panActive = false;
+    stageEl.addEventListener("lostpointercapture", function (ev) {
+        if (panActive !== ev.pointerId) return;
+        panActive = null;
         stageEl.classList.remove("is-panning");
     });
     stageEl.addEventListener("wheel", function (ev) {
+        if (ev.target.closest(".org-student-list")) return;
         ev.preventDefault();
         var rect = stageEl.getBoundingClientRect();
         var mx = ev.clientX - rect.left;
         var my = ev.clientY - rect.top;
         var factor = ev.deltaY < 0 ? 1.12 : 0.89;
+        zoomAt(factor, mx, my, true);
+    }, { passive: false });
+
+    function zoomAt(factor, mx, my, immediate) {
         var nextZoom = Math.min(2.2, Math.max(0.25, state.zoom * factor));
         var ratio = nextZoom / state.zoom;
         state.panX = mx - (mx - state.panX) * ratio;
         state.panY = my - (my - state.panY) * ratio;
         state.zoom = nextZoom;
-        applyTransform(true);
-    }, { passive: false });
+        applyTransform(immediate);
+    }
 
     // ---------- Accessible Tree & List Views ----------
     function renderTreeView() {
@@ -868,9 +954,15 @@
     function openStaffDrawer(staffId) {
         state.selectedId = staffId;
         activeDrawerTab = "overview";
+        activeDrawerDetail = null;
+        drawerTitle.textContent = drawerSub.textContent = "";
+        nodesLayer.querySelectorAll("[data-staff-id]").forEach(function (el) {
+            el.classList.toggle("is-selected", el.dataset.staffId === staffId);
+        });
         drawerBackdrop.classList.remove("hidden");
         drawerBody.innerHTML = '<div class="text-xs text-slate-400 py-8 text-center">…</div>';
         api("/api/admin/org/staff/" + staffId).then(function (detail) {
+            if (staffId !== state.selectedId || drawerBackdrop.classList.contains("hidden")) return;
             activeDrawerDetail = detail;
             drawerTitle.textContent = (detail.staff.is_owner ? "👑 " : "") + detail.staff.full_name;
             drawerSub.textContent = (jobTitle(detail.staff) || "") + " · @" + detail.staff.username;
@@ -1057,6 +1149,8 @@
                 }).then(function (res) {
                     var box = document.getElementById("org-transfer-result");
                     if (res.student_transfer && res.student_transfer.vps_approval_required) {
+                        tf.querySelector("button[type=submit]").disabled = true;
+                        loadData(true);
                         box.innerHTML = '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 mt-2">🔐 <strong>' + esc(tr("vps_required")) + '</strong><div class="font-mono mt-1" dir="ltr">' + esc(res.student_transfer.ssh_command) + '</div></div>';
                     } else {
                         showToast(tr("saved"));
@@ -1192,6 +1286,7 @@
                     teacher_open_qa_warn_threshold: Number(fd.get("teacher_open_qa_warn_threshold")),
                     teacher_open_qa_overload_threshold: Number(fd.get("teacher_open_qa_overload_threshold")),
                     max_direct_reports_warn: Number(fd.get("max_direct_reports_warn")),
+                    expected_structure_version: s.structure_version,
                     default_layout: fd.get("default_layout"),
                     show_student_counts_on_cards: Boolean(fd.get("show_student_counts_on_cards")),
                     show_workload_bars_on_cards: Boolean(fd.get("show_workload_bars_on_cards")),
@@ -1216,11 +1311,16 @@
         var w = Math.max(800, b.maxX - b.minX + pad * 2);
         var h = Math.max(500, b.maxY - b.minY + pad * 2 + 56);
         var c = document.createElement("canvas");
-        var dpr = 2;
+        var dpr = Math.min(2, 8192 / Math.max(w, h), Math.sqrt(16000000 / (w * h)));
+        if (dpr < 0.1) {
+            showToast(FA ? "چیدمان برای تصویر بسیار بزرگ است." : "The layout is too large to export as an image.", true);
+            return;
+        }
         c.width = w * dpr;
         c.height = h * dpr;
         var ctx = c.getContext("2d");
         ctx.scale(dpr, dpr);
+        ctx.textAlign = "left";
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = "#0f172a";
@@ -1238,6 +1338,16 @@
             ctx.bezierCurveTo(e.fromX + ox, midY + oy, e.toX + ox, midY + oy, e.toX + ox, e.toY + oy);
             ctx.stroke();
         });
+        var svgTransform = new DOMMatrix(getComputedStyle(edgesSvg).transform);
+        edgesSvg.querySelectorAll(".org-rel-edge").forEach(function (edge) {
+            ctx.save();
+            ctx.translate(ox + svgTransform.e, oy + svgTransform.f);
+            ctx.strokeStyle = edge.getAttribute("stroke");
+            var dash = getComputedStyle(edge).strokeDasharray;
+            if (dash && dash !== "none") ctx.setLineDash(dash.split(",").map(parseFloat));
+            ctx.stroke(new Path2D(edge.getAttribute("d")));
+            ctx.restore();
+        });
         state.layoutNodes.forEach(function (n) {
             var x = n.x + ox, y = n.y + oy;
             ctx.fillStyle = "#f8fafc";
@@ -1253,8 +1363,18 @@
                 ctx.fillStyle = "#64748b";
                 ctx.font = "11px sans-serif";
                 ctx.fillText(jobTitle(n.staff) || "@" + n.staff.username, x + 14, y + 52);
-                ctx.fillText("Students: " + n.staff.student_count + " | Load: " + n.staff.workload.load_pct + "%", x + 14, y + 74);
+                ctx.fillText(tr("students") + ": " + n.staff.student_count + " | " + tr("workload") + ": " + n.staff.workload.load_pct + "%", x + 14, y + 74);
             }
+        });
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        nodesLayer.querySelectorAll(".org-rel-badge").forEach(function (el) {
+            var x = parseFloat(el.style.left) + ox;
+            var y = parseFloat(el.style.top) + oy;
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(x - el.offsetWidth / 2, y - 10, el.offsetWidth, 20);
+            ctx.fillStyle = "#312e81";
+            ctx.fillText(el.textContent, x, y + 4, el.offsetWidth);
         });
         var a = document.createElement("a");
         a.download = "valhalla-org-chart.png";
@@ -1277,15 +1397,19 @@
     // ---------- Wire Events ----------
     document.querySelectorAll("[data-org-mode]").forEach(function (btn) {
         btn.addEventListener("click", function () {
+            var changedLayout = state.layout !== "canvas" || state.mode === "departments";
             state.mode = btn.getAttribute("data-org-mode");
+            state.layout = "canvas";
             renderToolbarState();
             renderSubjectFilter();
             render();
+            if (changedLayout || state.mode === "departments") fitToScreen();
         });
     });
     document.querySelectorAll("[data-org-layout]").forEach(function (btn) {
         btn.addEventListener("click", function () {
             state.layout = btn.getAttribute("data-org-layout");
+            renderSubjectFilter();
             renderToolbarState();
             render();
             if (state.layout === "canvas") setTimeout(fitToScreen, 40);
@@ -1301,8 +1425,8 @@
         state.subjectFilter = ev.target.value;
         render();
     });
-    document.getElementById("org-zoom-in").addEventListener("click", function () { state.zoom = Math.min(2.2, state.zoom * 1.18); applyTransform(false); });
-    document.getElementById("org-zoom-out").addEventListener("click", function () { state.zoom = Math.max(0.25, state.zoom / 1.18); applyTransform(false); });
+    document.getElementById("org-zoom-in").addEventListener("click", function () { zoomAt(1.18, stageEl.clientWidth / 2, stageEl.clientHeight / 2, false); });
+    document.getElementById("org-zoom-out").addEventListener("click", function () { zoomAt(1 / 1.18, stageEl.clientWidth / 2, stageEl.clientHeight / 2, false); });
     document.getElementById("org-fit-btn").addEventListener("click", fitToScreen);
     document.getElementById("org-minimap-btn").addEventListener("click", function () {
         state.showMinimap = !state.showMinimap;
@@ -1348,10 +1472,15 @@
 
     document.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") {
-            closeModal();
-            closeDrawer();
-            searchDropdown.classList.add("hidden");
-            studioEl.classList.remove("is-fullscreen");
+            var menu = document.getElementById("org-rel-ctx-menu");
+            if (!menu.classList.contains("hidden")) menu.classList.add("hidden");
+            else if (!modalBackdrop.classList.contains("hidden")) closeModal();
+            else if (!drawerBackdrop.classList.contains("hidden")) closeDrawer();
+            else if (!searchDropdown.classList.contains("hidden")) searchDropdown.classList.add("hidden");
+            else if (studioEl.classList.contains("is-fullscreen")) {
+                studioEl.classList.remove("is-fullscreen");
+                fitToScreen();
+            }
         }
     });
 

@@ -1739,7 +1739,7 @@ def _get_radar_notification_recipients(db: Session, student_id: uuid.UUID) -> Li
     )
     out: List[User] = []
     for u in staff:
-        if u.is_owner or (user_has_permission(db, u, "radar.view") and can_access_student(db, u, student_id)):
+        if u.is_owner or (user_has_permission(db, u, "radar.view") and can_access_student(db, u, student_id, permission_key="radar.view")):
             out.append(u)
     return out
 
@@ -1981,7 +1981,7 @@ def preview_rule_impact(
     if rule is None:
         raise RadarNotFoundError(f"Unknown radar rule: {rule_key}")
 
-    accessible = get_accessible_student_ids(db, actor)
+    accessible = get_accessible_student_ids(db, actor, permission_key="radar.manage_rules")
     all_overrides = db.query(RadarRuleOverride).filter(RadarRuleOverride.rule_key == rule_key).all()
     overrides_by_rule = {rule_key: all_overrides}
     snapshot = _load_radar_batch_snapshot(db, settings_row)
@@ -2397,7 +2397,7 @@ def delete_student_absence(
 # Advisor Actions (RBAC & student-scope enforced)
 # ---------------------------------------------------------------------------
 
-def get_alert_for_user(db: Session, actor: User, alert_id: uuid.UUID) -> RadarAlert:
+def get_alert_for_user(db: Session, actor: User, alert_id: uuid.UUID, *, action: str = "radar.view") -> RadarAlert:
     if not user_has_permission(db, actor, "radar.view"):
         raise RadarPermissionError("Permission denied.")
     alert = (
@@ -2414,7 +2414,9 @@ def get_alert_for_user(db: Session, actor: User, alert_id: uuid.UUID) -> RadarAl
     )
     if alert is None:
         raise RadarNotFoundError("Alert not found.")
-    if not can_access_student(db, actor, alert.student_id):
+    if not can_access_student(db, actor, alert.student_id, permission_key="radar.view") or (
+        action != "radar.view" and not can_access_student(db, actor, alert.student_id, permission_key=action)
+    ):
         raise RadarPermissionError("You do not have access to this student.")
     return alert
 
@@ -2433,7 +2435,7 @@ def update_alert_status(
     allowed = ("open", "reviewed", "resolved", "dismissed")
     if new_status not in allowed:
         raise RadarValidationError("Invalid status transition.")
-    alert = get_alert_for_user(db, actor, alert_id)
+    alert = get_alert_for_user(db, actor, alert_id, action="radar.resolve")
     cur_now = now_utc()
     old_status = alert.status
     alert.status = new_status
@@ -2484,7 +2486,7 @@ def snooze_alert(
     if not user_has_permission(db, actor, "radar.resolve"):
         raise RadarPermissionError("Permission denied.")
     safe_hours = max(1, min(24 * 60, int(hours)))
-    alert = get_alert_for_user(db, actor, alert_id)
+    alert = get_alert_for_user(db, actor, alert_id, action="radar.resolve")
     cur_now = now_utc()
     alert.status = RadarAlertStatus.SNOOZED.value
     alert.snoozed_until = cur_now + timedelta(hours=safe_hours)
@@ -2524,7 +2526,7 @@ def assign_alert_followup(
 ) -> RadarAlert:
     if not user_has_permission(db, actor, "radar.followups"):
         raise RadarPermissionError("Permission denied.")
-    alert = get_alert_for_user(db, actor, alert_id)
+    alert = get_alert_for_user(db, actor, alert_id, action="radar.followups")
     if assigned_staff_id is not None:
         staff = db.get(User, assigned_staff_id)
         if staff is None or staff.role != UserRole.TUTOR or not staff.is_active:
@@ -2565,7 +2567,7 @@ def add_followup_note(
     clean_note = (note or "").strip()
     if not clean_note:
         raise RadarValidationError("Follow-up note cannot be empty.")
-    alert = get_alert_for_user(db, actor, alert_id)
+    alert = get_alert_for_user(db, actor, alert_id, action="radar.followups")
     fu = RadarFollowup(
         alert_id=alert.id,
         student_id=alert.student_id,
@@ -2605,7 +2607,7 @@ def complete_followup_reminder(
     fu = db.get(RadarFollowup, followup_id)
     if fu is None:
         raise RadarNotFoundError("Follow-up reminder not found.")
-    if not can_access_student(db, actor, fu.student_id):
+    if not can_access_student(db, actor, fu.student_id, permission_key="radar.followups"):
         raise RadarPermissionError("You do not have access to this student.")
     fu.is_reminder_done = True
     _record_audit(db, actor, "RADAR_REMINDER_COMPLETED", "followup", str(fu.id), ip_address=ip_address)
@@ -2620,7 +2622,7 @@ def complete_followup_reminder(
 
 def get_radar_dashboard_summary(db: Session, actor: User) -> Dict[str, Any]:
     ensure_radar_defaults(db, commit=True)
-    accessible = get_accessible_student_ids(db, actor)
+    accessible = get_accessible_student_ids(db, actor, permission_key="radar.view")
     if accessible is not None and len(accessible) == 0:
         return {
             "immediate_attention": 0,
@@ -2694,7 +2696,7 @@ def list_radar_alerts(
     page: int = 1,
     per_page: int = 20,
 ) -> Dict[str, Any]:
-    accessible = get_accessible_student_ids(db, actor)
+    accessible = get_accessible_student_ids(db, actor, permission_key="radar.view")
     safe_page = max(1, int(page or 1))
     safe_per_page = max(5, min(100, int(per_page or 20)))
 
@@ -2808,7 +2810,7 @@ def get_daily_briefing(
     ensure_radar_defaults(db, commit=True)
     cur_now = now_utc()
     today = target_date or to_local(cur_now).date()
-    accessible = get_accessible_student_ids(db, actor)
+    accessible = get_accessible_student_ids(db, actor, permission_key="radar.view")
 
     if accessible is not None and len(accessible) == 0:
         return {
@@ -2873,8 +2875,8 @@ def list_radar_history_and_audit(
 ) -> Dict[str, Any]:
     if not user_has_permission(db, actor, "radar.history"):
         raise RadarPermissionError("Permission denied.")
-    accessible = get_accessible_student_ids(db, actor)
-    if student_id is not None and not can_access_student(db, actor, student_id):
+    accessible = get_accessible_student_ids(db, actor, permission_key="radar.history")
+    if student_id is not None and not can_access_student(db, actor, student_id, permission_key="radar.history"):
         raise RadarPermissionError("You do not have access to this student.")
 
     safe_page = max(1, int(page or 1))

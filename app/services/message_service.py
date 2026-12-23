@@ -37,11 +37,9 @@ def _staff_can_access_conversation(
     student_id: uuid.UUID,
     permission_key: str,
 ) -> bool:
-    from app.services.rbac_service import can_access_student, user_has_permission
+    from app.services.rbac_service import can_access_student
 
-    if not user_has_permission(db, staff, permission_key):
-        return False
-    return can_access_student(db, staff, student_id)
+    return can_access_student(db, staff, student_id, permission_key=permission_key)
 
 
 def get_or_create_conversation(
@@ -113,7 +111,7 @@ def get_conversation_by_id(
 
             if not user_has_permission(db, user, "chat.view"):
                 return None
-            accessible = get_accessible_student_ids(db, user)
+            accessible = get_accessible_student_ids(db, user, permission_key="chat.view")
             if accessible is not None:
                 if not accessible:
                     return None
@@ -237,6 +235,8 @@ def edit_message(
 ) -> Message:
     """Edit a message's text/caption if owned by editor."""
     msg = get_message_for_user(db, message_id, editor)
+    if editor.role == UserRole.TUTOR and not _staff_can_access_conversation(db, editor, msg.conversation.student_id, "chat.send"):
+        raise MessagePermissionError("Permission to modify messages for this student is required.")
     if msg.sender_id != editor.id:
         raise MessagePermissionError("You can only edit your own messages.")
 
@@ -267,6 +267,8 @@ def delete_message(
 ) -> uuid.UUID:
     """Delete a message (and any attachment on disk) if owned by actor. Returns conversation_id."""
     msg = get_message_for_user(db, message_id, actor)
+    if actor.role == UserRole.TUTOR and not _staff_can_access_conversation(db, actor, msg.conversation.student_id, "chat.send"):
+        raise MessagePermissionError("Permission to modify messages for this student is required.")
     if msg.sender_id != actor.id:
         raise MessagePermissionError("You can only delete your own messages.")
 

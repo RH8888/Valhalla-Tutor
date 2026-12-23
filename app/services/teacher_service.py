@@ -843,7 +843,7 @@ def find_eligible_teachers(
     - if `require_available`: `TeacherProfile.is_available == True`
     - if `respect_capacity`: `daily_capacity is None` OR `today_assigned < daily_capacity`
     """
-    from app.services.rbac_service import user_has_permission
+    from app.services.rbac_service import can_perform_on_student, get_base_role_permissions
 
     subject_rows = (
         db.query(TeacherSubjectAssignment)
@@ -892,7 +892,9 @@ def find_eligible_teachers(
         user = users.get(tid)
         if user is None:
             continue
-        if not (user.is_owner or user_has_permission(db, user, "qa.answer")):
+        if "qa.answer" not in get_base_role_permissions(db, user) and not can_perform_on_student(
+            db, user, "qa.answer", student.id, subject_id=subject_id
+        ):
             continue
         prof = profiles.get(tid)
         if prof is None:

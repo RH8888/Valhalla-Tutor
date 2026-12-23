@@ -470,6 +470,28 @@ def _resolve_and_validate_reference(
 # Authorization Gate
 # ---------------------------------------------------------------------------
 
+def _assigned_question_scope(db, user, key="qa.view_assigned"):
+    """Keep normal teacher assignments independent of relationship-only grants."""
+    from app.services.org_relationship_service import get_active_relationship_grants
+    from app.services.rbac_service import get_base_role_permissions
+
+    if user is None or not user.is_active:
+        return False
+    if key in get_base_role_permissions(db, user):
+        return True
+    clauses = []
+    for grant in get_active_relationship_grants(db, user):
+        ids = set(grant.student_ids) if key in grant.permissions else set()
+        if key in grant.historical_permissions:
+            ids.update(grant.historical_student_ids)
+        if ids:
+            clause = QaQuestion.student_id.in_(ids)
+            if grant.allowed_subject_ids:
+                clause &= QaQuestion.subject_id.in_(grant.allowed_subject_ids)
+            clauses.append(clause)
+    return or_(*clauses) if clauses else False
+
+
 def assert_can_access_question(
     db: Session,
     user: User,
@@ -495,24 +517,31 @@ def assert_can_access_question(
     if user.is_owner:
         return "admin"
 
-    from app.services.rbac_service import can_access_student, user_has_permission
+    from app.services.rbac_service import can_access_student, user_has_permission, can_perform_on_student, get_base_role_permissions
+
+    base = get_base_role_permissions(db, user)
+
+    def has_teacher_access(key):
+        return key in base or can_perform_on_student(
+            db, user, key, question.student_id, subject_id=question.subject_id
+        )
 
     if user_has_permission(db, user, "qa.view_all"):
-        if not can_access_student(db, user, question.student_id):
+        if not can_access_student(db, user, question.student_id, permission_key="qa.view_all"):
             raise QaPermissionError("This student is outside your authorized scope.")
         if require_write and not (
             user_has_permission(db, user, "qa.moderate")
-            or (question.assigned_teacher_id == user.id and user_has_permission(db, user, "qa.answer"))
+            or (question.assigned_teacher_id == user.id and has_teacher_access("qa.answer"))
         ):
             raise QaPermissionError("Permission denied to reply or moderate this question.")
         return "admin" if user_has_permission(db, user, "qa.moderate") or question.assigned_teacher_id != user.id else "teacher"
 
     # Pure teacher path: strictly own assigned threads only
-    if not user_has_permission(db, user, "qa.view_assigned"):
+    if not has_teacher_access("qa.view_assigned"):
         raise QaPermissionError("Permission denied: 'qa.view_assigned' required.")
     if question.assigned_teacher_id != user.id:
         raise QaPermissionError("You can only access questions assigned to you.")
-    if require_write and not user_has_permission(db, user, "qa.answer"):
+    if require_write and not has_teacher_access("qa.answer"):
         raise QaPermissionError("Permission denied: 'qa.answer' required.")
     return "teacher"
 
@@ -930,10 +959,7 @@ def update_question_status(
         else:
             raise QaPermissionError("Students can only resolve or reopen their questions.")
     elif viewer_role == "teacher":
-        from app.services.rbac_service import user_has_permission
-
-        if not user_has_permission(db, user, "qa.answer"):
-            raise QaPermissionError("Permission denied: 'qa.answer' required.")
+        assert_can_access_question(db, user, question, require_write=True)
         if target not in STATUS_TRANSITIONS_TEACHER:
             raise QaPermissionError("Teachers cannot set this status.")
     else:
@@ -1308,7 +1334,7 @@ def get_student_qa_unread_total(db: Session, student_id: uuid.UUID) -> int:
 def get_teacher_qa_unread_total(db: Session, teacher_id: uuid.UUID) -> int:
     return int(
         db.query(func.coalesce(func.sum(QaQuestion.teacher_unread_count), 0))
-        .filter(QaQuestion.assigned_teacher_id == teacher_id)
+        .filter(QaQuestion.assigned_teacher_id == teacher_id, _assigned_question_scope(db, db.get(User, teacher_id)))
         .scalar()
         or 0
     )
@@ -1458,7 +1484,7 @@ def get_teacher_dashboard_data(
     base_q = (
         db.query(QaQuestion)
         .options(joinedload(QaQuestion.subject), joinedload(QaQuestion.student))
-        .filter(QaQuestion.assigned_teacher_id == teacher.id)
+        .filter(QaQuestion.assigned_teacher_id == teacher.id, _assigned_question_scope(db, teacher))
     )
     all_mine = base_q.all()
     bookmarked_ids = {
@@ -1550,7 +1576,7 @@ def get_admin_qa_analytics_and_list(
         joinedload(QaQuestion.assigned_teacher),
     )
     if not actor.is_owner:
-        accessible_sids = get_accessible_student_ids(db, actor)
+        accessible_sids = get_accessible_student_ids(db, actor, permission_key="qa.view_all")
         if accessible_sids is not None:
             if not accessible_sids:
                 query = query.filter(QaQuestion.id.is_(None))

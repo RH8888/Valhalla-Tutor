@@ -348,7 +348,7 @@ def build_plan_export_sheet_data(
         if not user_has_permission(db, viewer_user, "plans.export"):
             return None
         plan = get_study_plan(db, plan_id)
-        if plan and not can_access_student(db, viewer_user, plan.student_id):
+        if plan and not can_access_student(db, viewer_user, plan.student_id, permission_key="plans.export"):
             return None
     else:
         return None

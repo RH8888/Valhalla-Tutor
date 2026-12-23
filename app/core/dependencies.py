@@ -150,7 +150,7 @@ def get_request_permissions(
     return perms
 
 
-def require_permission(permission_key: str):
+def require_permission(permission_key: str, *, role_only: bool = False):
     """Dependency factory enforcing a single registered RBAC permission (default-deny)."""
 
     def _checker(
@@ -158,7 +158,12 @@ def require_permission(permission_key: str):
         user: User = Depends(require_tutor),
         db: Session = Depends(get_db),
     ) -> User:
-        perms = get_request_permissions(request, db, user)
+        if role_only:
+            from app.services.rbac_service import get_base_role_permissions
+
+            perms = get_base_role_permissions(db, user)
+        else:
+            perms = get_request_permissions(request, db, user)
         if not user.is_owner and permission_key not in perms:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

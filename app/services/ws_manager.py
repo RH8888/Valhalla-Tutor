@@ -198,7 +198,7 @@ def get_user_total_unread_count(db: Session, user: User) -> int:
 
     if not user_has_permission(db, user, "chat.view"):
         return 0
-    accessible = get_accessible_student_ids(db, user)
+    accessible = get_accessible_student_ids(db, user, permission_key="chat.view")
     return int(get_tutor_unread_count(db, accessible_student_ids=accessible))
 
 

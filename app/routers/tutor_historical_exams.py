@@ -88,7 +88,7 @@ def download_historical_report_card(
     res = get_historical_exam_result_by_id(db, result_id)
     if not res:
         raise HTTPException(status_code=404, detail="Historical exam record not found.")
-    enforce_student_scope(db, current_user, res.student_id)
+    enforce_student_scope(db, current_user, res.student_id, permission_key="exams.view")
 
     if not res.report_card_file_path:
         raise HTTPException(status_code=404, detail="No report card attachment for this exam.")
@@ -153,7 +153,7 @@ def post_create_historical_exam(
     current_user: User = Depends(require_permission("exams.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="exams.create")
     file_path: Optional[str] = None
     file_name: Optional[str] = None
     try:

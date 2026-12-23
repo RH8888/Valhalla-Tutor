@@ -252,7 +252,7 @@ def get_student_detail(
     current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     try:
         viewer = resolve_student_360_viewer_context(db, current_user, student)
     except Student360PermissionError as exc:
@@ -311,7 +311,7 @@ def get_student_360_analytics_api(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.view")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     try:
         viewer = resolve_student_360_viewer_context(db, current_user, student)
         parsed_sub_id = _parse_optional_uuid(subject_id)
@@ -342,7 +342,7 @@ def get_student_360_communication_partial(
     current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     try:
         viewer = resolve_student_360_viewer_context(db, current_user, student)
         comm = get_student_360_communication(db, student, viewer)
@@ -372,7 +372,8 @@ def get_student_360_finance_partial(
     _billing_check: User = Depends(require_permission("billing.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="billing.view")
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     try:
         viewer = resolve_student_360_viewer_context(db, current_user, student)
         finance = get_student_360_finance(db, student, viewer)
@@ -402,7 +403,7 @@ def get_student_360_timeline_partial(
     current_user: User = Depends(require_permission("students.view")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     try:
         viewer = resolve_student_360_viewer_context(db, current_user, student)
     except Student360PermissionError as exc:
@@ -439,7 +440,8 @@ def post_student_360_note(
     _fu_check: User = Depends(require_permission("radar.followups")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="radar.followups")
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     s360_msg = None
     s360_err = None
     try:
@@ -495,7 +497,8 @@ def post_student_360_toggle_reminder(
     _fu_check: User = Depends(require_permission("radar.followups")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="radar.followups")
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     s360_msg = None
     s360_err = None
     try:
@@ -549,7 +552,8 @@ def post_student_360_issue_invoice(
     _bill_issue_check: User = Depends(require_permission("billing.issue")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="billing.issue")
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     s360_msg = None
     s360_err = None
     try:
@@ -607,7 +611,8 @@ def post_student_360_mark_invoice_paid(
     _bill_settle_check: User = Depends(require_permission("billing.settle")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="billing.settle")
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.view")
     inv_row = db.get(Invoice, invoice_id)
     if inv_row is None or inv_row.student_id != student.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
@@ -654,7 +659,7 @@ def post_revoke_all_student_sessions(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.manage_status")
     revoked_count = revoke_all_user_sessions(db, student.id)
     return RedirectResponse(
         url=f"/tutor/students/{student_id}?msg={quote(f'Revoked {revoked_count} active session(s) for student.', safe='')}",
@@ -669,7 +674,7 @@ def post_revoke_single_student_session(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.manage_status")
     ok = revoke_session_by_id(db, session_id=session_id, user_id=student.id)
     if not ok:
         return RedirectResponse(
@@ -689,7 +694,7 @@ def post_update_student_grade(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.edit")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="students.edit")
     try:
         update_student_grade(db, student_id=student_id, grade=grade)
         return RedirectResponse(
@@ -710,7 +715,7 @@ def post_assign_student_track(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.edit")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="students.edit")
     try:
         t_id = uuid.UUID(track_id.strip()) if track_id and track_id.strip() else None
         assign_student_track(db, student_id=student_id, track_id=t_id)
@@ -732,7 +737,7 @@ def post_customize_student_subjects(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.edit")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="students.edit")
     try:
         customize_student_subjects(db, student_id=student_id, subject_ids=subject_ids)
         return RedirectResponse(
@@ -752,7 +757,7 @@ def post_reset_student_subjects(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.edit")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="students.edit")
     try:
         reset_student_subjects_to_track(db, student_id=student_id)
         return RedirectResponse(
@@ -772,7 +777,7 @@ def post_toggle_student_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.manage_status")
 
     new_status = not student.is_active
     set_student_active_status(db, student_id, new_status)
@@ -790,7 +795,7 @@ def post_reset_student_password(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    enforce_student_scope(db, current_user, student_id)
+    enforce_student_scope(db, current_user, student_id, permission_key="students.manage_status")
     if not new_password or not new_password.strip():
         return RedirectResponse(
             url=f"/tutor/students/{student_id}?err=Password cannot be empty",
@@ -824,7 +829,7 @@ def post_reset_assignment_completion(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="plans.edit")
 
     student_id = assignment.student_id
     try:
@@ -858,7 +863,7 @@ def get_assignment_audits_view(
     assignment = get_assignment(db, assignment_id, tutor_id=None)
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    enforce_student_scope(db, current_user, assignment.student_id)
+    enforce_student_scope(db, current_user, assignment.student_id, permission_key="audit.view")
 
     audits = get_assignment_audit_logs(db, assignment_id, tutor_id=None)
     return templates.TemplateResponse(
@@ -879,7 +884,7 @@ def post_reset_student_two_factor(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("students.manage_status")),
 ):
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="students.manage_status")
 
     reset_user_two_factor(db, student)
     return RedirectResponse(

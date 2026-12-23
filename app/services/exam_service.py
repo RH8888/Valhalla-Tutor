@@ -2421,7 +2421,7 @@ def get_student_exam_analytics(db: Session, student_id: uuid.UUID) -> Dict[str, 
     }
 
 
-def get_tutor_session_analytics(db: Session, session_id: uuid.UUID) -> Dict[str, Any]:
+def get_tutor_session_analytics(db: Session, session_id: uuid.UUID, *, scope_ids: Optional[set[uuid.UUID]] = None) -> Dict[str, Any]:
     """Analytics for a specific exam session comparing all students who took it."""
     session = get_exam_session_by_id(db, session_id)
     if not session:
@@ -2430,7 +2430,8 @@ def get_tutor_session_analytics(db: Session, session_id: uuid.UUID) -> Dict[str,
     subject_totals: Dict[str, List[float]] = {}
     student_rows = []
 
-    for r in session.results:
+    results = [r for r in session.results if scope_ids is None or r.student_id in scope_ids]
+    for r in results:
         sub_map = {}
         total_correct = 0
         total_incorrect = 0
@@ -2488,8 +2489,8 @@ def get_tutor_session_analytics(db: Session, session_id: uuid.UUID) -> Dict[str,
     }
 
     # All unique subjects/groups across track configs and submitted results for table headers
-    has_only_group_results = any(r.group_results and not r.subject_results for r in session.results) and not any(
-        r.subject_results for r in session.results
+    has_only_group_results = any(r.group_results and not r.subject_results for r in results) and not any(
+        r.subject_results for r in results
     )
     all_subjects = set()
     if not has_only_group_results:
@@ -2500,7 +2501,7 @@ def get_tutor_session_analytics(db: Session, session_id: uuid.UUID) -> Dict[str,
 
     return {
         "session": session,
-        "participant_count": len(session.results),
+        "participant_count": len(results),
         "students": student_rows,
         "subject_averages": subject_averages,
         "all_subjects": sorted(list(all_subjects)),
@@ -2631,6 +2632,7 @@ def assign_exam_series_to_students(
     student_ids: List[uuid.UUID],
     sync_omitted: bool = True,
     actor_id: Optional[uuid.UUID] = None,
+    scope_ids: Optional[set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
     """Assign an exam series to eligible students and optionally revoke omitted assignments."""
     if not _lock_exam_row(db, exam_id):
@@ -2678,6 +2680,8 @@ def assign_exam_series_to_students(
         ).all()
         session_ids = [s.id for s in exam.sessions]
         for sa in existing_series_assignments:
+            if scope_ids is not None and sa.student_id not in scope_ids:
+                continue
             if sa.student_id not in selected_ids:
                 db.delete(sa)
                 revoked_count += 1
@@ -2878,7 +2882,7 @@ def check_student_series_eligibility(
     return incompatible
 
 
-def get_all_series_incompatible_students(db: Session) -> List[Dict[str, Any]]:
+def get_all_series_incompatible_students(db: Session, *, scope_ids: Optional[set[uuid.UUID]] = None) -> List[Dict[str, Any]]:
     norm_student_grade = _sql_normalize_grade(User.grade)
     norm_cfg_grade = _sql_normalize_grade(ExamGradeTrackConfig.grade)
     compatible_exists = exists().where(
@@ -2907,6 +2911,8 @@ def get_all_series_incompatible_students(db: Session) -> List[Dict[str, Any]]:
 
     incompatible = []
     for sa in assignments:
+        if scope_ids is not None and sa.student_id not in scope_ids:
+            continue
         student = sa.student
         if not student:
             continue
@@ -3109,6 +3115,7 @@ def get_historical_exam_result_by_id(
 def get_bulk_series_submission_overview(
     db: Session,
     exam_id: Optional[uuid.UUID] = None,
+    scope_ids: Optional[set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
     """Provide a high-level matrix of assigned, submitted, awaiting, reviewed, and missing results via SQL aggregation."""
     query = db.query(ExamSession).options(joinedload(ExamSession.exam))
@@ -3138,6 +3145,7 @@ def get_bulk_series_submission_overview(
                 ),
             )
             .filter(ExternalExamAssignment.exam_session_id.in_(session_ids))
+            .filter(ExternalExamAssignment.student_id.in_(scope_ids) if scope_ids is not None else True)
             .group_by(ExternalExamAssignment.exam_session_id)
             .all()
         )
@@ -3205,6 +3213,7 @@ def compare_students_on_session(
     session_id: uuid.UUID,
     grade: Optional[str] = None,
     track_id: Optional[uuid.UUID] = None,
+    scope_ids: Optional[set[uuid.UUID]] = None,
 ) -> Dict[str, Any]:
     """Compare students taking the same occurrence strictly within the same grade and track."""
     session = get_exam_session_by_id(db, session_id)
@@ -3212,7 +3221,7 @@ def compare_students_on_session(
         raise ExamSessionNotFoundError(f"Session {session_id} not found.")
 
     filter_grade = _normalize_grade_code(grade)
-    assignments = [a for a in session.assignments if a.student]
+    assignments = [a for a in session.assignments if a.student and (scope_ids is None or a.student_id in scope_ids)]
     if filter_grade:
         assignments = [
             a for a in assignments

@@ -141,7 +141,7 @@ def get_student_conversation_pane(
     current_session: UserSession = Depends(get_current_session),
 ):
     """Load conversation thread pane for a specific student."""
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="chat.view")
 
     try:
         conv = get_or_create_conversation(db, student_id=student_id, tutor_id=current_user.id, actor=current_user)
@@ -371,7 +371,7 @@ def get_tutor_unread_badge(
     current_user: User = Depends(require_permission("chat.view")),
 ):
     """Return total unread message count badge for tutor navbar."""
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="chat.view")
     count = get_tutor_unread_count(db, accessible_student_ids=accessible_ids)
     if count > 0:
         return HTMLResponse(

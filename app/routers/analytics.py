@@ -100,7 +100,7 @@ def api_get_tutor_student_progress(
     current_user: User = Depends(require_permission("analytics.view")),
 ):
     """Return detailed progress timeline and topic breakdown for an authorized student."""
-    student = enforce_student_scope(db, current_user, student_id)
+    student = enforce_student_scope(db, current_user, student_id, permission_key="analytics.view")
     locale = get_locale_from_request(request)
     analytics = get_student_progress_analytics(
         db,
@@ -145,7 +145,7 @@ def get_tutor_analytics_page(
     if student_id and student_id.strip():
         try:
             parsed_id = uuid.UUID(student_id.strip())
-            selected_student = enforce_student_scope(db, current_user, parsed_id)
+            selected_student = enforce_student_scope(db, current_user, parsed_id, permission_key="analytics.view")
         except ValueError:
             selected_student = None
 

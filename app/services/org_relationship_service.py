@@ -15,6 +15,7 @@ Security Invariants:
 """
 from __future__ import annotations
 
+import math
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -36,12 +37,13 @@ from app.models.org_chart import (
 from app.models.rbac import (
     AccessScopeType,
     ApprovalOperationType,
-    StaffAccessScope,
+    StaffApprovalRequest,
     StaffStudentAssignment,
 )
 from app.models.user import User, UserRole
 from app.services.org_chart_service import (
     OrgConflictError,
+    OrgError,
     OrgNotFoundError,
     OrgPermissionError,
     OrgValidationError,
@@ -67,6 +69,14 @@ VALID_RELATIONSHIP_TYPES = (
 VALID_SCOPE_MODES = ("team_all", "selected", "team_filtered")
 VALID_HIST_MODES = ("none", "read_only")
 VALID_LINE_STYLES = ("solid", "dashed", "dotted")
+
+# Global administration belongs to roles. Teacher tools and the finance
+# template predate supports_scope and are explicitly supported here.
+TEAM_PERMISSIONS = frozenset(
+    key for key, definition in PERMISSION_REGISTRY.items()
+    if definition.supports_scope and key not in OWNER_ONLY_PERMISSIONS
+    and key not in {"students.assign_staff", "audit.view", "qa.view_all"}
+) | {"qa.view_assigned", "qa.answer", "qa.templates", "billing.reports"}
 
 _READ_ONLY_SUFFIXES = (".view", ".reports", ".history", ".export", ".view_assigned", ".view_all")
 _ACADEMIC_MUTATING_PREFIXES = ("plans.create", "plans.edit", "plans.publish", "plans.delete", "exams.create", "exams.edit", "exams.delete", "exams.grade", "students.edit")
@@ -157,11 +167,9 @@ def _is_read_only_perm(key: str) -> bool:
 
 
 def _tables_ready(db: Session) -> bool:
-    try:
-        conn = db.connection()
-        return inspect(conn).has_table("org_relationships")
-    except Exception:
-        return False
+    if not db.info.get("org_relationships_installed"):
+        db.info["org_relationships_installed"] = inspect(db.connection()).has_table("org_relationships")
+    return db.info["org_relationships_installed"]
 
 
 def _sanitize_perm_list(raw: Optional[Iterable[str]]) -> List[str]:
@@ -176,6 +184,8 @@ def _sanitize_perm_list(raw: Optional[Iterable[str]]) -> List[str]:
         raise OrgPermissionError(
             f"Owner-only permissions cannot be granted via relationships: {', '.join(owner_only)}"
         )
+    if set(out) - TEAM_PERMISSIONS:
+        raise OrgValidationError("Global permissions cannot be granted through a team relationship.")
     return out
 
 
@@ -214,10 +224,7 @@ def _str_list(raw: Optional[Iterable[Any]]) -> List[str]:
 def ensure_default_relationship_templates(db: Session) -> None:
     if not _tables_ready(db):
         return
-    try:
-        existing = {t.slug for t in db.query(OrgRelationshipTemplate.slug).all()}
-    except Exception:
-        return
+    existing = {t.slug for t in db.query(OrgRelationshipTemplate.slug).all()}
     changed = False
     for tpl in DEFAULT_TEMPLATES:
         if tpl["slug"] in existing:
@@ -270,6 +277,8 @@ def upsert_relationship_template(db: Session, actor: User, data: Dict[str, Any],
         raise OrgPermissionError("Only the Owner can manage relationship templates.")
     tpl_id = _parse_uuid(data.get("id"), "id")
     tpl = db.query(OrgRelationshipTemplate).filter(OrgRelationshipTemplate.id == tpl_id).first() if tpl_id else None
+    if tpl_id and not tpl:
+        raise OrgNotFoundError("Relationship template not found.")
     name = str(data.get("name") or "").strip()
     if not name:
         raise OrgValidationError("Template name is required.")
@@ -289,7 +298,7 @@ def upsert_relationship_template(db: Session, actor: User, data: Dict[str, Any],
 
     if tpl is None:
         slug_base = _slugify(str(data.get("slug") or data.get("name_en") or name), "tpl")
-        slug = slug_base
+        slug = slug_base[:64]
         n = 2
         while db.query(OrgRelationshipTemplate.id).filter(OrgRelationshipTemplate.slug == slug).first() is not None:
             slug = f"{slug_base[:58]}-{n}"
@@ -329,6 +338,7 @@ def delete_relationship_template(db: Session, actor: User, tpl_id: uuid.UUID, *,
         raise OrgNotFoundError("Template not found.")
     if tpl.is_system:
         raise OrgValidationError("Built-in system templates cannot be deleted (edit defaults instead).")
+    db.query(OrgRelationship).filter_by(template_id=tpl_id).update({"template_id": None}, synchronize_session=False)
     db.delete(tpl)
     log_org_audit(
         db,
@@ -367,12 +377,14 @@ def expire_stale_relationships(db: Session, *, commit: bool = False) -> int:
     if not _tables_ready(db):
         return 0
     now = now_utc()
+    stale_requests = db.query(StaffApprovalRequest.id).filter(
+        or_(StaffApprovalRequest.status != "pending", StaffApprovalRequest.expires_at <= now)
+    )
     rows = (
-        db.query(OrgRelationship)
+        db.query(OrgRelationship).with_for_update()
         .filter(
-            OrgRelationship.status == "active",
-            OrgRelationship.expires_at.is_not(None),
-            OrgRelationship.expires_at <= now,
+            OrgRelationship.status.in_(("active", "suspended", "pending_vps")),
+            or_(OrgRelationship.expires_at <= now, OrgRelationship.pending_approval_id.in_(stale_requests)),
         )
         .all()
     )
@@ -380,12 +392,19 @@ def expire_stale_relationships(db: Session, *, commit: bool = False) -> int:
         return 0
     affected_users: Set[uuid.UUID] = set()
     for r in rows:
+        if r.status != "pending_vps" and (not r.expires_at or _as_utc(r.expires_at) > now):
+            r.pending_patch_json = None
+            r.pending_approval_id = None
+            continue
+        if r.relationship_type == "advisor_student" and r.status == "active":
+            _sync_link_assignment(db, r, None, enable=False)
+        r.version += 1
+        r.pending_approval_id = None
+        r.pending_patch_json = None
         r.status = "expired"
         affected_users.add(r.target_user_id)
-    for uid in affected_users:
-        u = db.query(User).filter(User.id == uid).first()
-        if u:
-            u.rbac_version = int(u.rbac_version or 1) + 1
+    for u in db.query(User).filter(User.id.in_(affected_users)):
+        u.rbac_version = int(u.rbac_version or 1) + 1
     if commit:
         db.commit()
     else:
@@ -399,7 +418,7 @@ def _apply_team_and_readonly_filters(
     read_only: bool,
     team: Optional[OrgTeam],
 ) -> FrozenSet[str]:
-    clean = {k for k in raw_perms if k in PERMISSION_REGISTRY and k not in OWNER_ONLY_PERMISSIONS}
+    clean = {k for k in raw_perms if k in TEAM_PERMISSIONS}
     if team is not None:
         if not team.allow_team_billing_ops:
             clean = {k for k in clean if not k.startswith(_BILLING_PREFIX)}
@@ -410,88 +429,61 @@ def _apply_team_and_readonly_filters(
     return frozenset(clean)
 
 
-def _resolve_relationship_students(
-    db: Session,
-    rel: OrgRelationship,
-) -> Tuple[FrozenSet[uuid.UUID], FrozenSet[uuid.UUID]]:
-    """Resolve current team students (non-transitive) and optional historical read-only students."""
-    # Direct students assigned to source advisor ONLY (never transitive!)
-    team_pool: Set[uuid.UUID] = {
-        row[0]
-        for row in (
-            db.query(StaffStudentAssignment.student_id)
-            .join(User, User.id == StaffStudentAssignment.student_id)
-            .filter(
-                StaffStudentAssignment.staff_user_id == rel.source_user_id,
-                User.role == UserRole.STUDENT,
-            )
-            .all()
+def _team_rosters(db: Session, source_ids, *, include_history=False):
+    """Load each advisor's direct roster once, including filter fields."""
+    from app.services.rbac_service import active_assignments
+
+    current = defaultdict(dict)
+    history = defaultdict(dict)
+    rows = active_assignments(db).with_entities(
+        StaffStudentAssignment.staff_user_id, User.id, User.grade, User.academic_track_id
+    ).join(User, User.id == StaffStudentAssignment.student_id).filter(
+        StaffStudentAssignment.staff_user_id.in_(source_ids), User.role == UserRole.STUDENT
+    )
+    for advisor, sid, grade, track in rows:
+        current[advisor][sid] = (grade, str(track))
+    if include_history:
+        rows = db.query(
+            OrgStudentTeamHistory.advisor_user_id, User.id, User.grade, User.academic_track_id
+        ).join(User, User.id == OrgStudentTeamHistory.student_id).filter(
+            OrgStudentTeamHistory.advisor_user_id.in_(source_ids),
+            OrgStudentTeamHistory.removed_at.is_not(None), User.role == UserRole.STUDENT
         )
-    }
-
-    current_ids: Set[uuid.UUID] = set()
-    if rel.student_scope_mode == "team_all":
-        if rel.auto_include_future_students:
-            current_ids = set(team_pool)
-        else:
-            fixed = {uuid.UUID(s) for s in _uuid_str_list(rel.selected_student_ids)}
-            current_ids = fixed & team_pool
-    elif rel.student_scope_mode == "selected":
-        fixed = {uuid.UUID(s) for s in _uuid_str_list(rel.selected_student_ids)}
-        current_ids = fixed & team_pool
-    elif rel.student_scope_mode == "team_filtered":
-        if not team_pool:
-            current_ids = set()
-        else:
-            grades = _str_list(rel.allowed_grades)
-            track_ids = [uuid.UUID(t) for t in _uuid_str_list(rel.allowed_track_ids)]
-            if not grades and not track_ids:
-                current_ids = set(team_pool) if rel.auto_include_future_students else set()
-            else:
-                q = db.query(User.id).filter(User.id.in_(team_pool), User.role == UserRole.STUDENT)
-                clauses = []
-                if grades:
-                    clauses.append(User.grade.in_(grades))
-                if track_ids:
-                    clauses.append(User.academic_track_id.in_(track_ids))
-                current_ids = {row[0] for row in q.filter(or_(*clauses)).all()}
-
-    hist_ids: Set[uuid.UUID] = set()
-    if rel.historical_access_mode == "read_only":
-        hist_rows = (
-            db.query(OrgStudentTeamHistory.student_id)
-            .filter(
-                OrgStudentTeamHistory.advisor_user_id == rel.source_user_id,
-                OrgStudentTeamHistory.removed_at.is_not(None),
-            )
-            .all()
-        )
-        hist_ids = {row[0] for row in hist_rows} - current_ids
-
-    return frozenset(current_ids), frozenset(hist_ids)
+        for advisor, sid, grade, track in rows:
+            if sid not in current[advisor]:
+                history[advisor][sid] = (grade, str(track))
+    return current, history
 
 
-def get_active_relationship_grants(db: Session, user: Optional[User]) -> List[RelationshipGrant]:
+def _matching_students(roster, mode, selected, auto_future, grades, tracks):
+    ids = set(roster)
+    if mode == "selected" or not auto_future:
+        ids.intersection_update(uuid.UUID(s) for s in _uuid_str_list(selected))
+    if mode == "team_filtered" and (grades or tracks):
+        ids = {sid for sid in ids if roster[sid][0] in (grades or ()) or roster[sid][1] in (tracks or ())}
+    return frozenset(ids)
+
+
+def get_active_relationship_grants(
+    db: Session, user: Optional[User], *, include_students: bool = True,
+) -> List[RelationshipGrant]:
     """Return active, non-expired, non-pending relationship grants for a staff user."""
     if user is None or not user.is_active or user.role != UserRole.TUTOR:
         return []
     if not _tables_ready(db):
         return []
-    try:
-        now = now_utc()
-        rels = (
-            db.query(OrgRelationship)
-            .filter(
-                OrgRelationship.target_user_id == user.id,
-                OrgRelationship.relationship_type != "advisor_student",
-                OrgRelationship.status == "active",
-                OrgRelationship.starts_at <= now,
-                or_(OrgRelationship.expires_at.is_(None), OrgRelationship.expires_at > now),
-            )
-            .all()
+    now = now_utc()
+    rels = (
+        db.query(OrgRelationship)
+        .filter(
+            OrgRelationship.target_user_id == user.id,
+            OrgRelationship.relationship_type != "advisor_student",
+            OrgRelationship.status == "active",
+            OrgRelationship.starts_at <= now,
+            or_(OrgRelationship.expires_at.is_(None), OrgRelationship.expires_at > now),
         )
-    except Exception:
-        return []
+        .all()
+    )
     if not rels:
         return []
 
@@ -501,6 +493,10 @@ def get_active_relationship_grants(db: Session, user: Optional[User]) -> List[Re
         for t in db.query(OrgTeam).filter(OrgTeam.advisor_user_id.in_(source_ids)).all()
     }
 
+    if include_students:
+        rosters, history = _team_rosters(
+            db, source_ids, include_history=any(r.historical_access_mode == "read_only" for r in rels)
+        )
     grants: List[RelationshipGrant] = []
     for r in rels:
         team = teams_by_advisor.get(r.source_user_id)
@@ -511,7 +507,13 @@ def get_active_relationship_grants(db: Session, user: Optional[User]) -> List[Re
         )
         if not eff_perms:
             continue
-        cur_sids, hist_sids = _resolve_relationship_students(db, r)
+        cur_sids = hist_sids = frozenset()
+        if include_students:
+            filters = (r.student_scope_mode, r.selected_student_ids, r.auto_include_future_students,
+                       r.allowed_grades, r.allowed_track_ids)
+            cur_sids = _matching_students(rosters[r.source_user_id], *filters)
+            if r.historical_access_mode == "read_only":
+                hist_sids = _matching_students(history[r.source_user_id], *filters)
         hist_perms = frozenset(k for k in eff_perms if _is_read_only_perm(k)) if hist_sids else frozenset()
         subj_list = _uuid_str_list(r.allowed_subject_ids)
         allowed_subjs = frozenset(uuid.UUID(s) for s in subj_list) if subj_list else None
@@ -664,14 +666,16 @@ def upsert_org_team(db: Session, actor: User, data: Dict[str, Any], *, ip_addres
 def update_team_settings(db: Session, actor: User, team_id: uuid.UUID, data: Dict[str, Any], *, ip_address: Optional[str] = None) -> OrgTeam:
     if not actor.is_owner:
         raise OrgPermissionError("Only the Owner can modify team-level settings.")
-    team = db.query(OrgTeam).filter(OrgTeam.id == team_id).first()
+    team = db.query(OrgTeam).populate_existing().with_for_update().filter(OrgTeam.id == team_id).first()
     if team is None:
         raise OrgNotFoundError("Team not found.")
     exp_ver = data.get("expected_version")
     if exp_ver is not None and int(team.version) != int(exp_ver):
         raise OrgConflictError("Team settings were modified by another user.")
 
-    if "name" in data and str(data["name"]).strip():
+    if "name" in data and not str(data["name"] or "").strip():
+        raise OrgValidationError("Team name is required.")
+    if "name" in data:
         team.name = str(data["name"]).strip()[:120]
     if "name_en" in data:
         team.name_en = (str(data["name_en"] or "").strip()[:120] or None)
@@ -683,7 +687,9 @@ def update_team_settings(db: Session, actor: User, team_id: uuid.UUID, data: Dic
         team.operational_notes = (str(data["operational_notes"] or "").strip()[:600] or None)
     for bfield in ("is_collapsed_default", "notify_on_student_transfer", "notify_on_overload", "allow_team_billing_ops", "allow_team_academic_edits"):
         if bfield in data and data[bfield] is not None:
-            setattr(team, bfield, bool(data[bfield]))
+            if not isinstance(data[bfield], bool):
+                raise OrgValidationError(f"{bfield} must be a boolean.")
+            setattr(team, bfield, data[bfield])
 
     warn_raw = data.get("advisor_student_warn_override", team.advisor_student_warn_override)
     over_raw = data.get("advisor_student_overload_override", team.advisor_student_overload_override)
@@ -740,6 +746,7 @@ def validate_relationship_cycle(
     q = db.query(OrgRelationship).filter(
         OrgRelationship.relationship_type == rel_type,
         OrgRelationship.status.in_(("active", "pending_vps")),
+        or_(OrgRelationship.expires_at.is_(None), OrgRelationship.expires_at > now_utc()),
     )
     if exclude_rel_id is not None:
         q = q.filter(OrgRelationship.id != exclude_rel_id)
@@ -760,18 +767,16 @@ def validate_relationship_cycle(
 
 
 def does_relationship_expand_access(
-    *,
-    rel_type: str,
-    new_perms: Iterable[str],
-    new_scope_mode: str,
-    new_auto_future: bool,
-    new_selected_sids: Set[str],
-    new_read_only: bool,
-    new_hist_mode: str,
-    existing: Optional[OrgRelationship] = None,
+    proposed: Dict[str, Any], existing: Optional[OrgRelationship] = None,
 ) -> Tuple[bool, Dict[str, Any]]:
-    """Fail-closed detector: returns True whenever a relationship creates or expands access."""
-    n_perms = set(new_perms)
+    """Compare the exact normalized proposal used by preview, save and VPS approval."""
+    n_perms = set(proposed["permission_keys"])
+    rel_type = proposed["relationship_type"]
+    new_auto_future = proposed["auto_include_future_students"]
+    new_scope_mode = proposed["student_scope_mode"]
+    new_selected_sids = set(proposed["selected_student_ids"])
+    new_read_only = proposed["read_only"]
+    new_hist_mode = proposed["historical_access_mode"]
     if existing is None:
         if rel_type == "advisor_student":
             return True, {"reason": "new_student_assignment"}
@@ -793,11 +798,25 @@ def does_relationship_expand_access(
     mode_rank = {"selected": 1, "team_filtered": 2, "team_all": 3}
     widened_mode = mode_rank.get(new_scope_mode, 3) > mode_rank.get(existing.student_scope_mode, 1)
 
-    expands = bool(added_perms or added_sids or widened_ro or widened_hist or widened_future or widened_mode)
+    old_end = _as_utc(existing.expires_at)
+    widened_time = proposed["starts_at"] < _as_utc(existing.starts_at) or (
+        old_end is not None and (proposed["expires_at"] is None or proposed["expires_at"] > old_end)
+    )
+    old_subjects = set(existing.allowed_subject_ids or [])
+    subjects = set(proposed["allowed_subject_ids"])
+    widened_filters = bool(old_subjects and (not subjects or subjects - old_subjects))
+    if existing.student_scope_mode == new_scope_mode == "team_filtered":
+        grades, tracks = set(proposed["allowed_grades"]), set(proposed["allowed_track_ids"])
+        old_grades, old_tracks = set(existing.allowed_grades or []), set(existing.allowed_track_ids or [])
+        if old_grades or old_tracks:
+            widened_filters |= bool(not (grades or tracks) or grades - old_grades or tracks - old_tracks)
+    expands = bool(widened_time or widened_filters or added_perms or added_sids or widened_ro or widened_hist or widened_future or widened_mode)
     return expands, {
         "added_permissions": added_perms,
         "removed_permissions": removed_perms,
         "added_student_ids": added_sids,
+        "widened_time": widened_time,
+        "widened_filters": widened_filters,
         "widened_read_only": widened_ro,
         "widened_historical_access": widened_hist,
         "widened_auto_future": widened_future,
@@ -846,6 +865,18 @@ def _normalize_rel_inputs(db: Session, data: Dict[str, Any], existing: Optional[
     rel_type = str(data.get("relationship_type") or (existing.relationship_type if existing else "custom")).strip()
     if rel_type not in VALID_RELATIONSHIP_TYPES:
         raise OrgValidationError(f"Invalid relationship_type '{rel_type}'.")
+    if existing and rel_type != existing.relationship_type:
+        raise OrgValidationError("Relationship type cannot be changed.")
+    for key in ("read_only", "auto_include_future_students"):
+        if key in data and not isinstance(data[key], bool):
+            raise OrgValidationError(f"{key} must be a boolean.")
+    for key in ("permission_keys", "selected_student_ids", "allowed_subject_ids", "allowed_grades", "allowed_track_ids"):
+        if key in data and not isinstance(data[key], list):
+            raise OrgValidationError(f"{key} must be a list.")
+        if key.endswith("_ids"):
+            for value in data.get(key, []):
+                if not _parse_uuid(value, key):
+                    raise OrgValidationError(f"Invalid {key}.")
     perms = _sanitize_perm_list(data["permission_keys"]) if "permission_keys" in data else (
         list(existing.permission_keys or []) if existing else []
     )
@@ -881,9 +912,27 @@ def _normalize_rel_inputs(db: Session, data: Dict[str, Any], existing: Optional[
         expires_at = _as_utc(existing.expires_at)
     if expires_at is not None and expires_at <= starts_at:
         raise OrgValidationError("Relationship expiration must be after start time.")
+    if expires_at and expires_at <= now_utc():
+        raise OrgValidationError("Relationship expiration must be in the future.")
+    if rel_type != "advisor_student":
+        source_id = existing.source_user_id if existing else _parse_uuid(data.get("source_user_id"))
+        if scope_mode == "selected" and not selected_sids:
+            raise OrgValidationError("Select at least one team student.")
+        if not auto_future and scope_mode != "selected" and (
+            not existing or existing.auto_include_future_students or existing.student_scope_mode == "selected"
+        ):
+            roster = _team_rosters(db, [source_id])[0][source_id]
+            selected_sids = sorted(str(sid) for sid in _matching_students(
+                roster, scope_mode, [], True, grades, track_ids
+            ))
+        elif scope_mode == "selected":
+            prior = existing.selected_student_ids if existing else None
+            added = set(selected_sids) - set(prior or [])
+            if added and not added.issubset({str(sid) for sid in _team_rosters(db, [source_id])[0][source_id]}):
+                raise OrgValidationError("Selected students must belong to the source team.")
     return {
         "relationship_type": rel_type,
-        "label": (str(data.get("label") if "label" in data else (existing.label if existing else "")).strip()[:120] or None),
+        "label": (str(data.get("label", existing.label if existing else None) or "").strip()[:120] or None),
         "permission_keys": perms,
         "student_scope_mode": scope_mode,
         "auto_include_future_students": auto_future,
@@ -895,7 +944,7 @@ def _normalize_rel_inputs(db: Session, data: Dict[str, Any], existing: Optional[
         "historical_access_mode": hist_mode,
         "starts_at": starts_at,
         "expires_at": expires_at,
-        "notes": (str(data.get("notes") if "notes" in data else (existing.notes if existing else "")).strip()[:500] or None),
+        "notes": (str(data.get("notes", existing.notes if existing else None) or "").strip()[:500] or None),
     }
 
 
@@ -906,6 +955,8 @@ def preview_relationship_impact(db: Session, actor: User, data: Dict[str, Any]) 
     existing = db.query(OrgRelationship).filter(OrgRelationship.id == rel_id).first() if rel_id else None
     source_id = existing.source_user_id if existing else _parse_uuid(data.get("source_user_id"), "source_user_id")
     target_id = existing.target_user_id if existing else _parse_uuid(data.get("target_user_id"), "target_user_id")
+    if rel_id and not existing:
+        raise OrgNotFoundError("Relationship not found.")
     if source_id is None or target_id is None:
         raise OrgValidationError("source_user_id and target_user_id are required.")
 
@@ -918,27 +969,19 @@ def preview_relationship_impact(db: Session, actor: User, data: Dict[str, Any]) 
     blockers: List[str] = []
     warnings: List[str] = []
     try:
+        _validate_endpoints(src, tgt, norm["relationship_type"])
+        if existing and existing.status not in ("active", "suspended"):
+            raise OrgConflictError("Only active or suspended relationships can be edited.")
         validate_relationship_cycle(db, source_id, target_id, norm["relationship_type"], exclude_rel_id=rel_id)
     except OrgError as exc:
         blockers.append(str(exc))
 
-    expands, diff = does_relationship_expand_access(
-        rel_type=norm["relationship_type"],
-        new_perms=norm["permission_keys"],
-        new_scope_mode=norm["student_scope_mode"],
-        new_auto_future=norm["auto_include_future_students"],
-        new_selected_sids=set(norm["selected_student_ids"]),
-        new_read_only=norm["read_only"],
-        new_hist_mode=norm["historical_access_mode"],
-        existing=existing,
-    )
-    team_count = db.query(StaffStudentAssignment).filter(StaffStudentAssignment.staff_user_id == source_id).count()
-    if norm["relationship_type"] == "advisor_student":
-        affected_students = 1
-    elif norm["student_scope_mode"] == "selected":
-        affected_students = len(norm["selected_student_ids"])
-    else:
-        affected_students = team_count
+    expands, diff = does_relationship_expand_access(norm, existing)
+    roster = _team_rosters(db, [source_id])[0][source_id]
+    affected_students = 1 if norm["relationship_type"] == "advisor_student" else len(_matching_students(
+        roster, norm["student_scope_mode"], norm["selected_student_ids"], norm["auto_include_future_students"],
+        norm["allowed_grades"], norm["allowed_track_ids"]
+    ))
     if expands:
         warnings.append("This change expands operational permissions or student access and requires independent VPS approval before taking effect.")
     return {
@@ -951,6 +994,26 @@ def preview_relationship_impact(db: Session, actor: User, data: Dict[str, Any]) 
         "vps_approval_required": expands,
         "diff": diff,
     }
+
+
+def _approval_fields(norm):
+    return {
+        key: value.isoformat() if isinstance(value, datetime) else value
+        for key, value in norm.items() if key != "relationship_type"
+    }
+
+
+def _locked_relationship(db, rel_id):
+    return db.query(OrgRelationship).populate_existing().with_for_update().filter_by(id=rel_id).first()
+
+
+def _validate_endpoints(src, tgt, kind):
+    if src is None or tgt is None or src.role != UserRole.TUTOR or not src.is_active or not tgt.is_active:
+        raise OrgValidationError("Active source advisor and target account required.")
+    if tgt.is_owner:
+        raise OrgPermissionError("Owner cannot be a subordinate relationship target.")
+    if tgt.role != (UserRole.STUDENT if kind == "advisor_student" else UserRole.TUTOR):
+        raise OrgValidationError("Invalid target for this relationship type.")
 
 
 def create_relationship(db: Session, actor: User, data: Dict[str, Any], *, ip_address: Optional[str] = None) -> Dict[str, Any]:
@@ -970,27 +1033,36 @@ def create_relationship(db: Session, actor: User, data: Dict[str, Any], *, ip_ad
         raise OrgNotFoundError("Target user not found.")
 
     norm = _normalize_rel_inputs(db, data, None)
-    if norm["relationship_type"] == "advisor_student" and tgt.role != UserRole.STUDENT:
-        raise OrgValidationError("Target of advisor_student relationship must be a student.")
-    if norm["relationship_type"] != "advisor_student" and tgt.role != UserRole.TUTOR:
-        raise OrgValidationError("Target of staff relationship must be a staff account.")
-    if tgt.is_owner and norm["relationship_type"] != "advisor_student":
-        raise OrgPermissionError("Owner already holds full access; cannot attach subordinate relationship to Owner.")
+    _validate_endpoints(src, tgt, norm["relationship_type"])
+    # Serialize competing creates before checking for a live duplicate.
+    db.query(User.id).filter(User.id.in_([source_id, target_id])).order_by(User.id).with_for_update().all()
+    expire_stale_relationships(db)
+    duplicates = db.query(OrgRelationship).filter_by(
+        source_user_id=source_id, target_user_id=target_id, relationship_type=norm["relationship_type"],
+    ).filter(OrgRelationship.status.in_(("active", "pending_vps", "suspended"))).all()
+    for other in duplicates:
+        if norm["relationship_type"] == "advisor_student" or all(
+            (getattr(other, key) or []) == (norm[key] or []) for key in (
+                "permission_keys", "student_scope_mode", "selected_student_ids", "allowed_subject_ids",
+                "allowed_grades", "allowed_track_ids", "read_only", "auto_include_future_students",
+                "historical_access_mode",
+            )
+        ):
+            raise OrgConflictError("This relationship already exists.")
+    if norm["relationship_type"] == "advisor_student" and db.query(StaffStudentAssignment).filter_by(
+        staff_user_id=source_id, student_id=target_id
+    ).first():
+        raise OrgConflictError("This student is already assigned to the advisor.")
 
     validate_relationship_cycle(db, source_id, target_id, norm["relationship_type"])
-    team = _get_or_create_team(db, src)
     tpl_id = _parse_uuid(data.get("template_id"), "template_id")
+    if tpl_id and not db.query(OrgRelationshipTemplate).filter_by(
+        id=tpl_id, relationship_type=norm["relationship_type"]
+    ).first():
+        raise OrgValidationError("Unknown or mismatched relationship template.")
 
-    expands, diff = does_relationship_expand_access(
-        rel_type=norm["relationship_type"],
-        new_perms=norm["permission_keys"],
-        new_scope_mode=norm["student_scope_mode"],
-        new_auto_future=norm["auto_include_future_students"],
-        new_selected_sids=set(norm["selected_student_ids"]),
-        new_read_only=norm["read_only"],
-        new_hist_mode=norm["historical_access_mode"],
-        existing=None,
-    )
+    team = _get_or_create_team(db, src)
+    expands, diff = does_relationship_expand_access(norm, None)
 
     rel = OrgRelationship(
         source_user_id=src.id,
@@ -1028,6 +1100,7 @@ def create_relationship(db: Session, actor: User, data: Dict[str, Any], *, ip_ad
             db,
             actor,
             relationship_id=rel.id,
+            proposed=_approval_fields(norm),
             action="activate",
             source_user=src,
             target_user=tgt,
@@ -1087,9 +1160,11 @@ def update_relationship(
 ) -> Dict[str, Any]:
     if not actor.is_owner:
         raise OrgPermissionError("Only the Owner can modify operational relationships.")
-    rel = db.query(OrgRelationship).filter(OrgRelationship.id == rel_id).first()
+    rel = _locked_relationship(db, rel_id)
     if rel is None:
         raise OrgNotFoundError("Relationship not found.")
+    if rel.status not in ("active", "suspended"):
+        raise OrgConflictError("Only active or suspended relationships can be edited.")
     exp_ver = data.get("expected_version")
     if exp_ver is not None and int(rel.version) != int(exp_ver):
         raise OrgConflictError("Relationship was modified by another user. Please refresh.")
@@ -1100,42 +1175,22 @@ def update_relationship(
         raise OrgNotFoundError("Relationship endpoint user missing.")
 
     norm = _normalize_rel_inputs(db, data, rel)
-    expands, diff = does_relationship_expand_access(
-        rel_type=norm["relationship_type"],
-        new_perms=norm["permission_keys"],
-        new_scope_mode=norm["student_scope_mode"],
-        new_auto_future=norm["auto_include_future_students"],
-        new_selected_sids=set(norm["selected_student_ids"]),
-        new_read_only=norm["read_only"],
-        new_hist_mode=norm["historical_access_mode"],
-        existing=rel,
-    )
+    if rel.expires_at and _as_utc(rel.expires_at) <= now_utc():
+        raise OrgConflictError("This relationship has expired.")
+    expands, diff = does_relationship_expand_access(norm, rel)
 
-    if expands and rel.status in ("active", "suspended"):
+    if expands:
         from app.services.vps_approval_service import (
             format_ssh_approval_command,
             request_org_relationship_approval,
         )
 
-        patch = {
-            "label": norm["label"],
-            "permission_keys": norm["permission_keys"],
-            "student_scope_mode": norm["student_scope_mode"],
-            "auto_include_future_students": norm["auto_include_future_students"],
-            "selected_student_ids": norm["selected_student_ids"] or None,
-            "allowed_subject_ids": norm["allowed_subject_ids"] or None,
-            "allowed_grades": norm["allowed_grades"] or None,
-            "allowed_track_ids": norm["allowed_track_ids"] or None,
-            "read_only": norm["read_only"],
-            "historical_access_mode": norm["historical_access_mode"],
-            "starts_at": norm["starts_at"].isoformat(),
-            "expires_at": norm["expires_at"].isoformat() if norm["expires_at"] else None,
-            "notes": norm["notes"],
-        }
+        patch = _approval_fields(norm)
         req = request_org_relationship_approval(
             db,
             actor,
             relationship_id=rel.id,
+            proposed=_approval_fields(norm),
             action="update",
             source_user=src,
             target_user=tgt,
@@ -1167,7 +1222,9 @@ def update_relationship(
             "ssh_command": format_ssh_approval_command(req.request_code),
         }
 
-    # Narrowing / metadata edit: applies immediately!
+    # Any intervening edit invalidates the previously submitted expansion.
+    rel.pending_patch_json = None
+    rel.pending_approval_id = None
     rel.label = norm["label"]
     rel.permission_keys = norm["permission_keys"]
     rel.student_scope_mode = norm["student_scope_mode"]
@@ -1213,7 +1270,7 @@ def suspend_or_resume_relationship(
 ) -> OrgRelationship:
     if not actor.is_owner:
         raise OrgPermissionError("Only the Owner can suspend or resume relationships.")
-    rel = db.query(OrgRelationship).filter(OrgRelationship.id == rel_id).first()
+    rel = _locked_relationship(db, rel_id)
     if rel is None:
         raise OrgNotFoundError("Relationship not found.")
     if suspend:
@@ -1228,9 +1285,14 @@ def suspend_or_resume_relationship(
             rel.status = "expired"
             db.commit()
             raise OrgValidationError("Relationship has already expired.")
+        validate_relationship_cycle(db, rel.source_user_id, rel.target_user_id, rel.relationship_type, exclude_rel_id=rel.id)
+        _validate_endpoints(db.get(User, rel.source_user_id), db.get(User, rel.target_user_id), rel.relationship_type)
         rel.status = "active"
         action = "ORG_RELATIONSHIP_RESUMED"
 
+
+    if rel.relationship_type == "advisor_student":
+        _sync_link_assignment(db, rel, actor.id, enable=not suspend)
     rel.version = int(rel.version or 1) + 1
     tgt = db.query(User).filter(User.id == rel.target_user_id).first()
     if tgt:
@@ -1259,26 +1321,20 @@ def remove_relationship(
 ) -> OrgRelationship:
     if not actor.is_owner:
         raise OrgPermissionError("Only the Owner can remove operational relationships.")
-    rel = db.query(OrgRelationship).filter(OrgRelationship.id == rel_id).first()
+    rel = _locked_relationship(db, rel_id)
     if rel is None:
         raise OrgNotFoundError("Relationship not found.")
+    if rel.status in ("revoked", "expired"):
+        return rel
+    was_active = rel.status == "active"
     rel.status = "revoked"
     rel.pending_patch_json = None
+    rel.pending_approval_id = None
     rel.version = int(rel.version or 1) + 1
 
     if rel.relationship_type == "advisor_student":
-        db.query(StaffStudentAssignment).filter(
-            StaffStudentAssignment.staff_user_id == rel.source_user_id,
-            StaffStudentAssignment.student_id == rel.target_user_id,
-        ).delete(synchronize_session=False)
-        sync_student_team_history_delta(
-            db,
-            advisor_user_id=rel.source_user_id,
-            removed_student_ids=[rel.target_user_id],
-            added_student_ids=[],
-            actor_id=actor.id,
-        )
-        bump_team_dependents_rbac_version(db, rel.source_user_id)
+        if was_active:
+            _sync_link_assignment(db, rel, actor.id, enable=False)
     else:
         tgt = db.query(User).filter(User.id == rel.target_user_id).first()
         if tgt:
@@ -1299,6 +1355,37 @@ def remove_relationship(
     return rel
 
 
+def _sync_link_assignment(db, rel, actor_id, *, enable):
+    source, sid = rel.source_user_id, rel.target_user_id
+    assignment = db.query(StaffStudentAssignment).filter_by(
+        staff_user_id=source, student_id=sid
+    ).with_for_update().first()
+    if not enable:
+        # Legacy data may contain duplicate approved links to the same student.
+        other = db.query(OrgRelationship.id).filter(
+            OrgRelationship.id != rel.id, OrgRelationship.source_user_id == source,
+            OrgRelationship.target_user_id == sid, OrgRelationship.relationship_type == "advisor_student",
+            OrgRelationship.status == "active",
+            or_(OrgRelationship.expires_at.is_(None), OrgRelationship.expires_at > now_utc()),
+        ).first()
+        if other:
+            return
+    if enable:
+        if assignment:
+            raise OrgConflictError("Student has already been assigned independently.")
+        db.add(StaffStudentAssignment(staff_user_id=source, student_id=sid,
+                                      relationship_type="advisor", assigned_by_id=actor_id))
+    elif assignment:
+        db.delete(assignment)
+    else:
+        return
+    sync_student_team_history_delta(
+        db, advisor_user_id=source, removed_student_ids=[] if enable else [sid],
+        added_student_ids=[sid] if enable else [], actor_id=actor_id,
+    )
+    bump_team_dependents_rbac_version(db, source)
+
+
 def apply_approved_org_relationship(
     db: Session,
     actor: User,
@@ -1310,14 +1397,22 @@ def apply_approved_org_relationship(
     """Apply a VPS-approved relationship activation or expansion patch."""
     from app.services.vps_approval_service import require_verified_vps_approval
 
-    require_verified_vps_approval(_vps_approval, ApprovalOperationType.APPROVE_ORG_RELATIONSHIP.value)
+    proof = require_verified_vps_approval(_vps_approval, ApprovalOperationType.APPROVE_ORG_RELATIONSHIP.value)
     rel_id = uuid.UUID(payload["relationship_id"])
-    rel = db.query(OrgRelationship).filter(OrgRelationship.id == rel_id).first()
+    rel = _locked_relationship(db, rel_id)
     if rel is None:
         raise OrgNotFoundError("Relationship not found.")
 
     action = payload.get("action") or "activate"
-    if action == "update" and rel.pending_patch_json:
+    if not actor.is_owner or not actor.is_active:
+        raise OrgPermissionError("The requester must still be the active Owner.")
+    if (rel.pending_approval_id != proof.request_id or str(rel.source_user_id) != payload["source_user_id"]
+            or str(rel.target_user_id) != payload["target_user_id"] or rel.relationship_type != payload["relationship_type"]):
+        raise OrgConflictError("Relationship approval is no longer current.")
+    _validate_endpoints(db.get(User, rel.source_user_id), db.get(User, rel.target_user_id), rel.relationship_type)
+    if action == "update" and rel.status in ("active", "suspended") and rel.pending_patch_json:
+        if rel.pending_patch_json != payload.get("proposed"):
+            raise OrgConflictError("Relationship changes do not match this approval.")
         p = rel.pending_patch_json
         rel.label = p.get("label")
         rel.permission_keys = p.get("permission_keys") or []
@@ -1334,35 +1429,18 @@ def apply_approved_org_relationship(
         rel.expires_at = _parse_iso_dt(p["expires_at"], "expires_at") if p.get("expires_at") else None
         rel.notes = p.get("notes")
         rel.pending_patch_json = None
-    else:
+    elif action == "activate" and rel.status == "pending_vps":
+        if _approval_fields(_normalize_rel_inputs(db, {}, rel)) != payload.get("proposed"):
+            raise OrgConflictError("Relationship does not match this approval.")
+        validate_relationship_cycle(db, rel.source_user_id, rel.target_user_id, rel.relationship_type, exclude_rel_id=rel.id)
         rel.status = "active"
         if rel.relationship_type == "advisor_student":
-            exists = (
-                db.query(StaffStudentAssignment)
-                .filter(
-                    StaffStudentAssignment.staff_user_id == rel.source_user_id,
-                    StaffStudentAssignment.student_id == rel.target_user_id,
-                )
-                .first()
-            )
-            if exists is None:
-                db.add(
-                    StaffStudentAssignment(
-                        staff_user_id=rel.source_user_id,
-                        student_id=rel.target_user_id,
-                        relationship_type="advisor",
-                        assigned_by_id=actor.id,
-                    )
-                )
-                sync_student_team_history_delta(
-                    db,
-                    advisor_user_id=rel.source_user_id,
-                    removed_student_ids=[],
-                    added_student_ids=[rel.target_user_id],
-                    actor_id=actor.id,
-                )
-            bump_team_dependents_rbac_version(db, rel.source_user_id)
-
+            _sync_link_assignment(db, rel, actor.id, enable=True)
+    else:
+        raise OrgConflictError("This approval is obsolete.")
+    if rel.expires_at and _as_utc(rel.expires_at) <= now_utc():
+        raise OrgConflictError("Relationship has expired.")
+    rel.pending_approval_id = None
     rel.version = int(rel.version or 1) + 1
     tgt = db.query(User).filter(User.id == rel.target_user_id).first()
     if tgt:
@@ -1389,6 +1467,48 @@ def apply_approved_org_relationship(
 # ---------------------------------------------------------------------------
 
 
+def retire_student_links(db, advisor_id, student_ids):
+    if not student_ids or not _tables_ready(db):
+        return
+    for link in db.query(OrgRelationship).filter(
+        OrgRelationship.source_user_id == advisor_id,
+        OrgRelationship.target_user_id.in_(student_ids),
+        OrgRelationship.relationship_type == "advisor_student",
+        OrgRelationship.status.in_(("active", "suspended", "pending_vps")),
+    ).with_for_update():
+        link.status = "revoked"
+        link.pending_approval_id = None
+        link.pending_patch_json = None
+        link.version += 1
+
+
+def _validate_transfer(db, actor, source_id, destination_id, student_ids, *, lock=False):
+    from app.services.rbac_service import get_base_role_permissions, _validate_student_ids_for_actor, active_assignments
+
+    if not actor.is_owner and not {"org.transfer", "students.assign_staff"} <= get_base_role_permissions(db, actor):
+        raise OrgPermissionError("Missing permission to transfer student assignments.")
+    if not student_ids or source_id == destination_id:
+        raise OrgValidationError("Select students and distinct advisors.")
+    advisors = db.query(User).filter(User.id.in_([source_id, destination_id]), User.role == UserRole.TUTOR)
+    if lock:
+        advisors = advisors.order_by(User.id).populate_existing().with_for_update()
+    users = {u.id: u for u in advisors}
+    if len(users) != 2 or not users[destination_id].is_active:
+        raise OrgNotFoundError("Valid source and active destination advisors are required.")
+    if not actor.is_owner and (actor.id in users or any(u.is_owner for u in users.values())):
+        raise OrgPermissionError("Cannot modify your own or the Owner's assignments.")
+    _validate_student_ids_for_actor(db, actor, student_ids)
+    rows = active_assignments(db).filter(
+        StaffStudentAssignment.staff_user_id == source_id,
+        StaffStudentAssignment.student_id.in_(student_ids),
+    )
+    if lock:
+        rows = rows.with_for_update()
+    if {r.student_id for r in rows} != set(student_ids):
+        raise OrgValidationError("All students must still be assigned to the source advisor.")
+    return users[source_id], users[destination_id]
+
+
 def request_student_team_transfer(
     db: Session,
     actor: User,
@@ -1397,18 +1517,10 @@ def request_student_team_transfer(
     to_advisor_id: uuid.UUID,
     student_ids: Sequence[uuid.UUID],
     ip_address: Optional[str] = None,
+    _commit: bool = True,
 ) -> Dict[str, Any]:
-    if not actor.is_owner:
-        raise OrgPermissionError("Only the Owner can transfer students between advisor teams.")
-    if from_advisor_id == to_advisor_id:
-        raise OrgValidationError("Source and destination advisors must differ.")
-    from_adv = db.query(User).filter(User.id == from_advisor_id, User.role == UserRole.TUTOR).first()
-    to_adv = db.query(User).filter(User.id == to_advisor_id, User.role == UserRole.TUTOR, User.is_active.is_(True)).first()
-    if from_adv is None or to_adv is None:
-        raise OrgNotFoundError("Valid active destination advisor and source advisor required.")
     unique_sids = list(dict.fromkeys(student_ids))
-    if not unique_sids:
-        raise OrgValidationError("Select at least one student to transfer.")
+    from_adv, to_adv = _validate_transfer(db, actor, from_advisor_id, to_advisor_id, unique_sids)
 
     from app.services.vps_approval_service import (
         format_ssh_approval_command,
@@ -1434,7 +1546,8 @@ def request_student_team_transfer(
         after_json={"request_code": req.request_code, "student_count": len(unique_sids)},
         ip_address=ip_address,
     )
-    db.commit()
+    if _commit:
+        db.commit()
     return {
         "vps_approval_required": True,
         "approval_request_id": str(req.id),
@@ -1460,6 +1573,8 @@ def apply_approved_student_transfer(
     to_adv_id = uuid.UUID(payload["to_advisor_id"])
     sids = [uuid.UUID(s) for s in (payload.get("student_ids") or [])]
 
+    _validate_transfer(db, actor, from_adv_id, to_adv_id, sids, lock=True)
+    retire_student_links(db, from_adv_id, sids)
     # Remove from source advisor team
     db.query(StaffStudentAssignment).filter(
         StaffStudentAssignment.staff_user_id == from_adv_id,
@@ -1477,6 +1592,11 @@ def apply_approved_student_transfer(
         )
         .all()
     }
+    if existing_dest:
+        from app.services.rbac_service import get_assigned_student_ids
+
+        if existing_dest - get_assigned_student_ids(db, to_adv_id):
+            raise OrgConflictError("Destination has a scheduled student assignment.")
     added_to_dest = []
     for sid in sids:
         if sid not in existing_dest:
@@ -1534,25 +1654,30 @@ def apply_approved_student_transfer(
 
 
 def save_node_positions(db: Session, actor: User, positions: List[Dict[str, Any]]) -> int:
-    count = 0
+    coords = {}
     for item in positions:
-        key = str(item.get("node_key") or "").strip()[:80]
-        if not key:
-            continue
-        x = float(item.get("x") or 0.0)
-        y = float(item.get("y") or 0.0)
-        row = db.query(OrgNodePosition).filter(OrgNodePosition.node_key == key).first()
+        if not isinstance(item, dict):
+            raise OrgValidationError("Invalid node position.")
+        key = str(item.get("node_key") or "").strip()
+        if not key or len(key) > 80 or not {"x", "y"} <= item.keys():
+            raise OrgValidationError("A node key and both coordinates are required.")
+        x, y = float(item["x"]), float(item["y"])
+        if not all(math.isfinite(v) and abs(v) <= 1_000_000 for v in (x, y)):
+            raise OrgValidationError("Invalid node coordinates.")
+        coords[key] = (x, y)
+    existing = {p.node_key: p for p in db.query(OrgNodePosition).filter(
+        OrgNodePosition.node_key.in_(coords)
+    ).with_for_update()}
+    for key, (x, y) in coords.items():
+        row = existing.get(key)
         if row is None:
-            row = OrgNodePosition(node_key=key, pos_x=x, pos_y=y, is_pinned=True, updated_by_id=actor.id)
+            row = OrgNodePosition(node_key=key)
             db.add(row)
-        else:
-            row.pos_x = x
-            row.pos_y = y
-            row.is_pinned = True
-            row.updated_by_id = actor.id
-        count += 1
+        row.pos_x, row.pos_y = x, y
+        row.is_pinned = True
+        row.updated_by_id = actor.id
     db.commit()
-    return count
+    return len(coords)
 
 
 def reset_node_positions(db: Session) -> None:
@@ -1571,7 +1696,7 @@ def inspect_staff_access(db: Session, viewer: User, target_user_id: uuid.UUID) -
     if target is None:
         raise OrgNotFoundError("Staff member not found.")
 
-    from app.services.rbac_service import get_effective_permissions, get_staff_access_scope, get_user_roles
+    from app.services.rbac_service import _get_base_scope_student_ids, get_effective_permissions, get_staff_access_scope, get_user_roles
 
     roles = get_user_roles(db, target.id)
     base_perms = sorted({rp.permission_key for r in roles for rp in r.role_permissions})
@@ -1609,15 +1734,19 @@ def inspect_staff_access(db: Session, viewer: User, target_user_id: uuid.UUID) -
         u.id: u.full_name for u in db.query(User.id, User.full_name).filter(User.id.in_(all_stu_ids)).all()
     } if all_stu_ids else {}
 
+    base_students = _get_base_scope_student_ids(db, target) if base_perms else set()
+    from app.services.rbac_service import get_accessible_student_ids
+
+    visible = get_accessible_student_ids(db, viewer, permission_key="students.view")
     rel_summaries = []
     for g in grants:
         other_perms = set(base_perms)
-        other_students = set()
+        other_students = set(base_students if base_students is not None else g.student_ids)
         for og in grants:
             if og.relationship_id == g.relationship_id:
                 continue
             other_perms |= og.permissions
-            other_students |= og.student_ids
+            other_students |= og.student_ids | og.historical_student_ids
         lost_perms = sorted(g.permissions - other_perms)
         lost_students = len(g.student_ids - other_students)
         rel_summaries.append({
@@ -1628,7 +1757,10 @@ def inspect_staff_access(db: Session, viewer: User, target_user_id: uuid.UUID) -
             "relationship_type": g.relationship_type,
             "read_only": g.read_only,
             "permissions": sorted(g.permissions),
-            "current_students": [{"id": str(s), "full_name": stu_names.get(s, "")} for s in sorted(g.student_ids, key=str)[:40]],
+            "current_students": [
+                {"id": str(s), "full_name": stu_names.get(s, "")}
+                for s in sorted(g.student_ids if visible is None else g.student_ids & visible, key=str)[:40]
+            ],
             "current_student_count": len(g.student_ids),
             "historical_student_count": len(g.historical_student_ids),
             "what_if_removed": {
@@ -1651,7 +1783,7 @@ def inspect_staff_access(db: Session, viewer: User, target_user_id: uuid.UUID) -
 
 
 def inspect_student_access(db: Session, viewer: User, student_id: uuid.UUID) -> Dict[str, Any]:
-    from app.services.rbac_service import can_access_student, get_effective_permissions, get_staff_access_scope
+    from app.services.rbac_service import _get_base_scope_student_ids, can_access_student, get_base_role_permissions
 
     if not viewer.is_owner and not can_access_student(db, viewer, student_id, permission_key="students.view"):
         raise OrgPermissionError("Student is outside your access scope.")
@@ -1661,22 +1793,12 @@ def inspect_student_access(db: Session, viewer: User, student_id: uuid.UUID) -> 
 
     expire_stale_relationships(db)
     staff_users = db.query(User).filter(User.role == UserRole.TUTOR, User.is_active.is_(True)).all()
-    direct_advisor_ids = {
-        row[0]
-        for row in db.query(StaffStudentAssignment.staff_user_id)
-        .filter(StaffStudentAssignment.student_id == student_id)
-        .all()
-    }
-    hist_advisor_ids = {
-        row[0]
-        for row in db.query(OrgStudentTeamHistory.advisor_user_id)
-        .filter(
-            OrgStudentTeamHistory.student_id == student_id,
-            OrgStudentTeamHistory.removed_at.is_not(None),
-        )
-        .all()
-    }
+    from app.services.rbac_service import active_assignments
 
+    direct_advisor_ids = {row.staff_user_id for row in active_assignments(db).filter_by(student_id=student_id)}
+    hist_advisor_ids = {row[0] for row in db.query(OrgStudentTeamHistory.advisor_user_id).filter(
+        OrgStudentTeamHistory.student_id == student_id, OrgStudentTeamHistory.removed_at.is_not(None)
+    )}
     access_entries = []
     highlight_edges = []
     highlight_nodes = []
@@ -1685,12 +1807,12 @@ def inspect_student_access(db: Session, viewer: User, student_id: uuid.UUID) -> 
         if staff.is_owner:
             reasons.append({"kind": "owner", "label": "Protected Owner", "permissions": ["*"]})
         else:
-            sc = get_staff_access_scope(db, staff)
-            base_perms = sorted(get_effective_permissions(db, staff))
-            if sc and sc.scope_type == AccessScopeType.ALL.value:
+            base_perms = sorted(get_base_role_permissions(db, staff))
+            base_ids = _get_base_scope_student_ids(db, staff)
+            if base_perms and base_ids is None:
                 reasons.append({"kind": "global_scope", "label": "Global ALL student scope", "permissions": base_perms})
-            elif staff.id in direct_advisor_ids:
-                reasons.append({"kind": "direct_advisor", "label": "Direct Advisor Assignment", "permissions": base_perms})
+            elif base_perms and student_id in base_ids:
+                reasons.append({"kind": "base_scope", "label": "Staff student scope", "permissions": base_perms})
             for g in get_active_relationship_grants(db, staff):
                 if student_id in g.student_ids:
                     highlight_edges.append(str(g.relationship_id))

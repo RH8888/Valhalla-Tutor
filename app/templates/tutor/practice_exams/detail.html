@@ -43,7 +43,7 @@
                 </button>
             </form>
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 tnum">
-                {{ _("{count} Submissions", count=(exam.attempts|length | fa_digits)) }}
+                {{ _("{count} Submissions", count=(attempts|length | fa_digits)) }}
             </span>
         </div>
     </div>
@@ -211,7 +211,7 @@
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
                 <h2 class="text-lg font-bold text-slate-900 flex items-center justify-between">
                     <span>{{ _("Student Assignment (تخصیص به دانش‌آموزان)") }}</span>
-                    <span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded tnum">{{ _("{count} assigned", count=(exam.assignments|length | fa_digits)) }}</span>
+                    <span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded tnum">{{ _("{count} assigned", count=(assignments|length | fa_digits)) }}</span>
                 </h2>
                 <p class="text-xs text-slate-500 tnum">{{ _("By default eligible students in Grade {grade} • {track} can take this exam. You can also assign it directly.", grade=(exam.grade | fa_digits), track=exam.track.name) }}</p>
 
@@ -233,7 +233,7 @@
                     <div id="practice-assign-students" class="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 rounded p-2 bg-slate-50">
                         {% for st in all_students %}
                             {% set is_assigned = false %}
-                            {% for a in exam.assignments %}
+                            {% for a in assignments %}
                                 {% if a.student_id == st.id %}{% set is_assigned = true %}{% endif %}
                             {% endfor %}
                             <label data-student-item="1" data-student-search-text="{{ st.full_name }} {{ st.username }}" data-student-grade="{{ st.grade or '' }}" data-student-track="{{ st.academic_track.name if st.academic_track else '' }}" class="flex items-center gap-2 text-xs text-slate-700 hover:bg-white p-1 rounded cursor-pointer">
@@ -588,7 +588,7 @@
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/50">
             <h2 class="text-base font-bold text-slate-900">{{ _("Student Attempts & Submissions") }}</h2>
         </div>
-        {% if exam.attempts %}
+        {% if attempts %}
             <div class="overflow-x-auto">
                 <table class="w-full text-start text-sm text-slate-600">
                     <thead class="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200">
@@ -602,7 +602,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        {% for att in exam.attempts %}
+                        {% for att in attempts %}
                             <tr class="hover:bg-slate-50 transition">
                                 <td class="px-6 py-4 font-semibold text-slate-900 whitespace-nowrap">{{ att.student.full_name }}</td>
                                 <td class="px-4 py-4 text-center whitespace-nowrap">

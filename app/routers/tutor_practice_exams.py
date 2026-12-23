@@ -204,11 +204,13 @@ def get_practice_exam_detail(
     if not exam:
         raise HTTPException(status_code=404, detail="Practice exam not found.")
 
-    for att in exam.attempts:
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
+    attempts = [att for att in exam.attempts if accessible_ids is None or att.student_id in accessible_ids]
+    assignments = [a for a in exam.assignments if accessible_ids is None or a.student_id in accessible_ids]
+    for att in attempts:
         if att.status == "IN_PROGRESS":
             finalize_expired_attempt_if_needed(db, att, exam=exam, commit=True)
 
-    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
     all_students = list_students(db, student_ids=accessible_ids)
     eligible_students = [
         s for s in all_students
@@ -243,6 +245,8 @@ def get_practice_exam_detail(
             "can_process_sealed": can_process_sealed,
             "results_released": results_released,
             "question_analytics": question_analytics,
+            "attempts": attempts,
+            "assignments": assignments,
             "eligible_students": eligible_students,
             "all_students": all_students,
             "msg": msg,
@@ -259,7 +263,7 @@ def post_update_practice_exam_deadline(
     deadline_at: Optional[str] = Form(None),
     starts_at: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("exams.edit")),
+    current_user: User = Depends(require_permission("exams.edit", role_only=True)),
 ):
     try:
         parsed_deadline = _parse_deadline_local(deadline_at)
@@ -398,7 +402,7 @@ def download_tutor_solution_pdf(
 def post_toggle_practice_exam_resume(
     exam_id: uuid.UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("exams.edit")),
+    current_user: User = Depends(require_permission("exams.edit", role_only=True)),
 ):
     try:
         exam = toggle_practice_exam_resume(db, exam_id)
@@ -622,7 +626,7 @@ def post_assign_practice_exam(
             url=f"/tutor/practice-exams/{exam_id}?err={quote('Invalid student identifier.', safe='')}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
-    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.view")
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="exams.edit")
     if accessible_ids is not None and any(sid not in accessible_ids for sid in student_ids):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -630,7 +634,7 @@ def post_assign_practice_exam(
         )
 
     try:
-        assign_practice_exam_to_students(db, exam_id, student_ids)
+        assign_practice_exam_to_students(db, exam_id, student_ids, scope_ids=accessible_ids)
         return RedirectResponse(
             url=f"/tutor/practice-exams/{exam_id}?msg=Assigned exam to {len(student_ids)} student(s)",
             status_code=status.HTTP_303_SEE_OTHER,
@@ -658,7 +662,7 @@ def get_practice_attempt_results(
         raise HTTPException(status_code=404, detail=str(exc))
     except PracticeExamValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    enforce_student_scope(db, current_user, data["attempt"].student_id)
+    enforce_student_scope(db, current_user, data["attempt"].student_id, permission_key="exams.view")
     return templates.TemplateResponse(
         request=request,
         name="tutor/practice_exams/attempt_result.html",
@@ -683,7 +687,7 @@ def post_reset_attempt_device_lock(
     att_row = db.get(StudentPracticeAttempt, attempt_id)
     if not att_row:
         raise HTTPException(status_code=404, detail="Attempt not found.")
-    enforce_student_scope(db, current_user, att_row.student_id)
+    enforce_student_scope(db, current_user, att_row.student_id, permission_key="exams.edit")
     try:
         attempt = reset_practice_attempt_device_lock(db, attempt_id)
         return RedirectResponse(

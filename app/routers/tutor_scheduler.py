@@ -21,6 +21,7 @@ from app.core.templates import templates
 from app.core.timezone import get_timezone, now_utc, to_local
 from app.models.meeting import (
     MeetingType,
+    TutorMeeting,
     ProposalStatus,
     WeeklyScheduleItem,
     WeeklyScheduleProposal,
@@ -54,6 +55,19 @@ router = APIRouter(
 )
 
 
+def _check_proposal_scope(db, user, proposal_id, permission, *, item_id=None):
+    query = db.query(WeeklyScheduleItem.student_id).join(WeeklyScheduleProposal).filter(
+        WeeklyScheduleProposal.id == proposal_id, WeeklyScheduleProposal.tutor_id == user.id
+    )
+    if item_id is not None:
+        query = query.filter(WeeklyScheduleItem.id == item_id)
+        if not query.first():
+            raise HTTPException(status_code=404, detail="Proposal item not found.")
+    allowed = get_accessible_student_ids(db, user, permission_key=permission)
+    if allowed is not None and query.filter(~WeeklyScheduleItem.student_id.in_(allowed)).first():
+        raise HTTPException(status_code=403, detail="Proposal contains students outside your scope.")
+
+
 DAY_KEYS = [
     ("saturday", "Saturday", "شنبه"),
     ("sunday", "Sunday", "یکشنبه"),
@@ -73,7 +87,7 @@ def get_scheduler_dashboard(
     current_session: UserSession = Depends(get_current_session),
 ):
     target_week_start = get_target_week_start(tz_name=current_user.timezone)
-    accessible_ids = get_accessible_student_ids(db, current_user)
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
     students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     # Attach learned preference info for each student
@@ -150,7 +164,7 @@ def post_generate_schedule(
             target_week = get_target_week_start(tz_name=current_user.timezone)
 
         selected_student_ids = form_data.getlist("selected_students")
-        accessible_ids = get_accessible_student_ids(db, current_user)
+        accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.create")
         student_selections = []
 
         for s_id_str in selected_student_ids:
@@ -285,6 +299,7 @@ def get_proposal_review(
     if not proposal:
         raise HTTPException(status_code=404, detail="Schedule proposal not found.")
 
+    _check_proposal_scope(db, current_user, proposal_id, "meetings.view")
     daily_avail = proposal.get_daily_availability()
 
     return templates.TemplateResponse(
@@ -313,6 +328,7 @@ def post_update_proposal_item(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("meetings.edit")),
 ):
+    _check_proposal_scope(db, current_user, proposal_id, "meetings.edit", item_id=item_id)
     try:
         p_date = datetime.strptime(scheduled_date, "%Y-%m-%d").date()
     except ValueError:
@@ -320,7 +336,7 @@ def post_update_proposal_item(
     m_type = MeetingType.OFFLINE if meeting_type == "OFFLINE" else MeetingType.ONLINE
 
     try:
-        item = update_proposal_item(
+        update_proposal_item(
             db=db,
             item_id=item_id,
             scheduled_date=p_date,
@@ -330,8 +346,6 @@ def post_update_proposal_item(
             notes=notes,
             tutor_id=current_user.id,
         )
-        if item.proposal_id != proposal_id:
-            raise HTTPException(status_code=404, detail="Proposal item not found.")
     except (SchedulerError, ValueError) as exc:
         if "not found" in str(exc).lower():
             raise HTTPException(status_code=404, detail=str(exc))
@@ -348,6 +362,7 @@ def post_regenerate_proposal(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("meetings.edit")),
 ):
+    _check_proposal_scope(db, current_user, proposal_id, "meetings.edit")
     try:
         regenerate_unadjusted_items(db, proposal_id, current_user)
     except (SchedulerError, ValueError) as exc:
@@ -370,6 +385,7 @@ def post_approve_proposal(
     if not proposal or proposal.tutor_id != current_user.id:
         raise HTTPException(status_code=404, detail="Proposal not found.")
 
+    _check_proposal_scope(db, current_user, proposal_id, "meetings.approve")
     try:
         created_meetings = approve_weekly_proposal(db, proposal_id, current_user)
         sync_meetings_batch_outbound(db, tutor=current_user, meetings=created_meetings)
@@ -398,6 +414,10 @@ def post_quick_move(
     """
     try:
         t_date = datetime.strptime(target_date.strip(), "%Y-%m-%d").date()
+        meeting = db.query(TutorMeeting).filter_by(id=meeting_id, tutor_id=current_user.id).first()
+        allowed = get_accessible_student_ids(db, current_user, permission_key="meetings.edit")
+        if meeting and allowed is not None and meeting.student_id not in allowed:
+            raise HTTPException(status_code=403, detail="Meeting is outside your assigned scope.")
         moved_meeting = quick_move_meeting(
             db=db,
             meeting_id=meeting_id,
@@ -407,6 +427,8 @@ def post_quick_move(
             notify_student=notify,
         )
         sync_meeting_outbound(db, tutor=current_user, meeting=moved_meeting)
+    except HTTPException:
+        raise
     except Exception as e:
         if isinstance(e, (SchedulerError, MeetingValidationError, MeetingOverlapError, ValueError)):
             error_msg = str(e)

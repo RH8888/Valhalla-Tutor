@@ -41,7 +41,7 @@
                 </div>
 
                 <button type="button" id="org-btn-intel" class="org-btn">📊 {{ _('org_intelligence') }}</button>
-                <button type="button" id="org-btn-inspector" class="org-btn">🔍 {{ _('org_access_inspector') }}</button>
+                <button type="button" id="org-btn-inspector" class="org-btn hidden">🔍 {{ _('org_access_inspector') }}</button>
                 <button type="button" id="org-btn-connect" class="org-btn hidden">🔗 {{ _('org_connect') }}</button>
                 <button type="button" id="org-btn-reset-pos" class="org-btn hidden" title="{{ _('org_auto_layout') }}">↺</button>
                 <button type="button" id="org-btn-dept" class="org-btn hidden" data-require-manage>➕ {{ _('org_new_dept') }}</button>
@@ -215,6 +215,6 @@
         "error": _('error')
     }
 } | tojson }}</script>
-<script src="{{ static_url('/static/js/org-chart.js') }}" defer></script>
 <script src="{{ static_url('/static/js/org-relationships.js') }}" defer></script>
+<script src="{{ static_url('/static/js/org-chart.js') }}" defer></script>
 {% endblock %}

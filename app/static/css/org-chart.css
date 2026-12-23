@@ -538,8 +538,8 @@
     overflow: hidden;
     z-index: 20;
 }
-.org-minimap.hidden { display: none; }
-.org-minimap canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.org-studio .hidden, .org-modal [hidden] { display: none; }
+.org-minimap canvas { width: 100%; height: 100%; display: block; }
 
 /* ---------- Tree & List Accessible Views ---------- */
 .org-alt-view {
@@ -746,7 +746,16 @@ html[dir="rtl"] .org-drawer {
 /* ---------- Responsive & Print PDF Export ---------- */
 @media (max-width: 767px) {
     .org-studio { height: calc(100dvh - 4rem); min-height: 28rem; }
-    .org-minimap { display: none !important; }
+    .org-minimap, #org-minimap-btn { display: none !important; }
+    .org-toolbar { padding: .5rem; gap: .45rem; }
+    .org-toolbar-group { min-width: 0; max-width: 100%; gap: .3rem; }
+    .org-toolbar-group:first-child .org-seg { max-width: 100%; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #64748b transparent; }
+    .org-seg-btn { flex-shrink: 0; }
+    .org-btn { padding: .38rem .5rem; }
+    .org-modal { padding: .9rem; }
+    #org-insp-staff-sel { min-width: 0; }
+    .org-tree-list { padding-inline-start: .65rem; }
+    .org-alt-view { padding: .5rem; }
     .org-search-wrap { min-width: 9rem; flex: 1; }
 }
 
@@ -812,11 +821,14 @@ html[dir="rtl"] .org-drawer {
     to { stroke-dashoffset: -26; }
 }
 .org-rel-badge {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
     position: absolute;
     transform: translate(-50%, -50%);
     padding: 0.16rem 0.48rem;
     border-radius: 9999px;
-    font-size: 0.63rem;
+    font-size: 0.7rem;
     font-weight: 800;
     background: #ffffff;
     border: 1.5px solid #6366f1;
@@ -862,7 +874,9 @@ html[dir="rtl"] .org-drawer {
 .org-team-label {
     position: absolute;
     top: -12px;
-    inset-inline-start: 14px;
+    max-width: 15rem;
+    overflow: hidden;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -881,6 +895,8 @@ html[dir="rtl"] .org-drawer {
     position: fixed;
     z-index: 130;
     min-width: 14rem;
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 0.85rem;
@@ -936,3 +952,17 @@ html[dir="rtl"] .org-drawer {
 [data-theme="dark"] .org-rel-ctx-btn { color: #f1f5f9; }
 [data-theme="dark"] .org-rel-ctx-btn:hover { background: rgba(79, 70, 229, 0.28); color: #e0e7ff; }
 [data-theme="dark"] .org-perm-grid { background: #1e293b; border-color: #334155; }
+
+.org-team-label:disabled { cursor: default; }
+.org-perm-grid label { padding: .22rem; cursor: pointer; }
+.org-perm-grid label:has(input:checked) { background: #6366f11a; border-radius: .35rem; }
+.org-perm-grid input { accent-color: #4f46e5; }
+.org-modal button:disabled { opacity: .55; cursor: default; }
+.org-modal .font-mono, .org-drawer .font-mono { overflow-wrap: anywhere; user-select: text; }
+.org-modal form > .flex { flex-wrap: wrap; gap: .5rem; }
+.org-modal form > .grid > div { min-width: 0; }
+.org-modal .org-input, .org-modal .org-select { min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .org-world, .org-node, .org-port, .org-rel-badge { transition: none; }
+    .org-rel-edge.is-pending, .org-live-wire { animation: none; }
+}

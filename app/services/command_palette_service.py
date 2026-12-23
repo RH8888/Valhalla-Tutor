@@ -290,7 +290,7 @@ def _resolve_accessible_students(db: Session, user: User, perms: FrozenSet[str])
     if user.is_owner:
         return None
     if "students.view" in perms or "plans.view" in perms or "exams.view" in perms or "analytics.view" in perms or "students.view_as" in perms:
-        return get_accessible_student_ids(db, user)
+        return get_accessible_student_ids(db, user, permission_key="students.view")
     return set()
 
 

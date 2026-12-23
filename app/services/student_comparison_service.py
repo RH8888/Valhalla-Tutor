@@ -231,7 +231,7 @@ def resolve_comparison_viewer(db: Session, current_user: User) -> ComparisonView
     if "analytics.view" not in perms:
         raise ComparisonPermissionError("Permission denied: 'analytics.view' required.")
 
-    acc_ids = get_accessible_student_ids(db, current_user)
+    acc_ids = get_accessible_student_ids(db, current_user, permission_key="analytics.view")
     return ComparisonViewerContext(
         user=current_user,
         permissions=perms,

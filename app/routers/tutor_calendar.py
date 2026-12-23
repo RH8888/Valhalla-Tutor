@@ -157,7 +157,10 @@ def build_month_context(db: Session, tutor: User, current_date: date, locale: st
 
     # Map meetings by local date string YYYY-MM-DD
     meetings_by_date = {}
+    visible = get_accessible_student_ids(db, tutor, permission_key="meetings.view")
     for m in meetings:
+        if visible is not None and m.student_id not in visible:
+            continue
         local_start = to_local(m.start_time, tutor.timezone)
         d_key = local_start.strftime("%Y-%m-%d")
         if d_key not in meetings_by_date:
@@ -205,7 +208,10 @@ def build_week_context(db: Session, tutor: User, current_date: date, locale: str
     external_events_by_date = _map_external_events_by_date(ext_events, tutor.timezone, set(week_days))
 
     meetings_by_date = {}
+    visible = get_accessible_student_ids(db, tutor, permission_key="meetings.view")
     for m in meetings:
+        if visible is not None and m.student_id not in visible:
+            continue
         local_start = to_local(m.start_time, tutor.timezone)
         d_key = local_start.strftime("%Y-%m-%d")
         if d_key not in meetings_by_date:
@@ -247,7 +253,10 @@ def build_day_context(db: Session, tutor: User, current_date: date, locale: str 
     ext_events = list_external_events(db, tutor.id, start_range=start_utc, end_range=end_utc)
 
     meetings_with_local = []
+    visible = get_accessible_student_ids(db, tutor, permission_key="meetings.view")
     for m in meetings:
+        if visible is not None and m.student_id not in visible:
+            continue
         local_start = to_local(m.start_time, tutor.timezone)
         local_end = to_local(m.end_time, tutor.timezone)
         meetings_with_local.append({
@@ -394,6 +403,14 @@ def get_tutor_dashboard(
     return RedirectResponse(url=resolve_staff_landing_url(db, current_user), status_code=303)
 
 
+def _require_meeting_edit(db, user, meeting_id):
+    try:
+        meeting = get_meeting_by_id(db, meeting_id, tutor_id=user.id)
+    except MeetingNotFoundError:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    enforce_student_scope(db, user, meeting.student_id, permission_key="meetings.edit")
+
+
 @router.get("/meetings/new", response_class=HTMLResponse)
 def get_create_meeting_modal(
     request: Request,
@@ -405,7 +422,7 @@ def get_create_meeting_modal(
     current_session: UserSession = Depends(get_current_session),
 ):
     target_date = parse_date_or_today(date_str, current_user.timezone)
-    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.create")
     students = list_students(db, include_inactive=False, student_ids=accessible_ids)
 
     return templates.TemplateResponse(
@@ -443,8 +460,8 @@ def post_create_meeting(
     current_user: User = Depends(require_permission("meetings.create")),
     current_session: UserSession = Depends(get_current_session),
 ):
-    enforce_student_scope(db, current_user, student_id)
-    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
+    enforce_student_scope(db, current_user, student_id, permission_key="meetings.create")
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.create")
     students = list_students(db, include_inactive=False, student_ids=accessible_ids)
     parsed_date = parse_date_or_today(meeting_date, current_user.timezone)
     parsed_time = parse_time_or_default(start_time)
@@ -517,7 +534,7 @@ def get_meeting_modal(
         meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    enforce_student_scope(db, current_user, meeting.student_id)
+    enforce_student_scope(db, current_user, meeting.student_id, permission_key="meetings.view")
 
     local_start = to_local(meeting.start_time, current_user.timezone)
     local_end = to_local(meeting.end_time, current_user.timezone)
@@ -551,7 +568,8 @@ def get_edit_meeting_modal(
         meeting = get_meeting_by_id(db, meeting_id, tutor_id=current_user.id)
     except MeetingNotFoundError:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
+    enforce_student_scope(db, current_user, meeting.student_id, permission_key="meetings.edit")
+    accessible_ids = get_accessible_student_ids(db, current_user, permission_key="meetings.edit")
     students = list_students(db, include_inactive=True, student_ids=accessible_ids)
     local_start = to_local(meeting.start_time, current_user.timezone)
 
@@ -586,6 +604,7 @@ def post_edit_meeting(
     current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
+    _require_meeting_edit(db, current_user, meeting_id)
     m_type = MeetingType.OFFLINE if meeting_type == "OFFLINE" else MeetingType.ONLINE
 
     try:
@@ -649,6 +668,7 @@ def post_reschedule_meeting(
     current_user: User = Depends(require_permission("meetings.edit")),
     current_session: UserSession = Depends(get_current_session),
 ):
+    _require_meeting_edit(db, current_user, meeting_id)
     parsed_date = parse_date_or_today(new_date, current_user.timezone)
     parsed_time = parse_time_or_default(new_time)
 
@@ -700,6 +720,7 @@ def post_meeting_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("meetings.edit")),
 ):
+    _require_meeting_edit(db, current_user, meeting_id)
     try:
         status_enum = MeetingStatus(new_status)
         updated_meeting = update_meeting_status(
@@ -762,6 +783,9 @@ def get_unread_reminders(
 ):
     """Return active reminder badge and dropdown for navbar."""
     reminders = get_due_reminders(db, current_user.id)
+    visible = get_accessible_student_ids(db, current_user, permission_key="meetings.view")
+    if visible is not None:
+        reminders = [r for r in reminders if r.meeting.student_id in visible]
     reminders_with_local = []
     for r in reminders:
         local_start = to_local(r.meeting.start_time, current_user.timezone)

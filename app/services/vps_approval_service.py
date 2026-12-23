@@ -309,6 +309,7 @@ def _create_request_record(
     summary: Dict[str, Any],
     ip_address: Optional[str] = None,
     ttl_minutes: Optional[int] = None,
+    _commit: bool = True,
 ) -> StaffApprovalRequest:
     from app.services.rbac_service import log_rbac_audit
 
@@ -368,8 +369,9 @@ def _create_request_record(
         },
         ip_address=ip_address,
     )
-    db.commit()
-    db.refresh(req)
+    if _commit:
+        db.commit()
+        db.refresh(req)
     return req
 
 
@@ -728,6 +730,7 @@ def request_expand_staff_students_approval(
         "target_user_id": str(target.id),
         "username": target.username,
         "student_ids": sorted(str(s) for s in validated_sids),
+        "previous_ids": sorted(str(s) for s in current_ids),
         "relationship_type": clean_rel,
     }
     summary = {
@@ -1227,6 +1230,7 @@ def request_org_relationship_approval(
     actor: User,
     *,
     relationship_id: uuid.UUID,
+    proposed: Dict[str, Any],
     action: str,
     source_user: User,
     target_user: User,
@@ -1237,6 +1241,7 @@ def request_org_relationship_approval(
 ) -> StaffApprovalRequest:
     payload = {
         "relationship_id": str(relationship_id),
+        "proposed": proposed,
         "action": action,
         "source_user_id": str(source_user.id),
         "target_user_id": str(target_user.id),
@@ -1248,10 +1253,12 @@ def request_org_relationship_approval(
         "target_name": target_user.full_name,
         "relationship_type": relationship_type,
         **(summary_extra or {}),
+        "proposed": proposed,
         **diff,
     }
     return _create_request_record(
         db,
+        _commit=False,
         operation_type=ApprovalOperationType.APPROVE_ORG_RELATIONSHIP,
         requester=actor,
         target_user_id=target_user.id,
@@ -1289,6 +1296,7 @@ def request_org_student_transfer_approval(
     }
     return _create_request_record(
         db,
+        _commit=False,
         operation_type=ApprovalOperationType.TRANSFER_ORG_STUDENT,
         requester=actor,
         target_user_id=to_advisor.id,
@@ -1336,6 +1344,8 @@ def execute_vps_approval_decision(
 
     expire_stale_approval_requests(db, commit=True)
     req = get_approval_request_by_id_or_code(db, code_or_id)
+    if req is not None:
+        req = db.query(StaffApprovalRequest).populate_existing().with_for_update().filter_by(id=req.id).first()
     if req is None:
         raise RbacNotFoundError(f"Approval request '{code_or_id}' not found.")
 
@@ -1495,6 +1505,13 @@ def execute_vps_approval_decision(
                 _commit=False,
             )
         elif op == ApprovalOperationType.EXPAND_STAFF_STUDENTS.value:
+            if "previous_ids" in p:
+                from app.services.rbac_service import get_assigned_student_ids
+
+                target_id = uuid.UUID(p["target_user_id"])
+                db.query(User.id).filter_by(id=target_id).with_for_update().one()
+                if sorted(map(str, get_assigned_student_ids(db, target_id))) != p["previous_ids"]:
+                    raise VpsApprovalVerificationError("Student assignments changed. Request fresh approval.")
             set_staff_student_assignments(
                 db,
                 requester,

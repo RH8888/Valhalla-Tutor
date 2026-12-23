@@ -395,6 +395,7 @@ def assign_practice_exam_to_students(
     practice_exam_id: uuid.UUID,
     student_ids: List[uuid.UUID],
     sync_omitted: bool = True,
+    scope_ids: Optional[set[uuid.UUID]] = None,
 ) -> None:
     locked = (
         db.query(PracticeExam.id)
@@ -429,6 +430,8 @@ def assign_practice_exam_to_students(
             PracticeExamAssignment.practice_exam_id == exam.id,
         ).all()
         for existing_row in existing_assignments:
+            if scope_ids is not None and existing_row.student_id not in scope_ids:
+                continue
             if existing_row.student_id not in selected_set:
                 db.delete(existing_row)
 
