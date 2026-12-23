@@ -1,6 +1,6 @@
 """add student comparison settings, subject equivalence families, overrides, and saved groups
 
-Revision ID: d4e5f6a7b8c9
+Revision ID: d4f5a6b7c8d9
 Revises: c3e4f5a6b7c8
 Create Date: 2026-12-23 20:30:00.000000
 """
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "d4e5f6a7b8c9"
+revision = "d4f5a6b7c8d9"
 down_revision = "c3e4f5a6b7c8"
 branch_labels = None
 depends_on = None
