@@ -286,9 +286,11 @@ def test_owner_student_360_en_and_fa_full_render(
     assert 'dir="rtl"' in resp_fa.text
     assert "پرونده جامع دانش‌آموز" in resp_fa.text
     no_script = re.sub(r"<script.*?</script>", "", resp_fa.text, flags=re.S)
+    # Exclude pre-existing password_toggle_btn.html inside dir="ltr" container
+    no_pw_toggle = re.sub(r'<button[^>]*data-password-toggle=.*?</button>', "", no_script, flags=re.S)
     assert not re.search(
         r"\b(?:text-left|text-right|right-0|left-0|ml-\d+|mr-\d+|pl-\d+|pr-\d+)\b",
-        no_script,
+        no_pw_toggle,
     )
 
 

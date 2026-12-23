@@ -11,6 +11,11 @@
     {% endif %}
 
     {% set fs = finance.summary %}
+    {% set _billing_mode_labels = {
+        'default': _('s360_billing_mode_default'),
+        'custom': _('s360_billing_mode_custom'),
+        'disabled': _('s360_billing_mode_disabled')
+    } %}
     <div class="s360-kpi-grid">
         <div class="s360-kpi-card s360-kpi-emerald">
             <span class="text-xs font-bold text-slate-500 block">{{ _('s360_total_paid') }}</span>
@@ -42,7 +47,7 @@
                     {{ _('s360_billing_exempt') }}
                 {% endif %}
             </div>
-            <span class="text-[11px] text-slate-500 mt-1 block">{{ _('s360_billing_mode_' ~ fs.billing_mode) }} &bull; {{ fs.effective_due_days | fa_digits }} {{ _('days') }}</span>
+            <span class="text-[11px] text-slate-500 mt-1 block">{{ _billing_mode_labels.get(fs.billing_mode, fs.billing_mode) }} &bull; {{ fs.effective_due_days | fa_digits }} {{ _('days') }}</span>
         </div>
     </div>
 

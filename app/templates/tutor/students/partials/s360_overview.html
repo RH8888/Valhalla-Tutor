@@ -2,6 +2,13 @@
 {% set ek = overview.exam_kpi %}
 {% set rs = overview.radar_summary %}
 {% set fb = overview.finance_badge %}
+{% set _prio_labels = {
+    'critical': _('s360_prio_critical'),
+    'high': _('s360_prio_high'),
+    'medium': _('s360_prio_medium'),
+    'low': _('s360_prio_low'),
+    'positive': _('s360_prio_positive')
+} %}
 
 <div class="space-y-5">
     <!-- Top KPI Strip (Only permitted metrics rendered; no fabricated values) -->
@@ -144,7 +151,7 @@
                                 </div>
                             </div>
                             <span class="s360-prio-badge s360-prio-{{ alert.priority }}">
-                                {{ _('s360_prio_' ~ alert.priority) }}
+                                {{ _prio_labels.get(alert.priority, alert.priority) }}
                             </span>
                         </div>
                     </a>
