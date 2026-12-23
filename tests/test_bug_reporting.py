@@ -243,7 +243,7 @@ def test_manual_report_upload_validation_rate_limit_and_correlation(
     assert client.get(f"/bugs/attachments/{att.id}", cookies=dev_cookies).status_code == 200
     other_cookies, _, _ = _auth(db_session, other_student, "en")
     assert client.get(f"/bugs/attachments/{att.id}", cookies=other_cookies).status_code == 403
-    assert client.get(f"/bugs/my-reports/{report.id}", cookies=other_cookies).status_code == 403
+    assert client.get(f"/bugs/my-reports/{report.id}", cookies=other_cookies).status_code == 404
 
     # Developer adds internal note (hidden from reporter) and public reply (visible + notified)
     client.post(
@@ -657,6 +657,7 @@ def test_owner_settings_cleanup_and_fa_rtl_no_external_cdns(
             occurred_at=old_ts,
         )
     )
+    old_grp_id = old_grp.id
     db_session.commit()
 
     clean_resp = client.post(
@@ -666,7 +667,7 @@ def test_owner_settings_cleanup_and_fa_rtl_no_external_cdns(
         follow_redirects=False,
     )
     assert clean_resp.status_code == 303
-    assert db_session.get(ErrorGroup, old_grp.id) is None
+    assert db_session.get(ErrorGroup, old_grp_id) is None
 
     # Persian RTL checks & zero external CDNs across key pages
     stu_cookies_fa, _, _ = _auth(db_session, student_user, "fa")
