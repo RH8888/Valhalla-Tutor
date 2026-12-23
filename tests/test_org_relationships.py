@@ -598,3 +598,29 @@ def test_advisor_scheduling_and_teacher_team_isolation(
     assert t_global.id in elig_a
     assert t_global.id in elig_b
     assert t_global.id in elig_o
+
+    # 3. Teacher detail UI advisor-sharing panel & POST endpoint
+    page = client.get(f"/tutor/admin/teachers/{t_shared.id}", cookies=owner_ck)
+    assert page.status_code == 200
+    assert "Advisor Team Sharing" in page.text
+
+    adv_a_ck, adv_a_hdr = _auth(db_session, adv_a, "en")
+    # Non-owner cannot modify advisor sharing
+    assert client.post(
+        f"/tutor/admin/teachers/{t_shared.id}/advisors",
+        cookies=adv_a_ck, headers=adv_a_hdr,
+        data={"advisor_ids": [str(adv_a.id)]},
+        follow_redirects=False,
+    ).status_code == 403
+
+    # Owner swaps t_shared from adv_a to adv_b (keeping Owner)
+    post_res = client.post(
+        f"/tutor/admin/teachers/{t_shared.id}/advisors",
+        cookies=owner_ck, headers=owner_hdr,
+        data={"advisor_ids": [str(tutor_user.id), str(adv_b.id)]},
+        follow_redirects=False,
+    )
+    assert post_res.status_code == 303
+    assert t_shared.id not in {e["user"].id for e in find_eligible_teachers(db_session, student=sa, subject_id=subj.id)}
+    # adv_b is still pending VPS, so t_shared is NOT eligible for sb yet!
+    assert t_shared.id not in {e["user"].id for e in find_eligible_teachers(db_session, student=sb, subject_id=subj.id)}

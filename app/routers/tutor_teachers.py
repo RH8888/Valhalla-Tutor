@@ -257,6 +257,71 @@ def get_teacher_detail_page(
     ]
     all_roles = [r for r in list_roles(db) if not r.is_owner_role]
 
+    from app.models.org_chart import OrgRelationship, OrgTeam
+    from app.models.rbac import StaffStudentAssignment, StaffUserRole
+    from app.models.user import UserRole
+    from sqlalchemy import func as sa_func
+
+    stu_counts = dict(
+        db.query(StaffStudentAssignment.staff_user_id, sa_func.count(StaffStudentAssignment.student_id))
+        .group_by(StaffStudentAssignment.staff_user_id)
+        .all()
+    )
+    existing_links = {
+        r.source_user_id: r
+        for r in db.query(OrgRelationship)
+        .filter(
+            OrgRelationship.target_user_id == teacher_id,
+            OrgRelationship.relationship_type == "advisor_teacher",
+            OrgRelationship.status.in_(("active", "pending_vps", "suspended")),
+        )
+        .all()
+    }
+    advisor_role_user_ids = {
+        row[0]
+        for row in db.query(StaffUserRole.user_id)
+        .join(Role, Role.id == StaffUserRole.role_id)
+        .filter(Role.slug == "academic_advisor")
+        .all()
+    }
+    team_advisor_ids = {row[0] for row in db.query(OrgTeam.advisor_user_id).all()}
+    candidate_advisor_ids = (
+        advisor_role_user_ids
+        | set(stu_counts.keys())
+        | team_advisor_ids
+        | set(existing_links.keys())
+    )
+    q_filter = User.is_owner.is_(True)
+    if candidate_advisor_ids:
+        q_filter = q_filter | User.id.in_(candidate_advisor_ids)
+    advisor_users = (
+        db.query(User)
+        .filter(
+            User.role == UserRole.TUTOR,
+            User.is_active.is_(True),
+            User.id != teacher_id,
+            q_filter,
+        )
+        .order_by(User.is_owner.desc(), User.full_name.asc())
+        .all()
+    )
+    advisor_options = []
+    has_active_advisor_links = False
+    for adv in advisor_users:
+        rel = existing_links.get(adv.id)
+        rel_status = rel.status if rel else None
+        if rel_status == "active":
+            has_active_advisor_links = True
+        advisor_options.append(
+            {
+                "user": adv,
+                "is_owner": bool(adv.is_owner),
+                "student_count": int(stu_counts.get(adv.id, 0)),
+                "relationship_id": str(rel.id) if rel else None,
+                "relationship_status": rel_status,
+            }
+        )
+
     return templates.TemplateResponse(
         request=request,
         name="tutor/admin/teacher_detail.html",
@@ -269,6 +334,9 @@ def get_teacher_detail_page(
             "supported_grades": SUPPORTED_GRADES,
             "all_roles": all_roles,
             "other_teachers": other_teachers,
+            "advisor_options": advisor_options,
+            "has_active_advisor_links": has_active_advisor_links,
+            "can_manage_teacher_advisors": bool(current_user.is_owner),
             "msg": msg,
             "err": err,
             "current_user": current_user,
@@ -329,6 +397,97 @@ def post_update_teacher_subjects(
         return _redirect(f"/tutor/admin/teachers/{teacher_id}", msg=message)
     except TeacherError as exc:
         return _redirect(f"/tutor/admin/teachers/{teacher_id}", err=str(exc))
+
+
+@router.post("/{teacher_id}/advisors")
+def post_update_teacher_advisors(
+    teacher_id: uuid.UUID,
+    request: Request,
+    form_data=Depends(get_form_data),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("org.relationships")),
+):
+    from app.models.org_chart import OrgRelationship
+    from app.services.org_chart_service import OrgError
+    from app.services.org_relationship_service import (
+        create_relationship,
+        remove_relationship,
+        suspend_or_resume_relationship,
+    )
+
+    if not current_user.is_owner:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the Owner can manage advisor sharing.")
+
+    detail = get_teacher_detail(db, teacher_id)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Teacher not found.")
+
+    selected_ids = set()
+    for raw in form_data.getlist("advisor_ids"):
+        s = str(raw).strip()
+        if not s:
+            continue
+        try:
+            selected_ids.add(uuid.UUID(s))
+        except ValueError:
+            return _redirect(f"/tutor/admin/teachers/{teacher_id}", err="شناسه مشاور نامعتبر است.")
+    selected_ids.discard(teacher_id)
+
+    existing_links = {
+        r.source_user_id: r
+        for r in db.query(OrgRelationship)
+        .filter(
+            OrgRelationship.target_user_id == teacher_id,
+            OrgRelationship.relationship_type == "advisor_teacher",
+            OrgRelationship.status.in_(("active", "pending_vps", "suspended")),
+        )
+        .all()
+    }
+
+    ip_addr = get_client_ip(request)
+    created_codes = []
+    removed_count = 0
+    resumed_count = 0
+    try:
+        for adv_id, rel in list(existing_links.items()):
+            if adv_id not in selected_ids:
+                if rel.status in ("active", "pending_vps"):
+                    remove_relationship(db, current_user, rel.id, ip_address=ip_addr)
+                    removed_count += 1
+            elif rel.status == "suspended":
+                suspend_or_resume_relationship(db, current_user, rel.id, suspend=False, ip_address=ip_addr)
+                resumed_count += 1
+        for adv_id in sorted(selected_ids, key=str):
+            if adv_id in existing_links:
+                continue
+            res = create_relationship(
+                db,
+                current_user,
+                {
+                    "source_user_id": str(adv_id),
+                    "target_user_id": str(teacher_id),
+                    "relationship_type": "advisor_teacher",
+                    "permission_keys": ["qa.view_assigned", "qa.answer", "qa.templates"],
+                    "student_scope_mode": "team_all",
+                    "auto_include_future_students": True,
+                },
+                ip_address=ip_addr,
+            )
+            if res.get("request_code"):
+                created_codes.append(res["request_code"])
+    except (OrgError, RbacError, VpsApprovalError) as exc:
+        return _redirect(f"/tutor/admin/teachers/{teacher_id}", err=str(exc))
+
+    parts = []
+    if created_codes:
+        parts.append(f"درخواست اتصال برای تأیید VPS ثبت شد: {', '.join(created_codes)}")
+    if resumed_count:
+        parts.append(f"{resumed_count} اتصال معلق فعال شد.")
+    if removed_count:
+        parts.append(f"{removed_count} اتصال حذف شد.")
+    if not parts:
+        parts.append("تغییری در مشاوران مجاز دبیر ثبت نشد.")
+    return _redirect(f"/tutor/admin/teachers/{teacher_id}", msg=" | ".join(parts))
 
 
 @router.post("/{teacher_id}/students")
