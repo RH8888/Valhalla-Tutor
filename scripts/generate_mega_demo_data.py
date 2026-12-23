@@ -38,6 +38,15 @@ from scripts.demo_mega_exams import (
     generate_external_and_historical_exams,
     generate_practice_exams_and_attempts,
 )
+from scripts.demo_mega_features import (
+    generate_billing_and_invoices,
+    generate_bug_reporting_demo,
+    generate_comparison_and_ux,
+    generate_exam_question_analyses,
+    generate_smart_radar,
+    generate_teachers_and_qa,
+)
+from scripts.demo_mega_org import generate_org_tree_and_teams
 from scripts.demo_mega_plans import generate_plans_and_assignments
 
 
@@ -117,28 +126,43 @@ def run_mega_generator(scale_name: str, seed: int, clean_first: bool) -> MegaSta
 
         print(f"\n🚀 Generating Valhalla Tutor Mega Demo Data (scale={scale.name}, seed={seed})...")
 
-        print("   [1/7] Resolving tutor & curriculum (tracks + subjects)...")
+        print("   [1/10] Resolving tutor & curriculum (tracks + subjects)...")
         tutor, created_demo_tutor = resolve_or_create_tutor(db, stats, rng)
         tracks_by_key, subjects_by_name = ensure_curriculum(db, stats)
 
-        print(f"   [2/7] Generating {scale.books_count} books and chapters...")
+        print(f"   [2/10] Generating {scale.books_count} books and chapters...")
         catalog = generate_books_and_courses(db, scale, rng, stats, tracks_by_key, subjects_by_name)
 
-        print(f"   [3/7] Generating {scale.total_students} students (including 4 edge-case personas)...")
+        print(f"   [3/10] Generating {scale.total_students} students (including 4 edge-case personas)...")
         profiles = generate_students(db, scale, rng, stats, catalog)
 
-        print("   [4/7] Generating study plans, assignments & completion audit history...")
+        print("   [4/10] Generating org tree, departments, positions, 4 advisor teams & relationships...")
+        org_ctx = generate_org_tree_and_teams(
+            db, rng, stats, tutor, created_demo_tutor, profiles, catalog
+        )
+
+        print("   [5/10] Generating study plans, assignments & completion audit history...")
         generate_plans_and_assignments(db, scale, rng, stats, tutor, profiles, catalog)
 
-        print("   [5/7] Generating external exam series, sessions, results & historical exams...")
+        print("   [6/10] Generating external exam series, sessions, results & historical exams...")
         generate_external_and_historical_exams(db, scale, rng, stats, tutor, profiles, catalog)
 
-        print(f"   [6/7] Generating {scale.practice_exams_count} practice exams, booklets & attempts...")
+        print(f"   [7/10] Generating {scale.practice_exams_count} practice exams, booklets, attempts & mistake analyses...")
         generate_practice_exams_and_attempts(db, scale, rng, stats, profiles, catalog)
+        generate_exam_question_analyses(db, rng, stats, profiles, catalog)
 
-        print("   [7/7] Generating meetings, scheduler proposals & chat conversations...")
+        print("   [8/10] Generating meetings, scheduler proposals & chat conversations...")
         generate_meetings_and_scheduler(db, scale, rng, stats, tutor, profiles)
         generate_conversations_and_messages(db, scale, rng, stats, tutor, profiles)
+
+        print("   [9/10] Generating teachers, Q&A threads, Smart Radar & billing invoices/SMS...")
+        generate_teachers_and_qa(db, scale, rng, stats, org_ctx, profiles, catalog)
+        generate_smart_radar(db, scale, rng, stats, org_ctx, profiles)
+        generate_billing_and_invoices(db, scale, rng, stats, org_ctx, profiles)
+
+        print("   [10/10] Generating student comparison groups, command palette & developer bug reports...")
+        generate_comparison_and_ux(db, rng, stats, org_ctx)
+        generate_bug_reporting_demo(db, rng, stats, org_ctx, profiles)
 
         db.commit()
 
@@ -172,6 +196,15 @@ def run_mega_generator(scale_name: str, seed: int, clean_first: bool) -> MegaSta
         else:
             print(f"   • Tutor (existing)     : username = '{tutor.username}' (existing password preserved)")
         print(f"   • Regular students     : e.g. 'mega_math_10_005' | password = '{DEFAULT_DEMO_PASSWORD}'")
+        print("\n🏛️  Org Tree & Staff Accounts (password = '" + DEFAULT_DEMO_PASSWORD + "'):")
+        print("   • Central / Owner-only : mega_admin | mega_finance_hq | mega_exam_mgr | mega_content_mgr")
+        print("                            mega_support_hq | mega_analyst | mega_developer | mega_tch_global")
+        print("                            mega_owner_asst | mega_owner_sched")
+        print("   • Senior Exp Team      : mega_adv_senior (+ asst, asst2 [G12], sched, fin, tch_bio)")
+        print("   • Math Team            : mega_adv_math   (+ asst, sched, fin [pending VPS], tch_math)")
+        print("   • Humanities Team      : mega_adv_hum    (+ asst, sched, temp_asst [suspended], tch_hum)")
+        print("   • Grade 10 Team        : mega_adv_base10 (+ asst [selected], sched)")
+        print("   • Cross-Team Shared    : mega_tch_phys_shared (Owner+Exp+Math) | mega_shared_ops (Math Fin + Hum RO)")
         print("\n🧪 Edge-Case Student Personas:")
         print(f"   1. mega_top         | password = '{DEFAULT_DEMO_PASSWORD}' (top performer, 15+ exams, full plans)")
         print(f"   2. mega_heavy_chat  | password = '{DEFAULT_DEMO_PASSWORD}' (76 messages across 8 months, pagination)")
