@@ -120,6 +120,12 @@ from app.models.bug_report import (
     ErrorOccurrence,
     ErrorSource,
 )
+from app.models.comparison import (
+    ComparisonSettings,
+    SavedComparisonGroup,
+    SubjectEquivalenceFamily,
+    SubjectEquivalenceOverride,
+)
 
 __all__ = [
     "Base",
@@ -236,4 +242,8 @@ __all__ = [
     "BugReportAttachment",
     "BugReportComment",
     "BugAuditLog",
+    "ComparisonSettings",
+    "SubjectEquivalenceFamily",
+    "SubjectEquivalenceOverride",
+    "SavedComparisonGroup",
 ]

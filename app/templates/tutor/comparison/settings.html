@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}{{ _('sc_settings_title') }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_url('/static/css/student-comparison.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set _range_labels = {
+    '7d': _('sc_range_7d'),
+    '14d': _('sc_range_14d'),
+    '30d': _('sc_range_30d'),
+    '90d': _('sc_range_90d'),
+    'all': _('sc_range_all')
+} %}
+{% set _mode_labels = {
+    'overall': _('sc_mode_overall'),
+    'shared_subjects': _('sc_mode_shared'),
+    'all_subjects': _('sc_mode_all_subjects'),
+    'subject_deep_dive': _('sc_mode_deep_dive'),
+    'same_exam': _('sc_mode_same_exam'),
+    'improvement': _('sc_mode_improvement'),
+    'workload': _('sc_mode_workload')
+} %}
+
+<div class="sc-shell space-y-5">
+    <header class="sc-hero flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-black text-slate-900">⚙️ {{ _('sc_settings_title') }}</h1>
+            <p class="text-xs text-slate-500 mt-1">{{ _('sc_settings_subtitle') }}</p>
+        </div>
+        <a href="/tutor/compare" class="sc-btn">{{ _('Back') }}</a>
+    </header>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <!-- General Thresholds & Optional Composite Weights -->
+    <form method="POST" action="/tutor/compare/settings" class="sc-card p-5 space-y-5 text-xs">
+        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        <h2 class="text-sm font-black text-slate-900">{{ _('sc_thresholds_title') }}</h2>
+
+        <div class="sc-settings-grid">
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_date_range') }}</label>
+                <select name="default_range_key" class="sc-select">
+                    {% for rk in ('7d', '14d', '30d', '90d', 'all') %}
+                    <option value="{{ rk }}" {% if cfg.default_range_key == rk %}selected{% endif %}>{{ _range_labels[rk] }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_modes_label') }}</label>
+                <select name="default_mode" class="sc-select">
+                    {% for mk, ml in _mode_labels.items() %}
+                    <option value="{{ mk }}" {% if cfg.default_mode == mk %}selected{% endif %}>{{ ml }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_min_exam_samples') }}</label>
+                <input type="number" name="min_exam_samples" min="1" max="20" value="{{ cfg.min_exam_samples }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_min_study_days') }}</label>
+                <input type="number" name="min_study_days" min="1" max="60" value="{{ cfg.min_study_days }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_min_questions_eff') }}</label>
+                <input type="number" name="min_questions_for_efficiency" min="5" max="500" value="{{ cfg.min_questions_for_efficiency }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_diff_score_pct') }}</label>
+                <input type="number" step="0.5" name="meaningful_diff_score_pct" min="1" max="50" value="{{ cfg.meaningful_diff_score_pct }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_diff_hours') }}</label>
+                <input type="number" step="0.5" name="meaningful_diff_hours" min="0.5" max="40" value="{{ cfg.meaningful_diff_hours }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_diff_completion') }}</label>
+                <input type="number" step="0.5" name="meaningful_diff_completion_pct" min="1" max="50" value="{{ cfg.meaningful_diff_completion_pct }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_weak_threshold') }}</label>
+                <input type="number" step="0.5" name="weak_subject_threshold" min="1" max="95" value="{{ cfg.weak_subject_threshold }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_strong_threshold') }}</label>
+                <input type="number" step="0.5" name="strong_subject_threshold" min="2" max="100" value="{{ cfg.strong_subject_threshold }}" class="sc-input">
+            </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 space-y-3">
+            <label class="inline-flex items-center gap-2 font-bold">
+                <input type="checkbox" name="enable_composite_score" value="1" {% if cfg.enable_composite_score %}checked{% endif %}>
+                <span>{{ _('sc_enable_composite') }}</span>
+            </label>
+            <div class="sc-settings-grid">
+                <div>
+                    <label class="block font-bold mb-1">{{ _('sc_weight_exam') }}</label>
+                    <input type="number" step="0.05" min="0" max="10" name="weight_exam_score" value="{{ cfg.scoring_weights_json.get('exam_score', 0.35) }}" class="sc-input">
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">{{ _('sc_weight_improvement') }}</label>
+                    <input type="number" step="0.05" min="0" max="10" name="weight_improvement" value="{{ cfg.scoring_weights_json.get('improvement', 0.25) }}" class="sc-input">
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">{{ _('sc_weight_completion') }}</label>
+                    <input type="number" step="0.05" min="0" max="10" name="weight_completion" value="{{ cfg.scoring_weights_json.get('completion', 0.20) }}" class="sc-input">
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">{{ _('sc_weight_consistency') }}</label>
+                    <input type="number" step="0.05" min="0" max="10" name="weight_consistency" value="{{ cfg.scoring_weights_json.get('consistency', 0.20) }}" class="sc-input">
+                </div>
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button type="submit" class="sc-btn sc-btn-primary">{{ _('Save Changes') }}</button>
+        </div>
+    </form>
+
+    <!-- Subject Equivalence Families -->
+    <section class="sc-card p-5 space-y-4 text-xs">
+        <h2 class="text-sm font-black text-slate-900">{{ _('sc_families_title') }}</h2>
+        <div class="sc-two-col">
+            {% for fam in families %}
+            <form method="POST" action="/tutor/compare/families" class="sc-mini-stat space-y-2.5">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="family_id" value="{{ fam.id }}">
+                <input type="hidden" name="slug" value="{{ fam.slug }}">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-bold text-indigo-700" dir="ltr">{{ fam.slug }}</span>
+                    <span class="sc-badge {% if fam.is_builtin %}sc-badge-neutral{% else %}sc-badge-info{% endif %}">
+                        {{ _('Built-in') if fam.is_builtin else _('Custom') }}
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="name_fa" value="{{ fam.name_fa }}" required class="sc-input">
+                    <input type="text" name="name_en" value="{{ fam.name_en }}" required class="sc-input" dir="ltr">
+                </div>
+                <input type="text" name="aliases" value="{{ fam.aliases_json | join(', ') }}" placeholder="{{ _('sc_aliases_ph') }}" class="sc-input">
+                <div class="flex items-center justify-between gap-2">
+                    <button type="submit" class="sc-btn sc-btn-primary">{{ _('Save') }}</button>
+                    {% if not fam.is_builtin %}
+                    <button type="submit" formaction="/tutor/compare/families/{{ fam.id }}/delete" class="sc-btn sc-btn-danger">{{ _('Delete') }}</button>
+                    {% endif %}
+                </div>
+            </form>
+            {% endfor %}
+        </div>
+
+        <!-- Add New Custom Family -->
+        <form method="POST" action="/tutor/compare/families" class="pt-4 border-t border-slate-100 space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <h3 class="font-black text-slate-900">{{ _('sc_add_family') }}</h3>
+            <div class="sc-settings-grid">
+                <input type="text" name="slug" required placeholder="slug (e.g. logic)" dir="ltr" class="sc-input">
+                <input type="text" name="name_fa" required placeholder="{{ _('sc_name_fa_ph') }}" class="sc-input">
+                <input type="text" name="name_en" required placeholder="{{ _('sc_name_en_ph') }}" dir="ltr" class="sc-input">
+                <input type="text" name="aliases" required placeholder="{{ _('sc_aliases_ph') }}" class="sc-input">
+            </div>
+            <button type="submit" class="sc-btn sc-btn-primary">+ {{ _('sc_add_family') }}</button>
+        </form>
+    </section>
+
+    <!-- Manual Subject Mapping Overrides -->
+    <section class="sc-card p-5 space-y-4 text-xs">
+        <h2 class="text-sm font-black text-slate-900">{{ _('sc_overrides_title') }}</h2>
+        <form method="POST" action="/tutor/compare/overrides" class="sc-settings-grid items-end">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_override_subject') }}</label>
+                <select name="subject_id" class="sc-select">
+                    <option value="">&mdash;</option>
+                    {% for s in subjects %}
+                    <option value="{{ s.id }}">{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_override_name') }}</label>
+                <input type="text" name="raw_name" placeholder="{{ _('sc_override_name_ph') }}" class="sc-input">
+            </div>
+            <div>
+                <label class="block font-bold mb-1">{{ _('sc_target_family') }}</label>
+                <select name="family_id" required class="sc-select">
+                    {% for fam in families %}
+                    <option value="{{ fam.id }}">{{ fam.name_fa if is_rtl() else fam.name_en }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="sc-btn sc-btn-primary">{{ _('sc_add_override') }}</button>
+        </form>
+
+        {% if overrides %}
+        <div class="sc-table-wrap">
+            <table class="sc-table">
+                <thead>
+                    <tr>
+                        <th>{{ _('sc_override_target') }}</th>
+                        <th>{{ _('sc_target_family') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ov in overrides %}
+                    <tr>
+                        <td class="font-bold">{{ ov.subject.name if ov.subject else ov.normalized_name }}</td>
+                        <td>{{ ov.family.name_fa if is_rtl() else ov.family.name_en }}</td>
+                        <td class="text-end">
+                            <form method="POST" action="/tutor/compare/overrides/{{ ov.id }}/delete" class="inline">
+                                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                <button type="submit" class="sc-btn sc-btn-danger">{{ _('Delete') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-slate-500">{{ _('sc_no_overrides') }}</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

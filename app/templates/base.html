@@ -436,7 +436,7 @@
                     {% set nav_students = current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}
                     {% set nav_radar = current_path.startswith('/tutor/radar') %}
                     {% set nav_schedule = current_path.startswith('/tutor/calendar') or current_path.startswith('/tutor/scheduler') or current_path.startswith('/tutor/meetings') %}
-                    {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') %}
+                    {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') or current_path.startswith('/tutor/compare') %}
                     {% set nav_curriculum = current_path.startswith('/tutor/tracks') or current_path.startswith('/tutor/subjects') or current_path.startswith('/tutor/books') %}
                     {% set nav_comms = current_path.startswith('/tutor/messages') or current_path.startswith('/tutor/admin/qa') or current_path.startswith('/tutor/admin/teachers') or current_path.startswith('/teacher') %}
                     {% set nav_billing = current_path.startswith('/tutor/billing') %}
@@ -533,6 +533,16 @@
                                     <div>
                                         <div class="font-bold">{{ _('Progress & Cohort Analytics') }}</div>
                                         <div class="text-[10px] text-slate-400 font-normal">{{ _('At-risk alerts & topic mastery') }}</div>
+                                    </div>
+                                </a>
+                                {% endif %}
+                                {% if has_any_permission('analytics.view', 'qa.view_assigned') %}
+                                <a href="/tutor/compare"
+                                    class="flex items-center px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+                                    <span class="me-2.5 text-base">⚖️</span>
+                                    <div>
+                                        <div class="font-bold">{{ _('sc_nav_compare') }}</div>
+                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('sc_nav_compare_sub') }}</div>
                                     </div>
                                 </a>
                                 {% endif %}

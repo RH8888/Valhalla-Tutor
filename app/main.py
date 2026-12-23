@@ -56,6 +56,7 @@ from app.routers import (
     student_chat,
     bug_reports,
     developer_bugs,
+    tutor_comparison,
     ws,
 )
 
@@ -930,6 +931,7 @@ app.include_router(student_qa.router)
 app.include_router(notifications.router)
 app.include_router(bug_reports.router)
 app.include_router(developer_bugs.router)
+app.include_router(tutor_comparison.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
 app.include_router(student_billing.callback_router)

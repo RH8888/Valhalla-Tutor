@@ -1,0 +1,711 @@
+{% extends "base.html" %}
+{% block title %}{{ _('sc_nav_compare') }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_url('/static/css/student-comparison.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set _range_labels = {
+    '7d': _('sc_range_7d'),
+    '14d': _('sc_range_14d'),
+    '30d': _('sc_range_30d'),
+    '90d': _('sc_range_90d'),
+    'all': _('sc_range_all'),
+    'custom': _('sc_range_custom')
+} %}
+{% set _mode_labels = {
+    'overall': _('sc_mode_overall'),
+    'shared_subjects': _('sc_mode_shared'),
+    'all_subjects': _('sc_mode_all_subjects'),
+    'subject_deep_dive': _('sc_mode_deep_dive'),
+    'same_exam': _('sc_mode_same_exam'),
+    'improvement': _('sc_mode_improvement'),
+    'workload': _('sc_mode_workload')
+} %}
+{% set _conf_labels = {
+    'high': _('sc_conf_high'),
+    'medium': _('sc_conf_medium'),
+    'low': _('sc_conf_low')
+} %}
+{% set _risk_labels = {
+    'high': _('sc_risk_high'),
+    'medium': _('sc_risk_medium'),
+    'low': _('sc_risk_low')
+} %}
+{% set _src_labels = {
+    'external_exam': _('sc_src_external'),
+    'practice_exam': _('sc_src_practice'),
+    'historical_exam': _('sc_src_historical')
+} %}
+
+<div class="sc-shell space-y-5">
+    <!-- Hero Header -->
+    <header class="sc-hero flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900">⚖️ {{ _('sc_nav_compare') }}</h1>
+            <p class="text-xs text-slate-500">{{ _('sc_page_subtitle') }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 sc-no-print">
+            {% if comparison %}
+            <button type="button" id="sc-png-btn" class="sc-btn">🖼️ {{ _('sc_export_png') }}</button>
+            <button type="button" id="sc-print-btn" class="sc-btn">🖨️ {{ _('sc_export_pdf') }}</button>
+            {% endif %}
+            {% if has_permission('analytics.configure') %}
+            <a href="/tutor/compare/settings" class="sc-btn">⚙️ {{ _('sc_settings_title') }}</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    {% if viewer.is_teacher_scoped %}
+    <div class="sc-caveat-box text-xs font-semibold">
+        🔒 {{ _('sc_teacher_scope_notice') }}
+    </div>
+    {% endif %}
+
+    <!-- Student Selector & Filters Panel -->
+    <section class="sc-card p-4 sm:p-5 space-y-4 sc-no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <h2 class="text-sm font-black text-slate-900">{{ _('sc_select_students') }}</h2>
+                <span class="sc-badge sc-badge-info tnum">
+                    <span id="sc-selected-count">{{ selected_student_ids | length }}</span> / {{ 6 | fa_digits }}
+                </span>
+            </div>
+            <button type="button" id="sc-clear-selection-btn" class="text-xs font-bold text-slate-500 hover:text-red-700 cursor-pointer">
+                {{ _('sc_clear_selection') }}
+            </button>
+        </div>
+
+        <!-- Live Search & Filters -->
+        <div class="sc-picker-grid">
+            <input type="search" id="sc-filter-q" placeholder="{{ _('sc_search_ph') }}" class="sc-input">
+            <select id="sc-filter-grade" class="sc-select">
+                <option value="">{{ _('sc_all_grades') }}</option>
+                {% for g in filters.grades %}
+                <option value="{{ g }}">{{ g }}</option>
+                {% endfor %}
+            </select>
+            <select id="sc-filter-track" class="sc-select">
+                <option value="">{{ _('sc_all_tracks') }}</option>
+                {% for tr in filters.tracks %}
+                <option value="{{ tr.id }}">{{ tr.name }}</option>
+                {% endfor %}
+            </select>
+            <select id="sc-filter-advisor" class="sc-select" {% if not filters.advisors %}disabled{% endif %}>
+                <option value="">{{ _('sc_all_advisors') }}</option>
+                {% for adv in filters.advisors %}
+                <option value="{{ adv.id }}">{{ adv.full_name }}</option>
+                {% endfor %}
+            </select>
+            <select id="sc-filter-status" class="sc-select">
+                <option value="all">{{ _('sc_status_all') }}</option>
+                <option value="active">{{ _('sc_status_active') }}</option>
+                <option value="inactive">{{ _('sc_status_inactive') }}</option>
+            </select>
+        </div>
+
+        <form id="sc-picker-form" method="GET" action="/tutor/compare"
+              data-selected-ids='{{ selected_student_ids | tojson }}'
+              class="space-y-4">
+            <input type="hidden" name="mode" id="sc-mode-input" value="{{ mode }}">
+
+            <div id="sc-student-list" class="sc-student-list" data-empty-label="{{ _('sc_no_students_match') }}">
+                {% for st in available_students %}
+                <label class="sc-student-option {% if st.id in selected_student_ids %}is-selected{% endif %}" data-sc-student-id="{{ st.id }}">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <input type="checkbox" {% if st.id in selected_student_ids %}checked{% endif %} class="rounded border-slate-300 text-indigo-600">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-900 truncate">{{ st.full_name }}</div>
+                            <div class="text-[11px] text-slate-500 truncate">
+                                {% if st.grade %}{{ st.grade }}{% endif %}{% if st.grade and st.track_name %} &middot; {% endif %}{% if st.track_name %}{{ st.track_name }}{% endif %}{% if not st.is_active %} &middot; {{ _('sc_status_inactive') }}{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </label>
+                {% else %}
+                <p class="text-xs text-slate-500 p-2">{{ _('sc_no_students_match') }}</p>
+                {% endfor %}
+            </div>
+
+            <div class="flex flex-wrap items-end justify-between gap-3 pt-3 border-t border-slate-100">
+                <div class="flex flex-wrap items-end gap-2">
+                    <div>
+                        <label for="sc-range-select" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('sc_date_range') }}</label>
+                        <select id="sc-range-select" name="range_key" class="sc-select" style="min-width: 9rem;">
+                            {% for rk in ('7d', '14d', '30d', '90d', 'all', 'custom') %}
+                            <option value="{{ rk }}" {% if range_key == rk %}selected{% endif %}>{{ _range_labels[rk] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="sc-custom-dates" class="flex flex-wrap items-end gap-2 {% if range_key != 'custom' %}hidden{% endif %}">
+                        <div>
+                            <label for="sc-start-date" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('sc_start_date') }}</label>
+                            <input id="sc-start-date" type="date" name="start_date" value="{{ start_date }}" class="sc-input">
+                        </div>
+                        <div>
+                            <label for="sc-end-date" class="block text-[11px] font-bold text-slate-600 mb-1">{{ _('sc_end_date') }}</label>
+                            <input id="sc-end-date" type="date" name="end_date" value="{{ end_date }}" class="sc-input">
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" id="sc-run-compare-btn" class="sc-btn sc-btn-primary">
+                    ⚖️ {{ _('sc_compare_btn') }}
+                </button>
+            </div>
+        </form>
+
+        <!-- Saved Comparison Groups -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-600">{{ _('sc_saved_groups') }}:</span>
+                {% for g in filters.groups %}
+                <div class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
+                    <a href="/tutor/compare?group_id={{ g.id }}" class="font-bold text-indigo-700 hover:text-indigo-800">
+                        {{ g.title }} ({{ g.student_ids | length | fa_digits }})
+                    </a>
+                    {% if g.can_delete %}
+                    <form method="POST" action="/tutor/compare/groups/{{ g.id }}/delete" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit" aria-label="{{ _('Delete') }}" class="text-slate-400 hover:text-red-700 font-bold ms-1 cursor-pointer">&times;</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% else %}
+                <span class="text-xs text-slate-400">{{ _('sc_no_saved_groups') }}</span>
+                {% endfor %}
+            </div>
+
+            {% if selected_student_ids | length >= 2 %}
+            <form method="POST" action="/tutor/compare/groups" class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="student_ids" id="sc-save-student-ids" value="{{ selected_student_ids | join(',') }}">
+                <input type="hidden" name="default_range_key" value="{{ range_key }}">
+                <input type="hidden" name="default_mode" value="{{ mode }}">
+                <input type="text" name="title" required minlength="2" maxlength="120" placeholder="{{ _('sc_group_name_ph') }}" class="sc-input" style="max-width: 12rem;">
+                <button type="submit" class="sc-btn">{{ _('sc_save_group') }}</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Comparison Results -->
+    {% if comparison %}
+    <div id="sc-export-area" class="space-y-5">
+        <div id="sc-results-root" class="space-y-5">
+            <!-- Period & Fairness Banner -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                <div>
+                    <strong class="text-slate-900">{{ _('sc_period_label') }}:</strong>
+                    <span class="tnum">{{ comparison.period_label }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    {% for st in comparison.students %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 font-bold text-slate-800">
+                        <span class="sc-student-dot" style="background: {{ st.color }};"></span>
+                        <span>{{ st.full_name }}</span>
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if comparison.fairness.caveats %}
+            <section class="sc-caveat-box space-y-1.5 text-xs" role="note">
+                <div class="font-black">⚠️ {{ _('sc_fairness_title') }}</div>
+                <ul class="space-y-1 list-disc ps-5">
+                    {% for cav in comparison.fairness.caveats %}
+                    <li>{{ cav }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endif %}
+
+            <!-- 7 Comparison Mode Tabs -->
+            <div class="sc-tabs-bar sc-no-print" role="tablist" aria-label="{{ _('sc_modes_label') }}">
+                {% for mk in ('overall', 'shared_subjects', 'all_subjects', 'subject_deep_dive', 'same_exam', 'improvement', 'workload') %}
+                <button type="button"
+                        role="tab"
+                        aria-selected="{{ 'true' if comparison.mode == mk else 'false' }}"
+                        data-sc-mode-btn="{{ mk }}"
+                        class="sc-tab {% if comparison.mode == mk %}is-active{% endif %}">
+                    {{ _mode_labels[mk] }}
+                </button>
+                {% endfor %}
+            </div>
+
+            <!-- Deterministic Explainable Insights -->
+            {% if comparison.insights %}
+            <section class="sc-insights-grid">
+                {% for ins in comparison.insights %}
+                <article class="sc-insight-card sc-insight-{{ ins.tone }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-xs font-black text-slate-900">{{ ins.title }}</h3>
+                        <button type="button" class="sc-tip-btn sc-no-print"
+                                data-sc-tip-toggle="sc-ins-tip-{{ loop.index }}"
+                                aria-expanded="false"
+                                aria-label="{{ _('sc_formula_label') }}">?</button>
+                    </div>
+                    <p class="text-xs text-slate-600">{{ ins.body }}</p>
+                    <div id="sc-ins-tip-{{ loop.index }}" class="sc-tip-panel hidden" dir="ltr">
+                        <code>{{ ins.formula }}</code>
+                    </div>
+                </article>
+                {% endfor %}
+            </section>
+            {% endif %}
+
+            <!-- MODE 1: Overall Performance -->
+            <section data-sc-mode-panel="overall" class="sc-mode-panel space-y-5 {% if comparison.mode != 'overall' %}hidden{% endif %}">
+                <!-- Side-by-side Student Identity & KPI Cards -->
+                <div class="sc-cards-grid">
+                    {% for st in comparison.students %}
+                    {% set m = st.metrics %}
+                    <article class="sc-student-card" style="border-top-color: {{ st.color }};">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="sc-student-dot" style="background: {{ st.color }};"></span>
+                                    <h3 class="text-sm font-black text-slate-900 truncate">{{ st.full_name }}</h3>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">
+                                    {{ st.grade or '—' }}{% if st.track_name %} &middot; {{ st.track_name }}{% endif %}
+                                </div>
+                            </div>
+                            <span class="sc-badge sc-badge-{{ st.data_confidence }}">
+                                {{ _conf_labels.get(st.data_confidence, st.data_confidence) }}
+                            </span>
+                        </div>
+
+                        <div class="sc-kpi-row">
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_exam_avg') }}</div>
+                                <div class="text-base font-black text-slate-900 tnum">
+                                    {% if m.exam_avg_pct is not none %}{{ m.exam_avg_pct | fa_percent }}{% else %}&mdash;{% endif %}
+                                </div>
+                            </div>
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_accuracy') }}</div>
+                                <div class="text-base font-black text-slate-900 tnum">
+                                    {% if m.accuracy_pct is not none %}{{ m.accuracy_pct | fa_percent }}{% else %}&mdash;{% endif %}
+                                </div>
+                            </div>
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_study_hours') }}</div>
+                                <div class="text-base font-black text-slate-900 tnum">{{ m.total_study_hours | fa_digits }}h</div>
+                            </div>
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_completion') }}</div>
+                                <div class="text-base font-black text-slate-900 tnum">
+                                    {% if m.completion_rate_pct is not none %}{{ m.completion_rate_pct | fa_percent }}{% else %}&mdash;{% endif %}
+                                </div>
+                            </div>
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_consistency') }}</div>
+                                <div class="text-base font-black text-slate-900 tnum">{{ m.consistency_pct | fa_percent }}</div>
+                            </div>
+                            <div class="sc-mini-stat">
+                                <div class="text-[10px] font-bold text-slate-500">{{ _('sc_risk_label') }}</div>
+                                <div class="text-xs font-black mt-0.5">
+                                    <span class="sc-badge sc-badge-{{ 'low' if m.risk_level == 'high' else ('medium' if m.risk_level == 'medium' else 'high') }}">
+                                        {{ _risk_labels.get(m.risk_level, m.risk_level) }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {% if comparison.fairness.enable_composite_score and not comparison.fairness.ranking_suppressed and comparison.fairness.composite_scores.get(st.id) is not none %}
+                        <div class="text-xs font-bold text-indigo-700 bg-indigo-50 rounded-lg px-2.5 py-1.5 flex justify-between">
+                            <span>{{ _('sc_composite_score') }}</span>
+                            <span class="tnum">{{ comparison.fairness.composite_scores[st.id] | fa_digits }}</span>
+                        </div>
+                        {% endif %}
+
+                        {% if st.strengths or st.weaknesses %}
+                        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100 text-[11px]">
+                            {% for s_item in st.strengths %}
+                            <span class="sc-badge sc-badge-high">▲ {{ s_item.label }} ({{ s_item.score_pct | fa_percent }})</span>
+                            {% endfor %}
+                            {% for w_item in st.weaknesses %}
+                            <span class="sc-badge sc-badge-low">▼ {{ w_item.label }} ({{ w_item.score_pct | fa_percent }})</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <div class="text-[11px] text-slate-500 flex items-center justify-between pt-1">
+                            <span>{{ _('sc_exam_count') }}: <strong class="tnum">{{ m.exam_count | fa_digits }}</strong></span>
+                            <a href="/tutor/students/{{ st.id }}" class="font-bold text-indigo-600 hover:text-indigo-800 sc-no-print">{{ _('sc_open_360') }}</a>
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+
+                <!-- Interactive Charts Grid -->
+                <div class="sc-charts-grid">
+                    <section class="sc-card p-5 space-y-2">
+                        <h3 class="text-sm font-black text-slate-900">{{ _('sc_radar_title') }}</h3>
+                        <div class="sc-chart-box"><canvas id="sc-chart-radar"></canvas></div>
+                    </section>
+                    <section class="sc-card p-5 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-black text-slate-900">{{ _('sc_metric_compare_title') }}</h3>
+                            <select id="sc-metric-select" class="sc-select sc-no-print" style="max-width: 12rem;">
+                                <option value="exam_avg_pct">{{ _('sc_exam_avg') }}</option>
+                                <option value="accuracy_pct">{{ _('sc_accuracy') }}</option>
+                                <option value="total_study_hours">{{ _('sc_study_hours') }}</option>
+                                <option value="completion_rate_pct">{{ _('sc_completion') }}</option>
+                                <option value="consistency_pct">{{ _('sc_consistency') }}</option>
+                                <option value="tests_attempted">{{ _('sc_tests_attempted') }}</option>
+                                <option value="exam_improvement_delta">{{ _('sc_improvement_delta') }}</option>
+                            </select>
+                        </div>
+                        <div class="sc-chart-box"><canvas id="sc-chart-metric"></canvas></div>
+                    </section>
+                    <section class="sc-card p-5 space-y-2">
+                        <h3 class="text-sm font-black text-slate-900">{{ _('sc_trend_title') }}</h3>
+                        <div class="sc-chart-box"><canvas id="sc-chart-trend"></canvas></div>
+                    </section>
+                    <section class="sc-card p-5 space-y-2">
+                        <h3 class="text-sm font-black text-slate-900">{{ _('sc_weekly_study_title') }}</h3>
+                        <div class="sc-chart-box"><canvas id="sc-chart-weekly"></canvas></div>
+                    </section>
+                </div>
+            </section>
+
+            <!-- MODE 2: Shared Subjects Only -->
+            <section data-sc-mode-panel="shared_subjects" class="sc-mode-panel space-y-5 {% if comparison.mode != 'shared_subjects' %}hidden{% endif %}">
+                {% if comparison.shared_families %}
+                <section class="sc-card p-5 space-y-2">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_shared_chart_title') }}</h3>
+                    <div class="sc-chart-box-tall"><canvas id="sc-chart-shared"></canvas></div>
+                </section>
+                <section class="sc-card p-4 space-y-3">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_shared_table_title') }}</h3>
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_subject_family') }}</th>
+                                    {% for st in comparison.students %}
+                                    <th>
+                                        <span class="inline-flex items-center gap-1.5">
+                                            <span class="sc-student-dot" style="background: {{ st.color }};"></span>
+                                            <span>{{ st.full_name }}</span>
+                                        </span>
+                                    </th>
+                                    {% endfor %}
+                                    <th>{{ _('sc_spread') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for fam in comparison.shared_families %}
+                                <tr>
+                                    <td class="sc-sticky-col">
+                                        <div class="font-bold text-slate-900">{{ fam.label }}</div>
+                                        {% if fam.is_custom_family %}<span class="sc-badge sc-badge-info">{{ _('sc_custom_family') }}</span>{% endif %}
+                                    </td>
+                                    {% for st in comparison.students %}
+                                    {% set cell = fam.cells[st.id] %}
+                                    <td class="{% if fam.meaningful_diff and not cell.is_missing %}sc-cell-diff{% endif %}">
+                                        {% if cell.is_missing %}
+                                        <span class="sc-missing">{{ _('sc_not_taken') }}</span>
+                                        {% else %}
+                                        <div class="font-black text-slate-900 tnum">
+                                            {% if cell.exam_avg_pct is not none %}{{ cell.exam_avg_pct | fa_percent }}{% else %}&mdash;{% endif %}
+                                        </div>
+                                        <div class="text-[11px] text-slate-500 tnum">
+                                            {{ cell.study_hours | fa_digits }}h &middot; {{ cell.exam_count | fa_digits }} {{ _('sc_exams_short') }}
+                                        </div>
+                                        <div class="text-[10px] text-slate-400">{{ cell.original_subjects | join('، ') }}</div>
+                                        {% endif %}
+                                    </td>
+                                    {% endfor %}
+                                    <td class="tnum font-bold">
+                                        {% if fam.spread_pct is not none %}{{ fam.spread_pct | fa_percent }}{% else %}&mdash;{% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                {% else %}
+                <div class="sc-empty text-sm font-bold text-slate-600">{{ _('sc_no_shared_subjects') }}</div>
+                {% endif %}
+            </section>
+
+            <!-- MODE 3: All Subjects (Shared + Student-Specific Separately) -->
+            <section data-sc-mode-panel="all_subjects" class="sc-mode-panel space-y-5 {% if comparison.mode != 'all_subjects' %}hidden{% endif %}">
+                <section class="sc-card p-4 space-y-3">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_shared_table_title') }} ({{ comparison.shared_families | length | fa_digits }})</h3>
+                    {% if comparison.shared_families %}
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_subject_family') }}</th>
+                                    {% for st in comparison.students %}
+                                    <th>{{ st.full_name }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for fam in comparison.shared_families %}
+                                <tr>
+                                    <td class="sc-sticky-col font-bold">{{ fam.label }}</td>
+                                    {% for st in comparison.students %}
+                                    {% set cell = fam.cells[st.id] %}
+                                    <td>
+                                        {% if cell.is_missing %}<span class="sc-missing">{{ _('sc_not_taken') }}</span>
+                                        {% else %}
+                                        <div class="font-bold tnum">{% if cell.exam_avg_pct is not none %}{{ cell.exam_avg_pct | fa_percent }}{% else %}&mdash;{% endif %}</div>
+                                        <div class="text-[11px] text-slate-500 tnum">{{ cell.study_hours | fa_digits }}h</div>
+                                        <div class="text-[10px] text-slate-400">{{ cell.original_subjects | join('، ') }}</div>
+                                        {% endif %}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-xs text-slate-500">{{ _('sc_no_shared_subjects') }}</p>
+                    {% endif %}
+                </section>
+
+                <section class="sc-card p-4 space-y-3">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_specific_table_title') }} ({{ comparison.student_specific_families | length | fa_digits }})</h3>
+                    <p class="text-xs text-slate-500">{{ _('sc_specific_note') }}</p>
+                    {% if comparison.student_specific_families %}
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_subject_family') }}</th>
+                                    {% for st in comparison.students %}
+                                    <th>{{ st.full_name }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for fam in comparison.student_specific_families %}
+                                <tr>
+                                    <td class="sc-sticky-col font-bold">{{ fam.label }}</td>
+                                    {% for st in comparison.students %}
+                                    {% set cell = fam.cells[st.id] %}
+                                    <td>
+                                        {% if cell.is_missing %}<span class="sc-missing">{{ _('sc_not_taken') }}</span>
+                                        {% else %}
+                                        <div class="font-bold tnum">{% if cell.exam_avg_pct is not none %}{{ cell.exam_avg_pct | fa_percent }}{% else %}&mdash;{% endif %}</div>
+                                        <div class="text-[11px] text-slate-500 tnum">{{ cell.study_hours | fa_digits }}h</div>
+                                        <div class="text-[10px] text-slate-400">{{ cell.original_subjects | join('، ') }}</div>
+                                        {% endif %}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-xs text-slate-500">{{ _('sc_no_specific_subjects') }}</p>
+                    {% endif %}
+                </section>
+            </section>
+
+            <!-- MODE 4: Individual Subject Deep Dive -->
+            <section data-sc-mode-panel="subject_deep_dive" class="sc-mode-panel space-y-5 {% if comparison.mode != 'subject_deep_dive' %}hidden{% endif %}">
+                <div class="sc-card p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-black text-slate-900">{{ _('sc_mode_deep_dive') }}</h3>
+                        <select id="sc-deep-dive-select" class="sc-select sc-no-print" style="max-width: 16rem;">
+                            {% for opt in comparison.all_families_options %}
+                            <option value="{{ opt.key }}" {% if comparison.deep_dive and comparison.deep_dive.key == opt.key %}selected{% endif %}>
+                                {{ opt.label }}{% if opt.shared %} ★{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% if comparison.deep_dive %}
+                    <div class="sc-chart-box-tall"><canvas id="sc-chart-deep-dive"></canvas></div>
+                    <div class="sc-cards-grid">
+                        {% for row in comparison.deep_dive.rows %}
+                        {% set st = row.student %}
+                        {% set c = row.cell %}
+                        <article class="sc-student-card" style="border-top-color: {{ st.color }};">
+                            <h4 class="text-xs font-black text-slate-900">{{ st.full_name }}</h4>
+                            {% if not c or c.is_missing %}
+                            <p class="sc-missing text-xs">{{ _('sc_not_taken') }}</p>
+                            {% else %}
+                            <div class="sc-kpi-row">
+                                <div class="sc-mini-stat"><div class="text-[10px] text-slate-500">{{ _('sc_exam_avg') }}</div><div class="font-black tnum">{% if c.exam_avg_pct is not none %}{{ c.exam_avg_pct | fa_percent }}{% else %}&mdash;{% endif %}</div></div>
+                                <div class="sc-mini-stat"><div class="text-[10px] text-slate-500">{{ _('sc_accuracy') }}</div><div class="font-black tnum">{% if c.accuracy_pct is not none %}{{ c.accuracy_pct | fa_percent }}{% else %}&mdash;{% endif %}</div></div>
+                                <div class="sc-mini-stat"><div class="text-[10px] text-slate-500">{{ _('sc_study_hours') }}</div><div class="font-black tnum">{{ c.study_hours | fa_digits }}h</div></div>
+                            </div>
+                            <div class="text-[11px] text-slate-500">{{ _('sc_original_names') }}: {{ c.original_subjects | join('، ') }}</div>
+                            {% endif %}
+                        </article>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="sc-empty text-xs text-slate-500">{{ _('sc_no_shared_subjects') }}</div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- MODE 5: Same-Exam Comparison -->
+            <section data-sc-mode-panel="same_exam" class="sc-mode-panel space-y-4 {% if comparison.mode != 'same_exam' %}hidden{% endif %}">
+                {% if comparison.same_exams %}
+                {% for ex in comparison.same_exams %}
+                <section class="sc-card p-5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-black text-slate-900">{{ ex.title }}</h3>
+                            <p class="text-[11px] text-slate-500 tnum">{{ ex.date_label }} &middot; {{ _src_labels.get(ex.source, ex.source) }}</p>
+                        </div>
+                        <span class="sc-badge sc-badge-high">{{ _('sc_direct_exam_badge') }}</span>
+                    </div>
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_student_col') }}</th>
+                                    <th>{{ _('sc_exam_avg') }}</th>
+                                    <th>{{ _('sc_taraz') }}</th>
+                                    <th>{{ _('sc_correct_short') }} / {{ _('sc_incorrect_short') }} / {{ _('sc_unanswered_short') }}</th>
+                                    {% for fam in ex.families %}
+                                    <th>{{ fam.label }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for st in comparison.students %}
+                                {% set p = ex.participants.get(st.id) %}
+                                <tr>
+                                    <td class="sc-sticky-col font-bold">
+                                        <span class="inline-flex items-center gap-1.5">
+                                            <span class="sc-student-dot" style="background: {{ st.color }};"></span>
+                                            <span>{{ st.full_name }}</span>
+                                        </span>
+                                    </td>
+                                    {% if p %}
+                                    <td class="font-black tnum">{% if p.score_pct is not none %}{{ p.score_pct | fa_percent }}{% else %}&mdash;{% endif %}</td>
+                                    <td class="tnum">{{ p.taraz | fa_digits if p.taraz is not none else '—' }}</td>
+                                    <td class="tnum">{{ p.correct | fa_digits }} / {{ p.incorrect | fa_digits }} / {{ p.unanswered | fa_digits }}</td>
+                                    {% for fam in ex.families %}
+                                    <td class="tnum">{% if fam.key in p.family_scores %}{{ p.family_scores[fam.key] | fa_percent }}{% else %}<span class="sc-missing">&mdash;</span>{% endif %}</td>
+                                    {% endfor %}
+                                    {% else %}
+                                    <td colspan="{{ 3 + ex.families | length }}" class="sc-missing">{{ _('sc_not_taken') }}</td>
+                                    {% endif %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                {% endfor %}
+                {% else %}
+                <div class="sc-empty text-sm font-bold text-slate-600">{{ _('sc_no_same_exams') }}</div>
+                {% endif %}
+            </section>
+
+            <!-- MODE 6: Personal Improvement -->
+            <section data-sc-mode-panel="improvement" class="sc-mode-panel {% if comparison.mode != 'improvement' %}hidden{% endif %}">
+                <section class="sc-card p-4 space-y-3">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_mode_improvement') }}</h3>
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_student_col') }}</th>
+                                    <th>{{ _('sc_improvement_delta') }}</th>
+                                    <th>{{ _('sc_study_hours_delta') }}</th>
+                                    <th>{{ _('sc_completion_delta') }}</th>
+                                    <th>{{ _('sc_consistency_delta') }}</th>
+                                    <th>{{ _('sc_streak_days') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for st in comparison.students %}
+                                {% set m = st.metrics %}
+                                <tr>
+                                    <td class="sc-sticky-col font-bold">{{ st.full_name }}</td>
+                                    <td class="tnum font-bold {% if m.exam_improvement_delta is not none and m.exam_improvement_delta > 0 %}text-emerald-600{% elif m.exam_improvement_delta is not none and m.exam_improvement_delta < 0 %}text-rose-600{% endif %}">
+                                        {% if m.exam_improvement_delta is not none %}{{ '%+.1f'|format(m.exam_improvement_delta) }}%{% else %}&mdash;{% endif %}
+                                    </td>
+                                    <td class="tnum">{% if m.study_hours_delta is not none %}{{ '%+.1f'|format(m.study_hours_delta) }}h{% else %}&mdash;{% endif %}</td>
+                                    <td class="tnum">{% if m.completion_delta is not none %}{{ '%+.1f'|format(m.completion_delta) }}%{% else %}&mdash;{% endif %}</td>
+                                    <td class="tnum">{% if m.consistency_delta is not none %}{{ '%+.1f'|format(m.consistency_delta) }}%{% else %}&mdash;{% endif %}</td>
+                                    <td class="tnum">{{ m.longest_streak_days | fa_digits }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </section>
+
+            <!-- MODE 7: Normalized Workload & Efficiency -->
+            <section data-sc-mode-panel="workload" class="sc-mode-panel {% if comparison.mode != 'workload' %}hidden{% endif %}">
+                <section class="sc-card p-4 space-y-3">
+                    <h3 class="text-sm font-black text-slate-900">{{ _('sc_mode_workload') }}</h3>
+                    <div class="sc-table-wrap">
+                        <table class="sc-table">
+                            <thead>
+                                <tr>
+                                    <th class="sc-sticky-col">{{ _('sc_student_col') }}</th>
+                                    <th>{{ _('sc_planned_vs_actual') }}</th>
+                                    <th>{{ _('sc_daily_avg_hours') }}</th>
+                                    <th>{{ _('sc_overdue_rate') }}</th>
+                                    <th>{{ _('sc_active_days') }}</th>
+                                    <th>{{ _('sc_tests_attempted') }}</th>
+                                    <th>{{ _('sc_min_per_q') }}</th>
+                                    <th>{{ _('sc_attendance') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for st in comparison.students %}
+                                {% set m = st.metrics %}
+                                <tr>
+                                    <td class="sc-sticky-col font-bold">{{ st.full_name }}</td>
+                                    <td class="tnum">{{ m.actual_hours | fa_digits }}h / {{ m.planned_hours | fa_digits }}h {% if m.planned_vs_actual_pct is not none %}({{ m.planned_vs_actual_pct | fa_percent }}){% endif %}</td>
+                                    <td class="tnum">{{ m.avg_daily_study_hours | fa_digits }}h</td>
+                                    <td class="tnum">{% if m.overdue_rate_pct is not none %}{{ m.overdue_rate_pct | fa_percent }}{% else %}&mdash;{% endif %}</td>
+                                    <td class="tnum">{{ m.active_days | fa_digits }}</td>
+                                    <td class="tnum">{{ m.tests_attempted | fa_digits }}</td>
+                                    <td class="tnum">{% if m.minutes_per_question is not none %}{{ m.minutes_per_question | fa_digits }}{% else %}<span class="sc-missing">&mdash;</span>{% endif %}</td>
+                                    <td class="tnum">{% if m.attendance_rate_pct is not none %}{{ m.attendance_rate_pct | fa_percent }}{% else %}<span class="sc-missing">&mdash;</span>{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </section>
+        </div>
+
+        <script type="application/json" id="sc-charts-data">{{ comparison.charts | tojson }}</script>
+        <script type="application/json" id="sc-deep-dive-data">{{ comparison.deep_dive | tojson }}</script>
+    </div>
+    {% else %}
+    <div class="sc-empty space-y-2">
+        <div class="text-3xl" aria-hidden="true">⚖️</div>
+        <h2 class="text-base font-black text-slate-800">{{ _('sc_empty_title') }}</h2>
+        <p class="text-xs text-slate-500">{{ _('sc_empty_desc') }}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}" defer></script>
+<script src="{{ static_url('/static/vendor/html-to-image/html-to-image.js') }}" defer></script>
+<script src="{{ static_url('/static/js/student-comparison.js') }}" defer></script>
+{% endblock %}

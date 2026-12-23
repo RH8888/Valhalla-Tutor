@@ -115,6 +115,12 @@
                     <span>{{ _('s360_add_note') }}</span>
                 </button>
                 {% endif %}
+                {% if has_any_permission('analytics.view', 'qa.view_assigned') %}
+                <a href="/tutor/compare?students={{ student.id }}" class="s360-action-btn">
+                    <span aria-hidden="true">⚖️</span>
+                    <span>{{ _('sc_nav_compare') }}</span>
+                </a>
+                {% endif %}
                 {% if has_permission('plans.view') %}
                 <a href="/tutor/students/{{ student.id }}/plans" class="s360-action-btn s360-action-primary">
                     <span aria-hidden="true">📅</span>
