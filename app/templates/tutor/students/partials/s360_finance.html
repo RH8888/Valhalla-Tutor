@@ -11,7 +11,7 @@
     {% endif %}
 
     {% set fs = finance.summary %}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="s360-kpi-grid">
         <div class="s360-kpi-card s360-kpi-emerald">
             <span class="text-xs font-bold text-slate-500 block">{{ _('s360_total_paid') }}</span>
             <div class="text-xl font-black text-emerald-700 mt-1.5 tnum">
@@ -42,7 +42,7 @@
                     {{ _('s360_billing_exempt') }}
                 {% endif %}
             </div>
-            <span class="text-[11px] text-slate-500 mt-1 block">{{ fs.billing_mode }} &bull; {{ fs.effective_due_days | fa_digits }} {{ _('days') }}</span>
+            <span class="text-[11px] text-slate-500 mt-1 block">{{ _('s360_billing_mode_' ~ fs.billing_mode) }} &bull; {{ fs.effective_due_days | fa_digits }} {{ _('days') }}</span>
         </div>
     </div>
 
@@ -118,7 +118,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_open_invoices') }}</p></div>
+        <div class="s360-empty s360-pad-y-5"><p class="text-xs text-slate-500">{{ _('s360_no_open_invoices') }}</p></div>
         {% endif %}
     </section>
 
@@ -156,7 +156,7 @@
             </table>
         </div>
         {% else %}
-        <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_payment_history') }}</p></div>
+        <div class="s360-empty s360-pad-y-5"><p class="text-xs text-slate-500">{{ _('s360_no_payment_history') }}</p></div>
         {% endif %}
     </section>
 </div>

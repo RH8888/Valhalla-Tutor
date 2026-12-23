@@ -3651,5 +3651,14 @@
   "s360_cat_finance": "مالی",
   "s360_private": "محرمانه",
   "s360_timeline_empty": "رویدادی در این دسته‌بندی ثبت نشده است.",
-  "Loading…": "در حال بارگذاری…"
+  "Loading…": "در حال بارگذاری…",
+  "s360_prio_critical": "بحرانی",
+  "s360_prio_high": "مهم",
+  "s360_prio_medium": "متوسط",
+  "s360_prio_low": "کم‌اولویت",
+  "s360_prio_positive": "مثبت",
+  "s360_billing_mode_default": "تعرفه پیش‌فرض",
+  "s360_billing_mode_custom": "تعرفه اختصاصی",
+  "s360_billing_mode_disabled": "معاف از شهریه",
+  "s360_note_type_meeting_note": "جمع‌بندی جلسه"
 }

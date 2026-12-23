@@ -1,6 +1,6 @@
 /* Student 360° Dashboard — Valhalla Tutor
- * Uses design tokens from persian-ui.css / glisse-theme.css with full
- * Light / Dark / Liquid Glass, RTL / LTR logical-property, and reduced-motion support.
+ * Explicit responsive grids (never dependent on uncompiled Tailwind classes),
+ * Light / Dark / Liquid Glass contrast, RTL / LTR logical properties, and reduced motion.
  */
 
 :root {
@@ -20,7 +20,7 @@ html[data-theme="dark"] {
     --s360-heat-3: #6366f1;
     --s360-heat-4: #a5b4fc;
     --s360-rail: #334155;
-    --s360-surface-soft: #111827;
+    --s360-surface-soft: rgba(15, 23, 42, 0.72);
 }
 
 /* Container & Subtle Entrance */
@@ -33,7 +33,7 @@ html[data-theme="dark"] {
 @keyframes s360PanelIn {
     from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translateY(5px);
     }
     to {
         opacity: 1;
@@ -42,10 +42,128 @@ html[data-theme="dark"] {
 }
 
 .s360-panel:not(.hidden) {
-    animation: s360PanelIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: s360PanelIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Hero Identity Header */
+/* ------------------------------------------------------------------
+ * Explicit Responsive Grid Layouts (all children min-width: 0)
+ * ------------------------------------------------------------------ */
+.s360-kpi-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+@media (min-width: 640px) {
+    .s360-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1024px) {
+    .s360-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.s360-kpi-grid-3 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+@media (min-width: 640px) {
+    .s360-kpi-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.s360-overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (min-width: 1024px) {
+    .s360-overview-grid {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+}
+
+.s360-two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (min-width: 1024px) {
+    .s360-two-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.s360-three-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+    .s360-three-col {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.s360-mgmt-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (min-width: 1024px) {
+    .s360-mgmt-grid {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+}
+
+.s360-stat-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.s360-kpi-grid > *,
+.s360-kpi-grid-3 > *,
+.s360-overview-grid > *,
+.s360-two-col > *,
+.s360-three-col > *,
+.s360-mgmt-grid > *,
+.s360-stat-grid-2 > * {
+    min-width: 0;
+}
+
+.s360-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.625rem;
+    row-gap: 0.25rem;
+}
+
+.s360-pad-y-5 {
+    padding-block: 1.25rem;
+}
+
+.s360-password-input {
+    padding-inline-end: 2.5rem;
+}
+
+/* ------------------------------------------------------------------
+ * Hero Identity Header
+ * ------------------------------------------------------------------ */
 .s360-hero {
     position: relative;
     overflow: hidden;
@@ -61,19 +179,26 @@ html[data-theme="dark"] {
 html[data-theme="dark"] .s360-hero {
     background-color: var(--vt-surface, #0f172a);
     background-image:
-        radial-gradient(52% 95% at 0% 0%, rgba(99, 102, 241, 0.2), transparent 72%),
-        radial-gradient(45% 85% at 100% 0%, rgba(16, 185, 129, 0.12), transparent 72%);
+        radial-gradient(52% 95% at 0% 0%, rgba(99, 102, 241, 0.22), transparent 72%),
+        radial-gradient(45% 85% at 100% 0%, rgba(16, 185, 129, 0.14), transparent 72%);
     border-color: var(--vt-border, #1e293b);
-    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.48);
 }
 
 html[data-vt-liquid-glass="on"] .s360-hero,
 html[data-vt-liquid-glass="on"] .s360-card,
 html[data-vt-liquid-glass="on"] .s360-kpi-card {
-    background-color: var(--lg-glass, rgba(255, 255, 255, 0.66));
+    background-color: var(--lg-glass, rgba(255, 255, 255, 0.72));
     border-color: var(--lg-edge, rgba(255, 255, 255, 0.55));
     -webkit-backdrop-filter: blur(var(--lg-blur, 20px)) saturate(var(--lg-saturate, 1.8));
     backdrop-filter: blur(var(--lg-blur, 20px)) saturate(var(--lg-saturate, 1.8));
+}
+
+html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-hero,
+html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-card,
+html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-kpi-card {
+    background-color: rgba(15, 23, 42, 0.78);
+    border-color: rgba(148, 163, 184, 0.18);
 }
 
 .s360-avatar {
@@ -107,30 +232,30 @@ html[data-vt-liquid-glass="on"] .s360-kpi-card {
     border: 2.5px solid var(--vt-surface, #ffffff);
 }
 
-/* Segmented Sticky Tabs */
+/* ------------------------------------------------------------------
+ * Segmented Tab Bar (Normal flow — never overlaps scrolled cards)
+ * ------------------------------------------------------------------ */
 .s360-tabs-shell {
-    position: sticky;
-    top: 4.1rem;
-    z-index: 25;
-    padding-block: 0.35rem;
+    position: relative;
+    z-index: 10;
 }
 
 .s360-tabs-bar {
     display: flex;
     align-items: center;
     gap: 0.375rem;
-    padding: 0.375rem;
+    padding: 0.4rem;
     overflow-x: auto;
     background-color: var(--vt-surface, #ffffff);
     border: 1px solid var(--vt-border, #e2e8f0);
     border-radius: 1rem;
-    box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.12);
+    box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.1);
     -webkit-overflow-scrolling: touch;
 }
 
 html[data-theme="dark"] .s360-tabs-bar {
-    background-color: rgba(15, 23, 42, 0.94);
-    border-color: var(--vt-border, #1e293b);
+    background-color: #0f172a;
+    border-color: #1e293b;
     box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.5);
 }
 
@@ -149,7 +274,7 @@ html[data-theme="dark"] .s360-tabs-bar {
     cursor: pointer;
     min-height: 40px;
     touch-action: manipulation;
-    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .s360-tab:hover {
@@ -165,13 +290,22 @@ html[data-theme="dark"] .s360-tabs-bar {
 .s360-tab[aria-selected="true"] {
     color: var(--accent, #4f46e5);
     background-color: var(--accent-soft, rgba(79, 70, 229, 0.12));
-    border-color: rgba(79, 70, 229, 0.22);
+    border-color: rgba(79, 70, 229, 0.28);
+}
+
+html[data-theme="dark"] .s360-tab {
+    color: #94a3b8;
+}
+
+html[data-theme="dark"] .s360-tab:hover {
+    color: #f8fafc;
+    background-color: rgba(30, 41, 59, 0.9);
 }
 
 html[data-theme="dark"] .s360-tab[aria-selected="true"] {
-    color: #c7d2fe;
-    background-color: rgba(99, 102, 241, 0.22);
-    border-color: rgba(129, 140, 248, 0.35);
+    color: #e0e7ff;
+    background-color: rgba(99, 102, 241, 0.28);
+    border-color: rgba(129, 140, 248, 0.45);
 }
 
 .s360-tab-badge {
@@ -187,7 +321,9 @@ html[data-theme="dark"] .s360-tab[aria-selected="true"] {
     line-height: 1;
 }
 
-/* Cards & KPI Tiles */
+/* ------------------------------------------------------------------
+ * Cards & KPI Tiles
+ * ------------------------------------------------------------------ */
 .s360-card {
     background-color: var(--vt-surface, #ffffff);
     border: 1px solid var(--vt-border, #e2e8f0);
@@ -290,21 +426,193 @@ html[data-theme="dark"] .s360-action-btn:not(.s360-action-primary):hover {
     background-color: #293548;
 }
 
-/* Radar Alert Cards */
+/* ------------------------------------------------------------------
+ * Radar Alert Cards & Priority Badges
+ * ------------------------------------------------------------------ */
 .s360-alert-item {
+    display: block;
     border-radius: 0.85rem;
-    padding: 0.75rem 0.9rem;
-    border: 1px solid var(--vt-border, #e2e8f0);
+    padding: 0.8rem 0.95rem;
+    border: 1px solid #e2e8f0;
     border-inline-start-width: 4px;
-    background-color: var(--s360-surface-soft, #f8fafc);
+    background-color: #f8fafc;
     transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.s360-alert-item:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+html[data-theme="dark"] .s360-alert-item {
+    background-color: rgba(30, 41, 59, 0.62);
+    border-color: rgba(71, 85, 105, 0.48);
+}
+
+html[data-theme="dark"] .s360-alert-item:hover {
+    background-color: rgba(30, 41, 59, 0.92);
+    border-color: rgba(100, 116, 139, 0.72);
 }
 
 .s360-alert-critical { border-inline-start-color: #e11d48; }
 .s360-alert-high { border-inline-start-color: #f97316; }
 .s360-alert-medium { border-inline-start-color: #f59e0b; }
 .s360-alert-low { border-inline-start-color: #0ea5e9; }
-.s360-alert-positive { border-inline-start-color: #10b981; }
+.s360-alert-positive {
+    border-inline-start-color: #10b981;
+    background-color: #ecfdf5;
+    border-color: #a7f3d0;
+}
+
+.s360-alert-positive:hover {
+    background-color: #d1fae5;
+}
+
+html[data-theme="dark"] .s360-alert-positive {
+    background-color: rgba(16, 185, 129, 0.13);
+    border-color: rgba(52, 211, 153, 0.3);
+}
+
+html[data-theme="dark"] .s360-alert-positive:hover {
+    background-color: rgba(16, 185, 129, 0.22);
+}
+
+.s360-prio-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.s360-prio-critical { background-color: #ffe4e6; color: #be123c; }
+.s360-prio-high { background-color: #ffedd5; color: #c2410c; }
+.s360-prio-medium { background-color: #fef3c7; color: #b45309; }
+.s360-prio-low { background-color: #e0f2fe; color: #0369a1; }
+.s360-prio-positive { background-color: #d1fae5; color: #047857; }
+
+html[data-theme="dark"] .s360-prio-critical { background-color: rgba(225, 29, 72, 0.22); color: #fda4af; }
+html[data-theme="dark"] .s360-prio-high { background-color: rgba(249, 115, 22, 0.22); color: #fdba74; }
+html[data-theme="dark"] .s360-prio-medium { background-color: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+html[data-theme="dark"] .s360-prio-low { background-color: rgba(14, 165, 233, 0.22); color: #7dd3fc; }
+html[data-theme="dark"] .s360-prio-positive { background-color: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+
+/* ------------------------------------------------------------------
+ * Upcoming Event Tiles, Stat Boxes & Quick-Link Tiles
+ * ------------------------------------------------------------------ */
+.s360-event-tile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.85rem;
+    border: 1px solid #e2e8f0;
+    background-color: #f8fafc;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.s360-event-meeting {
+    background-color: #f0f9ff;
+    border-color: #bae6fd;
+}
+
+.s360-event-exam {
+    background-color: #faf5ff;
+    border-color: #e9d5ff;
+}
+
+.s360-event-exam:hover {
+    background-color: #f3e8ff;
+    border-color: #d8b4fe;
+}
+
+.s360-event-reminder {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+}
+
+.s360-event-reminder:hover {
+    background-color: #fef3c7;
+    border-color: #fcd34d;
+}
+
+.s360-event-missed {
+    background-color: #fff1f2;
+    border-color: #fecdd3;
+}
+
+html[data-theme="dark"] .s360-event-meeting {
+    background-color: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.32);
+}
+
+html[data-theme="dark"] .s360-event-exam {
+    background-color: rgba(139, 92, 246, 0.14);
+    border-color: rgba(192, 132, 252, 0.32);
+}
+
+html[data-theme="dark"] .s360-event-exam:hover {
+    background-color: rgba(139, 92, 246, 0.24);
+    border-color: rgba(192, 132, 252, 0.5);
+}
+
+html[data-theme="dark"] .s360-event-reminder {
+    background-color: rgba(245, 158, 11, 0.14);
+    border-color: rgba(251, 191, 36, 0.32);
+}
+
+html[data-theme="dark"] .s360-event-reminder:hover {
+    background-color: rgba(245, 158, 11, 0.24);
+    border-color: rgba(251, 191, 36, 0.5);
+}
+
+html[data-theme="dark"] .s360-event-missed {
+    background-color: rgba(244, 63, 94, 0.14);
+    border-color: rgba(251, 113, 133, 0.32);
+}
+
+.s360-stat-box {
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.8rem;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+html[data-theme="dark"] .s360-stat-box {
+    background-color: rgba(30, 41, 59, 0.68);
+    border-color: rgba(71, 85, 105, 0.45);
+}
+
+.s360-quick-link-tile {
+    display: block;
+    text-align: start;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.85rem;
+    border: 1px solid #e2e8f0;
+    background-color: #f8fafc;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.s360-quick-link-tile:hover {
+    border-color: #818cf8;
+    background-color: #eef2ff;
+}
+
+html[data-theme="dark"] .s360-quick-link-tile {
+    background-color: rgba(30, 41, 59, 0.68);
+    border-color: rgba(71, 85, 105, 0.5);
+}
+
+html[data-theme="dark"] .s360-quick-link-tile:hover {
+    border-color: rgba(129, 140, 248, 0.6);
+    background-color: rgba(49, 46, 129, 0.35);
+}
 
 /* Charts */
 .s360-chart-box {
@@ -453,13 +761,13 @@ html[data-theme="dark"] .s360-timeline-dot {
 .s360-empty {
     border: 1.5px dashed var(--vt-border-strong, #cbd5e1);
     border-radius: 1rem;
-    padding: 2rem 1.25rem;
+    padding: 1.75rem 1.25rem;
     text-align: center;
     background-color: var(--s360-surface-soft, #f8fafc);
 }
 
 html[data-theme="dark"] .s360-empty {
-    background-color: rgba(15, 23, 42, 0.45);
+    background-color: rgba(15, 23, 42, 0.5);
     border-color: #334155;
 }
 

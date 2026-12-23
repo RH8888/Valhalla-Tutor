@@ -429,10 +429,10 @@ def list_student_meetings(
 
     meetings = db.execute(query.order_by(TutorMeeting.start_time.asc())).scalars().all()
 
-    upcoming = [m for m in meetings if m.start_time >= current_time and m.status != MeetingStatus.CANCELLED]
-    previous = [m for m in meetings if m.start_time < current_time or m.status == MeetingStatus.CANCELLED]
+    upcoming = [m for m in meetings if to_utc(m.start_time) >= current_time and m.status != MeetingStatus.CANCELLED]
+    previous = [m for m in meetings if to_utc(m.start_time) < current_time or m.status == MeetingStatus.CANCELLED]
     # Reverse previous so most recent is first
-    previous.sort(key=lambda m: m.start_time, reverse=True)
+    previous.sort(key=lambda m: to_utc(m.start_time), reverse=True)
     return upcoming, previous
 
 

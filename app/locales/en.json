@@ -3651,5 +3651,14 @@
   "s360_cat_finance": "Finance",
   "s360_private": "Private",
   "s360_timeline_empty": "No events recorded in this category.",
-  "Loading…": "Loading…"
+  "Loading…": "Loading…",
+  "s360_prio_critical": "Critical",
+  "s360_prio_high": "High",
+  "s360_prio_medium": "Medium",
+  "s360_prio_low": "Low",
+  "s360_prio_positive": "Positive",
+  "s360_billing_mode_default": "Default plan",
+  "s360_billing_mode_custom": "Custom plan",
+  "s360_billing_mode_disabled": "Exempt",
+  "s360_note_type_meeting_note": "Meeting Note"
 }

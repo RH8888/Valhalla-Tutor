@@ -51,7 +51,7 @@
     <div id="s360-analytics-body" class="hidden space-y-5 transition-opacity">
         <!-- Study Hours, Planned vs Actual, Distribution & Consistency -->
         <div id="s360-study-analytics-section" class="space-y-5">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="s360-kpi-grid-3">
                 <div class="s360-kpi-card s360-kpi-indigo">
                     <span class="text-xs font-bold text-slate-500 block">{{ _('s360_study_hours_period') }}</span>
                     <div id="s360-an-study-hours" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
@@ -75,7 +75,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="s360-two-col">
                 <section class="s360-card p-5 space-y-3">
                     <div>
                         <h3 class="text-sm font-black text-slate-900">{{ _('s360_planned_vs_actual') }}</h3>
@@ -128,7 +128,7 @@
 
         <!-- Exam Score Progression, Strengths/Weaknesses & History -->
         <div id="s360-exam-analytics-section" class="space-y-5">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="s360-kpi-grid-3">
                 <div class="s360-kpi-card s360-kpi-sky">
                     <span class="text-xs font-bold text-slate-500 block">{{ _('s360_exam_avg_period') }}</span>
                     <div id="s360-an-exam-avg" class="text-2xl font-black text-slate-900 mt-1 tnum">&mdash;</div>
@@ -176,7 +176,7 @@
                     </a>
                     {% endif %}
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="s360-three-col">
                     <div class="space-y-2.5">
                         <h4 class="text-xs font-bold text-emerald-700">🟢 {{ _('s360_strengths') }}</h4>
                         <div id="s360-strengths-list" class="space-y-2.5"></div>

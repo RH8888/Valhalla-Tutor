@@ -12,7 +12,7 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
             {% for task in study_data.missed_tasks %}
-            <div class="p-3 rounded-xl border border-rose-200/80 bg-rose-50/40 flex items-center justify-between gap-2">
+            <div class="s360-event-tile s360-event-missed">
                 <div class="min-w-0">
                     <div class="font-bold text-slate-900 truncate">{{ task.title }}</div>
                     <div class="text-[11px] text-slate-500 mt-0.5">
@@ -31,7 +31,7 @@
     {% endif %}
 
     {% if study_data and (study_data.upcoming_exams or study_data.upcoming_meetings or study_data.draft_plans) %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div class="s360-two-col">
         {% if has_permission('exams.view') %}
         <section class="s360-card p-5 space-y-3">
             <h3 class="text-sm font-black text-slate-900">📝 {{ _('s360_upcoming_exams_deadlines') }}</h3>
@@ -52,7 +52,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('s360_no_upcoming_exams') }}</p></div>
+            <div class="s360-empty s360-pad-y-5"><p class="text-xs text-slate-500">{{ _('s360_no_upcoming_exams') }}</p></div>
             {% endif %}
         </section>
         {% endif %}
@@ -76,7 +76,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <div class="s360-empty py-5"><p class="text-xs text-slate-500">{{ _('No upcoming meetings scheduled.') }}</p></div>
+            <div class="s360-empty s360-pad-y-5"><p class="text-xs text-slate-500">{{ _('No upcoming meetings scheduled.') }}</p></div>
             {% endif %}
         </section>
         {% endif %}

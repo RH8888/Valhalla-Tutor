@@ -70,7 +70,7 @@
                         {% endif %}
                     </div>
 
-                    <p class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <p class="text-xs text-slate-500 s360-meta-row">
                         <span class="bidi-ltr font-mono font-semibold text-slate-600" dir="ltr" translate="no">@{{ student.username }}</span>
                         <span aria-hidden="true">&bull;</span>
                         <span>{{ _('member_since', date=(student.created_at | smart_date)) }}</span>

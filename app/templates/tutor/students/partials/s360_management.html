@@ -1,7 +1,7 @@
 <div class="space-y-5">
-    <div class="grid grid-cols-1 {% if has_permission('students.manage_status') %}lg:grid-cols-3{% endif %} gap-5">
+    <div class="{% if has_permission('students.manage_status') %}s360-mgmt-grid{% else %}space-y-5{% endif %}">
         <!-- Profile Card -->
-        <div class="{% if has_permission('students.manage_status') %}lg:col-span-2{% endif %} s360-card p-5 sm:p-6 space-y-4">
+        <div class="s360-card p-5 sm:p-6 space-y-4">
             <h2 class="text-base font-black text-slate-900">{{ _('Student Profile') }}</h2>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div>
@@ -92,7 +92,7 @@
                     <label for="new_password" class="block text-xs font-semibold text-slate-700">{{ _('New Password') }}</label>
                     <div class="relative mt-1" dir="ltr">
                         <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="128" dir="ltr"
-                               class="block w-full px-3 pe-10 py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                               class="block w-full px-3 s360-password-input py-2 border border-slate-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
                         {% with password_toggle_for="new_password" %}{% include "partials/password_toggle_btn.html" %}{% endwith %}
                     </div>
                     {% with password_input_id="new_password" %}{% include "partials/password_rules.html" %}{% endwith %}
@@ -277,7 +277,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <div class="s360-empty py-5 text-xs text-slate-500">
+        <div class="s360-empty s360-pad-y-5 text-xs text-slate-500">
             {{ _('No active sessions for this student.') }}
         </div>
         {% endif %}
