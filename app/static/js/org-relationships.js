@@ -65,7 +65,7 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
         });
     }
 
-    function injectTeamOverlayAndEdges() {
+    function injectTeamOverlayAndEdges(nodes) {
         if (!relState.data || !nodesLayer || !edgesSvg) return;
         // Remove previous overlays
         nodesLayer.querySelectorAll(".org-rel-badge, .org-team-frame, .org-port").forEach(function (el) { el.remove(); });
@@ -80,14 +80,9 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
             if (!tplByType[t.relationship_type]) tplByType[t.relationship_type] = t;
         });
 
+        var positioners = [];
         var nodeRects = {};
-        nodesLayer.querySelectorAll(".org-node[data-staff-id]").forEach(function (el) {
-            var sid = el.getAttribute("data-staff-id");
-            var x = parseFloat(el.style.left) || 0;
-            var y = parseFloat(el.style.top) || 0;
-            nodeRects[sid] = { x: x, y: y, w: el.offsetWidth || 256, h: el.offsetHeight || 140, el: el };
-
-        });
+        nodes.forEach(function (n) { nodeRects[n.staff.id] = n; });
         Object.keys(nodeRects).forEach(function (sid) {
             var el = nodeRects[sid].el;
             if (canRel) {
@@ -118,73 +113,57 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
         (d.teams || []).forEach(function (tm) {
             var advRect = nodeRects[tm.advisor_user_id];
             if (!advRect) return;
-            var minX = advRect.x, minY = advRect.y, maxX = advRect.x + advRect.w, maxY = advRect.y + advRect.h;
+            // Membership stays fixed during a drag. Only the rectangles move.
+            var members = new Set([advRect]);
             rels.forEach(function (r) {
-                if (r.source_user_id === tm.advisor_user_id && nodeRects[r.target_user_id]) {
-                    var tr = nodeRects[r.target_user_id];
-                    minX = Math.min(minX, tr.x); minY = Math.min(minY, tr.y);
-                    maxX = Math.max(maxX, tr.x + tr.w); maxY = Math.max(maxY, tr.y + tr.h);
-                }
+                var member = nodeRects[r.target_user_id];
+                if (r.source_user_id === tm.advisor_user_id && member) members.add(member);
             });
-            // Don't frame unrelated people between two distant team members.
-            if (Object.keys(nodeRects).some(function (sid) {
-                var rect = nodeRects[sid];
-                return rect !== advRect && rect.x < maxX && rect.y < maxY && rect.x + rect.w > minX &&
-                    rect.y + rect.h > minY && !rels.some(function (r) {
-                        return r.source_user_id === tm.advisor_user_id && r.target_user_id === sid;
-                    });
-            })) {
-                minX = advRect.x; minY = advRect.y;
-                maxX = minX + advRect.w; maxY = minY + advRect.h;
-            }
             var frame = document.createElement("div");
             frame.className = "org-team-frame";
-            frame.style.left = (minX - 18) + "px";
-            frame.style.top = (minY - 22) + "px";
-            frame.style.width = (maxX - minX + 36) + "px";
-            frame.style.height = (maxY - minY + 42) + "px";
             frame.style.borderColor = tm.color || "#6366f1";
             var lbl = document.createElement("button");
             lbl.type = "button";
             lbl.disabled = !canRel;
-            lbl.style.left = (advRect.x - minX + 18) + "px";
-            lbl.style.top = (advRect.y - minY - 12) + "px";
             lbl.className = "org-team-label";
             lbl.innerHTML = esc(FA ? tm.name : tm.name_en) + " · 🎓 " + tm.student_count + (canRel ? " ⚙" : "");
             lbl.addEventListener("click", function (ev) {
                 ev.stopPropagation();
                 if (canRel) openTeamSettingsModal(tm);
             });
+            positioners.push(function () {
+                var minX = advRect.x, minY = advRect.y, maxX = advRect.x + advRect.w, maxY = advRect.y + advRect.h;
+                members.forEach(function (member) {
+                    minX = Math.min(minX, member.x); minY = Math.min(minY, member.y);
+                    maxX = Math.max(maxX, member.x + member.w); maxY = Math.max(maxY, member.y + member.h);
+                });
+                // Don't frame unrelated people between two distant team members.
+                if (nodes.some(function (rect) {
+                    return !members.has(rect) && rect.x < maxX && rect.y < maxY &&
+                        rect.x + rect.w > minX && rect.y + rect.h > minY;
+                })) {
+                    minX = advRect.x; minY = advRect.y;
+                    maxX = minX + advRect.w; maxY = minY + advRect.h;
+                }
+                frame.style.left = (minX - 18) + "px";
+                frame.style.top = (minY - 22) + "px";
+                frame.style.width = (maxX - minX + 36) + "px";
+                frame.style.height = (maxY - minY + 42) + "px";
+                lbl.style.left = (advRect.x - minX + 18) + "px";
+                lbl.style.top = (advRect.y - minY - 12) + "px";
+            });
             frame.appendChild(lbl);
             nodesLayer.insertBefore(frame, nodesLayer.firstChild);
         });
 
         // Draw operational relationship edges + clickable midpoint labels
-        var lanes = {};
         rels.forEach(function (r) {
             var a = nodeRects[r.source_user_id];
             var b = nodeRects[r.target_user_id];
             if (!a || !b) return;
             var tpl = tplById[r.template_id] || tplByType[r.relationship_type] || {};
             var stroke = r.status === "pending_vps" ? "#f59e0b" : (r.status === "suspended" ? "#94a3b8" : (tpl.color || "#6366f1"));
-            var x1 = a.x + (FA ? 0 : a.w) - ox;
-            var y1 = a.y + a.h / 2 - oy;
-            var x2 = b.x + (FA ? b.w : 0) - ox;
-            var y2 = b.y + b.h / 2 - oy;
-            var cx = (a.x + a.w / 2 + b.x + b.w / 2) / 2 - ox;
-            var laneKey = Math.round(cx) + ":" + Math.round(Math.max(a.y, b.y));
-            var lane = lanes[laneKey] || 0;
-            lanes[laneKey] = lane + 1;
-            var sameRow = a.y < b.y + b.h && b.y < a.y + a.h;
-            var cy = sameRow ? Math.max(a.y + a.h, b.y + b.h) - oy + 36 + lane * 28
-                : Math.max(a.y, b.y) - oy - 52 - lane * 28;
-            var out = x1 + (FA ? -22 : 22);
-            var into = x2 + (FA ? 22 : -22);
-            var route = "M" + x1 + " " + y1 + " Q" + out + " " + y1 + " " + out + " " + (y1 + Math.sign(cy-y1)*12) +
-                " V" + cy + " H" + into + " V" + (y2 + Math.sign(cy-y2)*12) + " Q" + into + " " + y2 + " " + x2 + " " + y2;
-
             var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            path.setAttribute("d", route);
             if (r.status === "active" && tpl.line_style && tpl.line_style !== "solid") {
                 path.setAttribute("stroke-dasharray", tpl.line_style === "dotted" ? "2 4" : "7 5");
             }
@@ -200,8 +179,6 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
             var badge = document.createElement("button");
             badge.type = "button";
             badge.className = "org-rel-badge" + (r.status === "pending_vps" ? " is-pending" : "") + (r.status === "suspended" ? " is-suspended" : "");
-            badge.style.left = (cx + ox) + "px";
-            badge.style.top = (cy + oy) + "px";
             badge.style.borderColor = stroke;
             var statusTag = r.status === "pending_vps" ? " ⏳" : (r.status === "suspended" ? " ⏸" : "");
             badge.textContent = (r.label || (FA ? (tpl.name || r.relationship_type) : (tpl.name_en || r.relationship_type))) + statusTag;
@@ -211,7 +188,34 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
                 openRelationshipEditor(r);
             });
             nodesLayer.appendChild(badge);
+            positioners.push(function (lanes) {
+                var x1 = a.x + (FA ? 0 : a.w) - ox;
+                var y1 = a.y + a.h / 2 - oy;
+                var x2 = b.x + (FA ? b.w : 0) - ox;
+                var y2 = b.y + b.h / 2 - oy;
+                var cx = (a.x + a.w / 2 + b.x + b.w / 2) / 2 - ox;
+                var laneKey = Math.round(cx) + ":" + Math.round(Math.max(a.y, b.y));
+                var lane = lanes[laneKey] || 0;
+                lanes[laneKey] = lane + 1;
+                var sameRow = a.y < b.y + b.h && b.y < a.y + a.h;
+                var cy = sameRow ? Math.max(a.y + a.h, b.y + b.h) - oy + 36 + lane * 28
+                    : Math.max(a.y, b.y) - oy - 52 - lane * 28;
+                var out = x1 + (FA ? -22 : 22);
+                var into = x2 + (FA ? 22 : -22);
+                var route = "M" + x1 + " " + y1 + " Q" + out + " " + y1 + " " + out + " " + (y1 + Math.sign(cy-y1)*12) +
+                    " V" + cy + " H" + into + " V" + (y2 + Math.sign(cy-y2)*12) + " Q" + into + " " + y2 + " " + x2 + " " + y2;
+                path.setAttribute("d", route);
+                badge.style.left = (cx + ox) + "px";
+                badge.style.top = (cy + oy) + "px";
+            });
         });
+
+        function positionOverlays() {
+            var lanes = {};
+            positioners.forEach(function (position) { position(lanes); });
+        }
+        positionOverlays();
+        return positionOverlays;
     }
 
     // ---------- Drag-to-Connect Live Wire ----------
@@ -593,17 +597,18 @@ window.initOrgRelationships = function (api, esc, toast, reload) {
     }
 
     bindControls();
-    return function (data, canvas) {
+    return function (data, nodes) {
         relState.data = data;
         var viewer = data.viewer;
         document.getElementById("org-btn-connect").classList.toggle("hidden", !viewer.can_manage_relationships);
         document.getElementById("org-btn-inspector").classList.toggle("hidden", !viewer.can_view_roles);
         document.getElementById("org-btn-reset-pos").classList.toggle("hidden",
-            !canvas || !(viewer.can_manage || viewer.can_manage_relationships) || !Object.keys(data.node_positions || {}).length);
-        if (!canvas) return;
-        injectTeamOverlayAndEdges();
+            !nodes || !(viewer.can_manage || viewer.can_manage_relationships) || !Object.keys(data.node_positions || {}).length);
+        if (!nodes) return;
+        var positionOverlays = injectTeamOverlayAndEdges(nodes);
         if (Object.keys(relState.highlightNodes).length) {
             applyHighlights(Object.keys(relState.highlightNodes), Object.keys(relState.highlightEdges));
         }
+        return positionOverlays;
     };
 };

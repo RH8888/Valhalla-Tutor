@@ -80,8 +80,9 @@
         layoutNodes: [],
         layoutEdges: [],
         bounds: { minX: 0, minY: 0, maxX: 800, maxY: 600 },
-        dragStaffId: null,
     };
+    var cardDrag = null;
+    var positionRelationships;
 
     var studioEl = document.getElementById("org-studio");
     var stageEl = document.getElementById("org-stage");
@@ -199,6 +200,7 @@
 
     function render() {
         if (!state.data) return;
+        if (cardDrag) finishCardDrag(false);
         var isCanvas = state.layout === "canvas";
         stageEl.classList.toggle("hidden", !isCanvas);
         altViewEl.classList.toggle("hidden", isCanvas);
@@ -214,7 +216,7 @@
         } else {
             renderListView();
         }
-        renderRelationships(state.data, isCanvas && state.mode !== "departments");
+        positionRelationships = renderRelationships(state.data, isCanvas && state.mode !== "departments" ? state.layoutNodes : null);
         document.getElementById("org-btn-export-png").classList.toggle("hidden",
             !isCanvas || !state.layoutNodes.length || !state.data.viewer.can_export);
     }
@@ -345,22 +347,13 @@
             n.el.style.left = n.x + "px";
             n.el.style.top = n.y + "px";
         });
-        edges.forEach(function (e) {
-            var a = posById[e.parent], b = posById[e.child];
-            e.fromX = a.x + a.w / 2;
-            e.fromY = a.y + a.h;
-            e.toX = b.x + b.w / 2;
-            e.toY = b.y;
-        });
         (state.data.delegations || []).forEach(function (d) {
             var a = posById[d.delegator_user_id];
             var b = posById[d.delegate_user_id];
             if (!a || !b) return;
             edges.push({
-                fromX: a.x + a.w,
-                fromY: a.y + a.h / 2,
-                toX: b.x,
-                toY: b.y + b.h / 2,
+                parent: d.delegator_user_id,
+                child: d.delegate_user_id,
                 type: "delegation",
                 label: d.title,
             });
@@ -369,10 +362,10 @@
         state.layoutNodes = nodes;
         state.layoutEdges = edges;
         computeBounds(nodes);
-        drawSvgEdges(edges);
+        drawSvgEdges(edges, posById);
     }
 
-    function drawSvgEdges(edges) {
+    function drawSvgEdges(edges, posById) {
         var b = state.bounds;
         var pad = 120;
         edgesSvg.setAttribute("width", Math.max(800, b.maxX - b.minX + pad * 2));
@@ -381,21 +374,35 @@
 
         var ox = b.minX - pad;
         var oy = b.minY - pad;
-        var paths = edges.map(function (e) {
-            var x1 = e.fromX - ox;
-            var y1 = e.fromY - oy;
-            var x2 = e.toX - ox;
-            var y2 = e.toY - oy;
-            if (e.type === "delegation") {
-                var cx = (x1 + x2) / 2;
-                var cy = Math.min(y1, y2) - 44;
-                return '<path class="org-edge-path is-delegation" d="M' + x1 + ' ' + y1 + ' Q' + cx + ' ' + cy + ' ' + x2 + ' ' + y2 + '"/>';
+        edgesSvg.replaceChildren();
+        edges.forEach(function (e) {
+            var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            var delegation = e.type === "delegation";
+            path.setAttribute("class", "org-edge-path" + (delegation ? " is-delegation" : "") +
+                (e.implicit ? " is-implicit" : "") + (e.highlight ? " is-highlight" : ""));
+            edgesSvg.appendChild(path);
+            function positionEdge() {
+                if (posById) {
+                    var a = posById[e.parent], b = posById[e.child];
+                    e.fromX = a.x + (delegation ? a.w : a.w / 2);
+                    e.fromY = a.y + (delegation ? a.h / 2 : a.h);
+                    e.toX = b.x + (delegation ? 0 : b.w / 2);
+                    e.toY = b.y + (delegation ? b.h / 2 : 0);
+                }
+                var x1 = e.fromX - ox, y1 = e.fromY - oy;
+                var x2 = e.toX - ox, y2 = e.toY - oy;
+                var midY = (y1 + y2) / 2;
+                var curve = delegation
+                    ? " Q" + (x1 + x2) / 2 + " " + (Math.min(y1, y2) - 44)
+                    : " C" + x1 + " " + midY + ", " + x2 + " " + midY + ",";
+                path.setAttribute("d", "M" + x1 + " " + y1 + curve + " " + x2 + " " + y2);
             }
-            var midY = (y1 + y2) / 2;
-            var cls = "org-edge-path" + (e.implicit ? " is-implicit" : "") + (e.highlight ? " is-highlight" : "");
-            return '<path class="' + cls + '" d="M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + midY + ', ' + x2 + ' ' + midY + ', ' + x2 + ' ' + y2 + '"/>';
+            positionEdge();
+            if (posById) {
+                posById[e.parent].updateEdges.push(positionEdge);
+                posById[e.child].updateEdges.push(positionEdge);
+            }
         });
-        edgesSvg.innerHTML = paths.join("");
     }
 
     function drawStaffNodes(nodes, children, compact) {
@@ -416,6 +423,7 @@
             var s = item.staff;
             var card = document.createElement("div");
             item.el = card;
+            item.updateEdges = [];
             card.className = "org-node"
                 + (s.is_owner ? " is-owner" : "")
                 + (!s.is_active ? " is-inactive" : "")
@@ -515,6 +523,7 @@
 
             // Interactions
             card.addEventListener("click", function (ev) {
+                if (item.suppressClick && ev.detail) return;
                 if (ev.target.closest("a, .org-port")) return;
                 var colBtn = ev.target.closest("[data-toggle-collapse]");
                 if (colBtn) {
@@ -541,44 +550,17 @@
                 }
             });
 
-            // Drag & Drop Restructuring (authorized managers only, Owner protected)
-            if (canDrag) {
-                if (!s.is_owner) card.setAttribute("draggable", "true");
-                card.addEventListener("dragstart", function (ev) {
-                    if (s.is_owner) { ev.preventDefault(); return; }
-                    state.dragStaffId = s.id;
-                    var rect = card.getBoundingClientRect();
-                    state.dragOffset = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-                    ev.dataTransfer.effectAllowed = "move";
-                    ev.dataTransfer.setData("text/plain", s.id);
-                    var invalidSet = collectDescendantIds(s.id, children, {});
-                    invalidSet[s.id] = true;
-                    nodesLayer.querySelectorAll(".org-node").forEach(function (el) {
-                        var tid = el.getAttribute("data-staff-id");
-                        el.classList.add(invalidSet[tid] ? "is-drop-invalid" : "is-drop-valid");
-                    });
-                });
-                card.addEventListener("dragend", function () {
-                    state.dragStaffId = null;
-                    nodesLayer.querySelectorAll(".org-node").forEach(function (el) {
-                        el.classList.remove("is-drop-valid", "is-drop-invalid");
-                    });
-                });
-                card.addEventListener("dragover", function (ev) {
-                    if (!state.dragStaffId || state.dragStaffId === s.id) return;
-                    var invalidSet = collectDescendantIds(state.dragStaffId, children, {});
-                    if (invalidSet[s.id]) return;
-                    ev.preventDefault();
-                    ev.dataTransfer.dropEffect = "move";
-                });
-                card.addEventListener("drop", function (ev) {
-                    ev.stopPropagation();
-                    ev.preventDefault();
-                    var srcId = state.dragStaffId;
-                    if (!srcId || srcId === s.id) return;
-                    var invalidSet = collectDescendantIds(srcId, children, {});
-                    if (invalidSet[s.id]) return;
-                    confirmMoveStaff(srcId, s.id);
+            if (canDrag && !s.is_owner) {
+                card.classList.add("is-movable");
+                card.addEventListener("pointerdown", function (ev) {
+                    if (ev.button !== 0 || !ev.isPrimary || cardDrag || panActive !== null) return;
+                    item.suppressClick = false;
+                    if (item.saving || ev.target.closest("a, button, .org-port, .org-student-list")) return;
+                    cardDrag = {
+                        item: item, pointerId: ev.pointerId, children: children,
+                        startX: ev.clientX, startY: ev.clientY, x: item.x, y: item.y
+                    };
+                    card.setPointerCapture(ev.pointerId);
                 });
             }
 
@@ -586,33 +568,117 @@
         });
     }
 
-    // A card drop changes reporting only after preview. A blank drop only pins layout.
-    stageEl.addEventListener("dragover", function (ev) {
-        if (state.dragStaffId && !ev.target.closest(".org-node")) ev.preventDefault();
+    // Move the existing elements so dragging never rebuilds cards or loses pointer capture.
+    function positionCard(item, x, y, stageRect) {
+        item.x = x;
+        item.y = y;
+        item.el.style.left = x + "px";
+        item.el.style.top = y + "px";
+        item.updateEdges.forEach(function (update) { update(); });
+        if (positionRelationships) positionRelationships();
+        computeBounds(state.layoutNodes);
+        renderMinimap(stageRect);
+    }
+
+    function previewCardDrag(drag, ev) {
+        var item = drag.item;
+        var rect = stageEl.getBoundingClientRect();
+        var px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+        var cx = (px - state.panX) / state.zoom, cy = (py - state.panY) / state.zoom;
+        var x = Math.round(drag.x + (ev.clientX - drag.startX) / state.zoom);
+        var y = Math.round(drag.y + (ev.clientY - drag.startY) / state.zoom);
+        drag.outside = px < 0 || py < 0 || px >= rect.width || py >= rect.height;
+        var target = null, overlaps = false;
+        state.layoutNodes.forEach(function (n) {
+            if (n === item) return;
+            if (cx >= n.x && cx < n.x + n.w && cy >= n.y && cy < n.y + n.h) target = n;
+            if (x < n.x + n.w + 16 && x + item.w + 16 > n.x &&
+                y < n.y + n.h + 16 && y + item.h + 16 > n.y) overlaps = true;
+        });
+        if (drag.target !== target) {
+            if (drag.target) drag.target.el.classList.remove("is-drop-valid", "is-drop-invalid");
+            if (target) target.el.classList.add(drag.descendants[target.staff.id] ? "is-drop-invalid" : "is-drop-valid");
+            drag.target = target;
+        }
+        drag.invalid = drag.outside || (target ? !!drag.descendants[target.staff.id] : overlaps);
+        item.el.classList.toggle("is-drop-invalid", drag.invalid);
+        item.el.classList.toggle("is-over-staff", !!target);
+        positionCard(item, x, y, rect);
+    }
+
+    stageEl.addEventListener("pointermove", function (ev) {
+        var drag = cardDrag;
+        if (!drag || drag.pointerId !== ev.pointerId) return;
+        if (!drag.moving) {
+            if (Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < 5) return;
+            drag.moving = true;
+            drag.item.suppressClick = true;
+            drag.descendants = collectDescendantIds(drag.item.staff.id, drag.children, {});
+            drag.item.el.classList.add("is-moving");
+        }
+        drag.latest = ev;
+        if (!drag.frame) drag.frame = requestAnimationFrame(function () {
+            drag.frame = null;
+            previewCardDrag(drag, drag.latest);
+        });
     });
-    stageEl.addEventListener("drop", function (ev) {
-        if (!state.dragStaffId || ev.target.closest(".org-node")) return;
-        ev.preventDefault();
-        var rect = worldEl.getBoundingClientRect();
-        var x = Math.round((ev.clientX - rect.left - state.dragOffset.x) / state.zoom);
-        var y = Math.round((ev.clientY - rect.top - state.dragOffset.y) / state.zoom);
-        var item = state.layoutNodes.find(function (n) { return n.staff.id === state.dragStaffId; });
-        if (!item) return;
-        if (state.layoutNodes.some(function (n) {
-            return n !== item && x < n.x + n.w + 16 && x + item.w + 16 > n.x &&
-                y < n.y + n.h + 16 && y + item.h + 16 > n.y;
-        })) {
-            showToast(FA ? "فضای خالی بیشتری انتخاب کنید." : "Choose an open space away from other cards.", true);
+
+    function finishCardDrag(dropEvent) {
+        var drag = cardDrag;
+        cardDrag = null;
+        var item = drag.item, card = item.el;
+        if (card.hasPointerCapture(drag.pointerId)) card.releasePointerCapture(drag.pointerId);
+        if (!drag.moving) return;
+        cancelAnimationFrame(drag.frame);
+        if (dropEvent) previewCardDrag(drag, dropEvent);
+        card.classList.remove("is-moving", "is-drop-invalid", "is-over-staff");
+        if (drag.target) drag.target.el.classList.remove("is-drop-valid", "is-drop-invalid");
+
+        // A drop on another person previews a reporting change, never a layout pin.
+        if (!dropEvent || drag.invalid || drag.target) {
+            positionCard(item, drag.x, drag.y);
+            if (!dropEvent || drag.outside) return;
+            if (drag.target) {
+                if (!drag.invalid) confirmMoveStaff(item.staff.id, drag.target.staff.id);
+            } else {
+                showToast(FA ? "فضای خالی بیشتری انتخاب کنید." : "Choose an open space away from other cards.", true);
+            }
             return;
         }
+        if (item.x === drag.x && item.y === drag.y) return;
         var key = "staff:" + item.staff.id;
+        var positions = state.data.node_positions;
+        var previous = positions[key];
+        var pin = { x: item.x, y: item.y, is_pinned: true };
+        // Keep the drop visible even if the user switches chart views while saving.
+        positions[key] = pin;
+        item.saving = true;
         api("/api/admin/org/node-positions", {
-            method: "POST", body: { positions: [{ node_key: key, x: x, y: y }] },
+            method: "POST", body: { positions: [{ node_key: key, x: item.x, y: item.y }] },
         }).then(function () {
-            state.data.node_positions[key] = { x: x, y: y, is_pinned: true };
-            render();
-        }).catch(function (err) { showToast(err.message, true); });
+            if (state.layout === "canvas" && state.mode !== "departments" && positions === state.data.node_positions) {
+                document.getElementById("org-btn-reset-pos").classList.remove("hidden");
+            }
+        }).catch(function (err) {
+            if (positions[key] === pin && positions === state.data.node_positions) {
+                if (previous) positions[key] = previous;
+                else delete positions[key];
+                if (card.isConnected) positionCard(item, drag.x, drag.y);
+                else render();
+            }
+            showToast(err.message, true);
+        }).finally(function () { item.saving = false; });
+    }
+
+    stageEl.addEventListener("pointerup", function (ev) {
+        if (cardDrag && cardDrag.pointerId === ev.pointerId) finishCardDrag(ev);
     });
+    function cancelCardDrag(ev) {
+        if (cardDrag && (ev.type === "blur" || cardDrag.pointerId === ev.pointerId)) finishCardDrag(false);
+    }
+    stageEl.addEventListener("pointercancel", cancelCardDrag);
+    stageEl.addEventListener("lostpointercapture", cancelCardDrag);
+    window.addEventListener("blur", cancelCardDrag);
 
     function renderDepartmentCanvas() {
         var depts = state.data.departments || [];
@@ -781,7 +847,7 @@
         openStaffDrawer(staffId);
     }
 
-    function renderMinimap() {
+    function renderMinimap(stageRect) {
         if (!minimapCanvas || !state.showMinimap || state.layout !== "canvas") return;
         var ctx = minimapCanvas.getContext("2d");
         var w = 184 * 2, h = 120 * 2;
@@ -798,7 +864,7 @@
             ctx.fillStyle = (n.staff && n.staff.is_owner) ? "#f59e0b" : (n.staff && state.selectedId === n.staff.id ? "#4f46e5" : "#94a3b8");
             ctx.fillRect(n.x * sc + ox, n.y * sc + oy, Math.max(6, n.w * sc), Math.max(4, n.h * sc));
         });
-        var rect = stageEl.getBoundingClientRect();
+        var rect = stageRect || stageEl.getBoundingClientRect();
         var vx = (-state.panX / state.zoom) * sc + ox;
         var vy = (-state.panY / state.zoom) * sc + oy;
         var vw = (rect.width / state.zoom) * sc;
@@ -811,6 +877,7 @@
     // ---------- Pan & Zoom Events ----------
     var panActive = null, panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
     stageEl.addEventListener("pointerdown", function (ev) {
+        if (cardDrag) return;
         if (ev.button !== 0 || !ev.isPrimary || ev.target.closest("button, .org-node, .org-dept-node, .org-rel-edge, .org-dock, .org-minimap")) return;
         panActive = ev.pointerId;
         panStartX = ev.clientX;
@@ -834,6 +901,7 @@
     stageEl.addEventListener("wheel", function (ev) {
         if (ev.target.closest(".org-student-list")) return;
         ev.preventDefault();
+        if (cardDrag) return;
         var rect = stageEl.getBoundingClientRect();
         var mx = ev.clientX - rect.left;
         var my = ev.clientY - rect.top;
@@ -1472,6 +1540,7 @@
 
     document.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") {
+            if (cardDrag) { finishCardDrag(false); return; }
             var menu = document.getElementById("org-rel-ctx-menu");
             if (!menu.classList.contains("hidden")) menu.classList.add("hidden");
             else if (!modalBackdrop.classList.contains("hidden")) closeModal();
