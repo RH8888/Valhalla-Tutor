@@ -1,5 +1,5 @@
 /**
- * Global Spotlight/Raycast-inspired Command Palette (Ctrl+K / Cmd+K).
+ * Global Spotlight/Raycast-inspired Command Palette (Alt+K / /).
  * Supports Persian/English fuzzy search, > command-only prefix, multi-step student pickers,
  * favorites, recent items, contextual suggestions, and keyboard navigation.
  */
@@ -333,11 +333,29 @@
             });
         }
 
+        function isEditableTarget(target) {
+            if (!target || typeof target !== "object") return false;
+            var el = target.nodeType === 1 ? target : target.parentElement;
+            if (!el) return false;
+            if (el.isContentEditable) return true;
+            var tag = (el.tagName || "").toUpperCase();
+            if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+            if (typeof el.closest === "function" && el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) {
+                return true;
+            }
+            return false;
+        }
+
         document.addEventListener("keydown", function (ev) {
-            if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+            var isAltK = ev.altKey && !ev.ctrlKey && !ev.metaKey && ((ev.key && ev.key.toLowerCase() === "k") || ev.code === "KeyK");
+            var isSlash = !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "/" && !isEditableTarget(ev.target);
+            if (isAltK) {
                 ev.preventDefault();
                 if (modalBackdrop.classList.contains("hidden")) openPalette();
                 else closePalette();
+            } else if (isSlash && modalBackdrop.classList.contains("hidden")) {
+                ev.preventDefault();
+                openPalette();
             } else if (ev.key === "Escape" && !modalBackdrop.classList.contains("hidden")) {
                 closePalette();
             }

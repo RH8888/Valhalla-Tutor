@@ -954,15 +954,6 @@
                 </div>
 
                 {% if current_user %}
-                <button type="button"
-                    data-cp-open
-                    aria-label="{{ _('cp_title') }}"
-                    title="{{ _('cp_title') }} (Ctrl+K)"
-                    class="cp-nav-btn">
-                    <span aria-hidden="true">🔍</span>
-                    <span>{{ _('cp_title') }}</span>
-                    <span class="cp-kbd" dir="ltr">Ctrl K</span>
-                </button>
                 {% if not is_student_preview() %}
                 <button type="button"
                     data-bug-report-open
@@ -1048,13 +1039,6 @@
                 </a>
                 {% endif %}
                 {% if current_user %}
-                <button type="button"
-                    data-cp-open
-                    aria-label="{{ _('cp_title') }}"
-                    title="{{ _('cp_title') }}"
-                    class="min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition cursor-pointer">
-                    <span class="text-base" aria-hidden="true">🔍</span>
-                </button>
                 {% if not is_student_preview() %}
                 <button type="button"
                     data-bug-report-open

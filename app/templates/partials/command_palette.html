@@ -1,3 +1,17 @@
+{# Floating Command Palette Trigger (stacked cleanly above floating AI Support button) #}
+<button type="button"
+        id="cp-floating-trigger"
+        data-cp-open
+        class="cp-fab-btn"
+        aria-label="{{ _('cp_title') }}"
+        title="{{ _('cp_title') }} (Alt+K / /)">
+    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+    <span>{{ _('cp_title') }}</span>
+    <span class="cp-fab-kbd" dir="ltr">Alt+K</span>
+</button>
+
 {# Global Spotlight/Raycast-Inspired Command Palette Modal #}
 <div id="cp-backdrop" class="cp-backdrop hidden" role="dialog" aria-modal="true" aria-label="{{ _('cp_title') }}">
     <div class="cp-modal">
