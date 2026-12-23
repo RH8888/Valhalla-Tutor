@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ _('bc_my_reports') }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block content %}
+{% set _status_labels = {
+    'open': _('bc_status_open'),
+    'in_progress': _('bc_status_in_progress'),
+    'needs_info': _('bc_status_needs_info'),
+    'resolved': _('bc_status_resolved'),
+    'confirmed': _('bc_status_confirmed'),
+    'closed': _('bc_status_closed'),
+    'ignored': _('bc_status_ignored')
+} %}
+<div class="bc-shell-narrow space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900">{{ _('bc_my_reports') }}</h1>
+            <p class="text-xs text-slate-500 mt-1">{{ _('bc_my_reports_sub') }}</p>
+        </div>
+        <a href="/bugs/report" class="bc-btn bc-btn-primary">+ {{ _('bc_report_issue') }}</a>
+    </div>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    {% if reports %}
+    <div class="bc-card overflow-x-auto">
+        <table class="bc-table">
+            <thead>
+                <tr>
+                    <th>{{ _('bc_ref_label') }}</th>
+                    <th>{{ _('Title') }}</th>
+                    <th>{{ _('Status') }}</th>
+                    <th>{{ _('Date') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in reports %}
+                <tr>
+                    <td><span class="bc-ref-chip" translate="no">{{ r.reference_id }}</span></td>
+                    <td>
+                        <a href="/bugs/my-reports/{{ r.id }}" class="font-bold text-slate-900 hover:text-indigo-600">{{ r.title }}</a>
+                    </td>
+                    <td>
+                        <span class="bc-badge bc-status-{{ r.status }}">{{ _status_labels.get(r.status, r.status) }}</span>
+                    </td>
+                    <td class="text-slate-500 tnum whitespace-nowrap">{{ r.created_at | local_dt(current_user.timezone) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="bc-empty space-y-2">
+        <div class="text-2xl" aria-hidden="true">🎉</div>
+        <p class="text-sm font-bold text-slate-700">{{ _('bc_no_user_reports') }}</p>
+        <a href="/bugs/report" class="bc-btn bc-btn-primary mt-2">{{ _('bc_report_issue') }}</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

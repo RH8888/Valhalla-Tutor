@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}{{ group.latest_reference_id }} &mdash; {{ _('bc_nav_developer') }}{% endblock %}
+{% block content %}
+{% set _sev_labels = {
+    'critical': _('bc_sev_critical'),
+    'high': _('bc_sev_high'),
+    'medium': _('bc_sev_medium'),
+    'low': _('bc_sev_low')
+} %}
+{% set _status_labels = {
+    'open': _('bc_status_open'),
+    'investigating': _('bc_status_investigating'),
+    'resolved': _('bc_status_resolved'),
+    'ignored': _('bc_status_ignored'),
+    'regressed': _('bc_status_regressed')
+} %}
+<div class="bc-shell space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="bc-ref-chip" translate="no">{{ group.latest_reference_id }}</span>
+                <span class="bc-badge bc-sev-{{ group.severity }}">{{ _sev_labels.get(group.severity, group.severity) }}</span>
+                <span class="bc-badge bc-status-{{ group.status }}">{{ _status_labels.get(group.status, group.status) }}</span>
+                {% if group.regression_count > 0 %}
+                <span class="bc-badge bc-sev-critical tnum">{{ _('bc_regression_count') }}: {{ group.regression_count | fa_digits }}</span>
+                {% endif %}
+            </div>
+            <h1 class="text-xl font-black text-slate-900">{{ group.title }}</h1>
+            <p class="text-xs text-slate-500 bidi-ltr text-start" dir="ltr" translate="no">
+                {{ group.source }} &bull; {{ group.exception_type }} &bull; release {{ group.latest_release }}
+            </p>
+        </div>
+        <a href="/developer?tab=errors" class="bc-btn">{{ _('Back') }}</a>
+    </div>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <div class="bc-detail-grid">
+        <div class="space-y-5">
+            <!-- Frequency Chart -->
+            <section class="bc-card p-5 space-y-2">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_freq_chart_title') }}</h2>
+                <div class="bc-chart-box">
+                    <canvas id="bc-freq-chart" data-label="{{ _('bc_occurrences') }}"></canvas>
+                </div>
+                <script type="application/json" id="bc-freq-chart-data">{{ chart_series | tojson }}</script>
+            </section>
+
+            <!-- Sanitized Stack Trace -->
+            {% if occurrences and occurrences[0].stack_frames_json %}
+            <section class="bc-card p-5 space-y-2">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_sanitized_stack') }}</h2>
+                <pre class="bc-code-box">{% for f in occurrences[0].stack_frames_json %}<span class="{% if f.in_app %}bc-frame-in-app{% else %}bc-frame-ext{% endif %}">{% if f.in_app %}[app]{% else %}[ext]{% endif %} {{ f.file }}:{{ f.line }} in {{ f.func }}</span>
+{% endfor %}</pre>
+            </section>
+            {% endif %}
+
+            <!-- AI-Ready Debug Report -->
+            {% if can_export and debug_report_md %}
+            <section class="bc-card p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm font-black text-slate-900">{{ _('bc_ai_export_title') }}</h2>
+                    <button type="button" id="bc-copy-debug-btn" data-copied-label="{{ _('bc_copied') }}" class="bc-btn bc-btn-primary">
+                        📋 {{ _('bc_copy_ai_report') }}
+                    </button>
+                </div>
+                <textarea id="bc-debug-report-md" readonly rows="10" class="bc-code-box w-full">{{ debug_report_md }}</textarea>
+            </section>
+            {% endif %}
+
+            <!-- Recent Occurrences -->
+            <section class="bc-card p-5 space-y-3">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_occurrence_history') }}</h2>
+                <div class="overflow-x-auto">
+                    <table class="bc-table">
+                        <thead>
+                            <tr>
+                                <th>{{ _('bc_ref_label') }}</th>
+                                <th>{{ _('bc_route') }}</th>
+                                <th>{{ _('Status') }}</th>
+                                <th>{{ _('Date') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for occ in occurrences %}
+                            <tr>
+                                <td><span class="bc-ref-chip" translate="no">{{ occ.reference_id }}</span></td>
+                                <td class="bidi-ltr text-start" dir="ltr" translate="no">{{ occ.http_method or '' }} {{ occ.route_template }}</td>
+                                <td class="tnum">{{ occ.http_status or '—' }}</td>
+                                <td class="text-slate-500 tnum whitespace-nowrap">{{ occ.occurred_at | local_dt(current_user.timezone) }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Internal Developer Notes -->
+            <section class="bc-card p-5 space-y-3">
+                <h2 class="text-sm font-black text-slate-900">🔒 {{ _('bc_internal_notes') }}</h2>
+                {% for n in notes %}
+                <div class="bc-comment-internal text-xs space-y-1">
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-amber-800">
+                        <span class="font-bold">{{ n.author.full_name if n.author else n.author_role_label }}</span>
+                        <span class="tnum">{{ n.created_at | local_dt(current_user.timezone) }}</span>
+                    </div>
+                    <p class="whitespace-pre-wrap break-words text-slate-900">{{ n.body }}</p>
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-500">{{ _('bc_no_notes') }}</p>
+                {% endfor %}
+                {% if has_permission('bugs.triage') %}
+                <form method="POST" action="/developer/errors/{{ group.id }}/notes" class="space-y-2 pt-2 border-t border-slate-100">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <textarea name="body" rows="2" required maxlength="3000" placeholder="{{ _('bc_note_ph') }}" class="bc-textarea"></textarea>
+                    <div class="flex justify-end">
+                        <button type="submit" class="bc-btn bc-btn-primary">{{ _('bc_add_note') }}</button>
+                    </div>
+                </form>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- Sidebar: Summary, Triage, Merge & Linked Reports -->
+        <div class="space-y-5">
+            <section class="bc-card p-5 space-y-3 text-xs">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_diagnostics_summary') }}</h2>
+                <div class="flex justify-between"><span>{{ _('bc_occurrences') }}</span><strong class="tnum">{{ group.occurrence_count | fa_digits }}</strong></div>
+                <div class="flex justify-between"><span>{{ _('bc_affected_users') }}</span><strong class="tnum">{{ group.affected_users_count | fa_digits }}</strong></div>
+                <div class="flex justify-between"><span>{{ _('bc_first_seen') }}</span><span class="tnum">{{ group.first_seen_at | local_dt(current_user.timezone) }}</span></div>
+                <div class="flex justify-between"><span>{{ _('bc_last_seen') }}</span><span class="tnum">{{ group.last_seen_at | local_dt(current_user.timezone) }}</span></div>
+                <div class="flex justify-between"><span>{{ _('bc_fingerprint') }}</span><code dir="ltr" translate="no">{{ group.fingerprint[:12] }}…</code></div>
+            </section>
+
+            {% if has_permission('bugs.triage') %}
+            <section class="bc-card p-5 space-y-3">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_triage_actions') }}</h2>
+                <form method="POST" action="/developer/errors/{{ group.id }}/triage" class="space-y-3 text-xs">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <div>
+                        <label for="err-status" class="block font-bold mb-1">{{ _('Status') }}</label>
+                        <select id="err-status" name="status_val" class="bc-select">
+                            {% for k, lbl in _status_labels.items() %}
+                            <option value="{{ k }}" {% if group.status == k %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="err-sev" class="block font-bold mb-1">{{ _('bc_severity') }}</label>
+                        <select id="err-sev" name="severity" class="bc-select">
+                            {% for k, lbl in _sev_labels.items() %}
+                            <option value="{{ k }}" {% if group.severity == k %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="err-assign" class="block font-bold mb-1">{{ _('bc_assigned_to') }}</label>
+                        <select id="err-assign" name="assigned_to_id" class="bc-select">
+                            <option value="__none__">{{ _('bc_unassigned') }}</option>
+                            {% for dev in developers %}
+                            <option value="{{ dev.id }}" {% if group.assigned_to_id == dev.id %}selected{% endif %}>{{ dev.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="bc-btn bc-btn-primary w-full">{{ _('Save Changes') }}</button>
+                </form>
+
+                {% if merge_targets %}
+                <form method="POST" action="/developer/errors/{{ group.id }}/merge" class="space-y-2 pt-3 border-t border-slate-100 text-xs">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <label for="merge-target" class="block font-bold">{{ _('bc_merge_into') }}</label>
+                    <select id="merge-target" name="target_group_id" required class="bc-select">
+                        {% for mt in merge_targets %}
+                        <option value="{{ mt.id }}">{{ mt.latest_reference_id }} — {{ mt.title[:40] }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="bc-btn w-full">{{ _('bc_merge_btn') }}</button>
+                </form>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            {% if linked_reports %}
+            <section class="bc-card p-5 space-y-2 text-xs">
+                <h2 class="text-sm font-black text-slate-900">{{ _('bc_linked_reports') }}</h2>
+                {% for lr in linked_reports %}
+                <a href="/developer/reports/{{ lr.id }}" class="block bc-comment-public hover:border-indigo-400">
+                    <div class="font-bold text-slate-900">{{ lr.title }}</div>
+                    <span class="bc-ref-chip mt-1" translate="no">{{ lr.reference_id }}</span>
+                </a>
+                {% endfor %}
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/developer-center.js') }}" defer></script>
+{% endblock %}

@@ -511,3 +511,82 @@ def save_qa_attachment(
 
     return f"{subfolder}/{safe_filename}", safe_orig[:255], guessed_mime[:120], total_bytes, kind
 
+
+BUG_SCREENSHOT_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+BUG_SCREENSHOT_MIMES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+def save_bug_screenshot(
+    file: UploadFile,
+    max_size_mb: int = 5,
+) -> Tuple[str, str, str, int]:
+    """Validate and save a raster screenshot for a manual bug report (rejects SVG/HTML/JS)."""
+    max_mb = max(1, min(15, int(max_size_mb or 5)))
+    max_bytes = max_mb * 1024 * 1024
+
+    raw_name = os.path.basename(file.filename or "screenshot.png")
+    safe_orig = re.sub(r"[\r\n\x00/\\]+", "_", raw_name).strip() or "screenshot.png"
+    ext = os.path.splitext(safe_orig)[1].lower()
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+
+    if raw_ct in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PNG, JPEG, or WebP screenshots are permitted.",
+        )
+    if ext not in BUG_SCREENSHOT_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PNG, JPEG, or WebP screenshots are permitted.",
+        )
+
+    subfolder = "bug_attachments"
+    folder_path = get_upload_base_path() / subfolder
+    folder_path.mkdir(parents=True, exist_ok=True)
+    safe_filename = f"{uuid.uuid4().hex}{ext}"
+    target_path = folder_path / safe_filename
+
+    chunk_size = 64 * 1024
+    total_bytes = 0
+    checked_magic = False
+    try:
+        file.file.seek(0)
+        with open(target_path, "wb") as f:
+            while True:
+                chunk = file.file.read(chunk_size)
+                if not chunk:
+                    break
+                if not checked_magic:
+                    if not validate_magic_bytes(chunk[:1024], ext):
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Uploaded file does not match a valid image signature.",
+                        )
+                    checked_magic = True
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Screenshot exceeds maximum allowed size of {max_mb} MB.",
+                    )
+                f.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded screenshot is empty.",
+            )
+    except Exception:
+        if target_path.exists():
+            try:
+                target_path.unlink()
+            except OSError:
+                pass
+        raise
+
+    return f"{subfolder}/{safe_filename}", safe_orig[:255], BUG_SCREENSHOT_MIMES[ext], total_bytes
+

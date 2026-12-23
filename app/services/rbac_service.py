@@ -588,6 +588,7 @@ def resolve_staff_landing_url(db: Session, user: User) -> str:
     if user.is_owner or "students.view" in perms:
         return "/tutor/students"
     route_order: Tuple[Tuple[str, str], ...] = (
+        ("bugs.view", "/developer"),
         ("qa.view_assigned", "/teacher/dashboard"),
         ("qa.answer", "/teacher/dashboard"),
         ("teachers.view", "/tutor/admin/teachers"),

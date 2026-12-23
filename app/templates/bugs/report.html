@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ _('bc_report_issue') }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block content %}
+<div class="bc-shell-narrow space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900">🐞 {{ _('bc_report_issue') }}</h1>
+            <p class="text-xs text-slate-500 mt-1">{{ _('bc_modal_subtitle') }}</p>
+        </div>
+        <a href="/bugs/my-reports" class="bc-btn">{{ _('bc_my_reports') }}</a>
+    </div>
+
+    {% if not cfg.enabled or not cfg.manual_reporting_enabled %}
+    <div class="bc-empty">
+        <p class="text-sm font-bold text-slate-700">{{ _('bc_disabled_notice') }}</p>
+    </div>
+    {% else %}
+    <div class="bc-card p-5 sm:p-6">
+        <form method="POST" action="/bugs/report" enctype="multipart/form-data" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <input type="hidden" id="vt-bug-page-context-input" name="client_context" data-prefill-route="{{ prefill_route }}" value="{}">
+
+            {% if error_ref %}
+            <div class="bc-comment-internal flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-amber-900">{{ _('bc_linked_error_ref') }}</span>
+                <span class="bc-ref-chip" translate="no">{{ error_ref }}</span>
+                <input type="hidden" name="error_reference_id" value="{{ error_ref }}">
+            </div>
+            {% endif %}
+
+            <div class="bc-two-col">
+                <div>
+                    <label for="page-bug-category" class="block text-xs font-bold text-slate-700 mb-1">{{ _('bc_category') }}</label>
+                    <select id="page-bug-category" name="category" class="bc-select">
+                        {% for c in cfg.categories %}
+                        <option value="{{ c.key }}">{{ c.label_fa if is_rtl() else c.label_en }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="page-bug-shots" class="block text-xs font-bold text-slate-700 mb-1">{{ _('bc_screenshots_opt') }}</label>
+                    <input id="page-bug-shots" name="screenshots" type="file" multiple accept="image/png,image/jpeg,image/webp" class="bc-input">
+                </div>
+            </div>
+
+            <div>
+                <label for="page-bug-title" class="block text-xs font-bold text-slate-700 mb-1">{{ _('Title') }}</label>
+                <input id="page-bug-title" name="title" type="text" required minlength="3" maxlength="160" placeholder="{{ _('bc_title_ph') }}" class="bc-input">
+            </div>
+
+            <div>
+                <label for="page-bug-desc" class="block text-xs font-bold text-slate-700 mb-1">{{ _('bc_description') }}</label>
+                <textarea id="page-bug-desc" name="description" rows="4" required minlength="5" maxlength="4000" placeholder="{{ _('bc_description_ph') }}" class="bc-textarea"></textarea>
+            </div>
+
+            <div>
+                <label for="page-bug-steps" class="block text-xs font-bold text-slate-700 mb-1">{{ _('bc_steps_opt') }}</label>
+                <textarea id="page-bug-steps" name="reproduction_steps" rows="3" maxlength="3000" placeholder="{{ _('bc_steps_ph') }}" class="bc-textarea"></textarea>
+            </div>
+
+            <div class="bc-comment-public space-y-2">
+                <div class="text-xs font-bold text-slate-700">{{ _('bc_preview_context') }}</div>
+                <p class="text-[11px] text-slate-500">{{ _('bc_privacy_note') }}</p>
+                <pre id="vt-bug-page-context-preview" class="bc-code-box">{"route_template":"{{ prefill_route or '/bugs/report' }}","browser_family":"{{ preview_browser }}","os_family":"{{ preview_os }}","release_version":"{{ release_version }}"}</pre>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="submit" class="bc-btn bc-btn-primary">{{ _('bc_submit_report') }}</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

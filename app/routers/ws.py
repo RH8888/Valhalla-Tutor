@@ -214,8 +214,41 @@ async def websocket_messages(websocket: WebSocket):
                 await asyncio.to_thread(_notify_offline_ws_message, websocket.app, **notification)
     except WebSocketDisconnect:
         pass
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         logger.warning("Messaging WebSocket database operation failed.")
+        try:
+            from app.models.bug_report import ErrorSource
+            from app.services.bug_reporting_service import record_automatic_error
+
+            with session_scope(websocket.app) as cap_db:
+                record_automatic_error(
+                    cap_db,
+                    source=ErrorSource.WEBSOCKET.value,
+                    exception_type=type(exc).__name__,
+                    route_template="/ws/messages",
+                    exc=exc,
+                    context={"ws_event_type": "database_error"},
+                )
+        except Exception:
+            pass
+        await ws_manager.close_socket(user_id, websocket, 1011)
+    except Exception as exc:
+        logger.warning("Unexpected messaging WebSocket failure (%s).", type(exc).__name__)
+        try:
+            from app.models.bug_report import ErrorSource
+            from app.services.bug_reporting_service import record_automatic_error
+
+            with session_scope(websocket.app) as cap_db:
+                record_automatic_error(
+                    cap_db,
+                    source=ErrorSource.WEBSOCKET.value,
+                    exception_type=type(exc).__name__,
+                    route_template="/ws/messages",
+                    exc=exc,
+                    context={"ws_event_type": "unhandled_ws_error"},
+                )
+        except Exception:
+            pass
         await ws_manager.close_socket(user_id, websocket, 1011)
     finally:
         ws_manager.disconnect(user_id, websocket)

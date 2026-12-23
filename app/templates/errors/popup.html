@@ -202,9 +202,20 @@
           <span class="status-badge">HTTP {{ status_code }}</span>
         </div>
         <p class="popup-msg" id="errPopupMsg">{{ error_message }}</p>
+        {% if error_ref %}
+        <div style="margin-top: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <span style="font-size: 0.75rem; color: var(--text-muted);">{{ 'کد پیگیری خطا:' if rtl else 'Error Reference:' }}</span>
+          <code class="status-badge" dir="ltr" translate="no">{{ error_ref }}</code>
+        </div>
+        {% endif %}
       </div>
     </div>
     <div class="popup-actions">
+      {% if error_ref and status_code >= 500 %}
+      <a href="/bugs/report?error_ref={{ error_ref | urlencode }}{% if safe_route_template %}&route={{ safe_route_template | urlencode }}{% endif %}" class="btn btn-secondary">
+        🐞 {{ 'گزارش این خطا' if rtl else 'Report This Error' }}
+      </a>
+      {% endif %}
       <button type="button" id="errBackBtn" class="btn btn-secondary">
         {{ 'بازگشت' if rtl else 'Go Back' }}
       </button>

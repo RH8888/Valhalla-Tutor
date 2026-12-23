@@ -41,6 +41,9 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/persian-ui.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/glisse-theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
+    {% if current_user %}
+    <link rel="stylesheet" href="{{ static_url('/static/css/bug-center.css') }}">
+    {% endif %}
     <style>
         .vt-icon-sun {
             display: none;
@@ -677,6 +680,12 @@
                     </div>
                     {% endif %}
                     {% endif %}
+                    {% if has_permission('bugs.view') %}
+                    <a href="/developer" {% if current_path.startswith('/developer') %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/developer') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
+                        {{ _('bc_nav_developer') }}
+                    </a>
+                    {% endif %}
                     {% if has_permission('billing.view') %}
                     <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
@@ -930,6 +939,14 @@
                 </div>
 
                 {% if current_user %}
+                <button type="button"
+                    data-bug-report-open
+                    aria-label="{{ _('bc_report_issue') }}"
+                    title="{{ _('bc_report_issue') }}"
+                    class="bc-nav-trigger">
+                    <span aria-hidden="true">🐞</span>
+                    <span>{{ _('bc_report_issue') }}</span>
+                </button>
                 <div class="relative inline-block text-start" data-nav-dropdown>
                     <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
@@ -1005,6 +1022,14 @@
                 </a>
                 {% endif %}
                 {% if current_user %}
+                <button type="button"
+                    data-bug-report-open
+                    aria-label="{{ _('bc_report_issue') }}"
+                    title="{{ _('bc_report_issue') }}"
+                    class="bc-nav-trigger">
+                    <span aria-hidden="true">🐞</span>
+                    <span>{{ _('bc_report_issue') }}</span>
+                </button>
                 <div class="relative inline-block text-start" data-nav-dropdown>
                     <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
@@ -1112,10 +1137,23 @@
         </div>
     </div>
 
-    <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500">
-        {{ _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _('footer_tagline') }}
+    <footer class="bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500 flex flex-wrap items-center justify-center gap-3">
+        <span>{{ _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _('footer_tagline') }}</span>
+        {% if current_user %}
+        <span aria-hidden="true">&bull;</span>
+        <button type="button" data-bug-report-open class="font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+            🐞 {{ _('bc_report_issue') }}
+        </button>
+        <a href="/bugs/my-reports" class="font-semibold text-slate-600 hover:text-indigo-600">
+            {{ _('bc_my_reports') }}
+        </a>
+        {% endif %}
     </footer>
     {% include "partials/pwa_install_prompt.html" %}
+    {% if current_user %}
+    {% include "partials/bug_report_modal.html" %}
+    <script src="{{ static_url('/static/js/bug-reporter.js') }}" defer></script>
+    {% endif %}
     <script src="{{ static_url('/static/js/drag-scroll.js') }}" defer></script>
     <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>

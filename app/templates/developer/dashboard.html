@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}{{ _('bc_nav_developer') }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block content %}
+{% set _sev_labels = {
+    'critical': _('bc_sev_critical'),
+    'high': _('bc_sev_high'),
+    'medium': _('bc_sev_medium'),
+    'low': _('bc_sev_low')
+} %}
+{% set _status_labels = {
+    'open': _('bc_status_open'),
+    'investigating': _('bc_status_investigating'),
+    'in_progress': _('bc_status_in_progress'),
+    'needs_info': _('bc_status_needs_info'),
+    'resolved': _('bc_status_resolved'),
+    'confirmed': _('bc_status_confirmed'),
+    'closed': _('bc_status_closed'),
+    'ignored': _('bc_status_ignored'),
+    'regressed': _('bc_status_regressed')
+} %}
+{% set _src_labels = {
+    'backend_exception': _('bc_src_backend_exception'),
+    'http_5xx': _('bc_src_http_5xx'),
+    'frontend_js': _('bc_src_frontend_js'),
+    'frontend_promise': _('bc_src_frontend_promise'),
+    'htmx_api': _('bc_src_htmx_api'),
+    'websocket': _('bc_src_websocket'),
+    'background_task': _('bc_src_background_task')
+} %}
+<div class="bc-shell space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900">🛠️ {{ _('bc_nav_developer') }}</h1>
+            <p class="text-xs text-slate-500 mt-1">{{ _('bc_dev_subtitle') }}</p>
+        </div>
+        {% if has_permission('bugs.configure') %}
+        <a href="/developer/settings" class="bc-btn">⚙️ {{ _('bc_settings_title') }}</a>
+        {% endif %}
+    </div>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <!-- KPI Strip -->
+    <div class="bc-kpi-grid">
+        <div class="bc-kpi-card bc-accent-indigo">
+            <span class="text-xs font-bold text-slate-500">{{ _('bc_kpi_open_errors') }}</span>
+            <div class="text-2xl font-black text-slate-900 mt-1 tnum">{{ kpis.open_errors | fa_digits }}</div>
+        </div>
+        <div class="bc-kpi-card bc-accent-rose">
+            <span class="text-xs font-bold text-slate-500">{{ _('bc_kpi_regressed') }}</span>
+            <div class="text-2xl font-black text-rose-600 mt-1 tnum">{{ kpis.regressed_errors | fa_digits }}</div>
+        </div>
+        <div class="bc-kpi-card bc-accent-amber">
+            <span class="text-xs font-bold text-slate-500">{{ _('bc_kpi_open_reports') }}</span>
+            <div class="text-2xl font-black text-amber-600 mt-1 tnum">{{ kpis.open_reports | fa_digits }}</div>
+        </div>
+        <div class="bc-kpi-card bc-accent-sky">
+            <span class="text-xs font-bold text-slate-500">{{ _('bc_kpi_24h_occ') }}</span>
+            <div class="text-2xl font-black text-slate-900 mt-1 tnum">{{ kpis.occurrences_24h | fa_digits }}</div>
+        </div>
+    </div>
+
+    <!-- 14-Day Frequency Chart -->
+    <section class="bc-card p-5 space-y-2">
+        <h2 class="text-sm font-black text-slate-900">{{ _('bc_freq_chart_title') }}</h2>
+        <div class="bc-chart-box">
+            <canvas id="bc-freq-chart" data-label="{{ _('bc_occurrences') }}" aria-label="{{ _('bc_freq_chart_title') }}"></canvas>
+        </div>
+        <script type="application/json" id="bc-freq-chart-data">{{ chart_series | tojson }}</script>
+    </section>
+
+    <!-- Tabs & Filters -->
+    <div class="bc-card p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <a href="/developer?tab=errors&status_filter={{ status_filter }}" class="bc-tab-link {% if tab == 'errors' %}is-active{% endif %}">
+                    ⚠️ {{ _('bc_tab_errors') }} ({{ kpis.open_errors | fa_digits }})
+                </a>
+                <a href="/developer?tab=reports&status_filter={{ status_filter }}" class="bc-tab-link {% if tab == 'reports' %}is-active{% endif %}">
+                    🐞 {{ _('bc_tab_reports') }} ({{ kpis.open_reports | fa_digits }})
+                </a>
+            </div>
+        </div>
+
+        <form method="GET" action="/developer" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            <input type="search" name="q" value="{{ search_query }}" placeholder="{{ _('Search') }}…" class="bc-input" style="max-width: 16rem;">
+            <select name="status_filter" class="bc-select" style="max-width: 10rem;">
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>{{ _('bc_filter_active') }}</option>
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{{ _('bc_filter_all') }}</option>
+                <option value="open" {% if status_filter == 'open' %}selected{% endif %}>{{ _('bc_status_open') }}</option>
+                <option value="regressed" {% if status_filter == 'regressed' %}selected{% endif %}>{{ _('bc_status_regressed') }}</option>
+                <option value="resolved" {% if status_filter == 'resolved' %}selected{% endif %}>{{ _('bc_status_resolved') }}</option>
+                <option value="ignored" {% if status_filter == 'ignored' %}selected{% endif %}>{{ _('bc_status_ignored') }}</option>
+            </select>
+            <select name="severity" class="bc-select" style="max-width: 9rem;">
+                <option value="">{{ _('bc_severity_all') }}</option>
+                <option value="critical" {% if selected_severity == 'critical' %}selected{% endif %}>{{ _('bc_sev_critical') }}</option>
+                <option value="high" {% if selected_severity == 'high' %}selected{% endif %}>{{ _('bc_sev_high') }}</option>
+                <option value="medium" {% if selected_severity == 'medium' %}selected{% endif %}>{{ _('bc_sev_medium') }}</option>
+                <option value="low" {% if selected_severity == 'low' %}selected{% endif %}>{{ _('bc_sev_low') }}</option>
+            </select>
+            {% if tab == 'errors' %}
+            <select name="source" class="bc-select" style="max-width: 11rem;">
+                <option value="">{{ _('bc_source_all') }}</option>
+                {% for k, lbl in _src_labels.items() %}
+                <option value="{{ k }}" {% if selected_source == k %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <button type="submit" class="bc-btn bc-btn-primary">{{ _('Filter') }}</button>
+        </form>
+
+        {% if items %}
+        <div class="overflow-x-auto">
+            {% if tab == 'errors' %}
+            <table class="bc-table">
+                <thead>
+                    <tr>
+                        <th>{{ _('bc_ref_label') }}</th>
+                        <th>{{ _('bc_issue') }}</th>
+                        <th>{{ _('bc_source_label') }}</th>
+                        <th>{{ _('bc_severity') }}</th>
+                        <th>{{ _('Status') }}</th>
+                        <th>{{ _('bc_occurrences') }}</th>
+                        <th>{{ _('bc_affected_users') }}</th>
+                        <th>{{ _('bc_last_seen') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in items %}
+                    <tr>
+                        <td><span class="bc-ref-chip" translate="no">{{ g.latest_reference_id }}</span></td>
+                        <td>
+                            <a href="/developer/errors/{{ g.id }}" class="font-bold text-slate-900 hover:text-indigo-600 block">{{ g.title }}</a>
+                            <span class="text-[11px] text-slate-500 bidi-ltr inline-block" dir="ltr" translate="no">{{ g.exception_type }}</span>
+                        </td>
+                        <td class="text-slate-600">{{ _src_labels.get(g.source, g.source) }}</td>
+                        <td><span class="bc-badge bc-sev-{{ g.severity }}">{{ _sev_labels.get(g.severity, g.severity) }}</span></td>
+                        <td><span class="bc-badge bc-status-{{ g.status }}">{{ _status_labels.get(g.status, g.status) }}</span></td>
+                        <td class="font-bold tnum">{{ g.occurrence_count | fa_digits }}</td>
+                        <td class="tnum">{{ g.affected_users_count | fa_digits }}</td>
+                        <td class="text-slate-500 tnum whitespace-nowrap">{{ g.last_seen_at | local_dt(current_user.timezone) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <table class="bc-table">
+                <thead>
+                    <tr>
+                        <th>{{ _('bc_ref_label') }}</th>
+                        <th>{{ _('Title') }}</th>
+                        <th>{{ _('bc_category') }}</th>
+                        <th>{{ _('bc_severity') }}</th>
+                        <th>{{ _('Status') }}</th>
+                        <th>{{ _('bc_linked_error') }}</th>
+                        <th>{{ _('Date') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr>
+                        <td><span class="bc-ref-chip" translate="no">{{ r.reference_id }}</span></td>
+                        <td><a href="/developer/reports/{{ r.id }}" class="font-bold text-slate-900 hover:text-indigo-600">{{ r.title }}</a></td>
+                        <td class="text-slate-600">{{ r.category }}</td>
+                        <td><span class="bc-badge bc-sev-{{ r.severity }}">{{ _sev_labels.get(r.severity, r.severity) }}</span></td>
+                        <td><span class="bc-badge bc-status-{{ r.status }}">{{ _status_labels.get(r.status, r.status) }}</span></td>
+                        <td>
+                            {% if r.linked_error_group_id %}
+                            <a href="/developer/errors/{{ r.linked_error_group_id }}" class="bc-ref-chip" translate="no">{{ r.linked_error_reference_id }}</a>
+                            {% else %}&mdash;{% endif %}
+                        </td>
+                        <td class="text-slate-500 tnum whitespace-nowrap">{{ r.created_at | local_dt(current_user.timezone) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="bc-empty">
+            <p class="text-sm font-bold text-slate-700">{{ _('bc_no_items_found') }}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/developer-center.js') }}" defer></script>
+{% endblock %}

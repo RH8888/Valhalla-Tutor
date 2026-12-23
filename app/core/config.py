@@ -22,6 +22,7 @@ _INSECURE_DB_PASSWORDS = {
 
 class Settings(BaseSettings):
     APP_NAME: str = "Valhalla Tutor"
+    APP_RELEASE: str = "0.1.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
 

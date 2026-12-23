@@ -220,6 +220,18 @@ support_chat_global_daily_limiter = LoginRateLimiter(
     db_path=_DEFAULT_RATE_LIMIT_DB,
     namespace="support_chat_global_day",
 )
+bug_manual_limiter = LoginRateLimiter(
+    max_requests=6,
+    window_seconds=3600,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="bug_manual_hour",
+)
+bug_auto_limiter = LoginRateLimiter(
+    max_requests=30,
+    window_seconds=60,
+    db_path=_DEFAULT_RATE_LIMIT_DB,
+    namespace="bug_auto_min",
+)
 
 
 def _clean_ip_str(raw: str) -> str:

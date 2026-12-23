@@ -54,6 +54,8 @@ from app.routers import (
     student_qa,
     notifications,
     student_chat,
+    bug_reports,
+    developer_bugs,
     ws,
 )
 
@@ -194,6 +196,115 @@ async def _startup_register_telegram_webhook() -> None:
         _logger.debug("Non-fatal startup Telegram setWebhook skipped or failed")
 
 
+def _run_bug_cleanup_once() -> None:
+    from app.core.database import SessionLocal, ensure_current_engine
+    from app.services.bug_reporting_service import run_bug_retention_cleanup
+
+    ensure_current_engine()
+    with SessionLocal() as db:
+        run_bug_retention_cleanup(db)
+
+
+async def _bug_cleanup_scheduler_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(21600)
+            await asyncio.to_thread(_run_bug_cleanup_once)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _logger.exception("Scheduled bug retention cleanup tick failed")
+
+
+def _capture_worker_error_safe(worker_name: str, exc: Exception) -> None:
+    """Safely record supervised background worker failures without ever recursing."""
+    try:
+        from app.core.database import SessionLocal, ensure_current_engine
+        from app.models.bug_report import ErrorSource
+        from app.services.bug_reporting_service import record_automatic_error
+
+        ensure_current_engine()
+        with SessionLocal() as db:
+            record_automatic_error(
+                db,
+                source=ErrorSource.BACKGROUND_TASK.value,
+                exception_type=type(exc).__name__,
+                route_template=f"/workers/{worker_name}",
+                exc=exc,
+                context={"worker_name": worker_name},
+                skip_sampling=True,
+            )
+    except Exception:
+        pass
+
+
+def _capture_backend_error_safe(
+    request: Request,
+    *,
+    source: str,
+    exc: Optional[BaseException] = None,
+    status_code: int = 500,
+) -> tuple[Optional[str], str]:
+    """Capture sanitized backend exception or HTTP 5xx without interrupting response flow."""
+    from app.services.bug_sanitizer import sanitize_route_path
+
+    raw_route = request.url.path
+    matched_route = request.scope.get("route")
+    if matched_route is not None and getattr(matched_route, "path", None):
+        raw_route = matched_route.path
+    safe_route = sanitize_route_path(raw_route)
+
+    if safe_route.startswith("/api/bugs") or safe_route == "/bugs" or safe_route.startswith("/bugs/"):
+        return None, safe_route
+
+    try:
+        from app.core.database import SessionLocal, ensure_current_engine, get_db
+        from app.services.bug_reporting_service import record_automatic_error
+
+        user = getattr(request.state, "user", None)
+        exc_type = type(exc).__name__ if exc is not None else f"HTTP{status_code}"
+        override_get_db = app.dependency_overrides.get(get_db)
+        if override_get_db is not None:
+            gen = override_get_db()
+            cap_db = next(gen)
+            try:
+                ref_id = record_automatic_error(
+                    cap_db,
+                    source=source,
+                    exception_type=exc_type,
+                    route_template=safe_route,
+                    http_method=request.method,
+                    http_status=status_code,
+                    exc=exc,
+                    user=user,
+                    user_agent=request.headers.get("user-agent"),
+                    skip_sampling=True,
+                )
+            finally:
+                try:
+                    next(gen)
+                except StopIteration:
+                    pass
+        else:
+            ensure_current_engine()
+            with SessionLocal() as cap_db:
+                ref_id = record_automatic_error(
+                    cap_db,
+                    source=source,
+                    exception_type=exc_type,
+                    route_template=safe_route,
+                    http_method=request.method,
+                    http_status=status_code,
+                    exc=exc,
+                    user=user,
+                    user_agent=request.headers.get("user-agent"),
+                    skip_sampling=True,
+                )
+        return ref_id, safe_route
+    except Exception:
+        return None, safe_route
+
+
 async def _run_supervised_worker(name: str, worker_fn, stop_event: asyncio.Event) -> None:
     """Supervise a background worker coroutine so unexpected exits log and auto-restart."""
     while not stop_event.is_set():
@@ -204,8 +315,10 @@ async def _run_supervised_worker(name: str, worker_fn, stop_event: asyncio.Event
             _logger.error("Background worker '%s' exited unexpectedly; restarting in 5s", name)
         except asyncio.CancelledError:
             raise
-        except BaseException:
+        except BaseException as exc:
             _logger.exception("Background worker '%s' crashed; restarting in 5s", name)
+            if isinstance(exc, Exception):
+                await asyncio.to_thread(_capture_worker_error_safe, name, exc)
         if stop_event.is_set():
             break
         await asyncio.sleep(5)
@@ -239,14 +352,17 @@ async def lifespan(_app: FastAPI):
     radar_task = asyncio.create_task(
         _run_supervised_worker("smart_student_radar", _radar_scheduler_loop, stop_event)
     )
+    bug_cleanup_task = asyncio.create_task(
+        _run_supervised_worker("bug_retention_cleanup", _bug_cleanup_scheduler_loop, stop_event)
+    )
     tg_webhook_task = asyncio.create_task(_startup_register_telegram_webhook())
     try:
         yield
     finally:
         stop_event.set()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, bug_cleanup_task, tg_webhook_task):
             task.cancel()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, bug_cleanup_task, tg_webhook_task):
             try:
                 await task
             except asyncio.CancelledError:
@@ -358,6 +474,8 @@ def _build_html_error_response(
     message: str,
     locale: str,
     headers: Optional[dict] = None,
+    error_ref: Optional[str] = None,
+    safe_route_template: Optional[str] = None,
 ):
     from app.core.dependencies import SESSION_COOKIE_NAME
     from app.core.templates import templates
@@ -373,13 +491,21 @@ def _build_html_error_response(
             for k, v in headers.items()
             if k.lower() not in ("content-type", "content-length", "location")
         }
+    if error_ref:
+        safe_headers = dict(safe_headers or {})
+        safe_headers["X-Error-Ref"] = error_ref
 
     if request.method in _UNSAFE_METHODS and status_code != 401:
         referer = _get_safe_same_origin_referer(request)
         if referer:
             payload = quote(
                 json.dumps(
-                    {"title": clean_title, "message": clean_msg, "status": status_code},
+                    {
+                        "title": clean_title,
+                        "message": clean_msg,
+                        "status": status_code,
+                        "error_ref": error_ref,
+                    },
                     ensure_ascii=False,
                 ),
                 safe="",
@@ -407,6 +533,8 @@ def _build_html_error_response(
             "status_code": status_code,
             "error_title": clean_title,
             "error_message": clean_msg,
+            "error_ref": error_ref,
+            "safe_route_template": safe_route_template or "",
         },
         status_code=status_code,
         headers=safe_headers,
@@ -427,7 +555,16 @@ async def localized_http_exception_handler(request: Request, exc: StarletteHTTPE
     from app.core.i18n import get_locale_from_request
 
     locale = get_locale_from_request(request)
-    headers = getattr(exc, "headers", None)
+    headers = dict(getattr(exc, "headers", None) or {})
+    error_ref = None
+    safe_route = ""
+    if exc.status_code >= 500:
+        error_ref, safe_route = _capture_backend_error_safe(
+            request, source="http_5xx", exc=exc, status_code=exc.status_code
+        )
+        if error_ref:
+            headers["X-Error-Ref"] = error_ref
+
     if _wants_html_error_response(request):
         message = _localize_error_message(exc.detail, exc.status_code, locale)
         return _build_html_error_response(
@@ -435,16 +572,21 @@ async def localized_http_exception_handler(request: Request, exc: StarletteHTTPE
             status_code=exc.status_code,
             message=message,
             locale=locale,
-            headers=headers,
+            headers=headers or None,
+            error_ref=error_ref,
+            safe_route_template=safe_route,
         )
 
     detail = exc.detail
     if locale == "fa" and isinstance(detail, str):
         detail = _localize_error_message(detail, exc.status_code, locale)
+    body = {"detail": detail}
+    if error_ref:
+        body["error_ref"] = error_ref
     return JSONResponse(
         status_code=exc.status_code,
-        content={"detail": detail},
-        headers=headers,
+        content=body,
+        headers=headers or None,
     )
 
 
@@ -486,18 +628,29 @@ async def localized_unhandled_exception_handler(request: Request, exc: Exception
         return Response(status_code=499)
 
     _logger.exception("Unhandled application error on %s %s", request.method, request.url.path, exc_info=exc)
+    error_ref, safe_route = _capture_backend_error_safe(
+        request, source="backend_exception", exc=exc, status_code=500
+    )
     locale = get_locale_from_request(request)
     message = _localize_error_message(None, 500, locale)
+    headers = {"X-Error-Ref": error_ref} if error_ref else None
     if _wants_html_error_response(request):
         return _build_html_error_response(
             request,
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             message=message,
             locale=locale,
+            headers=headers,
+            error_ref=error_ref,
+            safe_route_template=safe_route,
         )
+    body = {"detail": message}
+    if error_ref:
+        body["error_ref"] = error_ref
     return JSONResponse(
         status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"detail": message},
+        content=body,
+        headers=headers,
     )
 
 
@@ -775,6 +928,8 @@ app.include_router(tutor_radar.router)
 app.include_router(teacher_qa.router)
 app.include_router(student_qa.router)
 app.include_router(notifications.router)
+app.include_router(bug_reports.router)
+app.include_router(developer_bugs.router)
 app.include_router(student.router)
 app.include_router(student_billing.router)
 app.include_router(student_billing.callback_router)

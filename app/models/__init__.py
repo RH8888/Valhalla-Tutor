@@ -107,6 +107,19 @@ from app.models.radar import (
     RadarSettings,
     RadarStudentAbsence,
 )
+from app.models.bug_report import (
+    BugAuditLog,
+    BugReport,
+    BugReportAttachment,
+    BugReportComment,
+    BugReportingSettings,
+    BugReportStatus,
+    BugSeverity,
+    ErrorGroup,
+    ErrorGroupStatus,
+    ErrorOccurrence,
+    ErrorSource,
+)
 
 __all__ = [
     "Base",
@@ -212,4 +225,15 @@ __all__ = [
     "RadarAlert",
     "RadarFollowup",
     "RadarAuditLog",
+    "ErrorSource",
+    "BugSeverity",
+    "ErrorGroupStatus",
+    "BugReportStatus",
+    "BugReportingSettings",
+    "ErrorGroup",
+    "ErrorOccurrence",
+    "BugReport",
+    "BugReportAttachment",
+    "BugReportComment",
+    "BugAuditLog",
 ]

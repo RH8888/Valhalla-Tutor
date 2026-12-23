@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ report.reference_id }} &mdash; {{ _('app_name') }}{% endblock %}
+{% block content %}
+{% set _status_labels = {
+    'open': _('bc_status_open'),
+    'in_progress': _('bc_status_in_progress'),
+    'needs_info': _('bc_status_needs_info'),
+    'resolved': _('bc_status_resolved'),
+    'confirmed': _('bc_status_confirmed'),
+    'closed': _('bc_status_closed'),
+    'ignored': _('bc_status_ignored')
+} %}
+<div class="bc-shell-narrow space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="bc-ref-chip" translate="no">{{ report.reference_id }}</span>
+                <span class="bc-badge bc-status-{{ report.status }}">{{ _status_labels.get(report.status, report.status) }}</span>
+            </div>
+            <h1 class="text-xl font-black text-slate-900">{{ report.title }}</h1>
+        </div>
+        <a href="/bugs/my-reports" class="bc-btn">{{ _('bc_my_reports') }}</a>
+    </div>
+
+    {% if msg %}
+    <div role="status" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div role="alert" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">⚠️ {{ err }}</div>
+    {% endif %}
+
+    {% if report.status in ('resolved', 'closed') %}
+    <div class="bc-comment-internal flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="text-xs">
+            <div class="font-black text-amber-900">{{ _('bc_confirm_prompt_title') }}</div>
+            <p class="text-amber-800 mt-0.5">{{ _('bc_confirm_prompt_sub') }}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <form method="POST" action="/bugs/my-reports/{{ report.id }}/confirm">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="decision" value="confirm">
+                <button type="submit" class="bc-btn bc-btn-success">✓ {{ _('bc_confirm_fixed') }}</button>
+            </form>
+            <form method="POST" action="/bugs/my-reports/{{ report.id }}/confirm">
+                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                <input type="hidden" name="decision" value="reopen">
+                <button type="submit" class="bc-btn bc-btn-danger">{{ _('bc_still_broken') }}</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="bc-card p-5 space-y-4">
+        <div>
+            <h2 class="text-xs font-bold text-slate-500 mb-1">{{ _('bc_description') }}</h2>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap break-words">{{ report.description }}</p>
+        </div>
+        {% if report.reproduction_steps %}
+        <div class="pt-3 border-t border-slate-100">
+            <h2 class="text-xs font-bold text-slate-500 mb-1">{{ _('bc_steps_opt') }}</h2>
+            <p class="text-xs text-slate-700 whitespace-pre-wrap break-words">{{ report.reproduction_steps }}</p>
+        </div>
+        {% endif %}
+        {% if report.attachments %}
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+            <h2 class="text-xs font-bold text-slate-500">{{ _('bc_screenshots_opt') }}</h2>
+            <div class="flex flex-wrap gap-3">
+                {% for att in report.attachments %}
+                <a href="/bugs/attachments/{{ att.id }}" target="_blank" rel="noopener" class="block">
+                    <img src="/bugs/attachments/{{ att.id }}" alt="{{ att.original_name }}" width="160" height="100" class="rounded-lg border border-slate-200 object-cover" loading="lazy">
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="bc-card p-5 space-y-4">
+        <h2 class="text-sm font-black text-slate-900">{{ _('bc_responses_title') }}</h2>
+        {% if comments %}
+        <div class="space-y-2.5">
+            {% for c in comments %}
+            <div class="bc-comment-public text-xs space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span class="font-bold text-slate-800">{{ c.author.full_name if c.author else c.author_role_label }}</span>
+                    <span class="tnum">{{ c.created_at | local_dt(current_user.timezone) }}</span>
+                </div>
+                <p class="text-slate-800 whitespace-pre-wrap break-words">{{ c.body }}</p>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-slate-500">{{ _('bc_no_responses_yet') }}</p>
+        {% endif %}
+
+        <form method="POST" action="/bugs/my-reports/{{ report.id }}/reply" class="space-y-2 pt-3 border-t border-slate-100">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <label for="reporter-reply" class="block text-xs font-bold text-slate-700">{{ _('bc_add_reply') }}</label>
+            <textarea id="reporter-reply" name="body" rows="2" required maxlength="2000" class="bc-textarea"></textarea>
+            <div class="flex justify-end">
+                <button type="submit" class="bc-btn bc-btn-primary">{{ _('bc_send_reply') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

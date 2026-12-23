@@ -419,6 +419,24 @@ _register_many(
             "Add private advisor follow-up notes, assign follow-up responsibility, and schedule reminders within student scope.",
             supports_scope=True,
         ),
+        # 18. Bug Reporting & Developer Center
+        PermissionDefinition(
+            "bugs.view", "bugs", "view", "View Developer Center & bugs",
+            "View sanitized automatic error groups, occurrences, and user bug reports without student/financial access.",
+        ),
+        PermissionDefinition(
+            "bugs.triage", "bugs", "triage", "Triage errors & bug reports",
+            "Update severity/status, assign, merge, reopen, mark regressions, add internal notes, and reply to reporters.",
+        ),
+        PermissionDefinition(
+            "bugs.export", "bugs", "export", "Export sanitized debug reports",
+            "Generate copyable sanitized debugging reports for Codex or Antigravity.",
+        ),
+        PermissionDefinition(
+            "bugs.configure", "bugs", "configure", "Configure bug reporting",
+            "Configure reporting categories, enabled sources, retention, sampling, notification thresholds, and rate limits.",
+            is_owner_only=True, is_sensitive=True,
+        ),
     ]
 )
 
@@ -474,6 +492,7 @@ _GENERAL_ADMIN_PERMISSIONS: FrozenSet[str] = frozenset(
         "teachers.view", "teachers.create", "teachers.edit", "teachers.suspend",
         "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure",
         "radar.view", "radar.manage_rules", "radar.resolve", "radar.history", "radar.followups",
+        "bugs.view", "bugs.triage", "bugs.export",
     }
 )
 
@@ -625,6 +644,19 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "qa.answer",
                 "qa.manage_availability",
                 "qa.templates",
+            }
+        ),
+    ),
+    RoleTemplate(
+        slug="developer",
+        name="Developer",
+        description="Maintains application reliability via sanitized error diagnostics and bug reports with no student, financial, or admin access.",
+        default_scope_type="none",
+        permissions=frozenset(
+            {
+                "bugs.view",
+                "bugs.triage",
+                "bugs.export",
             }
         ),
     ),
