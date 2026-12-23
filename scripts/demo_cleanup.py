@@ -1,6 +1,6 @@
 """Safe cleanup function that removes ONLY demo/mega-demo records and demo files."""
 from typing import Iterable, Sequence
-from sqlalchemy import delete, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.storage import get_upload_base_path
@@ -76,19 +76,25 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
     """Safely delete all demo/mega-tagged records and files without touching real data or settings."""
     counts: dict[str, int] = {}
 
-    demo_user_filter = or_(
-        User.username.startswith("demo_"),
-        User.username.startswith("mega_"),
+    demo_user_filter = and_(
+        or_(
+            User.username.startswith("demo_", autoescape=True),
+            User.username.startswith("mega_", autoescape=True),
+        ),
+        or_(
+            User.is_owner.is_(False),
+            User.username == "demo_headtutor",
+        ),
     )
     demo_user_ids = _scalar_ids(db, select(User.id).where(demo_user_filter))
-    demo_exam_ids = _scalar_ids(db, select(Exam.id).where(Exam.title.startswith(DEMO_TITLE_PREFIX)))
+    demo_exam_ids = _scalar_ids(db, select(Exam.id).where(Exam.title.startswith(DEMO_TITLE_PREFIX, autoescape=True)))
     demo_practice_ids = _scalar_ids(
-        db, select(PracticeExam.id).where(PracticeExam.title.startswith(DEMO_TITLE_PREFIX))
+        db, select(PracticeExam.id).where(PracticeExam.title.startswith(DEMO_TITLE_PREFIX, autoescape=True))
     )
-    demo_book_ids = _scalar_ids(db, select(Book.id).where(Book.title.startswith(DEMO_TITLE_PREFIX)))
+    demo_book_ids = _scalar_ids(db, select(Book.id).where(Book.title.startswith(DEMO_TITLE_PREFIX, autoescape=True)))
 
     # 1. Study plans, assignments, and completion audit logs (RESTRICT on assignment_id & performed_by_id)
-    plan_filters = [StudyPlan.title.startswith(DEMO_TITLE_PREFIX)]
+    plan_filters = [StudyPlan.title.startswith(DEMO_TITLE_PREFIX, autoescape=True)]
     if demo_user_ids:
         plan_filters.append(StudyPlan.student_id.in_(demo_user_ids))
         plan_filters.append(StudyPlan.tutor_id.in_(demo_user_ids))
@@ -332,7 +338,14 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
     counts["exam_sessions"] = _delete_where_in(db, ExamSession, ExamSession.id, demo_session_ids)
     counts["exams"] = _delete_where_in(db, Exam, Exam.id, demo_exam_ids)
 
-    hist_id_set = set(_scalar_ids(db, select(HistoricalExamResult.id).where(HistoricalExamResult.exam_name.startswith(DEMO_TITLE_PREFIX))))
+    hist_id_set = set(
+        _scalar_ids(
+            db,
+            select(HistoricalExamResult.id).where(
+                HistoricalExamResult.exam_name.startswith(DEMO_TITLE_PREFIX, autoescape=True)
+            ),
+        )
+    )
     if demo_user_ids:
         for chunk in _chunked(demo_user_ids):
             hist_id_set.update(
@@ -365,7 +378,7 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
     # 8. Demo-tagged tracks & subjects ONLY if they have zero remaining references
     db.flush()
     tagged_tracks = db.execute(
-        select(AcademicTrack).where(AcademicTrack.description.endswith(DEMO_TAG_MARKER))
+        select(AcademicTrack).where(AcademicTrack.description.endswith(DEMO_TAG_MARKER, autoescape=True))
     ).scalars().all()
     removed_tracks = 0
     for trk in tagged_tracks:
@@ -385,7 +398,7 @@ def cleanup_demo_data(db: Session) -> dict[str, int]:
     counts["tracks"] = removed_tracks
 
     tagged_subjects = db.execute(
-        select(Subject).where(Subject.description.endswith(DEMO_TAG_MARKER))
+        select(Subject).where(Subject.description.endswith(DEMO_TAG_MARKER, autoescape=True))
     ).scalars().all()
     removed_subjects = 0
     for sub in tagged_subjects:

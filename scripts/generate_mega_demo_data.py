@@ -103,7 +103,10 @@ def run_mega_generator(scale_name: str, seed: int, clean_first: bool) -> MegaSta
         else:
             existing_demo = db.execute(
                 select(User.id).where(
-                    or_(User.username.startswith("mega_"), User.username.startswith("demo_"))
+                    or_(
+                        User.username.startswith("mega_", autoescape=True),
+                        User.username.startswith("demo_", autoescape=True),
+                    )
                 ).limit(1)
             ).first()
             if existing_demo:
