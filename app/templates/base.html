@@ -444,10 +444,6 @@
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_students %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('students')
                         }}</a>
                     {% endif %}
-                    {% if has_any_permission('radar.view', 'radar.manage_rules') %}
-                    <a href="/tutor/radar" {% if nav_radar %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_radar %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'رادار' if is_rtl() else 'Radar' }}</a>
-                    {% endif %}
                     {% if has_any_permission('meetings.view', 'meetings.create') %}
                     <div class="relative group inline-block text-start" data-nav-dropdown>
                         <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
@@ -744,6 +740,10 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
+                    {% if has_any_permission('radar.view', 'radar.manage_rules') %}
+                    <a href="/tutor/radar" {% if nav_radar %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_radar %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'رادار' if is_rtl() else 'Radar' }}</a>
                     {% endif %}
                     <a href="/tutor/settings" {% if nav_settings %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_settings %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('Settings')
