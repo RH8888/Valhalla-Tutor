@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ 'جزئیات هشدار رادار' if is_rtl() else 'Radar Alert Detail' }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    {% with active_tab='dashboard' %}
+        {% include "radar/partials/radar_tabs.html" %}
+    {% endwith %}
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold uppercase text-indigo-600">{{ alert.category }} &middot; {{ alert.priority }} &middot; {{ alert.status }}</div>
+                        <h2 class="text-lg font-black text-slate-900 dark:text-white mt-0.5">
+                            {{ rule_def.title_fa if (rule_def and is_rtl()) else (rule_def.title_en if rule_def else alert.rule_key) }}
+                        </h2>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="/tutor/students/{{ alert.student_id }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800">
+                            👤 {{ alert.student.full_name }}
+                        </a>
+                        {% if has_permission('chat.view') %}
+                        <a href="/tutor/messages?student_id={{ alert.student_id }}" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">
+                            💬 {{ 'ارسال پیام' if is_rtl() else 'Send Message' }}
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {{ alert.reason_fa if is_rtl() else alert.reason_en }}
+                </p>
+
+                <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <div>
+                        <dt class="text-slate-500">{{ 'مقدار مشاهده‌شده' if is_rtl() else 'Observed Value' }}</dt>
+                        <dd class="font-bold text-slate-900 dark:text-white mt-0.5 tnum">{{ alert.observed_display }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">{{ 'آستانه تنظیم‌شده' if is_rtl() else 'Configured Threshold' }}</dt>
+                        <dd class="font-bold text-slate-900 dark:text-white mt-0.5 tnum">{{ alert.threshold_value }} {{ unit_labels.get(alert.threshold_unit, {}).get('fa' if is_rtl() else 'en', alert.threshold_unit) }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">{{ 'اولین تشخیص' if is_rtl() else 'First Detected' }}</dt>
+                        <dd class="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{{ alert.first_detected_at | local_dt }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">{{ 'تعداد تکرار' if is_rtl() else 'Occurrences' }}</dt>
+                        <dd class="font-bold text-slate-900 dark:text-white mt-0.5 tnum">{{ alert.occurrence_count | fa_digits }}</dd>
+                    </div>
+                </dl>
+
+                {% if alert.evidence_json %}
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <div class="text-xs font-bold text-slate-600 dark:text-slate-400 mb-2">{{ 'شواهد علمی' if is_rtl() else 'Academic Evidence' }}</div>
+                    <pre dir="ltr" class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-xs overflow-x-auto text-slate-700 dark:text-slate-300">{{ alert.evidence_json | tojson(indent=2) }}</pre>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Private Follow-up Notes & Timeline -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">🔒 {{ 'یادداشت‌های خصوصی پیگیری (فقط کادر آموزشی مجاز)' if is_rtl() else 'Private Advisor Follow-up Notes' }}</h3>
+                {% if has_permission('radar.followups') %}
+                <form method="POST" action="/tutor/radar/alerts/{{ alert.id }}/notes" class="space-y-3">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <textarea name="note" rows="3" required placeholder="{{ 'یادداشت خصوصی پیگیری یا اقدام انجام‌شده...' if is_rtl() else 'Private follow-up note or intervention summary...' }}"
+                              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs"></textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs">
+                            <label class="text-slate-500">{{ 'یادآور (اختیاری):' if is_rtl() else 'Reminder (optional):' }}</label>
+                            <input type="datetime-local" name="reminder_at" dir="ltr" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs">
+                        </div>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                            {{ 'ثبت یادداشت' if is_rtl() else 'Save Note' }}
+                        </button>
+                    </div>
+                </form>
+                {% endif %}
+
+                <div class="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {% for fu in alert.followups %}
+                    <div class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+                        <div class="flex items-center justify-between text-[11px] text-slate-500">
+                            <span class="font-bold text-slate-700 dark:text-slate-300">{{ fu.author.full_name }} &middot; {{ fu.action_type }}</span>
+                            <span>{{ fu.created_at | local_dt }}</span>
+                        </div>
+                        <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ fu.note }}</p>
+                        {% if fu.reminder_at %}
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-[11px] {% if fu.is_reminder_done %}text-emerald-600{% else %}text-amber-600 font-semibold{% endif %}">
+                                ⏰ {{ fu.reminder_at | local_dt }}
+                                {% if fu.is_reminder_done %}({{ 'انجام شد' if is_rtl() else 'Done' }}){% endif %}
+                            </span>
+                            {% if not fu.is_reminder_done and has_permission('radar.followups') %}
+                            <form method="POST" action="/tutor/radar/followups/{{ fu.id }}/done">
+                                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                                <input type="hidden" name="next_url" value="/tutor/radar/alerts/{{ alert.id }}">
+                                <button type="submit" class="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">✓ {{ 'تکمیل یادآور' if is_rtl() else 'Mark done' }}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <p class="text-xs text-slate-500">{{ 'هنوز یادداشتی ثبت نشده است.' if is_rtl() else 'No follow-up notes yet.' }}</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Advisor Actions Sidebar -->
+        <div class="space-y-4">
+            {% if has_permission('radar.resolve') %}
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ 'وضعیت هشدار' if is_rtl() else 'Alert Status' }}</h3>
+                <form method="POST" action="/tutor/radar/alerts/{{ alert.id }}/status" class="space-y-2.5">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <select name="new_status" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                        <option value="reviewed">{{ 'بررسی شده' if is_rtl() else 'Reviewed' }}</option>
+                        <option value="resolved">{{ 'حل شده' if is_rtl() else 'Resolved' }}</option>
+                        <option value="dismissed">{{ 'نادیده گرفته شده' if is_rtl() else 'Dismissed' }}</option>
+                        <option value="open">{{ 'بازگشایی' if is_rtl() else 'Reopen' }}</option>
+                    </select>
+                    <input type="text" name="note" placeholder="{{ 'توضیح اختیاری...' if is_rtl() else 'Optional note...' }}"
+                           class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                    <button type="submit" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                        {{ 'ذخیره وضعیت' if is_rtl() else 'Update Status' }}
+                    </button>
+                </form>
+
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <h4 class="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">💤 {{ 'تعویق هشدار (Snooze)' if is_rtl() else 'Snooze Alert' }}</h4>
+                    <form method="POST" action="/tutor/radar/alerts/{{ alert.id }}/snooze" class="flex gap-2">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <select name="hours" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs">
+                            <option value="24">{{ '۱ روز' if is_rtl() else '1 day' }}</option>
+                            <option value="72">{{ '۳ روز' if is_rtl() else '3 days' }}</option>
+                            <option value="168">{{ '۱ هفته' if is_rtl() else '7 days' }}</option>
+                            <option value="336">{{ '۲ هفته' if is_rtl() else '14 days' }}</option>
+                        </select>
+                        <button type="submit" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer">
+                            {{ 'تعویق' if is_rtl() else 'Snooze' }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if has_permission('radar.followups') %}
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ 'تخصیص مسئول پیگیری' if is_rtl() else 'Assign Follow-up' }}</h3>
+                <form method="POST" action="/tutor/radar/alerts/{{ alert.id }}/assign" class="space-y-2.5">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <select name="assigned_staff_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                        <option value="">{{ 'بدون مسئول' if is_rtl() else 'Unassigned' }}</option>
+                        {% for adv in advisors %}
+                        <option value="{{ adv.id }}" {% if alert.assigned_staff_id == adv.id %}selected{% endif %}>{{ adv.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <label class="block text-[11px] text-slate-500">{{ 'مهلت پیگیری' if is_rtl() else 'Due Date' }}</label>
+                    <input type="datetime-local" name="followup_due_at" dir="ltr"
+                           value="{{ alert.followup_due_at.strftime('%Y-%m-%dT%H:%M') if alert.followup_due_at else '' }}"
+                           class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                    <button type="submit" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                        {{ 'ذخیره تخصیص' if is_rtl() else 'Save Assignment' }}
+                    </button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

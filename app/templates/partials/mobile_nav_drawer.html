@@ -98,6 +98,34 @@
             </a>
         </div>
 
+        {% if has_any_permission('radar.view', 'radar.manage_rules') %}
+        <!-- Smart Student Radar -->
+        <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">📡 {{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}</span>
+            <div class="grid grid-cols-1 gap-1.5">
+                {% if has_permission('radar.view') %}
+                <a href="/tutor/radar"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>📡 {{ 'داشبورد رادار' if is_rtl() else 'Radar Dashboard' }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                </a>
+                <a href="/tutor/radar/briefing"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>🗞️ {{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                </a>
+                {% endif %}
+                {% if has_permission('radar.manage_rules') %}
+                <a href="/tutor/radar/settings"
+                    class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
+                    <span>⚙️ {{ 'تنظیمات رادار' if is_rtl() else 'Radar Settings' }}</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if has_any_permission('teachers.view', 'qa.view_all', 'qa.configure') %}
         <!-- Teachers & Academic Q&A Domain -->
         <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">

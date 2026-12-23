@@ -592,6 +592,7 @@ def resolve_staff_landing_url(db: Session, user: User) -> str:
         ("qa.answer", "/teacher/dashboard"),
         ("teachers.view", "/tutor/admin/teachers"),
         ("qa.view_all", "/tutor/admin/qa"),
+        ("radar.view", "/tutor/radar"),
         ("billing.view", "/tutor/billing"),
         ("exams.view", "/tutor/exams"),
         ("analytics.view", "/tutor/analytics"),

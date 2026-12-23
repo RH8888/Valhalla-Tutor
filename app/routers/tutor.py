@@ -78,6 +78,14 @@ def get_students_list(
         if user_has_permission(db, current_user, "meetings.view")
         else None
     )
+    radar_summary = None
+    if user_has_permission(db, current_user, "radar.view"):
+        try:
+            from app.services.radar_service import get_radar_dashboard_summary
+
+            radar_summary = get_radar_dashboard_summary(db, current_user)
+        except Exception:
+            radar_summary = None
     return templates.TemplateResponse(
         request=request,
         name="tutor/students/list.html",
@@ -85,6 +93,7 @@ def get_students_list(
             "students": students,
             "online_student_ids": online_student_ids,
             "meeting_dashboard": meeting_dashboard,
+            "radar_summary": radar_summary,
             "current_user": current_user,
             "current_session": current_session,
         },

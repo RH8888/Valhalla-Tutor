@@ -49,6 +49,7 @@ from app.routers import (
     tutor_tracks,
     tutor_teachers,
     tutor_qa_admin,
+    tutor_radar,
     teacher_qa,
     student_qa,
     notifications,
@@ -139,6 +140,26 @@ async def _qa_overdue_scheduler_loop() -> None:
             _logger.exception("Scheduled QA overdue check tick failed")
 
 
+def _run_radar_tick_once() -> None:
+    from app.core.database import SessionLocal, ensure_current_engine
+    from app.services.radar_service import run_radar_scheduler_tick
+
+    ensure_current_engine()
+    with SessionLocal() as db:
+        run_radar_scheduler_tick(db)
+
+
+async def _radar_scheduler_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(300)
+            await asyncio.to_thread(_run_radar_tick_once)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _logger.exception("Scheduled Smart Student Radar tick failed")
+
+
 async def _startup_register_telegram_webhook() -> None:
     if os.getenv("PYTEST_CURRENT_TEST") or (settings.ENVIRONMENT or "").strip().lower() == "test":
         return
@@ -215,14 +236,17 @@ async def lifespan(_app: FastAPI):
     qa_overdue_task = asyncio.create_task(
         _run_supervised_worker("qa_overdue_checker", _qa_overdue_scheduler_loop, stop_event)
     )
+    radar_task = asyncio.create_task(
+        _run_supervised_worker("smart_student_radar", _radar_scheduler_loop, stop_event)
+    )
     tg_webhook_task = asyncio.create_task(_startup_register_telegram_webhook())
     try:
         yield
     finally:
         stop_event.set()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, tg_webhook_task):
             task.cancel()
-        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, tg_webhook_task):
+        for task in (scheduler_task, calendar_sync_task, billing_reminder_task, qa_overdue_task, radar_task, tg_webhook_task):
             try:
                 await task
             except asyncio.CancelledError:
@@ -747,6 +771,7 @@ app.include_router(tutor_rbac.router)
 app.include_router(tutor_admin_ui.router)
 app.include_router(tutor_teachers.router)
 app.include_router(tutor_qa_admin.router)
+app.include_router(tutor_radar.router)
 app.include_router(teacher_qa.router)
 app.include_router(student_qa.router)
 app.include_router(notifications.router)

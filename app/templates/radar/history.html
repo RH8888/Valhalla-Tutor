@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تاریخچه و ممیزی رادار' if is_rtl() else 'Radar History & Audit' }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    {% with active_tab='history' %}
+        {% include "radar/partials/radar_tabs.html" %}
+    {% endwith %}
+
+    <form method="GET" action="/tutor/radar/history" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-end gap-3">
+        <div class="min-w-[220px] flex-1">
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ 'فیلتر بر اساس دانش‌آموز' if is_rtl() else 'Filter by student' }}</label>
+            <select name="student_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="">{{ 'همه دانش‌آموزان مجاز' if is_rtl() else 'All accessible students' }}</option>
+                {% for s in students %}
+                <option value="{{ s.id }}" {% if selected_student_id == (s.id | string) %}selected{% endif %}>{{ s.full_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-bold cursor-pointer">{{ 'اعمال' if is_rtl() else 'Filter' }}</button>
+    </form>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ 'هشدارهای مختومه و بهبودیافته' if is_rtl() else 'Historical & Resolved Alerts' }}</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-start">
+                <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <tr>
+                        <th class="py-2 px-2 text-start">{{ 'دانش‌آموز' if is_rtl() else 'Student' }}</th>
+                        <th class="py-2 px-2 text-start">{{ 'قانون' if is_rtl() else 'Rule' }}</th>
+                        <th class="py-2 px-2 text-start">{{ 'وضعیت' if is_rtl() else 'Status' }}</th>
+                        <th class="py-2 px-2 text-start">{{ 'مقدار' if is_rtl() else 'Observed' }}</th>
+                        <th class="py-2 px-2 text-start">{{ 'تاریخ بسته‌شدن' if is_rtl() else 'Resolved At' }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    {% for al in alerts %}
+                    {% set rdef = rule_defs.get(al.rule_key) %}
+                    <tr>
+                        <td class="py-2 px-2 font-semibold"><a href="/tutor/radar/alerts/{{ al.id }}" class="text-indigo-600 hover:underline">{{ al.student.full_name }}</a></td>
+                        <td class="py-2 px-2">{{ rdef.title_fa if (rdef and is_rtl()) else (rdef.title_en if rdef else al.rule_key) }}</td>
+                        <td class="py-2 px-2">{{ al.status }}</td>
+                        <td class="py-2 px-2 tnum">{{ al.observed_display }}</td>
+                        <td class="py-2 px-2">{{ (al.resolved_at | local_dt) if al.resolved_at else '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="py-6 text-center text-slate-500">{{ 'سابقه‌ای ثبت نشده است.' if is_rtl() else 'No historical alerts.' }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if audits %}
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ 'گزارش ممیزی تنظیمات و اقدامات رادار' if is_rtl() else 'Radar Audit Log' }}</h2>
+        <div class="space-y-1.5 text-xs">
+            {% for log in audits %}
+            <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                    <span class="font-bold text-slate-800 dark:text-slate-200">{{ log.action }}</span>
+                    <span class="text-slate-500">• {{ log.actor.full_name if log.actor else 'System' }} • {{ log.target_type }}:{{ log.target_id or '' }}</span>
+                </div>
+                <span class="text-slate-400">{{ log.created_at | local_dt }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

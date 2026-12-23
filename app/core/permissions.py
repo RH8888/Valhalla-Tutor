@@ -393,6 +393,32 @@ _register_many(
             "Manage Q&A limits, attachment rules, auto-assignment, SLA thresholds, reopen policy, ratings, and subject availability.",
             is_sensitive=True,
         ),
+        # 17. Smart Student Radar
+        PermissionDefinition(
+            "radar.view", "radar", "view", "View Smart Student Radar",
+            "View Smart Student Radar alerts, dashboard summary widget, and daily briefing within student scope.",
+            supports_scope=True,
+        ),
+        PermissionDefinition(
+            "radar.manage_rules", "radar", "manage_rules", "Manage Radar rules & settings",
+            "Configure Radar thresholds, overrides, exclusions, approved absences, and global notification settings.",
+            is_sensitive=True,
+        ),
+        PermissionDefinition(
+            "radar.resolve", "radar", "resolve", "Resolve & snooze Radar alerts",
+            "Mark Radar alerts reviewed or resolved, snooze, or dismiss alerts within student scope.",
+            supports_scope=True,
+        ),
+        PermissionDefinition(
+            "radar.history", "radar", "history", "View Radar history & audit",
+            "View historical Radar alerts, advisor interventions, and Radar audit logs within student scope.",
+            supports_scope=True,
+        ),
+        PermissionDefinition(
+            "radar.followups", "radar", "followups", "Manage Radar follow-ups",
+            "Add private advisor follow-up notes, assign follow-up responsibility, and schedule reminders within student scope.",
+            supports_scope=True,
+        ),
     ]
 )
 
@@ -447,6 +473,7 @@ _GENERAL_ADMIN_PERMISSIONS: FrozenSet[str] = frozenset(
         "audit.view",
         "teachers.view", "teachers.create", "teachers.edit", "teachers.suspend",
         "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure",
+        "radar.view", "radar.manage_rules", "radar.resolve", "radar.history", "radar.followups",
     }
 )
 
@@ -480,6 +507,7 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "chat.view", "chat.send", "chat.attachments",
                 "meetings.view", "meetings.create", "meetings.edit", "meetings.approve", "meetings.calendar_sync",
                 "curriculum.view",
+                "radar.view", "radar.resolve", "radar.history", "radar.followups",
             }
         ),
     ),
@@ -497,6 +525,7 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "chat.view", "chat.send", "chat.attachments",
                 "meetings.view",
                 "curriculum.view",
+                "radar.view", "radar.history", "radar.followups",
             }
         ),
     ),
@@ -525,6 +554,7 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "analytics.view",
                 "curriculum.view",
                 "audit.view",
+                "radar.view", "radar.history",
             }
         ),
     ),
@@ -580,6 +610,7 @@ BUILTIN_ROLE_TEMPLATES: Tuple[RoleTemplate, ...] = (
                 "billing.view", "billing.reports",
                 "curriculum.view",
                 "audit.view",
+                "radar.view", "radar.history",
             }
         ),
     ),

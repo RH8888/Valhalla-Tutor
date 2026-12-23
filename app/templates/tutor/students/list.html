@@ -18,6 +18,10 @@
         {% endif %}
     </div>
 
+    {% if radar_summary %}
+        {% include "radar/partials/dashboard_widget.html" %}
+    {% endif %}
+
     {% set show_hub_schedule = has_any_permission('meetings.view', 'meetings.create') %}
     {% set show_hub_exams = has_permission('exams.view') %}
     {% set show_hub_curriculum = has_permission('curriculum.view') %}

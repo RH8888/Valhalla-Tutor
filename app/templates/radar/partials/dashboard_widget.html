@@ -1,0 +1,51 @@
+{% if radar_summary %}
+<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+            <span class="text-lg">📡</span>
+            <div>
+                <h2 class="text-sm font-black text-slate-900 dark:text-white">{{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}</h2>
+                <p class="text-[11px] text-slate-500">{{ 'پایش خودکار وضعیت تحصیلی و پیگیری‌های امروز' if is_rtl() else 'Automated monitoring summary for your students' }}</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="/tutor/radar/briefing" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                {{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}
+            </a>
+            <a href="/tutor/radar" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+                {{ 'مشاهده رادار' if is_rtl() else 'Open Radar' }}
+            </a>
+        </div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <a href="/tutor/radar?tab=attention" class="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 p-3 hover:border-rose-400 transition">
+            <div class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{{ 'توجه فوری' if is_rtl() else 'Attention' }}</div>
+            <div class="text-xl font-black text-rose-700 dark:text-rose-200 tnum mt-0.5">{{ radar_summary.immediate_attention | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=warnings" class="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3 hover:border-amber-400 transition">
+            <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">{{ 'هشدار مهم' if is_rtl() else 'Warnings' }}</div>
+            <div class="text-xl font-black text-amber-700 dark:text-amber-200 tnum mt-0.5">{{ radar_summary.important_warnings | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=reminders" class="rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/70 dark:bg-sky-950/30 p-3 hover:border-sky-400 transition">
+            <div class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">{{ 'یادآوری' if is_rtl() else 'Reminders' }}</div>
+            <div class="text-xl font-black text-sky-700 dark:text-sky-200 tnum mt-0.5">{{ radar_summary.upcoming_reminders | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=new" class="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 hover:border-indigo-400 transition">
+            <div class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">{{ 'جدید (۲۴س)' if is_rtl() else 'New (24h)' }}</div>
+            <div class="text-xl font-black text-indigo-700 dark:text-indigo-200 tnum mt-0.5">{{ radar_summary.newly_detected_24h | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=overdue" class="rounded-xl border border-orange-200 dark:border-orange-900/60 bg-orange-50/70 dark:bg-orange-950/30 p-3 hover:border-orange-400 transition">
+            <div class="text-[11px] font-semibold text-orange-700 dark:text-orange-300">{{ 'پیگیری معوق' if is_rtl() else 'Overdue' }}</div>
+            <div class="text-xl font-black text-orange-700 dark:text-orange-200 tnum mt-0.5">{{ radar_summary.overdue_followups | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=improved" class="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 hover:border-emerald-400 transition">
+            <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">{{ 'بهبودیافته' if is_rtl() else 'Improved' }}</div>
+            <div class="text-xl font-black text-emerald-700 dark:text-emerald-200 tnum mt-0.5">{{ radar_summary.improved_7d | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=positive" class="rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/30 p-3 hover:border-teal-400 transition">
+            <div class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">{{ 'موفقیت مثبت' if is_rtl() else 'Positive' }}</div>
+            <div class="text-xl font-black text-teal-700 dark:text-teal-200 tnum mt-0.5">{{ radar_summary.positive_achievements | fa_digits }}</div>
+        </a>
+    </div>
+</div>
+{% endif %}

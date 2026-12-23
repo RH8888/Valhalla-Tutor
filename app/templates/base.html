@@ -431,6 +431,7 @@
                 <div class="hidden lg:flex items-center gap-3.5 xl:gap-5">
                     {% if current_user and current_user.role == "TUTOR" %}
                     {% set nav_students = current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}
+                    {% set nav_radar = current_path.startswith('/tutor/radar') %}
                     {% set nav_schedule = current_path.startswith('/tutor/calendar') or current_path.startswith('/tutor/scheduler') or current_path.startswith('/tutor/meetings') %}
                     {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') %}
                     {% set nav_curriculum = current_path.startswith('/tutor/tracks') or current_path.startswith('/tutor/subjects') or current_path.startswith('/tutor/books') %}
@@ -442,6 +443,10 @@
                     <a href="/tutor/students" {% if nav_students %}aria-current="page"{% endif %}
                         class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_students %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('students')
                         }}</a>
+                    {% endif %}
+                    {% if has_any_permission('radar.view', 'radar.manage_rules') %}
+                    <a href="/tutor/radar" {% if nav_radar %}aria-current="page"{% endif %}
+                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_radar %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'رادار' if is_rtl() else 'Radar' }}</a>
                     {% endif %}
                     {% if has_any_permission('meetings.view', 'meetings.create') %}
                     <div class="relative group inline-block text-start" data-nav-dropdown>

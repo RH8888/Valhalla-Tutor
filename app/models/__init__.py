@@ -95,6 +95,18 @@ from app.models.qa import (
     TeacherStudentScopeMode,
     TeacherSubjectAssignment,
 )
+from app.models.radar import (
+    RadarAlert,
+    RadarAlertStatus,
+    RadarAuditLog,
+    RadarCategory,
+    RadarFollowup,
+    RadarPriority,
+    RadarRuleConfig,
+    RadarRuleOverride,
+    RadarSettings,
+    RadarStudentAbsence,
+)
 
 __all__ = [
     "Base",
@@ -190,4 +202,14 @@ __all__ = [
     "QaAnswerTemplate",
     "QaAuditLog",
     "InAppNotification",
+    "RadarCategory",
+    "RadarPriority",
+    "RadarAlertStatus",
+    "RadarSettings",
+    "RadarRuleConfig",
+    "RadarRuleOverride",
+    "RadarStudentAbsence",
+    "RadarAlert",
+    "RadarFollowup",
+    "RadarAuditLog",
 ]

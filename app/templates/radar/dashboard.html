@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}{{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }} &mdash; {{ _('app_name') }}{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    {% with active_tab='dashboard' %}
+        {% include "radar/partials/radar_tabs.html" %}
+    {% endwith %}
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-200">✅ {{ msg }}</div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-900 px-4 py-3 text-sm font-medium text-rose-800 dark:text-rose-200">⚠️ {{ err }}</div>
+    {% endif %}
+
+    <!-- KPI Category Tabs -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <a href="/tutor/radar?tab=attention" class="rounded-xl border p-3 transition {% if tab == 'attention' %}ring-2 ring-rose-500 border-rose-400{% else %}border-rose-200 dark:border-rose-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-rose-600">{{ 'نیاز به توجه فوری' if is_rtl() else 'Immediate Attention' }}</div>
+            <div class="text-2xl font-black text-rose-600 tnum mt-1">{{ summary.immediate_attention | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=warnings" class="rounded-xl border p-3 transition {% if tab == 'warnings' %}ring-2 ring-amber-500 border-amber-400{% else %}border-amber-200 dark:border-amber-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-amber-600">{{ 'هشدارهای مهم' if is_rtl() else 'Warnings' }}</div>
+            <div class="text-2xl font-black text-amber-600 tnum mt-1">{{ summary.important_warnings | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=reminders" class="rounded-xl border p-3 transition {% if tab == 'reminders' %}ring-2 ring-sky-500 border-sky-400{% else %}border-sky-200 dark:border-sky-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-sky-600">{{ 'یادآوری پیش‌رو' if is_rtl() else 'Reminders' }}</div>
+            <div class="text-2xl font-black text-sky-600 tnum mt-1">{{ summary.upcoming_reminders | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=positive" class="rounded-xl border p-3 transition {% if tab == 'positive' %}ring-2 ring-teal-500 border-teal-400{% else %}border-teal-200 dark:border-teal-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-teal-600">{{ 'دستاورد مثبت' if is_rtl() else 'Positive' }}</div>
+            <div class="text-2xl font-black text-teal-600 tnum mt-1">{{ summary.positive_achievements | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=new" class="rounded-xl border p-3 transition {% if tab == 'new' %}ring-2 ring-indigo-500 border-indigo-400{% else %}border-indigo-200 dark:border-indigo-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-indigo-600">{{ 'جدید (۲۴ ساعت)' if is_rtl() else 'New (24h)' }}</div>
+            <div class="text-2xl font-black text-indigo-600 tnum mt-1">{{ summary.newly_detected_24h | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=overdue" class="rounded-xl border p-3 transition {% if tab == 'overdue' %}ring-2 ring-orange-500 border-orange-400{% else %}border-orange-200 dark:border-orange-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-orange-600">{{ 'پیگیری معوق' if is_rtl() else 'Overdue Follow-ups' }}</div>
+            <div class="text-2xl font-black text-orange-600 tnum mt-1">{{ summary.overdue_followups | fa_digits }}</div>
+        </a>
+        <a href="/tutor/radar?tab=improved" class="rounded-xl border p-3 transition {% if tab == 'improved' %}ring-2 ring-emerald-500 border-emerald-400{% else %}border-emerald-200 dark:border-emerald-900/60{% endif %} bg-white dark:bg-slate-900">
+            <div class="text-[11px] font-semibold text-emerald-600">{{ 'بهبودیافته (۷ روز)' if is_rtl() else 'Improved (7d)' }}</div>
+            <div class="text-2xl font-black text-emerald-600 tnum mt-1">{{ summary.improved_7d | fa_digits }}</div>
+        </a>
+    </div>
+
+    <!-- Filters -->
+    <form method="GET" action="/tutor/radar" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ _('Search') }}</label>
+            <input type="search" name="q" value="{{ q }}" placeholder="{{ 'نام دانش‌آموز یا دلیل هشدار...' if is_rtl() else 'Student name or reason...' }}"
+                   class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ 'پایه' if is_rtl() else 'Grade' }}</label>
+            <select name="grade" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs">
+                <option value="">{{ 'همه' if is_rtl() else 'All' }}</option>
+                {% for g in supported_grades %}
+                <option value="{{ g }}" {% if selected_grade == g %}selected{% endif %}>{{ g }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ 'مشاور مسئول' if is_rtl() else 'Advisor' }}</label>
+            <select name="advisor_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs">
+                <option value="">{{ 'همه' if is_rtl() else 'All' }}</option>
+                {% for adv in advisors %}
+                <option value="{{ adv.id }}" {% if selected_advisor_id == (adv.id | string) %}selected{% endif %}>{{ adv.full_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ 'درس' if is_rtl() else 'Subject' }}</label>
+            <select name="subject_id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs">
+                <option value="">{{ 'همه' if is_rtl() else 'All' }}</option>
+                {% for subj in subjects %}
+                <option value="{{ subj.id }}" {% if selected_subject_id == (subj.id | string) %}selected{% endif %}>{{ subj.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{{ 'اولویت' if is_rtl() else 'Priority' }}</label>
+            <select name="priority" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs">
+                <option value="">{{ 'همه' if is_rtl() else 'All' }}</option>
+                <option value="critical" {% if selected_priority == 'critical' %}selected{% endif %}>{{ 'بحرانی' if is_rtl() else 'Critical' }}</option>
+                <option value="high" {% if selected_priority == 'high' %}selected{% endif %}>{{ 'بالا' if is_rtl() else 'High' }}</option>
+                <option value="medium" {% if selected_priority == 'medium' %}selected{% endif %}>{{ 'متوسط' if is_rtl() else 'Medium' }}</option>
+                <option value="low" {% if selected_priority == 'low' %}selected{% endif %}>{{ 'کم' if is_rtl() else 'Low' }}</option>
+                <option value="positive" {% if selected_priority == 'positive' %}selected{% endif %}>{{ 'مثبت' if is_rtl() else 'Positive' }}</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2">
+            <select name="sort" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-xs">
+                <option value="priority" {% if selected_sort == 'priority' %}selected{% endif %}>{{ 'مرتب: اولویت' if is_rtl() else 'Sort: Priority' }}</option>
+                <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>{{ 'مرتب: جدیدترین' if is_rtl() else 'Sort: Newest' }}</option>
+                <option value="student" {% if selected_sort == 'student' %}selected{% endif %}>{{ 'مرتب: دانش‌آموز' if is_rtl() else 'Sort: Student' }}</option>
+                <option value="due" {% if selected_sort == 'due' %}selected{% endif %}>{{ 'مرتب: سررسید' if is_rtl() else 'Sort: Due date' }}</option>
+            </select>
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                {{ 'اعمال' if is_rtl() else 'Filter' }}
+            </button>
+        </div>
+    </form>
+
+    <div class="flex flex-wrap items-center justify-between text-xs text-slate-500">
+        <span>
+            {{ 'نمایش' if is_rtl() else 'Showing' }} {{ listing['items'] | length | fa_digits }} / {{ listing.total | fa_digits }} {{ 'هشدار' if is_rtl() else 'alerts' }}
+            {% if tab != 'all' %}
+            &middot; <a href="/tutor/radar" class="text-indigo-600 font-semibold hover:underline">{{ 'نمایش همه' if is_rtl() else 'Reset tab' }}</a>
+            {% endif %}
+        </span>
+        {% if summary.last_evaluated_at %}
+        <span>{{ 'آخرین اسکن:' if is_rtl() else 'Last scan:' }} {{ summary.last_evaluated_at | local_dt }}</span>
+        {% endif %}
+    </div>
+
+    <!-- Alert Cards -->
+    <div class="space-y-3">
+        {% for al in listing['items'] %}
+        {% set rdef = rule_defs.get(al.rule_key) %}
+        {% set prio_cls = 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200' if al.priority == 'critical' else ('bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200' if al.priority == 'high' else ('bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' if al.priority == 'medium' else ('bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' if al.priority == 'positive' else 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200'))) %}
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs hover:border-indigo-300 dark:hover:border-indigo-700 transition">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="space-y-1.5 min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {{ prio_cls }}">
+                            {{ al.priority | upper }}
+                        </span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            {{ al.status }}
+                        </span>
+                        <a href="/tutor/radar/alerts/{{ al.id }}" class="font-bold text-slate-900 dark:text-white hover:text-indigo-600 text-sm">
+                            {{ rdef.title_fa if (rdef and is_rtl()) else (rdef.title_en if rdef else al.rule_key) }}
+                        </a>
+                        {% if al.subject %}
+                        <span class="text-[11px] font-semibold text-indigo-600">• {{ al.subject.name }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                        <a href="/tutor/students/{{ al.student_id }}" class="font-bold text-indigo-600 hover:underline">
+                            {{ al.student.full_name }}
+                        </a>
+                        {% if al.student.grade %}<span>{{ 'پایه' if is_rtl() else 'Grade' }} {{ al.student.grade }}</span>{% endif %}
+                        <span>{{ 'مقدار:' if is_rtl() else 'Observed:' }} <strong class="tnum">{{ al.observed_display }}</strong></span>
+                        <span>{{ 'آستانه:' if is_rtl() else 'Threshold:' }} <strong class="tnum">{{ al.threshold_value }} {{ al.threshold_unit }}</strong></span>
+                        {% if al.assigned_staff %}
+                        <span>{{ 'مسئول:' if is_rtl() else 'Advisor:' }} {{ al.assigned_staff.full_name }}</span>
+                        {% endif %}
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-400">
+                        {{ al.reason_fa if is_rtl() else al.reason_en }}
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="/tutor/radar/alerts/{{ al.id }}" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+                        {{ 'جزئیات و اقدام' if is_rtl() else 'Details & Action' }}
+                    </a>
+                    {% if has_permission('chat.view') %}
+                    <a href="/tutor/messages?student_id={{ al.student_id }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                        💬 {{ 'پیام' if is_rtl() else 'Message' }}
+                    </a>
+                    {% endif %}
+                    {% if has_permission('radar.resolve') and al.status in ('open', 'reviewed', 'snoozed') %}
+                    <form method="POST" action="/tutor/radar/alerts/{{ al.id }}/status">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <input type="hidden" name="new_status" value="resolved">
+                        <input type="hidden" name="next_url" value="/tutor/radar?tab={{ tab }}">
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                            ✓ {{ 'حل‌شده' if is_rtl() else 'Resolve' }}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-500">
+            {{ 'هیچ هشداری با فیلترهای فعلی یافت نشد. روی «اسکن الان» بزنید یا فیلترها را تغییر دهید.' if is_rtl() else 'No alerts match the current filters. Click "Run Scan Now" or adjust filters.' }}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if listing.total_pages > 1 %}
+    <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+        <span>{{ _('Page') }} {{ listing.page | fa_digits }} / {{ listing.total_pages | fa_digits }}</span>
+        <div class="flex items-center gap-2">
+            {% if listing.page > 1 %}
+            <a href="/tutor/radar?tab={{ tab }}&page={{ listing.page - 1 }}&q={{ q | urlencode }}&grade={{ selected_grade }}&advisor_id={{ selected_advisor_id }}&subject_id={{ selected_subject_id }}&priority={{ selected_priority }}&sort={{ selected_sort }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold">{{ _('Previous') }}</a>
+            {% endif %}
+            {% if listing.page < listing.total_pages %}
+            <a href="/tutor/radar?tab={{ tab }}&page={{ listing.page + 1 }}&q={{ q | urlencode }}&grade={{ selected_grade }}&advisor_id={{ selected_advisor_id }}&subject_id={{ selected_subject_id }}&priority={{ selected_priority }}&sort={{ selected_sort }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold">{{ _('Next') }}</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
