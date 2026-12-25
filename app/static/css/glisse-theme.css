@@ -121,6 +121,10 @@ html[data-vt-liquid-glass="on"] {
     --lg-shell-radius: 20px;
 }
 
+html[data-vt-liquid-glass="on"][data-vs-side="right"] {
+    --lg-sidebar-edge: 2px;
+}
+
 @media (max-width: 1023px) {
     html[data-vt-liquid-glass="on"] {
         --lg-shell-inset: 8px;
