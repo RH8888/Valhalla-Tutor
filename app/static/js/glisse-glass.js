@@ -254,8 +254,17 @@
     return a + (b - a) * (at - lo);
   }
 
-  function depthOf(shape, opts) {
-    var d = opts.depth * Math.min(shape.width, shape.height);
+  function quantizeDim(n) {
+    return Math.max(1, Math.round(n / 2) * 2);
+  }
+
+  function depthOf(shape, opts, style) {
+    var share = opts.depth;
+    if (style) {
+      var raw = parseFloat(style.getPropertyValue("--lg-glass-depth"));
+      if (isFinite(raw)) share = clamp(raw, 0.1, 1.0);
+    }
+    var d = share * Math.min(shape.width, shape.height);
     return opts.maxDepth !== undefined ? Math.min(d, opts.maxDepth) : d;
   }
 
@@ -305,17 +314,39 @@
   // Ambient Refractive Backdrop Painter (zero continuous animation cost)
   // ------------------------------------------------------------------
   var lastBackdropKey = "";
+  var backdropParallaxRatio = 0.06; // 12% extra height (6% above & below)
+  var isScrolling = false;
+  var scrollCalmTimer = 0;
+
+  function isAchromaticRgb(rgb) {
+    return Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2]) < 20;
+  }
+
+  function updateScrollParallax() {
+    var canvas = document.getElementById("vt-glisse-backdrop");
+    if (!canvas || canvas.tagName !== "CANVAS") return;
+    if (!isGlobalGlassOn() || prefersReducedTransparency() || prefersReducedMotion()) {
+      canvas.style.removeProperty("transform");
+      return;
+    }
+    var maxScroll = Math.max(1, (document.documentElement.scrollHeight || 0) - window.innerHeight);
+    var progress = clamp(window.scrollY / maxScroll, 0, 1);
+    var offset = ((progress - 0.5) * -52).toFixed(2);
+    canvas.style.transform = "translate3d(0, " + offset + "px, 0)";
+  }
 
   function paintBackdropCanvas() {
     var canvas = document.getElementById("vt-glisse-backdrop");
     if (!canvas || canvas.tagName !== "CANVAS") return;
     if (!isGlobalGlassOn() || prefersReducedTransparency()) {
       lastBackdropKey = "";
+      canvas.style.removeProperty("transform");
       return;
     }
 
     var w = Math.max(1, window.innerWidth);
-    var h = Math.max(1, window.innerHeight);
+    var vh = Math.max(1, window.innerHeight);
+    var h = Math.round(vh * (1 + backdropParallaxRatio * 2));
     var isDark = document.documentElement.getAttribute("data-theme") === "dark";
     var accentHex = getCssVar(document.documentElement, "--accent", isDark ? "#3b82f6" : "#4f46e5");
     var canvasHex = getCssVar(document.documentElement, "--bg-canvas", isDark ? "#09090b" : "#f5f5f7");
@@ -325,7 +356,10 @@
 
     var dpr = isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     var key = [w, h, dpr, isDark, canvasHex, accentHex, c2Hex, c3Hex, c4Hex].join("|");
-    if (key === lastBackdropKey) return;
+    if (key === lastBackdropKey) {
+      updateScrollParallax();
+      return;
+    }
     lastBackdropKey = key;
 
     canvas.width = Math.round(w * dpr);
@@ -339,6 +373,75 @@
     var c2 = hexToRgb(c2Hex);
     var c3 = hexToRgb(c3Hex);
     var c4 = hexToRgb(c4Hex);
+    var mono = isAchromaticRgb(acc) && isAchromaticRgb(c2);
+
+    if (mono) {
+      // Architectural monochrome silver/graphite light planes for Pure B&W / Clean Mono
+      var mGrad = ctx.createLinearGradient(0, 0, w, h);
+      if (isDark) {
+        mGrad.addColorStop(0, "rgb(18,18,20)");
+        mGrad.addColorStop(0.5, "rgb(8,8,10)");
+        mGrad.addColorStop(1, "rgb(22,22,26)");
+      } else {
+        mGrad.addColorStop(0, "rgb(242,242,245)");
+        mGrad.addColorStop(0.48, "rgb(252,252,254)");
+        mGrad.addColorStop(1, "rgb(232,232,236)");
+      }
+      ctx.fillStyle = mGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      var cones = isDark
+        ? [
+            { x: w * 0.18, y: h * 0.16, r: Math.max(w, h) * 0.45, c: [220, 220, 228], a: 0.16 },
+            { x: w * 0.84, y: h * 0.28, r: Math.max(w, h) * 0.42, c: [180, 180, 190], a: 0.14 },
+            { x: w * 0.52, y: h * 0.82, r: Math.max(w, h) * 0.46, c: [240, 240, 245], a: 0.10 },
+          ]
+        : [
+            { x: w * 0.16, y: h * 0.14, r: Math.max(w, h) * 0.46, c: [90, 90, 98], a: 0.12 },
+            { x: w * 0.86, y: h * 0.26, r: Math.max(w, h) * 0.40, c: [110, 110, 118], a: 0.10 },
+            { x: w * 0.54, y: h * 0.82, r: Math.max(w, h) * 0.44, c: [70, 70, 76], a: 0.09 },
+          ];
+      for (var mi = 0; mi < cones.length; mi++) {
+        var mc = cones[mi];
+        var mrg = ctx.createRadialGradient(mc.x, mc.y, 0, mc.x, mc.y, mc.r);
+        mrg.addColorStop(0, rgbaStr(mc.c, mc.a));
+        mrg.addColorStop(0.55, rgbaStr(mc.c, mc.a * 0.3));
+        mrg.addColorStop(1, rgbaStr(mc.c, 0));
+        ctx.fillStyle = mrg;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Sculpted folded monochrome ribbon arcs for crisp bevel refraction
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.1, h * 0.34);
+      ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+      ctx.lineTo(w * 1.12, h * 0.46);
+      ctx.bezierCurveTo(w * 0.58, h * 0.78, w * 0.22, h * 0.26, -w * 0.1, h * 0.56);
+      ctx.closePath();
+      var mrGrad = ctx.createLinearGradient(0, h * 0.1, w, h * 0.6);
+      if (isDark) {
+        mrGrad.addColorStop(0, "rgba(255,255,255,0.16)");
+        mrGrad.addColorStop(0.5, "rgba(180,180,190,0.08)");
+        mrGrad.addColorStop(1, "rgba(255,255,255,0.12)");
+      } else {
+        mrGrad.addColorStop(0, "rgba(24,24,28,0.14)");
+        mrGrad.addColorStop(0.5, "rgba(90,90,98,0.06)");
+        mrGrad.addColorStop(1, "rgba(24,24,28,0.12)");
+      }
+      ctx.fillStyle = mrGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.1, h * 0.34);
+      ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+      updateScrollParallax();
+      return;
+    }
 
     // 1. Base field
     var bgGrad = ctx.createLinearGradient(0, 0, w, h);
@@ -399,7 +502,7 @@
     ctx.beginPath();
     ctx.moveTo(-w * 0.1, h * 0.34);
     ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
-    ctx.strokeStyle = isDark ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.52)";
+    ctx.strokeStyle = isDark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.56)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -417,6 +520,7 @@
     ctx.fillStyle = rGrad2;
     ctx.fill();
     ctx.restore();
+    updateScrollParallax();
   }
 
   // ------------------------------------------------------------------
@@ -510,9 +614,12 @@
   }
 
   function getOrCreateBackdropFilter(shape, reach, dispersion, density) {
+    var qw = quantizeDim(shape.width);
+    var qh = quantizeDim(shape.height);
+    var qShape = { width: qw, height: qh, radius: shape.radius, exponent: shape.exponent };
     var mapKey = [
-      shape.width,
-      shape.height,
+      qw,
+      qh,
       Math.round(shape.radius * 2) / 2,
       shape.exponent,
       density,
@@ -521,16 +628,19 @@
     var cached = filterCache.get(filterKey);
     if (cached) return cached;
 
+    // Defer brand-new displacement map compilation while actively scrolling for 60fps mobile
+    if (isScrolling) return null;
+
     var maps = lensMapCache.get(mapKey);
     if (!maps) {
-      maps = buildLensMaps(shape, GLASS_OPTS, density);
+      maps = buildLensMaps(qShape, GLASS_OPTS, density);
       if (!maps) return null;
       if (lensMapCache.size > 48) lensMapCache.clear();
       lensMapCache.set(mapKey, maps);
     }
 
-    var w = shape.width;
-    var h = shape.height;
+    var w = qw;
+    var h = qh;
     var id = "glisse-backdrop-" + filterSeq++;
     var filter = makeSvgEl("filter", {
       id: id,
@@ -813,7 +923,8 @@
     var isAlong = style.getPropertyValue("--lg-rim-lit").trim() === "along";
     var edgeColour = isAlong ? null : parseColour(style.getPropertyValue("--lg-edge").trim() || "transparent");
     var density = isMobileViewport() ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 2);
-    var url = moving
+    var useSlice = moving || shape.width > 160 || shape.height > 160;
+    var url = useSlice
       ? slicedRimUrl(shape, shine, edgeColour, density)
       : buildRimDataUrl(shape, shine, edgeColour, density);
     if (!url) return;
@@ -822,12 +933,14 @@
   }
 
   // ------------------------------------------------------------------
-  // WebGL2 Optical Fallback Shader (non-Chromium over <canvas data-glisse-backdrop>)
+  // WebGL2 Optical Fallback Shader (parity with 0kzh/glisse src/internal/optics.ts)
   // ------------------------------------------------------------------
   var webglFallback = (function () {
     var glStage = undefined;
     var texture = null;
     var lastCanvasVer = -1;
+    var losses = 0;
+    var made = 0;
 
     var VS =
       "#version 300 es\n" +
@@ -838,30 +951,57 @@
       "precision highp float;\n" +
       "uniform sampler2D under;\n" +
       "uniform vec2 size, origin, span;\n" +
-      "uniform float radius, depth, bend, split, saturation, gain;\n" +
+      "uniform float radius, curve, depth, bend, split, saturation, gain, soft;\n" +
       "uniform vec4 tint;\n" +
       "uniform vec3 light;\n" +
       "in vec2 st; out vec4 colour;\n" +
-      "float outside(vec2 c,float r){return length(max(c,0.0))+min(max(c.x,c.y),0.0)-r;}\n" +
-      "vec3 sampleBg(vec2 pt){return texture(under,clamp((origin+pt)/span,0.0,1.0)).rgb;}\n" +
+      "vec2 facing(vec2 at, float e){return normalize(pow(at/max(at.x,at.y),vec2(e-1.0)));}\n" +
+      "vec2 onto(vec2 at, float e){float m=max(at.x,at.y);return at/(m*pow(pow(at.x/m,e)+pow(at.y/m,e),1.0/e));}\n" +
+      "float outside(vec2 corner, float r, float e){\n" +
+      "  if(e==2.0||r<=0.0||corner.x<=0.0||corner.y<=0.0)\n" +
+      "    return length(max(corner,0.0))+min(max(corner.x,corner.y),0.0)-r;\n" +
+      "  vec2 at=corner/r, near=onto(at,e);\n" +
+      "  for(int i=0;i<6;i++){vec2 al=facing(near,e).yx*vec2(-1.0,1.0);near=onto(max(near+al*dot(at-near,al),1e-6),e);}\n" +
+      "  return sign(dot(at-near,facing(near,e)))*distance(at,near)*r;\n" +
+      "}\n" +
+      "vec3 sampleBg(vec2 pt, float lod){\n" +
+      "  vec2 uv=clamp((origin+pt)/span,0.0,1.0);\n" +
+      "  if(lod<0.5) return textureLod(under,uv,lod).rgb;\n" +
+      "  float f=max(lod-1.0,0.0);\n" +
+      "  vec2 stp=exp2(f)/vec2(textureSize(under,0));\n" +
+      "  vec3 sum=textureLod(under,uv,f).rgb*4.0;\n" +
+      "  sum+=(textureLod(under,uv+vec2(stp.x,0.0),f).rgb+textureLod(under,uv-vec2(stp.x,0.0),f).rgb+" +
+      "        textureLod(under,uv+vec2(0.0,stp.y),f).rgb+textureLod(under,uv-vec2(0.0,stp.y),f).rgb)*2.0;\n" +
+      "  sum+=textureLod(under,uv+stp,f).rgb+textureLod(under,uv-stp,f).rgb+" +
+      "       textureLod(under,uv+vec2(stp.x,-stp.y),f).rgb+textureLod(under,uv+vec2(-stp.x,stp.y),f).rgb;\n" +
+      "  return sum/16.0;\n" +
+      "}\n" +
       "void main(){\n" +
       "  vec2 pt=st*size, from=pt-size*0.5;\n" +
-      "  float edge=outside(abs(from)-size*0.5+radius,radius);\n" +
+      "  float edge=outside(abs(from)-size*0.5+radius,radius,curve);\n" +
       "  float turn=max(radius,depth);\n" +
       "  vec2 rnd=abs(from)-size*0.5+turn;\n" +
-      "  vec2 out_=rnd.x>0.0&&rnd.y>0.0?sign(from)*normalize(rnd):(rnd.x>rnd.y?vec2(sign(from.x),0.0):vec2(0.0,sign(from.y)));\n" +
+      "  vec2 out_=rnd.x>0.0&&rnd.y>0.0?sign(from)*(curve==2.0?normalize(rnd):facing(rnd,curve)):(rnd.x>rnd.y?vec2(sign(from.x),0.0):vec2(0.0,sign(from.y)));\n" +
       "  float x=clamp(-edge/max(depth,0.001),0.0,1.0);\n" +
       "  float pull=bend*(1.0-sqrt(max(0.0,(2.0-x)*x)));\n" +
       "  vec2 base=pt-out_*pull, sp=out_*pull*split;\n" +
-      "  vec3 col=vec3(sampleBg(base+sp).r,sampleBg(base).g,sampleBg(base-sp).b);\n" +
+      "  vec3 col;\n" +
+      "  if(dot(sp,sp)<0.04){col=sampleBg(base,soft);}\n" +
+      "  else{\n" +
+      "    float w=max(soft,log2(max(length(sp)/3.0,1.0)));\n" +
+      "    vec3 a=sampleBg(base+sp,w),b=sampleBg(base+sp*0.6667,w),c=sampleBg(base+sp*0.3333,w);\n" +
+      "    vec3 d=sampleBg(base,w),e=sampleBg(base-sp*0.3333,w),f=sampleBg(base-sp*0.6667,w),g=sampleBg(base-sp,w);\n" +
+      "    col=vec3((a.r+b.r*0.6667+c.r*0.3333)*0.5,(b.g*0.3333+c.g*0.6667+d.g+e.g*0.6667+f.g*0.3333)/3.0,(e.b*0.3333+f.b*0.6667+g.b)*0.5);\n" +
+      "  }\n" +
       "  col=min(col*gain,1.0);\n" +
-      "  float g=dot(col,vec3(0.2126,0.7152,0.0722));\n" +
-      "  col=clamp(mix(vec3(g),col,saturation),0.0,1.0);\n" +
+      "  float gr=dot(col,vec3(0.2126,0.7152,0.0722));\n" +
+      "  col=clamp(mix(vec3(gr),col,saturation),0.0,1.0);\n" +
       "  vec4 sh=vec4(col,1.0)*(1.0-tint.a)+vec4(tint.rgb*tint.a,tint.a);\n" +
       "  float line=clamp(1.0+edge/light.x,0.0,1.0);\n" +
+      "  float glow=clamp(1.0+edge/light.z,0.0,1.0);\n" +
       "  float key=clamp(dot(out_,vec2(-0.7071,-0.7071)),0.0,1.0);\n" +
       "  float fill=clamp(dot(out_,vec2(0.7071,0.7071)),0.0,1.0);\n" +
-      "  float lit=light.y*(0.3+0.7*max(key,0.6*fill))*line*line;\n" +
+      "  float lit=light.y*(0.3+0.7*max(key,0.6*fill))*max(line*line,0.45*glow*glow);\n" +
       "  sh=sh*(1.0-lit)+vec4(lit);\n" +
       "  colour=sh*clamp(0.5-edge,0.0,1.0);\n" +
       "}";
@@ -873,6 +1013,19 @@
         var c = document.createElement("canvas");
         var gl = c.getContext("webgl2", { antialias: false, depth: false, stencil: false, premultipliedAlpha: true });
         if (!gl) return null;
+        c.addEventListener(
+          "webglcontextlost",
+          function () {
+            if (document.visibilityState !== "hidden") {
+              losses = performance.now() - made > 10000 ? 1 : losses + 1;
+            }
+            glStage = losses > 3 ? null : undefined;
+            texture = null;
+            lastCanvasVer = -1;
+          },
+          { once: true }
+        );
+        made = performance.now();
         var prog = gl.createProgram();
         var pairs = [
           [gl.VERTEX_SHADER, VS],
@@ -923,7 +1076,7 @@
         if (!texture) {
           texture = gl.createTexture();
           gl.bindTexture(gl.TEXTURE_2D, texture);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -931,30 +1084,35 @@
           gl.bindTexture(gl.TEXTURE_2D, texture);
         }
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.generateMipmap(gl.TEXTURE_2D);
         lastCanvasVer = srcKey;
       }
       var rect = el.getBoundingClientRect();
+      var srcRect = src.getBoundingClientRect();
       var style = getComputedStyle(el);
       var tint = parseColour(style.backgroundColor);
       var sat = parseFloat(style.getPropertyValue("--lg-saturate")) || 1.5;
       var gain = parseFloat(style.getPropertyValue("--lg-gain")) || 1.0;
       var shine = parseFloat(style.getPropertyValue("--lg-rim-shine")) || 0.2;
-      var depth = depthOf(shape, GLASS_OPTS) * dpr;
+      var blurPx = parseFloat(style.getPropertyValue("--lg-blur")) || 3;
+      var depth = depthOf(shape, GLASS_OPTS, style) * dpr;
 
       gl.viewport(0, 0, pw, ph);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(gl.getUniformLocation(st.prog, "size"), pw, ph);
-      gl.uniform2f(gl.getUniformLocation(st.prog, "origin"), rect.left * dpr, rect.top * dpr);
-      gl.uniform2f(gl.getUniformLocation(st.prog, "span"), window.innerWidth * dpr, window.innerHeight * dpr);
+      gl.uniform2f(gl.getUniformLocation(st.prog, "origin"), (rect.left - srcRect.left) * dpr, (rect.top - srcRect.top) * dpr);
+      gl.uniform2f(gl.getUniformLocation(st.prog, "span"), Math.max(1, srcRect.width) * dpr, Math.max(1, srcRect.height) * dpr);
       gl.uniform1f(gl.getUniformLocation(st.prog, "radius"), shape.radius * dpr);
+      gl.uniform1f(gl.getUniformLocation(st.prog, "curve"), shape.exponent || 2.0);
       gl.uniform1f(gl.getUniformLocation(st.prog, "depth"), depth);
       gl.uniform1f(gl.getUniformLocation(st.prog, "bend"), reach * dpr * 0.5);
       gl.uniform1f(gl.getUniformLocation(st.prog, "split"), dispersion * 0.16);
       gl.uniform1f(gl.getUniformLocation(st.prog, "saturation"), sat);
       gl.uniform1f(gl.getUniformLocation(st.prog, "gain"), gain);
+      gl.uniform1f(gl.getUniformLocation(st.prog, "soft"), Math.min(3.5, Math.log2(Math.max(1, blurPx * 0.45))));
       gl.uniform4f(gl.getUniformLocation(st.prog, "tint"), tint[0] / 255, tint[1] / 255, tint[2] / 255, Math.min(0.65, tint[3]));
-      gl.uniform3f(gl.getUniformLocation(st.prog, "light"), 1.25 * dpr, shine, 5.0 * dpr);
+      gl.uniform3f(gl.getUniformLocation(st.prog, "light"), 1.25 * dpr, shine, 5.5 * dpr);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       var outCtx = dst.getContext("2d");
       if (outCtx) {
@@ -1173,32 +1331,55 @@
       trackDrag(evt);
     }
 
+    var keyState = null;
+
+    function liftKey() {
+      if (!keyState) return;
+      clearTimeout(keyState.timer);
+      keyState = null;
+      window.removeEventListener("keyup", onKeyUp);
+      if (pointerState) return;
+      el.removeAttribute("data-pressed");
+      drive([1, 1, 0, 0], FEEL_POINTER.release);
+    }
+
+    function onKeyUp(evt) {
+      if (!keyState || (evt && evt.key !== keyState.key)) return;
+      clearTimeout(keyState.timer);
+      keyState.timer = setTimeout(liftKey, Math.max(0, 120 - (performance.now() - keyState.since)));
+    }
+
     function onKeyDown(evt) {
       if (!isGlobalGlassOn() && !isInPreview(el)) return;
-      if (evt.repeat || pointerState || (evt.key !== "Enter" && evt.key !== " ")) return;
+      if (evt.repeat || keyState || pointerState || (evt.key !== "Enter" && evt.key !== " ")) return;
       if (el.matches(":disabled, [aria-disabled='true']")) return;
-      var box = el.getBoundingClientRect();
       el.style.setProperty("--lg-x", "50%");
       el.style.setProperty("--lg-y", "50%");
       el.setAttribute("data-pressed", "");
+      var box = el.getBoundingClientRect();
       var grown = 1 + FEEL_POINTER.grow / Math.max(box.width, box.height, 1);
       drive([grown, grown, 0, 0], FEEL_POINTER.press);
-      setTimeout(function () {
-        el.removeAttribute("data-pressed");
-        drive([1, 1, 0, 0], FEEL_POINTER.release);
-      }, 120);
+      keyState = { key: evt.key, since: performance.now(), timer: 0 };
+      window.addEventListener("keyup", onKeyUp);
+    }
+
+    function onWindowBlur() {
+      onWindowUp();
+      liftKey();
     }
 
     el.addEventListener("pointermove", onPointerMoveHover, { passive: true });
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", onWindowBlur);
 
     boundInteractive.set(el, function cleanup() {
-      onWindowUp();
+      onWindowBlur();
       springs.forEach(function (sp) { sp.stop(); });
       el.removeEventListener("pointermove", onPointerMoveHover);
       el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", onWindowBlur);
       el.removeAttribute("data-pressed");
       el.style.removeProperty("scale");
       el.style.removeProperty("translate");
@@ -1207,29 +1388,571 @@
     });
   }
 
-  // Authentic Switch lifting-lens feedback (.lg-switch)
+  // Authentic Draggable Lifting-Lens Switch (ported from 0kzh/glisse src/switch.tsx)
   var boundSwitches = new WeakSet();
   function bindSwitch(sw) {
     if (!sw || boundSwitches.has(sw)) return;
     boundSwitches.add(sw);
-    var liftSpring = createSpring(0, 1400, 56, function (val) {
-      var clamped = clamp(val, 0, 1);
-      sw.style.setProperty("--lg-lift", clamped.toFixed(3));
-      var face = sw.querySelector(".lg-thumb-face");
-      if (face) face.style.opacity = (1 - 0.72 * clamped).toFixed(3);
-    });
-    function down(evt) {
-      if (sw.matches(":disabled, [aria-disabled='true']") || !evt.isPrimary) return;
-      sw.setAttribute("data-pressed", "");
-      liftSpring.set(1);
+    var thumb = sw.querySelector(".lg-switch-thumb");
+    var face = sw.querySelector(".lg-thumb-face");
+    var fill = sw.querySelector(".lg-switch-fill");
+    var travel = 22;
+
+    function isRtl() {
+      return (getComputedStyle(sw).direction || document.documentElement.dir) === "rtl";
     }
-    function up() {
+    function isChecked() {
+      return sw.getAttribute("aria-checked") === "true";
+    }
+
+    var xVal = isChecked() ? 1 : 0;
+    var liftVal = 0;
+
+    function paintThumb() {
+      if (!thumb) return;
+      var dirSign = isRtl() ? -1 : 1;
+      var px = xVal * travel * dirSign;
+      var sc = 1 + 0.18 * clamp(liftVal, 0, 1);
+      thumb.style.transform = "translate(" + px.toFixed(2) + "px, -50%) scale(" + sc.toFixed(3) + ")";
+    }
+
+    var posSpring = createSpring(xVal, 1000, 80, function (v) {
+      xVal = v;
+      paintThumb();
+    });
+    var colorSpring = createSpring(xVal, 1000, 80, function (v) {
+      if (fill) fill.style.opacity = clamp(v, 0, 1).toFixed(3);
+    });
+    var liftSpring = createSpring(0, 1600, 68, function (v) {
+      liftVal = clamp(v, 0, 1);
+      sw.style.setProperty("--lg-lift", liftVal.toFixed(3));
+      if (face) face.style.opacity = (1 - 0.76 * liftVal).toFixed(3);
+      paintThumb();
+    });
+
+    paintThumb();
+    if (fill) fill.style.opacity = isChecked() ? "1" : "0";
+
+    var mo = new MutationObserver(function () {
+      var target = isChecked() ? 1 : 0;
+      posSpring.set(target);
+      colorSpring.set(target);
+    });
+    mo.observe(sw, { attributes: true, attributeFilter: ["aria-checked"] });
+
+    var gesture = null;
+    var ignoreClick = false;
+
+    function syncChecked() {
+      var t = isChecked() ? 1 : 0;
+      posSpring.set(t);
+      colorSpring.set(t);
+    }
+
+    function finish(shouldToggle) {
+      var old = gesture;
+      gesture = null;
       sw.removeAttribute("data-pressed");
       liftSpring.set(0);
+      if (old && sw.hasPointerCapture && sw.hasPointerCapture(old.id)) {
+        try { sw.releasePointerCapture(old.id); } catch (_) {}
+      }
+      if (shouldToggle) {
+        ignoreClick = false;
+        sw.click();
+        ignoreClick = true;
+        setTimeout(function () { ignoreClick = false; }, 300);
+      } else {
+        syncChecked();
+      }
     }
-    sw.addEventListener("pointerdown", down);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+
+    sw.addEventListener("pointerdown", function (evt) {
+      if (sw.matches(":disabled, [aria-disabled='true']") || !evt.isPrimary || evt.button !== 0) return;
+      ignoreClick = false;
+      gesture = {
+        id: evt.pointerId,
+        x: evt.clientX,
+        y: evt.clientY,
+        from: isChecked() ? 1 : 0,
+        moved: false,
+        at: performance.now(),
+        box: sw.getBoundingClientRect(),
+      };
+      sw.setAttribute("data-pressed", "");
+      if (sw.setPointerCapture) {
+        try { sw.setPointerCapture(evt.pointerId); } catch (_) {}
+      }
+      liftSpring.set(1);
+    });
+
+    sw.addEventListener("pointermove", function (evt) {
+      if (!gesture || evt.pointerId !== gesture.id) return;
+      var dirSign = isRtl() ? -1 : 1;
+      var dx = (evt.clientX - gesture.x) * dirSign;
+      var dy = Math.abs(evt.clientY - gesture.y);
+      if (!gesture.moved && performance.now() - gesture.at < 180 && dy > 10 && dy > Math.abs(dx) + 4) {
+        ignoreClick = true;
+        return finish(false);
+      }
+      if (!gesture.moved && Math.abs(dx) < 4) return;
+      gesture.moved = true;
+      var raw = gesture.from + dx / travel;
+      var overshoot = raw < 0 ? raw : raw > 1 ? raw - 1 : 0;
+      posSpring.set(clamp(raw, 0, 1) + overshoot / 22);
+      colorSpring.set(raw > 0.5 ? 1 : 0);
+    });
+
+    function onEnd(evt) {
+      if (!gesture || (evt && evt.pointerId !== gesture.id)) return;
+      var g = gesture;
+      var dirSign = isRtl() ? -1 : 1;
+      var val = g.from + ((evt ? evt.clientX : g.x) - g.x) * dirSign / travel;
+      var cur = isChecked();
+      if (g.moved) {
+        ignoreClick = true;
+        var next = val > 0.5;
+        finish(next !== cur);
+      } else {
+        finish(false);
+      }
+    }
+
+    sw.addEventListener("pointerup", onEnd);
+    sw.addEventListener("pointercancel", function () {
+      if (gesture) {
+        ignoreClick = true;
+        finish(false);
+      }
+    });
+    sw.addEventListener("click", function (evt) {
+      if (ignoreClick) {
+        evt.stopImmediatePropagation();
+        evt.preventDefault();
+        ignoreClick = false;
+      }
+    }, true);
+  }
+
+  // ------------------------------------------------------------------
+  // Fluid Spring Segmented / TabBar Indicator (inspired by segments.tsx)
+  // ------------------------------------------------------------------
+  var SEGMENTED_SELECTORS = [
+    ".vt-ag-mode-switch",
+    ".vd-tabs",
+    ".s360-tabs-bar",
+    ".st-tabs",
+    ".st-bottom-nav",
+    ".vt-ag-sim-range-group",
+    "#calendar-root div.inline-flex",
+  ].join(",");
+
+  var ITEM_SELECTOR = "a, button, [role='tab']";
+  var ACTIVE_ITEM_SELECTOR = ".is-active, [aria-selected='true'], [aria-pressed='true'], [aria-current='page'], .bg-white.text-indigo-700";
+  var boundSegmented = new Map();
+
+  function isEligibleSegmented(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.matches("#calendar-root div.inline-flex")) {
+      return Boolean(el.querySelector('a[href*="view=month"]'));
+    }
+    var items = el.querySelectorAll(ITEM_SELECTOR);
+    return items.length >= 2 && items.length <= 6;
+  }
+
+  function bindSegmentedBar(bar) {
+    if (!bar || boundSegmented.has(bar) || !isEligibleSegmented(bar)) return;
+    if (prefersReducedTransparency()) return;
+
+    var indicator = document.createElement("span");
+    indicator.className = "lg-fluid-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    bar.setAttribute("data-lg-segmented", "1");
+    bar.prepend(indicator);
+
+    var state = { x: 0, y: 0, w: 0, h: 0, lift: 0, ready: false };
+
+    function paint() {
+      if (!state.ready || state.w <= 0) {
+        indicator.style.opacity = "0";
+        return;
+      }
+      indicator.style.opacity = "1";
+      indicator.style.width = state.w.toFixed(1) + "px";
+      indicator.style.height = state.h.toFixed(1) + "px";
+      var sx = 1 + 0.08 * state.lift;
+      var sy = 1 + 0.12 * state.lift;
+      indicator.style.transform =
+        "translate3d(" + state.x.toFixed(2) + "px, " + state.y.toFixed(2) + "px, 0) scale(" +
+        sx.toFixed(4) + ", " + sy.toFixed(4) + ")";
+      indicator.style.setProperty("--lg-lift", state.lift.toFixed(3));
+    }
+
+    var xSp = createSpring(0, 460, 34, function (v) { state.x = v; paint(); });
+    var ySp = createSpring(0, 460, 34, function (v) { state.y = v; paint(); });
+    var wSp = createSpring(0, 460, 34, function (v) { state.w = v; paint(); });
+    var hSp = createSpring(0, 460, 34, function (v) { state.h = v; paint(); });
+    var liftSp = createSpring(0, 900, 44, function (v) { state.lift = clamp(v, 0, 1); paint(); });
+
+    function getItems() {
+      return Array.prototype.slice.call(bar.querySelectorAll(":scope > " + ITEM_SELECTOR));
+    }
+
+    function getActiveItem() {
+      var items = getItems();
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].matches(ACTIVE_ITEM_SELECTOR)) return items[i];
+      }
+      return null;
+    }
+
+    function moveToItem(item, instant) {
+      if (!item || !item.offsetWidth || !item.offsetHeight) {
+        state.ready = false;
+        paint();
+        return;
+      }
+      var nx = item.offsetLeft;
+      var ny = item.offsetTop;
+      var nw = item.offsetWidth;
+      var nh = item.offsetHeight;
+      var first = !state.ready;
+      state.ready = true;
+      var snap = Boolean(instant || first || prefersReducedMotion());
+      xSp.set(nx, snap);
+      ySp.set(ny, snap);
+      wSp.set(nw, snap);
+      hSp.set(nh, snap);
+    }
+
+    function itemAtPoint(clientX) {
+      var items = getItems();
+      var best = null;
+      var bestDist = Infinity;
+      for (var i = 0; i < items.length; i++) {
+        var r = items[i].getBoundingClientRect();
+        if (clientX >= r.left && clientX <= r.right) return items[i];
+        var mid = (r.left + r.right) / 2;
+        var d = Math.abs(clientX - mid);
+        if (d < bestDist) {
+          bestDist = d;
+          best = items[i];
+        }
+      }
+      return best;
+    }
+
+    moveToItem(getActiveItem(), true);
+
+    var drag = null;
+
+    function onDown(evt) {
+      if (!isGlobalGlassOn() && !isInPreview(bar)) return;
+      if (!evt.isPrimary || evt.button !== 0) return;
+      var hit = evt.target && evt.target.closest ? evt.target.closest(ITEM_SELECTOR) : null;
+      if (!hit || !bar.contains(hit)) return;
+      drag = {
+        id: evt.pointerId,
+        startX: evt.clientX,
+        startY: evt.clientY,
+        startItem: hit,
+        target: hit,
+        moved: false,
+      };
+      bar.setAttribute("data-lifted", "1");
+      var br = bar.getBoundingClientRect();
+      if (br.width > 0) {
+        bar.style.setProperty("--lg-x", (((evt.clientX - br.left) / br.width) * 100).toFixed(1) + "%");
+      }
+      moveToItem(hit, false);
+      liftSp.set(1);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }
+
+    function onMove(evt) {
+      if (!drag || evt.pointerId !== drag.id) return;
+      var dx = Math.abs(evt.clientX - drag.startX);
+      var dy = Math.abs(evt.clientY - drag.startY);
+      if (!drag.moved && dy > 12 && dy > dx + 4) {
+        return onUp(evt, true);
+      }
+      if (dx > 5) drag.moved = true;
+      var br = bar.getBoundingClientRect();
+      if (br.width > 0) {
+        bar.style.setProperty("--lg-x", (((evt.clientX - br.left) / br.width) * 100).toFixed(1) + "%");
+      }
+      var over = itemAtPoint(evt.clientX);
+      if (over && over !== drag.target) {
+        drag.target = over;
+        moveToItem(over, false);
+      }
+    }
+
+    function onUp(evt, cancelled) {
+      if (!drag || (evt && evt.pointerId !== drag.id)) return;
+      var d = drag;
+      drag = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      bar.removeAttribute("data-lifted");
+      liftSp.set(0);
+      if (!cancelled && d.moved && d.target && d.target !== d.startItem) {
+        d.target.click();
+      } else {
+        setTimeout(function () {
+          moveToItem(getActiveItem(), false);
+        }, 0);
+      }
+    }
+
+    bar.addEventListener("pointerdown", onDown);
+
+    var mo = new MutationObserver(function () {
+      if (drag) return;
+      requestAnimationFrame(function () { moveToItem(getActiveItem(), false); });
+    });
+    mo.observe(bar, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["class", "aria-selected", "aria-pressed", "aria-current"],
+    });
+
+    var ro = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(function () {
+        moveToItem(getActiveItem(), true);
+      });
+      ro.observe(bar);
+    }
+
+    boundSegmented.set(bar, function cleanup() {
+      onUp(null, true);
+      mo.disconnect();
+      if (ro) ro.disconnect();
+      xSp.stop();
+      ySp.stop();
+      wSp.stop();
+      hSp.stop();
+      liftSp.stop();
+      bar.removeEventListener("pointerdown", onDown);
+      bar.removeAttribute("data-lg-segmented");
+      bar.removeAttribute("data-lifted");
+      if (indicator.parentNode === bar) bar.removeChild(indicator);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Range Slider Liquid Glass Progress & Active Lens
+  // ------------------------------------------------------------------
+  var boundSliders = new WeakMap();
+
+  function bindSlider(input) {
+    if (!input || boundSliders.has(input)) return;
+    function syncProgress() {
+      var min = parseFloat(input.min);
+      var max = parseFloat(input.max);
+      var val = parseFloat(input.value);
+      if (!isFinite(min)) min = 0;
+      if (!isFinite(max) || max <= min) max = 100;
+      if (!isFinite(val)) val = min;
+      var pct = clamp((val - min) / (max - min), 0, 1);
+      input.style.setProperty("--lg-progress", pct.toFixed(4));
+    }
+    function onDown() { input.setAttribute("data-lg-slider-active", "1"); }
+    function onUp() { input.removeAttribute("data-lg-slider-active"); }
+
+    syncProgress();
+    input.addEventListener("input", syncProgress);
+    input.addEventListener("change", syncProgress);
+    input.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+
+    boundSliders.set(input, function cleanup() {
+      input.removeEventListener("input", syncProgress);
+      input.removeEventListener("change", syncProgress);
+      input.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      input.removeAttribute("data-lg-slider-active");
+      input.style.removeProperty("--lg-progress");
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Menu Drop-Morph & Sliding Highlight Plate (inspired by menu.tsx)
+  // ------------------------------------------------------------------
+  var MENU_SELECTORS = "[data-nav-dropdown-panel], .vs-pop, .vd-menu-pop, .chat-ctx-menu, #chat-action-menu";
+  var boundMenus = new Map();
+
+  function bindMenuSurface(menu) {
+    if (!menu || boundMenus.has(menu)) return;
+    var plate = document.createElement("span");
+    plate.className = "lg-menu-plate";
+    plate.setAttribute("aria-hidden", "true");
+    if (getComputedStyle(menu).position === "static") {
+      menu.style.position = "relative";
+    }
+    menu.prepend(plate);
+
+    function showPlate(item) {
+      if (!item || !menu.contains(item)) {
+        plate.style.opacity = "0";
+        return;
+      }
+      var mr = menu.getBoundingClientRect();
+      var ir = item.getBoundingClientRect();
+      if (!mr.width || !ir.width) return;
+      plate.style.width = ir.width.toFixed(1) + "px";
+      plate.style.height = ir.height.toFixed(1) + "px";
+      plate.style.transform =
+        "translate3d(" + (ir.left - mr.left).toFixed(1) + "px, " + (ir.top - mr.top).toFixed(1) + "px, 0)";
+      plate.style.opacity = "1";
+    }
+
+    function hidePlate() {
+      plate.style.opacity = "0";
+    }
+
+    function onPointerMove(evt) {
+      if (!isGlobalGlassOn()) return;
+      var item = evt.target && evt.target.closest ? evt.target.closest("a, button, [role='menuitem']") : null;
+      if (item && menu.contains(item) && !item.matches(":disabled, .hidden")) showPlate(item);
+      else hidePlate();
+    }
+
+    function onFocusIn(evt) {
+      if (!isGlobalGlassOn()) return;
+      var item = evt.target && evt.target.closest ? evt.target.closest("a, button, [role='menuitem']") : null;
+      if (item && menu.contains(item)) showPlate(item);
+    }
+
+    menu.addEventListener("pointermove", onPointerMove, { passive: true });
+    menu.addEventListener("pointerleave", hidePlate);
+    menu.addEventListener("focusin", onFocusIn);
+    menu.addEventListener("focusout", hidePlate);
+
+    boundMenus.set(menu, function cleanup() {
+      menu.removeEventListener("pointermove", onPointerMove);
+      menu.removeEventListener("pointerleave", hidePlate);
+      menu.removeEventListener("focusin", onFocusIn);
+      menu.removeEventListener("focusout", hidePlate);
+      menu.removeAttribute("data-lg-menu-open");
+      if (plate.parentNode === menu) menu.removeChild(plate);
+    });
+  }
+
+  function triggerMenuOpenAnim(menu) {
+    if (!menu || prefersReducedMotion() || !isGlobalGlassOn()) return;
+    if (menu.classList.contains("hidden")) return;
+    var r = menu.getBoundingClientRect();
+    var rise = r.bottom > window.innerHeight - 16 && r.top > r.height;
+    var isRtl = (getComputedStyle(menu).direction || document.documentElement.dir) === "rtl";
+    menu.style.transformOrigin = (isRtl ? "top left" : "top right");
+    if (rise) menu.style.transformOrigin = isRtl ? "bottom left" : "bottom right";
+    menu.removeAttribute("data-lg-menu-open");
+    void menu.offsetWidth;
+    menu.setAttribute("data-lg-menu-open", "1");
+  }
+
+  // ------------------------------------------------------------------
+  // Draggable Bottom Sheet Physics (ported from 0kzh/glisse src/sheet.tsx)
+  // ------------------------------------------------------------------
+  var SHEET_SELECTORS = "#chat-action-menu, .chat-sheet";
+  var boundSheets = new Map();
+
+  function rubberBand(past, room) {
+    return (1 - 1 / ((past * 0.55) / Math.max(1, room) + 1)) * room;
+  }
+
+  function bindSheet(sheet) {
+    if (!sheet || boundSheets.has(sheet)) return;
+    var backdrop = sheet.closest("#chat-action-backdrop") || sheet.parentElement;
+    var yVal = 0;
+    var ySpring = createSpring(0, 380, 39, function (v) {
+      yVal = v;
+      if (Math.abs(v) < 0.25 && !drag) {
+        sheet.style.removeProperty("translate");
+        if (backdrop && backdrop.id === "chat-action-backdrop") backdrop.style.removeProperty("background-color");
+      } else {
+        sheet.style.translate = "0 " + v.toFixed(2) + "px";
+        if (backdrop && backdrop.id === "chat-action-backdrop") {
+          var h = Math.max(120, sheet.offsetHeight);
+          var fade = clamp(1 - Math.max(0, v) / h, 0, 1);
+          backdrop.style.backgroundColor = "rgba(10, 14, 24, " + (0.42 * fade).toFixed(3) + ")";
+        }
+      }
+    });
+
+    var drag = null;
+
+    function onDown(evt) {
+      if (!isGlobalGlassOn() || !isMobileViewport()) return;
+      if (!evt.isPrimary || evt.button !== 0) return;
+      if (evt.target && evt.target.closest("input, textarea, select, [contenteditable]")) return;
+      var handle = evt.target && evt.target.closest(".chat-action-handle");
+      if (!handle && sheet.scrollTop > 0) return;
+      drag = { id: evt.pointerId, startY: evt.clientY, held: false, trail: [] };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }
+
+    function onMove(evt) {
+      if (!drag || evt.pointerId !== drag.id) return;
+      var dy = evt.clientY - drag.startY;
+      if (!drag.held) {
+        if (Math.abs(dy) < 5) return;
+        drag.held = true;
+        sheet.setAttribute("data-dragging", "1");
+      }
+      var room = Math.max(120, sheet.offsetHeight);
+      var next = dy < 0 ? -rubberBand(-dy, room * 0.4) : dy;
+      drag.trail.push([evt.timeStamp, evt.clientY]);
+      if (drag.trail.length > 6) drag.trail.shift();
+      ySpring.set(next, true);
+    }
+
+    function onUp(evt) {
+      if (!drag || (evt && evt.pointerId !== drag.id)) return;
+      var d = drag;
+      drag = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      sheet.removeAttribute("data-dragging");
+      if (!d.held) return;
+
+      var recent = d.trail.filter(function (pt) { return (evt ? evt.timeStamp : pt[0]) - pt[0] <= 100; });
+      var speed = 0;
+      if (recent.length >= 2) {
+        var f = recent[0];
+        var l = recent[recent.length - 1];
+        if (l[0] > f[0]) speed = (l[1] - f[1]) / (l[0] - f[0]);
+      }
+      var threshold = Math.max(60, sheet.offsetHeight * 0.25);
+      if (speed > 0.4 || yVal > threshold) {
+        ySpring.set(0, true);
+        if (backdrop && backdrop.id === "chat-action-backdrop") {
+          backdrop.click();
+        }
+      } else {
+        ySpring.tune(380, 31);
+        ySpring.set(0);
+      }
+    }
+
+    sheet.addEventListener("pointerdown", onDown);
+    boundSheets.set(sheet, function cleanup() {
+      onUp(null);
+      ySpring.stop();
+      sheet.removeEventListener("pointerdown", onDown);
+      sheet.removeAttribute("data-dragging");
+      sheet.style.removeProperty("translate");
+    });
   }
 
   // ------------------------------------------------------------------
@@ -1244,6 +1967,13 @@
     ".chat-composer-bar",
     ".chat-date-sep > span",
     ".chat-jump-latest",
+    ".chat-search-bar",
+    "#chat-action-menu",
+    ".chat-lightbox-btn",
+    ".chat-toast",
+    ".vp-readonly-toast",
+    "#student-payment-live-toast",
+    "#vt-appearance-status",
     "#cp-floating-trigger",
     "#cp-modal",
     "[data-nav-dropdown-panel]",
@@ -1251,6 +1981,7 @@
     ".vd-menu-pop",
     ".chat-ctx-menu",
     ".chat-sheet",
+    "#mobile-menu",
     "#vt-error-modal > div",
     "#new-chat-modal > div",
     "#add-task-modal > div",
@@ -1262,6 +1993,7 @@
     ".vt-lg-preview-bar",
     ".vt-lg-preview-card",
     ".vt-lg-preview-pill",
+    ".vt-ag-sim-composer",
     ".vt-ag-mode-switch",
     ".vd-tabs",
     ".s360-tabs-bar",
@@ -1270,13 +2002,23 @@
     ".cp-input-shell",
     ".vd-search",
     ".vd-triage",
+    ".vd-kpi",
     ".s360-hero",
     ".s360-kpi-card",
+    ".s360-card",
+    ".st-panel",
+    ".st-banner",
     ".st-focus-panel",
+    ".st-cadence-panel",
+    ".st-next-spotlight",
     ".st-card-task",
+    "#calendar-root > div.bg-white",
+    "#calendar-root div.inline-flex",
     "#vt-appearance-root > div.bg-white",
     "#vt-appearance-root section.bg-white",
     "#vt-appearance-root .xl\\:sticky > div.bg-white",
+    ".vt-ag-card",
+    ".vt-ag-opt-card",
     ".lg-glass",
   ].join(",");
 
@@ -1288,9 +2030,19 @@
     ".vt-theme-btn",
     "#cp-floating-trigger",
     ".chat-jump-latest",
+    ".chat-lightbox-btn",
     ".vt-ai-trigger-btn",
     ".st-bnav-item",
+    ".st-pill",
+    ".vd-chip",
     ".vt-lg-preview-pill",
+    ".vt-ag-sim-rail-item",
+    ".vt-ag-sim-btn",
+    ".vt-ag-card",
+    ".vt-ag-opt-card",
+    "#calendar-root a.px-3",
+    "#calendar-root a.p-1\\.5",
+    "#calendar-root button",
     "main button.bg-indigo-600",
     "main a.bg-indigo-600",
     "[data-lg-interactive]",
@@ -1306,12 +2058,16 @@
     ".chat-date-sep > span",
     ".chat-jump-latest",
     ".chat-header",
+    "#chat-action-menu",
+    ".chat-lightbox-btn",
+    ".chat-toast",
     "#cp-floating-trigger",
     "#cp-modal",
     ".vt-ai-trigger-btn",
     ".vt-lg-preview-bar",
     ".vt-lg-preview-card",
     ".vt-lg-preview-pill",
+    ".vt-ag-sim-composer",
     ".vt-ag-mode-switch",
     ".vd-tabs",
     ".vs-header-btn",
@@ -1380,7 +2136,7 @@
     var bendStrength = isFinite(bendRaw) ? bendRaw : GLASS_OPTS.strength;
     var dispRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.dispersionProperty));
     var dispersion = isFinite(dispRaw) ? Math.max(0, dispRaw) : GLASS_OPTS.dispersion;
-    var depth = depthOf(shape, GLASS_OPTS);
+    var depth = depthOf(shape, GLASS_OPTS, style);
     var reach = bendStrength * depth;
 
     if (isChromium()) {
@@ -1516,8 +2272,13 @@
 
     if (isGlobalGlassOn()) {
       scope.querySelectorAll(INTERACTIVE_SELECTORS).forEach(bindPress);
+      scope.querySelectorAll(SEGMENTED_SELECTORS).forEach(bindSegmentedBar);
+      scope.querySelectorAll('input[type="range"]').forEach(bindSlider);
+      scope.querySelectorAll(MENU_SELECTORS).forEach(bindMenuSurface);
+      scope.querySelectorAll(SHEET_SELECTORS).forEach(bindSheet);
     } else {
       scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-pill, .vt-ag-sim-rail-item, .vt-ag-sim-btn)').forEach(bindPress);
+      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-range-group').forEach(bindSegmentedBar);
     }
   }
 
@@ -1525,6 +2286,19 @@
     trackedEls.forEach(function (el) { removeGlassFromEl(el); });
     trackedEls.clear();
     visibleEls.clear();
+    boundSegmented.forEach(function (cleanup) { cleanup(); });
+    boundSegmented.clear();
+    boundMenus.forEach(function (cleanup) { cleanup(); });
+    boundMenus.clear();
+    boundSheets.forEach(function (cleanup) { cleanup(); });
+    boundSheets.clear();
+    document.querySelectorAll('input[type="range"]').forEach(function (el) {
+      var cleanup = boundSliders.get(el);
+      if (cleanup) {
+        cleanup();
+        boundSliders.delete(el);
+      }
+    });
     if (glassIO) { glassIO.disconnect(); glassIO = null; }
     if (glassRO) { glassRO.disconnect(); glassRO = null; }
     if (svgRoot && svgRoot.isConnected) {
@@ -1535,6 +2309,7 @@
     }
     var canvas = document.getElementById("vt-glisse-backdrop");
     if (canvas && canvas.tagName === "CANVAS") {
+      canvas.style.removeProperty("transform");
       var ctx = canvas.getContext("2d");
       if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
@@ -1598,10 +2373,16 @@
       if (!isGlobalGlassOn()) return;
       for (var i = 0; i < muts.length; i++) {
         var t = muts[i].target;
-        if (t && t.matches && t.matches("#cp-backdrop, .chat-sheet, [data-nav-dropdown-panel], #vt-error-modal, #new-chat-modal, #add-task-modal, #edit-task-modal, #modal-container, .vt-ai-panel, .vt-lg-preview-shell")) {
+        if (t && t.matches && t.matches("#cp-backdrop, #chat-action-backdrop, #chat-action-menu, .chat-sheet, [data-nav-dropdown-panel], .vs-pop, .vd-menu-pop, .chat-ctx-menu, #mobile-menu, #vt-error-modal, #new-chat-modal, #add-task-modal, #edit-task-modal, #modal-container, .vt-ai-panel, .vt-lg-preview-shell")) {
           if (t.matches(".vt-lg-preview-shell")) {
             scanSurfaces(t);
           } else {
+            if (t.matches(MENU_SELECTORS) && !t.classList.contains("hidden")) {
+              triggerMenuOpenAnim(t);
+            } else if (t.id === "chat-action-backdrop" && !t.classList.contains("hidden")) {
+              var menuEl = t.querySelector("#chat-action-menu");
+              if (menuEl) triggerMenuOpenAnim(menuEl);
+            }
             requestAnimationFrame(function () { scanSurfaces(document); });
           }
           break;
@@ -1615,7 +2396,18 @@
     });
 
     window.addEventListener("scroll", function () {
-      if (!scrollRaf) scrollRaf = requestAnimationFrame(updateScrollBars);
+      isScrolling = true;
+      clearTimeout(scrollCalmTimer);
+      scrollCalmTimer = setTimeout(function () {
+        isScrolling = false;
+        if (hasActiveSurface()) refreshAllSurfaces(false);
+      }, 90);
+      if (!scrollRaf) {
+        scrollRaf = requestAnimationFrame(function () {
+          updateScrollBars();
+          updateScrollParallax();
+        });
+      }
     }, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("vt:theme-mode-changed", function () {
