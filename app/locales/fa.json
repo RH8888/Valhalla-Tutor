@@ -4070,5 +4070,7 @@
   "org_mode_teams": "تیم‌ها و ارتباطات",
   "org_access_inspector": "بازرس دسترسی",
   "org_connect": "اتصال جدید",
-  "org_auto_layout": "بازنشانی چیدمان خودکار"
+  "org_auto_layout": "بازنشانی چیدمان خودکار",
+  "Manage white-label branding": "مدیریت برندسازی اختصاصی",
+  "Configure deployment organization name, logos, favicons, PWA icons, brand colors, and footer contact/social branding.": "تنظیم نام سازمان، لوگوها، فاوآیکون، آیکون PWA، رنگ‌های برند و اطلاعات تماس فوتر برای این استقرار."
 }

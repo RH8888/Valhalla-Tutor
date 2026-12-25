@@ -138,6 +138,14 @@ def test_ai_prompt_owner_has_complete_updated_platform_guidance(
 
     assert len(sys_prompt) <= MAX_SYSTEM_PROMPT_CHARS
     assert "مالک سیستم (Owner)" in sys_prompt
+    assert "نمای کلی" in sys_prompt
+    assert "Alt+K" in sys_prompt
+    assert "Alt+B" in sys_prompt
+    assert "رادار هوشمند" in sys_prompt
+    assert "نمایش به عنوان دانش‌آموز" in sys_prompt
+    assert "مقایسه دانش‌آموزان" in sys_prompt
+    assert "چارت سازمانی" in sys_prompt
+    assert "مرکز توسعه‌دهنده" in sys_prompt
     assert "مدیریت مدیران" in sys_prompt
     assert "مدیریت نقش‌ها" in sys_prompt
     assert "تأییدهای VPS" in sys_prompt
@@ -148,6 +156,7 @@ def test_ai_prompt_owner_has_complete_updated_platform_guidance(
     assert "کلید سوالات" in sys_prompt
     assert "شهریه" in sys_prompt
     assert "تنظیمات: پشتیبان‌گیری" in sys_prompt
+    assert "برندسازی" in sys_prompt
     assert "پایگاه‌داده" in sys_prompt
     assert "اصول امنیتی و ضدافشا" in sys_prompt
 
@@ -201,6 +210,11 @@ def test_ai_prompt_financial_manager_only_sees_billing_and_audit(
         "تنظیمات: پشتیبان‌گیری",
         "پایگاه‌داده",
         "کلید سوالات",
+        "برندسازی",
+        "رادار هوشمند",
+        "چارت سازمانی",
+        "مرکز توسعه‌دهنده",
+        "نمایش به عنوان دانش‌آموز",
         "fin_ai_test@secret-staff.example.com",
         "UltraSecretPassword!123",
     ):
@@ -315,6 +329,11 @@ def test_ai_prompt_dedicated_teacher_is_strictly_scoped_to_own_subjects(
         "تنظیمات: پشتیبان‌گیری",
         "پایگاه‌داده",
         "کلید سوالات",
+        "برندسازی",
+        "رادار هوشمند",
+        "چارت سازمانی",
+        "مرکز توسعه‌دهنده",
+        "نمایش به عنوان دانش‌آموز",
     ):
         assert forbidden not in payload_str, f"Unexpectedly leaked to teacher: {forbidden}"
 

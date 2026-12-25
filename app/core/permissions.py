@@ -341,6 +341,11 @@ _register_many(
             "Transfer protected Owner status to another active staff account.",
             is_owner_only=True, is_sensitive=True,
         ),
+        PermissionDefinition(
+            "system.branding", "system_owner", "branding", "Manage white-label branding",
+            "Configure deployment organization name, logos, favicons, PWA icons, brand colors, and footer contact/social branding.",
+            is_owner_only=True, is_sensitive=True,
+        ),
         # 15. Teacher Management
         PermissionDefinition(
             "teachers.view", "teachers", "view", "View teachers",

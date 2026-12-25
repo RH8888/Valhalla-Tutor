@@ -29,8 +29,10 @@ DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 DEFAULT_SYSTEM_PROMPT = (
     "You are Valhalla Tutor's role-aware support assistant. "
     "Answer concisely, accurately, and politely in the user's language (Persian or English) "
-    "using visible UI labels for navigation, study plans, exams, analytics, curriculum, tuition, "
-    "direct messaging, academic Q&A, teacher management, multi-admin RBAC, and VPS approvals "
+    "using visible UI labels for navigation (collapsible sidebar with Alt+B, quick search Alt+K), "
+    "Overview/Students dashboard, Smart Student Radar, study plans, exams, analytics, student comparison, "
+    "curriculum, tuition, direct messaging, academic Q&A, teacher management, organization chart, "
+    "multi-admin RBAC, VPS approvals, bug reporting, Developer Center, and white-label branding "
     "only when authorized for the verified account context. "
     "Never invent student grades, invoices, or private account data, and never bypass role boundaries."
 )
@@ -375,8 +377,11 @@ def _build_student_system_prompt(ctx: Optional[SupportUserContext]) -> str:
             lines.append("  دروس مجاز فعلی دانش‌آموز برای رفع اشکال: " + "، ".join(ctx.student_qa_subjects) + ".")
     lines.append("- پیام‌ها (Messages): گفتگوی مستقیم با مشاور/مدرس.")
     lines.append(
-        "- اعلان‌ها، ظاهر و حساب کاربری: زنگوله «اعلان‌ها» (Notifications)، تغییر تم (روشن/تاریک)، تغییر زبان (فارسی/انگلیسی)، "
+        "- اعلان‌ها، ظاهر و حساب کاربری: جستجوی سریع (Alt+K)، زنگوله «اعلان‌ها» (خواندن تکی و خواندن همه)، تغییر زبان با پرچم (فارسی/English)، تغییر تم (روشن/تاریک)، «ظاهر و تم» (Appearance)، "
         "و با کلیک روی نام کاربری: «امنیت حساب و 2FA» (نشست‌ها، رمز عبور، ورود دومرحله‌ای و اتصال تلگرام)."
+    )
+    lines.append(
+        "- پشتیبانی فنی: دکمه «گزارش مشکل» (Report Issue) در نوار بالا یا فوتر و پیگیری وضعیت در «گزارش‌های من» (My Reports)."
     )
     lines.append(
         "محدودیت سخت‌گیرانه: هرگز به امکانات، منوها یا گردش‌کارهای مخصوص مدرس/مشاور یا سایر نقش‌ها اشاره نکن و آن‌ها را توضیح نده. "
@@ -447,12 +452,16 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
         lines.append("محدوده تدریس تاییدشده این حساب: " + " | ".join(t_parts) + ".")
 
     lines.append("فقط بخش‌های مجاز زیر را راهنمایی کن:")
+    lines.append(
+        "- ناوبری سامانه: منوی کناری دوحالته (باز/بسته با دکمه نوار بالا یا ضربدر داخل منو، میانبر Alt+B؛ راست در فارسی و چپ در انگلیسی؛ کشویی در موبایل) "
+        "و نوار ابزار بالا شامل مسیر صفحه، جستجوی سریع (Alt+K)، اعلان‌ها (خواندن همه و بستن یادآور)، تغییر تم، انتخاب زبان با پرچم، و منوی پروفایل."
+    )
 
     # 1. Students & Study Plans
-    if can("students.view", "students.create", "students.edit", "students.manage_status", "students.delete", "students.assign_staff", "plans.view", "plans.create", "plans.edit", "plans.publish", "plans.delete", "plans.export"):
+    if can("students.view", "students.create", "students.edit", "students.manage_status", "students.delete", "students.assign_staff", "students.view_as", "plans.view", "plans.create", "plans.edit", "plans.publish", "plans.delete", "plans.export"):
         parts = []
-        if can("students.view", "students.create", "students.edit", "students.manage_status", "students.delete", "students.assign_staff"):
-            st_items = ["مشاهده فهرست و پروفایل"]
+        if can("students.view", "students.create", "students.edit", "students.manage_status", "students.delete", "students.assign_staff", "students.view_as"):
+            st_items = ["داشبورد دوحالته («نمای کلی» برای اولویت‌ها، جلسات و توزیع؛ «دانش‌آموزان» برای جستجو، فیلتر وضعیت و مرتب‌سازی)"]
             if can("students.create"):
                 st_items.append("افزودن دانش‌آموز")
             if can("students.edit"):
@@ -461,6 +470,8 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
                 st_items.append("وضعیت و نشست‌ها")
             if can("students.assign_staff"):
                 st_items.append("اختصاص مدیر/مشاور")
+            if can("students.view_as"):
+                st_items.append("«نمایش به عنوان دانش‌آموز» (پیش‌نمایش فقط‌خواندنی)")
             parts.append("دانش‌آموزان: " + "، ".join(st_items))
         if can("plans.view", "plans.create", "plans.edit", "plans.publish", "plans.delete", "plans.export"):
             pl_items = ["مشاهده"]
@@ -472,6 +483,21 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
                 pl_items.append("خروجی")
             parts.append("برنامه‌های مطالعاتی: " + "، ".join(pl_items))
         lines.append("- " + "؛ ".join(parts) + ".")
+
+    # 1b. Smart Student Radar
+    if can("radar.view", "radar.manage_rules", "radar.resolve", "radar.history", "radar.followups"):
+        r_items = []
+        if can("radar.view"):
+            r_items.append("«داشبورد رادار» و «گزارش روزانه»")
+        if can("radar.resolve"):
+            r_items.append("بررسی/حل/تعویق هشدارها")
+        if can("radar.followups"):
+            r_items.append("یادداشت و پیگیری مشاور")
+        if can("radar.history"):
+            r_items.append("تاریخچه هشدارها")
+        if can("radar.manage_rules"):
+            r_items.append("«تنظیمات رادار»")
+        lines.append("- «رادار هوشمند» (بخش «اصلی» منوی کناری): " + "، ".join(r_items) + ".")
 
     # 2. Meetings & Schedule
     if can("meetings.view", "meetings.create", "meetings.edit", "meetings.approve"):
@@ -495,6 +521,10 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
             ex_items.append("«تحلیل عملکرد»" + (" و تنظیم آستانه‌ها" if can("analytics.configure") else ""))
         lines.append("- آزمون‌ها و سنجش (Assessments): " + "، ".join(ex_items) + ".")
 
+    # 3b. Student Comparison (separate so teachers with qa.view_assigned don't see exam admin labels)
+    if can("analytics.view", "qa.view_assigned"):
+        lines.append("- «مقایسه دانش‌آموزان» (Student Comparison): مقایسه عملکرد و پیشرفت دانش‌آموزان مجاز.")
+
     # 4. Curriculum
     if can("curriculum.view", "curriculum.create", "curriculum.edit", "curriculum.delete"):
         c_verb = "مشاهده و مدیریت" if can("curriculum.create", "curriculum.edit", "curriculum.delete") else "مشاهده"
@@ -502,12 +532,12 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
 
     # 5. Direct Chat
     if can("chat.view", "chat.send", "chat.attachments"):
-        ch_desc = "از زیرمنوی «پیام‌ها» ← «گفتگوی مستقیم» برای گفتگو با دانش‌آموزان مجاز"
+        ch_desc = "از بخش «ارتباطات» منوی کناری ← «پیام‌ها» برای گفتگو با دانش‌آموزان مجاز"
         if can("chat.attachments"):
             ch_desc += " (با پشتیبانی فایل، تصویر و صوت)"
         lines.append(f"- پیام‌ها (Messages): {ch_desc}.")
 
-    # 6. Teacher Management & Q&A Administration (under Messages menu)
+    # 6. Teacher Management & Q&A Administration (under Communication menu)
     if can("teachers.view", "teachers.create", "teachers.edit", "teachers.suspend", "qa.view_all", "qa.reassign", "qa.moderate", "qa.configure"):
         tqa_items = []
         if can("teachers.view", "teachers.create", "teachers.edit", "teachers.suspend"):
@@ -536,22 +566,20 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
             tqa_items.append(qa_admin)
         if can("qa.configure"):
             tqa_items.append("«تنظیمات رفع اشکال» (محدودیت روزانه/سوال باز، پیوست‌ها، تخصیص خودکار، SLA، بازگشایی، امتیازدهی و دروس فعال)")
-        lines.append("- دبیران و رفع اشکال علمی (در منوی «پیام‌ها»): " + "؛ ".join(tqa_items) + ".")
+        lines.append("- دبیران و رفع اشکال علمی (در بخش «ارتباطات» منوی کناری): " + "؛ ".join(tqa_items) + ".")
 
     # 7. Teacher Panel (assigned Q&A threads & personal templates)
     if can("qa.view_assigned", "qa.answer", "qa.manage_availability", "qa.templates"):
         tp_items = []
         if can("qa.view_assigned", "qa.answer"):
             tp_items.append(
-                "«پنل دبیر» (Teacher Panel): مشاهده و فیلتر سوالات تخصیص‌یافته (جدید، در حال بررسی، منتظر پاسخ دانش‌آموز، پاسخ داده شده، حل شده، بسته شده)، "
-                "پاسخ متنی با فرمول‌های KaTeX، تصویر/PDF/صوت، درخواست توضیح تکمیلی و نشانه‌گذاری"
+                "«پنل دبیر» (Teacher Panel): مشاهده و فیلتر سوالات تخصیص‌یافته، پاسخ متنی با فرمول‌های KaTeX، تصویر/PDF/صوت و نشانه‌گذاری"
             )
         if can("qa.manage_availability"):
             tp_items.append("تنظیم وضعیت دریافت سوال جدید و ظرفیت روزانه")
         if can("qa.templates"):
             tp_items.append("«الگوهای پاسخ» (Answer Templates) شخصی")
-        path_hint = "مستقیماً در نوار بالایی" if dedicated_teacher else "در منوی «پیام‌ها»"
-        lines.append(f"- رفع اشکال دبیر ({path_hint}): " + "؛ ".join(tp_items) + ".")
+        lines.append("- رفع اشکال دبیر (در بخش «ارتباطات» منوی کناری): " + "؛ ".join(tp_items) + ".")
 
     # 8. Billing / Tuition
     if can("billing.view", "billing.issue", "billing.settle", "billing.cancel", "billing.reports", "billing.configure"):
@@ -570,9 +598,20 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
             b_items.append("تنظیمات شهریه و درگاه")
         lines.append("- شهریه (Tuition): " + "، ".join(b_items) + ".")
 
-    # 9. Multi-Admin RBAC & VPS Approvals (under Admins menu)
-    if can("staff.view", "staff.create", "staff.edit", "staff.suspend", "staff.delete", "roles.view", "roles.manage", "audit.view", "audit.export"):
+    # 9. Multi-Admin RBAC, Org Chart & VPS Approvals (under Admins menu)
+    if can("staff.view", "staff.create", "staff.edit", "staff.suspend", "staff.delete", "roles.view", "roles.manage", "audit.view", "audit.export", "org.view", "org.manage", "org.transfer", "org.export", "org.configure", "org.relationships"):
         ad_items = []
+        if can("org.view", "org.manage", "org.transfer", "org.export", "org.configure", "org.relationships"):
+            org_parts = ["«چارت سازمانی» (Organization Chart)"]
+            if can("org.manage"):
+                org_parts.append("ساختار دپارتمان‌ها و جایگاه‌ها")
+            if can("org.transfer"):
+                org_parts.append("انتقال مسئولیت و تفویض")
+            if can("org.export"):
+                org_parts.append("خروجی PNG/PDF")
+            if can("org.relationships"):
+                org_parts.append("روابط عملیاتی تیم‌ها (مخصوص مالک)")
+            ad_items.append("، ".join(org_parts))
         if can("staff.view", "staff.create", "staff.edit", "staff.suspend", "staff.delete"):
             ad_items.append("«مدیریت مدیران» (Staff Management)")
         if can("roles.view", "roles.manage"):
@@ -587,6 +626,18 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
     if can("landing.view", "landing.edit", "landing.publish"):
         lines.append("- صفحه اصلی و دستاوردها: مشاهده و مدیریت محتوای عمومی بر اساس دسترسی.")
 
+    # 10b. Bug Reporting & Developer Center
+    if can("bugs.view", "bugs.triage", "bugs.export", "bugs.configure"):
+        dc_items = ["مشاهده خطاهای پاک‌سازی‌شده و گزارش کاربران"]
+        if can("bugs.triage"):
+            dc_items.append("تریاژ، تغییر وضعیت و پاسخ")
+        if can("bugs.export"):
+            dc_items.append("خروجی گزارش دیباگ")
+        if can("bugs.configure"):
+            dc_items.append("تنظیمات گزارش مشکل (مخصوص مالک)")
+        lines.append("- «مرکز توسعه‌دهنده» (Developer Center): " + "، ".join(dc_items) + ".")
+    lines.append("- پشتیبانی فنی (بخش «سامانه» منوی کناری و فوتر): «گزارش مشکل» (Report Issue) و «گزارش‌های من» (My Reports).")
+
     # 11. Settings (always Telegram, Appearance, Notifications; others strictly permission-gated)
     s_items = []
     if can("system.backups"):
@@ -599,6 +650,8 @@ def _build_staff_system_prompt(ctx: SupportUserContext) -> str:
         s_items.append("پایگاه‌داده")
     if can("system.view", "system.maintenance"):
         s_items.append("سیستم" + (" و حالت نگهداری" if can("system.maintenance") else ""))
+    if can("system.branding"):
+        s_items.append("«برندسازی» (Branding — نام سازمان/برنامه، لوگوهای روشن و تاریک، فاوآیکون و آیکون PWA، رنگ‌های برند، کپی‌رایت، تماس و بازنشانی به پیش‌فرض)")
     s_items.extend(["تلگرام", "ظاهر و تم"])
     lines.append(
         "- تنظیمات: " + "، ".join(s_items) + " (بدون اشاره به تنظیمات یا ابزارهای هوش مصنوعی). "

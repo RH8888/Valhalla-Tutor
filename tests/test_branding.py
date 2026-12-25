@@ -58,6 +58,25 @@ def test_default_valhalla_branding_without_config(client: TestClient, isolated_b
     assert data["short_name"] == "Valhalla"
 
 
+def test_system_branding_permission_registered_as_owner_only():
+    from app.core.permissions import (
+        BUILTIN_ROLE_TEMPLATES_BY_SLUG,
+        OWNER_ONLY_PERMISSIONS,
+        PERMISSION_REGISTRY,
+    )
+
+    assert "system.branding" in PERMISSION_REGISTRY
+    defn = PERMISSION_REGISTRY["system.branding"]
+    assert defn.domain == "system_owner"
+    assert defn.is_owner_only is True
+    assert defn.is_sensitive is True
+    assert "system.branding" in OWNER_ONLY_PERMISSIONS
+    assert "system.branding" in BUILTIN_ROLE_TEMPLATES_BY_SLUG["owner"].permissions
+    for slug, tpl in BUILTIN_ROLE_TEMPLATES_BY_SLUG.items():
+        if slug != "owner":
+            assert "system.branding" not in tpl.permissions, f"{slug} must not have system.branding"
+
+
 def test_branding_settings_requires_owner_permission(
     client: TestClient,
     isolated_branding_dir: Path,

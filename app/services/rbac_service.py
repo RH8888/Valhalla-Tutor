@@ -763,6 +763,7 @@ def resolve_settings_landing_url(db: Session, user: User) -> str:
         ("ai_support.view", "/tutor/settings/ai-support"),
         ("meetings.calendar_sync", "/tutor/settings/calendar"),
         ("system.database", "/tutor/settings/database"),
+        ("system.branding", "/tutor/settings/branding"),
     ):
         if perm_key in perms:
             return url

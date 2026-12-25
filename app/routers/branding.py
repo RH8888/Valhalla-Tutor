@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from app.core.dependencies import (
     get_current_session,
     require_owner,
+    require_permission,
     verify_csrf_token,
 )
 from app.core.templates import templates
@@ -98,7 +99,7 @@ def _branding_defaults_dict() -> dict[str, str]:
 @router.get(
     "/tutor/settings/branding",
     response_class=HTMLResponse,
-    dependencies=[Depends(require_owner)],
+    dependencies=[Depends(require_owner), Depends(require_permission("system.branding"))],
 )
 def get_branding_settings_page(
     request: Request,
@@ -124,7 +125,7 @@ def get_branding_settings_page(
 
 @router.post(
     "/tutor/settings/branding",
-    dependencies=[Depends(require_owner), Depends(verify_csrf_token)],
+    dependencies=[Depends(require_owner), Depends(require_permission("system.branding")), Depends(verify_csrf_token)],
 )
 async def post_save_branding_settings(
     org_name_fa: str = Form(""),
@@ -214,7 +215,7 @@ async def post_save_branding_settings(
 
 @router.post(
     "/tutor/settings/branding/delete-asset",
-    dependencies=[Depends(require_owner), Depends(verify_csrf_token)],
+    dependencies=[Depends(require_owner), Depends(require_permission("system.branding")), Depends(verify_csrf_token)],
 )
 def post_delete_branding_asset(slot: str = Form(...)):
     try:
@@ -232,7 +233,7 @@ def post_delete_branding_asset(slot: str = Form(...)):
 
 @router.post(
     "/tutor/settings/branding/reset",
-    dependencies=[Depends(require_owner), Depends(verify_csrf_token)],
+    dependencies=[Depends(require_owner), Depends(require_permission("system.branding")), Depends(verify_csrf_token)],
 )
 def post_reset_branding():
     reset_branding_config()
