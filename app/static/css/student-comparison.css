@@ -515,6 +515,25 @@ html[data-vt-locked-theme] .sc-caveat-box {
     border-color: var(--color-warning-border);
     color: var(--color-warning-ink);
 }
+html[data-vt-locked-theme] .sc-btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+}
+html[data-vt-locked-theme] .sc-btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--accent-contrast);
+}
+html[data-vt-locked-theme] .sc-tabs-bar {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .sc-tab { color: var(--text-secondary); }
+html[data-vt-locked-theme] .sc-tab.is-active {
+    background: var(--bg-surface);
+    color: var(--accent-text, var(--accent));
+}
 
 /* Printable Report Styles */
 @media print {

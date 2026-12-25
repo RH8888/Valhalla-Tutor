@@ -521,13 +521,13 @@ html[data-theme="dark"] .s360-kpi-card {
 .s360-action-primary {
     background-color: var(--accent, #4f46e5);
     border-color: transparent;
-    color: #ffffff;
-    box-shadow: 0 4px 12px -4px rgba(79, 70, 229, 0.45);
+    color: var(--accent-contrast, #ffffff);
+    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent, #4f46e5) 45%, transparent);
 }
 
 .s360-action-primary:hover {
     background-color: var(--accent-hover, #4338ca);
-    color: #ffffff;
+    color: var(--accent-contrast, #ffffff);
     border-color: transparent;
 }
 
@@ -818,7 +818,7 @@ html[data-theme="dark"] .s360-quick-link-tile:hover {
 .s360-pill[aria-pressed="true"] {
     background-color: var(--accent, #4f46e5);
     border-color: var(--accent, #4f46e5);
-    color: #ffffff;
+    color: var(--accent-contrast, #ffffff);
 }
 
 html[data-theme="dark"] .s360-pill:not(.is-active):not([aria-pressed="true"]) {
@@ -909,6 +909,43 @@ html[data-vt-locked-theme] {
 html[data-vt-locked-theme] .s360-empty {
     background-color: var(--bg-surface-elevated);
     border-color: var(--border-strong);
+}
+
+html[data-vt-locked-theme] .s360-tabs-bar {
+    background-color: var(--bg-surface);
+    border-color: var(--border-subtle);
+}
+
+html[data-vt-locked-theme] .s360-tab {
+    color: var(--text-secondary);
+}
+
+html[data-vt-locked-theme] .s360-tab:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-surface-hover, var(--bg-surface-elevated));
+}
+
+html[data-vt-locked-theme] .s360-tab[aria-selected="true"] {
+    color: var(--accent-text, var(--accent));
+    background-color: var(--accent-soft);
+    border-color: var(--accent-border, var(--accent));
+}
+
+html[data-vt-locked-theme] .s360-action-btn:not(.s360-action-primary) {
+    background-color: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+html[data-vt-locked-theme] .s360-pill:not(.is-active):not([aria-pressed="true"]) {
+    background-color: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+}
+
+html[data-vt-locked-theme] .s360-avatar {
+    color: var(--accent-contrast, #ffffff);
+    background: linear-gradient(135deg, var(--accent, #4f46e5) 0%, var(--accent-hover, var(--chart-2, #0ea5e9)) 100%);
 }
 
 html[data-vt-locked-theme] .s360-shell select,

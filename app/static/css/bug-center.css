@@ -158,9 +158,9 @@ html[data-theme="dark"] .bc-status-closed { background-color: rgba(100, 116, 139
 .bc-btn-primary {
     background-color: var(--accent, #4f46e5);
     border-color: transparent;
-    color: #ffffff;
+    color: var(--accent-contrast, #ffffff);
 }
-.bc-btn-primary:hover { background-color: var(--accent-hover, #4338ca); color: #ffffff; }
+.bc-btn-primary:hover { background-color: var(--accent-hover, #4338ca); color: var(--accent-contrast, #ffffff); }
 .bc-btn-success {
     background-color: #059669;
     border-color: transparent;
