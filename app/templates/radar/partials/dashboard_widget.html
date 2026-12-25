@@ -6,95 +6,119 @@
 {% set _r_over = radar_summary.overdue_followups or 0 %}
 {% set _r_imp = radar_summary.improved_7d or 0 %}
 {% set _r_pos = radar_summary.positive_achievements or 0 %}
-{% set _r_total = _r_att + _r_warn + _r_rem + _r_imp + _r_pos %}
-<section class="vd-surface vd-panel-pad vd-radar vd-reveal vd-reveal-d1" aria-label="{{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}">
-    <div>
-        <div class="vd-panel-head">
-            <div class="vd-panel-title-wrap">
-                <span class="vd-panel-icon is-accent" aria-hidden="true">
-                    <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 12l4.5-4.5" />
-                        <circle cx="12" cy="12" r="4" />
-                    </svg>
-                </span>
-                <div>
-                    <h2 class="vd-panel-title">{{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}</h2>
-                    <p class="vd-panel-desc">{{ 'پایش خودکار وضعیت تحصیلی و پیگیری‌های امروز' if is_rtl() else 'Automated monitoring summary for your students' }}</p>
-                </div>
-            </div>
-            <div class="vd-panel-actions">
-                <a href="/tutor/radar/briefing" class="vd-chip-btn">
-                    {{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}
-                </a>
-                <a href="/tutor/radar" class="vd-chip-btn is-primary">
-                    {{ 'مشاهده رادار' if is_rtl() else 'Open Radar' }}
-                </a>
-            </div>
+{% set _r_active = radar_summary.total_active if radar_summary.total_active is defined else (_r_att + _r_warn + _r_rem + _r_pos) %}
+{% set _r_signal_total = _r_att + _r_warn + _r_rem + _r_imp + _r_pos %}
+{% set _p_alerts = radar_priority_alerts if radar_priority_alerts is defined else [] %}
+{% set _p_defs = radar_rule_defs if radar_rule_defs is defined else {} %}
+
+<section class="vd-triage" aria-label="{{ 'رادار هوشمند' if is_rtl() else 'Smart Student Radar' }}">
+    <div class="vd-triage-head">
+        <div class="vd-triage-title-group">
+            <h2 class="vd-triage-title">{{ 'رادار هوشمند' if is_rtl() else 'Smart Student Radar' }}</h2>
+            <span class="vd-triage-total vd-tnum">{{ _r_active | fa_digits }} {{ 'فعال' if is_rtl() else 'active' }}</span>
         </div>
-
-        <div class="vd-radar-priority">
-            <a href="/tutor/radar?tab=attention" class="vd-priority-tile {% if _r_att > 0 %}is-urgent{% endif %}">
-                <div class="vd-priority-top">
-                    <span class="vd-priority-label">{{ 'توجه فوری' if is_rtl() else 'Attention' }}</span>
-                    <svg class="vd-icon-sm rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M9 6l6 6-6 6" />
-                    </svg>
-                </div>
-                <div class="vd-priority-value vd-tnum">{{ _r_att | fa_digits }}</div>
-                <div class="vd-priority-note">{{ 'نیازمند بررسی اولویت‌دار' if is_rtl() else 'Requires priority review' }}</div>
+        <div class="vd-triage-actions">
+            <a href="/tutor/radar/briefing" class="vd-triage-btn">
+                {{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}
             </a>
-
-            <a href="/tutor/radar?tab=overdue" class="vd-priority-tile {% if _r_over > 0 %}is-warn{% endif %}">
-                <div class="vd-priority-top">
-                    <span class="vd-priority-label">{{ 'پیگیری معوق' if is_rtl() else 'Overdue' }}</span>
-                    <svg class="vd-icon-sm rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M9 6l6 6-6 6" />
-                    </svg>
-                </div>
-                <div class="vd-priority-value vd-tnum">{{ _r_over | fa_digits }}</div>
-                <div class="vd-priority-note">{{ 'مهلت پیگیری گذشته است' if is_rtl() else 'Past follow-up deadline' }}</div>
+            <a href="/tutor/radar" class="vd-triage-btn is-primary">
+                {{ 'رادار کامل' if is_rtl() else 'Open Radar' }}
             </a>
         </div>
     </div>
 
-    <div class="vd-signal-block">
-        <div class="vd-signal-caption">
-            <span>{{ 'ترکیب هشدارها و پیشرفت‌ها' if is_rtl() else 'Signal composition' }}</span>
-            <span class="vd-tnum">{{ _r_total | fa_digits }} {{ 'مورد' if is_rtl() else 'signals' }}</span>
-        </div>
-        <div class="vd-signal-track" role="img" aria-label="{{ ('مجموع ' ~ (_r_total | fa_digits) ~ ' سیگنال فعال رادار') if is_rtl() else ('Total ' ~ _r_total ~ ' radar signals') }}">
-            {% if _r_total > 0 %}
-                {% if _r_att > 0 %}<span class="vd-signal-seg vd-seg-urgent" style="flex-grow: {{ _r_att }};"></span>{% endif %}
-                {% if _r_warn > 0 %}<span class="vd-signal-seg vd-seg-warn" style="flex-grow: {{ _r_warn }};"></span>{% endif %}
-                {% if _r_rem > 0 %}<span class="vd-signal-seg vd-seg-info" style="flex-grow: {{ _r_rem }};"></span>{% endif %}
-                {% if _r_imp > 0 %}<span class="vd-signal-seg vd-seg-ok" style="flex-grow: {{ _r_imp }};"></span>{% endif %}
-                {% if _r_pos > 0 %}<span class="vd-signal-seg vd-seg-teal" style="flex-grow: {{ _r_pos }};"></span>{% endif %}
+    <div class="vd-triage-grid">
+        <!-- Left/Start: Actionable Priority Queue -->
+        <div>
+            <div class="vd-triage-subhead">
+                <span>{{ 'موارد اولویت‌دار' if is_rtl() else 'Priority queue' }}</span>
+                {% if _p_alerts %}
+                <span class="vd-tnum">{{ (_p_alerts | length) | fa_digits }} {{ 'از' if is_rtl() else 'of' }} {{ _r_active | fa_digits }}</span>
+                {% endif %}
+            </div>
+
+            {% if _p_alerts %}
+            <div class="vd-alert-list">
+                {% for al in _p_alerts %}
+                {% set rdef = _p_defs.get(al.rule_key) %}
+                <div class="vd-alert-row">
+                    <span class="vd-sev-dot is-{{ al.priority }}" aria-hidden="true"></span>
+                    <div class="vd-alert-body">
+                        <div class="vd-alert-top">
+                            <a href="/tutor/students/{{ al.student_id }}" class="vd-alert-student">{{ al.student.full_name }}</a>
+                            <span class="vd-alert-rule">{{ rdef.title_fa if (rdef and is_rtl()) else (rdef.title_en if rdef else al.rule_key) }}</span>
+                            {% if al.subject %}
+                            <span class="vd-alert-subject">{{ al.subject.name }}</span>
+                            {% endif %}
+                        </div>
+                        <p class="vd-alert-reason">{{ al.reason_fa if is_rtl() else al.reason_en }}</p>
+                    </div>
+                    <a href="/tutor/radar/alerts/{{ al.id }}" class="vd-alert-review">
+                        <span>{{ 'بررسی' if is_rtl() else 'Review' }}</span>
+                        <svg class="vd-icon-xs rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 6l6 6-6 6" />
+                        </svg>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="vd-triage-clear">
+                <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
+                    <path d="M22 4L12 14.01l-3-3" />
+                </svg>
+                <span>{{ 'همه دانش‌آموزان در وضعیت پایدار هستند' if is_rtl() else 'All students are on track' }}</span>
+            </div>
             {% endif %}
         </div>
-    </div>
 
-    <div class="vd-radar-ledger">
-        <a href="/tutor/radar?tab=warnings" class="vd-ledger-item">
-            <span class="vd-ledger-label">{{ 'هشدار مهم' if is_rtl() else 'Warnings' }}</span>
-            <span class="vd-ledger-value vd-tnum {% if _r_warn > 0 %}is-warn{% endif %}">{{ _r_warn | fa_digits }}</span>
-        </a>
-        <a href="/tutor/radar?tab=reminders" class="vd-ledger-item">
-            <span class="vd-ledger-label">{{ 'یادآوری' if is_rtl() else 'Reminders' }}</span>
-            <span class="vd-ledger-value vd-tnum {% if _r_rem > 0 %}is-info{% endif %}">{{ _r_rem | fa_digits }}</span>
-        </a>
-        <a href="/tutor/radar?tab=new" class="vd-ledger-item">
-            <span class="vd-ledger-label">{{ 'جدید (۲۴س)' if is_rtl() else 'New (24h)' }}</span>
-            <span class="vd-ledger-value vd-tnum {% if _r_new > 0 %}is-accent{% endif %}">{{ _r_new | fa_digits }}</span>
-        </a>
-        <a href="/tutor/radar?tab=improved" class="vd-ledger-item">
-            <span class="vd-ledger-label">{{ 'بهبودیافته' if is_rtl() else 'Improved' }}</span>
-            <span class="vd-ledger-value vd-tnum {% if _r_imp > 0 %}is-ok{% endif %}">{{ _r_imp | fa_digits }}</span>
-        </a>
-        <a href="/tutor/radar?tab=positive" class="vd-ledger-item">
-            <span class="vd-ledger-label">{{ 'موفقیت مثبت' if is_rtl() else 'Positive' }}</span>
-            <span class="vd-ledger-value vd-tnum {% if _r_pos > 0 %}is-teal{% endif %}">{{ _r_pos | fa_digits }}</span>
-        </a>
+        <!-- Right/End: Severity Funnel & Breakdown -->
+        <div class="vd-triage-funnel">
+            <div class="vd-urgency-pair">
+                <a href="/tutor/radar?tab=attention" class="vd-urgency-link {% if _r_att > 0 %}is-urgent{% endif %}">
+                    <span class="vd-urgency-label">{{ 'توجه فوری' if is_rtl() else 'Attention' }}</span>
+                    <span class="vd-urgency-value vd-tnum">{{ _r_att | fa_digits }}</span>
+                </a>
+                <a href="/tutor/radar?tab=overdue" class="vd-urgency-link {% if _r_over > 0 %}is-warn{% endif %}">
+                    <span class="vd-urgency-label">{{ 'پیگیری معوق' if is_rtl() else 'Overdue' }}</span>
+                    <span class="vd-urgency-value vd-tnum">{{ _r_over | fa_digits }}</span>
+                </a>
+            </div>
+
+            <div class="vd-signal-track" role="img" aria-label="{{ ('مجموع ' ~ (_r_signal_total | fa_digits) ~ ' سیگنال رادار') if is_rtl() else (_r_signal_total ~ ' radar signals') }}">
+                {% if _r_signal_total > 0 %}
+                    {% if _r_att > 0 %}<span class="vd-signal-seg vd-seg-urgent" style="flex-grow: {{ _r_att }};"></span>{% endif %}
+                    {% if _r_warn > 0 %}<span class="vd-signal-seg vd-seg-warn" style="flex-grow: {{ _r_warn }};"></span>{% endif %}
+                    {% if _r_rem > 0 %}<span class="vd-signal-seg vd-seg-info" style="flex-grow: {{ _r_rem }};"></span>{% endif %}
+                    {% if _r_imp > 0 %}<span class="vd-signal-seg vd-seg-ok" style="flex-grow: {{ _r_imp }};"></span>{% endif %}
+                    {% if _r_pos > 0 %}<span class="vd-signal-seg vd-seg-teal" style="flex-grow: {{ _r_pos }};"></span>{% endif %}
+                {% endif %}
+            </div>
+
+            <div class="vd-funnel-list">
+                <a href="/tutor/radar?tab=warnings" class="vd-funnel-row">
+                    <span>{{ 'هشدار مهم' if is_rtl() else 'Warnings' }}</span>
+                    <span class="vd-funnel-count vd-tnum">{{ _r_warn | fa_digits }}</span>
+                </a>
+                <a href="/tutor/radar?tab=reminders" class="vd-funnel-row">
+                    <span>{{ 'یادآوری' if is_rtl() else 'Reminders' }}</span>
+                    <span class="vd-funnel-count vd-tnum">{{ _r_rem | fa_digits }}</span>
+                </a>
+                <a href="/tutor/radar?tab=new" class="vd-funnel-row">
+                    <span>{{ 'جدید ۲۴س' if is_rtl() else 'New (24h)' }}</span>
+                    <span class="vd-funnel-count vd-tnum">{{ _r_new | fa_digits }}</span>
+                </a>
+                <a href="/tutor/radar?tab=improved" class="vd-funnel-row">
+                    <span>{{ 'بهبودیافته' if is_rtl() else 'Improved' }}</span>
+                    <span class="vd-funnel-count vd-tnum">{{ _r_imp | fa_digits }}</span>
+                </a>
+                <a href="/tutor/radar?tab=positive" class="vd-funnel-row">
+                    <span>{{ 'دستاورد مثبت' if is_rtl() else 'Positive' }}</span>
+                    <span class="vd-funnel-count vd-tnum">{{ _r_pos | fa_digits }}</span>
+                </a>
+            </div>
+        </div>
     </div>
 </section>
 {% endif %}

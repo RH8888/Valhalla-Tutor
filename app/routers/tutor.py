@@ -103,13 +103,32 @@ def get_students_list(
         else None
     )
     radar_summary = None
+    radar_priority_alerts = []
+    radar_rule_defs = {}
     if user_has_permission(db, current_user, "radar.view"):
         try:
-            from app.services.radar_service import get_radar_dashboard_summary
+            from app.services.radar_service import (
+                RADAR_RULE_DEFS_BY_KEY,
+                get_radar_dashboard_summary,
+                list_radar_alerts,
+            )
 
             radar_summary = get_radar_dashboard_summary(db, current_user)
+            radar_listing = list_radar_alerts(
+                db,
+                current_user,
+                tab="all",
+                status_filter="active",
+                sort="priority",
+                page=1,
+                per_page=5,
+            )
+            radar_priority_alerts = radar_listing.get("items", [])
+            radar_rule_defs = RADAR_RULE_DEFS_BY_KEY
         except Exception:
             radar_summary = None
+            radar_priority_alerts = []
+            radar_rule_defs = {}
     return templates.TemplateResponse(
         request=request,
         name="tutor/students/list.html",
@@ -118,6 +137,8 @@ def get_students_list(
             "online_student_ids": online_student_ids,
             "meeting_dashboard": meeting_dashboard,
             "radar_summary": radar_summary,
+            "radar_priority_alerts": radar_priority_alerts,
+            "radar_rule_defs": radar_rule_defs,
             "current_user": current_user,
             "current_session": current_session,
         },
