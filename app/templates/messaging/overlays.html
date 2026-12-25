@@ -1,0 +1,68 @@
+{# Shared chat overlays: contextual action menu (sheet/popover), image lightbox, and toast #}
+<div id="chat-action-backdrop" class="chat-action-backdrop hidden" role="presentation">
+    <div id="chat-action-menu" class="chat-action-menu" role="menu" aria-label="{{ _('chat_actions_label') }}">
+        <div class="chat-action-handle" aria-hidden="true"></div>
+        <div id="chat-action-snippet" class="chat-action-snippet bidi-auto"></div>
+
+        <button type="button" id="chat-act-copy" class="chat-action-item" role="menuitem">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+            </svg>
+            <span>{{ _('chat_copy') }}</span>
+        </button>
+
+        <a id="chat-act-download" href="#" download class="chat-action-item hidden" role="menuitem">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>{{ _('Download') }}</span>
+        </a>
+
+        <button type="button" id="chat-act-edit" class="chat-action-item hidden" role="menuitem">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <span>{{ _('edit_message') }}</span>
+        </button>
+
+        <button type="button" id="chat-act-delete" class="chat-action-item is-danger hidden" role="menuitem">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m5 0V4a1 1 0 011-1h2a1 1 0 011 1v2" />
+            </svg>
+            <span>{{ _('delete_message') }}</span>
+        </button>
+
+        <div id="chat-act-confirm" class="chat-action-confirm hidden">
+            <span>{{ _('chat_delete_confirm_prompt') }}</span>
+            <div class="chat-action-confirm-btns">
+                <button type="button" id="chat-act-confirm-no" class="chat-confirm-no">{{ _('cancel') }}</button>
+                <button type="button" id="chat-act-confirm-yes" class="chat-confirm-yes">{{ _('chat_confirm_delete_btn') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="chat-image-lightbox" class="chat-lightbox hidden" role="dialog" aria-modal="true" aria-label="{{ _('image_attachment_label') }}">
+    <div class="chat-lightbox-bar">
+        <a id="chat-lightbox-dl" href="#" download class="chat-lightbox-btn" aria-label="{{ _('Download') }}">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+        </a>
+        <button type="button" id="chat-lightbox-close" class="chat-lightbox-btn" aria-label="{{ _('Close') }}">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+    <img id="chat-lightbox-img" src="" alt="" class="chat-lightbox-img">
+</div>
+
+<div id="chat-toast" class="chat-toast" role="status" aria-live="polite"></div>

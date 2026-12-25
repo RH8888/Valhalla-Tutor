@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_session, get_current_user, require_student, verify_csrf_token
+from app.core.i18n import get_locale_from_request, translate
 from app.core.rate_limit import enforce_message_rate_limit
 from app.core.templates import templates
 from app.models.session import UserSession
@@ -245,20 +246,24 @@ def load_older_student_messages(
     conversation = get_or_create_conversation(db, student_id=current_user.id)
     older_messages, has_older = list_messages(db, conversation_id=conversation.id, limit=30, before=dt_before, user=current_user)
 
+    locale = get_locale_from_request(request)
     # Build response: next load-older button (if any) followed by older messages
     btn_html = ""
     if has_older and older_messages:
         next_before = quote(older_messages[0].created_at.isoformat(), safe="")
-        btn_html = f'''<div class="text-center py-2" id="load-older-wrapper">
-            <button hx-get="/student/chat/older?before={next_before}"
+        older_label = translate("load_older_messages", locale=locale)
+        btn_html = f'''<div class="chat-load-older-wrap" id="load-older-wrapper">
+            <button type="button"
+                    hx-get="/student/chat/older?before={next_before}"
                     hx-target="#older-messages-slot"
                     hx-swap="outerHTML"
-                    class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
-                &uarr; Load older messages
+                    class="chat-load-older-btn">
+                {older_label}
             </button>
         </div>'''
 
     rendered_messages = templates.get_template("messaging/messages_batch.html").render({
+        "request": request,
         "messages": older_messages,
         "current_user": current_user,
         "current_session": current_session,

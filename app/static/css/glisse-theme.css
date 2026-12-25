@@ -366,8 +366,8 @@ html[data-vt-liquid-glass="on"] body > footer {
    Keep dense tables, exam questions, chat streams, and form fields razor-sharp */
 html[data-vt-liquid-glass="on"] table,
 html[data-vt-liquid-glass="on"] #runner_form,
-html[data-vt-liquid-glass="on"][data-theme] #messages-container,
-html[data-vt-liquid-glass="on"] #messages-container {
+html[data-vt-liquid-glass="on"][data-theme] #messages-container:not(.chat-messages-scroll),
+html[data-vt-liquid-glass="on"] #messages-container:not(.chat-messages-scroll) {
     background-color: var(--lg-surface-elevated-crisp) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;

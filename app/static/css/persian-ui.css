@@ -330,17 +330,17 @@ html[data-theme="dark"] audio {
     color-scheme: dark;
 }
 
-/* Messaging Thread & Composer Light/Dark Surface Sync */
-#messages-container,
-.vt-messages-bg {
+/* Messaging Thread & Composer Light/Dark Surface Sync (scoped off new .chat-* shell) */
+#messages-container:not(.chat-messages-scroll),
+.vt-messages-bg:not(.chat-messages-scroll) {
     background-color: #f4f6fb;
     background-image:
         radial-gradient(60% 45% at 15% 10%, rgba(79, 70, 229, 0.055), transparent 70%),
         radial-gradient(50% 40% at 85% 90%, rgba(16, 185, 129, 0.045), transparent 70%);
 }
 
-html[data-theme="dark"] #messages-container,
-html[data-theme="dark"] .vt-messages-bg {
+html[data-theme="dark"] #messages-container:not(.chat-messages-scroll),
+html[data-theme="dark"] .vt-messages-bg:not(.chat-messages-scroll) {
     background-color: #070b14 !important;
     background-image:
         radial-gradient(60% 45% at 15% 10%, rgba(99, 102, 241, 0.12), transparent 70%),
@@ -705,7 +705,7 @@ html[data-vt-locked-theme] main span[class*="rounded-full"][class*="px-2"] {
     border-radius: var(--radius-badge) !important;
 }
 
-html[data-vt-locked-theme] main {
+html[data-vt-locked-theme] body:not(.vt-chat-page) main {
     padding: calc(1.25rem * var(--density-scale, 1)) calc(1rem * var(--density-scale, 1)) !important;
 }
 

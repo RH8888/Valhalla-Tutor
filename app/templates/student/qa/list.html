@@ -63,11 +63,11 @@
             {% for q in items %}
             <a href="/student/qa/{{ q.id }}" class="st-divider-row" style="text-decoration: none; color: inherit;">
                 <div class="st-feed-copy" style="gap: 6px;">
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
                         {% if q.student_unread_count > 0 %}
                         <span class="st-pill st-pill-danger tnum">{{ q.student_unread_count | fa_digits }} {{ 'پاسخ جدید' if _fa else 'new' }}</span>
                         {% endif %}
-                        <strong class="text-sm truncate">{{ q.title }}</strong>
+                        <strong class="text-sm truncate min-w-0">{{ q.title }}</strong>
                         {% if q.id in bookmarked_ids %}
                         <span class="st-pill st-pill-warn">{{ 'نشان‌شده' if _fa else 'Saved' }}</span>
                         {% endif %}

@@ -188,6 +188,9 @@ body:has(.vt-chat-card) {
     --cp-base-bottom: max(5.25rem, calc(4.75rem + env(safe-area-inset-bottom, 0px)));
 }
 @media (max-width: 1023px) {
+    body.st-has-bottom-nav {
+        --cp-base-bottom: calc(var(--st-bnav-h, 64px) + 12px + env(safe-area-inset-bottom, 0px));
+    }
     body > footer.vt-footer {
         padding-bottom: calc(var(--cp-base-bottom) + var(--cp-support-height) + 3.25rem);
     }

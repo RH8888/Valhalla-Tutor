@@ -323,6 +323,8 @@ html[dir="rtl"] body.st-shell-active {
     letter-spacing: -0.02em;
     color: var(--st-ink);
     margin: 0;
+    overflow-wrap: break-word;
+    min-width: 0;
 }
 
 .st-section-title {
@@ -833,6 +835,16 @@ html[dir="rtl"] body.st-shell-active {
     border: 1px solid var(--st-border);
 }
 
+@media (max-width: 399px) {
+    .st-rhythm-strip {
+        gap: 2px;
+        padding: 6px 4px;
+    }
+    .st-rhythm-num {
+        font-size: 9px;
+    }
+}
+
 .st-rhythm-col {
     display: flex;
     flex-direction: column;
@@ -1108,6 +1120,8 @@ html[dir="rtl"] .st-progress-fill {
     line-height: 1.35;
     color: var(--st-ink);
     margin: 0;
+    overflow-wrap: break-word;
+    min-width: 0;
 }
 
 .st-task-item.is-completed .st-task-title {

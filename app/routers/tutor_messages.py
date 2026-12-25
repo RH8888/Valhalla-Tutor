@@ -15,6 +15,7 @@ from app.core.dependencies import (
     require_tutor,
     verify_csrf_token,
 )
+from app.core.i18n import get_locale_from_request, translate
 from app.services.rbac_service import can_access_student, get_accessible_student_ids
 from app.core.rate_limit import enforce_message_rate_limit
 from app.core.templates import templates
@@ -68,6 +69,7 @@ def get_tutor_inbox(
     messages = []
     has_older = False
 
+    explicit_thread = student_id is not None
     target_student_id = student_id
     if not target_student_id and conversations:
         target_student_id = conversations[0]["student"].id
@@ -100,6 +102,7 @@ def get_tutor_inbox(
             "conversation": active_conv,
             "student": active_student,
             "active_student_id": target_student_id,
+            "explicit_thread": explicit_thread,
             "messages": messages,
             "has_older": has_older,
             "search_query": q,
@@ -343,19 +346,23 @@ def load_older_tutor_messages(
     except (ConversationNotFoundError, MessagePermissionError) as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
+    locale = get_locale_from_request(request)
     btn_html = ""
     if has_older and older_messages:
         next_before = quote(older_messages[0].created_at.isoformat(), safe="")
-        btn_html = f'''<div class="text-center py-2" id="load-older-wrapper">
-            <button hx-get="/tutor/messages/{conversation_id}/older?before={next_before}"
+        older_label = translate("load_older_messages", locale=locale)
+        btn_html = f'''<div class="chat-load-older-wrap" id="load-older-wrapper">
+            <button type="button"
+                    hx-get="/tutor/messages/{conversation_id}/older?before={next_before}"
                     hx-target="#older-messages-slot"
                     hx-swap="outerHTML"
-                    class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
-                &uarr; Load older messages
+                    class="chat-load-older-btn">
+                {older_label}
             </button>
         </div>'''
 
     rendered_messages = templates.get_template("messaging/messages_batch.html").render({
+        "request": request,
         "messages": older_messages,
         "current_user": current_user,
         "current_session": current_session,

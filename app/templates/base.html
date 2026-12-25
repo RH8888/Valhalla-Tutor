@@ -1,12 +1,12 @@
-{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}{% set _brand = get_branding() %}
+{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}{% set _brand = get_branding() %}{% set _head_path = request.url.path if request else '/' %}{% set _head_is_student_chat = current_user and current_user.role == 'STUDENT' and _head_path.startswith('/student/chat') %}{% set _head_is_tutor_chat = current_user and current_user.role == 'TUTOR' and _head_path.startswith('/tutor/messages') %}{% set _head_is_chat = _head_is_student_chat or _head_is_tutor_chat %}{% set _head_chat_immersed = _head_is_student_chat or (_head_is_tutor_chat and (explicit_thread if explicit_thread is defined else false)) %}
 <!DOCTYPE html>
 <html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"
     {% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}" {% endif %}{% if _vt_liquid_glass %}
-    data-vt-liquid-glass="on" {% endif %}>
+    data-vt-liquid-glass="on" {% endif %}{% if _head_is_chat %} class="vt-chat-page-html{% if _head_chat_immersed %} vt-chat-immersed{% endif %}"{% endif %}>
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}{{ _brand.app_name }}{% endblock %}</title>
     {{ render_brand_vars() }}
@@ -72,6 +72,9 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/student-ui.css') }}">
     {% endif %}
     {% endif %}
+    {% if _head_is_chat %}
+    <link rel="stylesheet" href="{{ static_url('/static/css/chat.css') }}">
+    {% endif %}
     <style>
         .vt-icon-sun {
             display: none;
@@ -109,8 +112,8 @@
             color: var(--text-primary, #f8fafc) !important;
         }
 
-        html[data-theme="dark"] #messages-container,
-        html[data-theme="dark"] .vt-messages-bg {
+        html[data-theme="dark"] #messages-container:not(.chat-messages-scroll),
+        html[data-theme="dark"] .vt-messages-bg:not(.chat-messages-scroll) {
             background-color: var(--bg-canvas, #070b14) !important;
         }
 
@@ -462,7 +465,8 @@
 {% set _vs_student = current_user and current_user.role == "STUDENT" %}
 {% set _vs_shell = _vs_tutor or _vs_student %}
 {% set _is_exam_runner = _vs_student and ('/student/practice-exams/attempts/' in current_path) and ('/results' not in current_path) %}
-<body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_shell %} vs-shell-active{% endif %}{% if _vs_student %} st-shell-active{% if not _is_exam_runner %} st-has-bottom-nav{% endif %}{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
+{% set _is_chat_page = _head_is_chat %}
+<body class="{% if _is_chat_page %}vt-chat-page {% if _head_is_student_chat %}vt-chat-student {% else %}vt-chat-tutor {% endif %}{% if _head_chat_immersed %}vt-chat-immersed {% endif %}{% else %}min-h-screen {% endif %}flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_shell %} vs-shell-active{% endif %}{% if _vs_student %} st-shell-active{% if not _is_exam_runner and not _is_chat_page %} st-has-bottom-nav{% endif %}{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
     {% if _pv_ctx and not _pv_ctx.embed %}
     {% include "partials/student_preview_banner.html" %}
     {% endif %}
@@ -793,7 +797,7 @@
     {% if _vs_shell %}
     </div>
     {% endif %}
-    {% if _vs_student and not _is_exam_runner %}
+    {% if _vs_student and not _is_exam_runner and not _is_chat_page %}
     {% include "partials/student_bottom_nav.html" %}
     {% endif %}
     {% include "partials/pwa_install_prompt.html" %}

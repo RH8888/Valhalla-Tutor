@@ -483,6 +483,7 @@ html[data-vs-side="right"] .vs-toggle-ico {
     z-index: 76;
     display: none;
     width: 172px;
+    max-width: calc(100vw - 1.5rem);
     padding: 0.375rem;
     border-radius: var(--vs-radius-pop);
     background-color: var(--vs-bg-elev);
@@ -653,6 +654,7 @@ html[data-vs-side="right"] .vs-toggle-ico {
     z-index: 75;
     display: none;
     width: 256px;
+    max-width: calc(100vw - 1.5rem);
     padding: 0.5rem;
     border-radius: var(--vs-radius-pop);
     background-color: var(--vs-bg-elev);

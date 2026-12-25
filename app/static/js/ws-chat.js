@@ -123,7 +123,17 @@
         } catch (e) {}
     }
 
+    function emitWsState(state) {
+        try {
+            window.dispatchEvent(new CustomEvent('vt:ws-state', { detail: { state: state } }));
+        } catch (e) {}
+    }
+
     function appendLiveMessageBubble(msg, currentUserId) {
+        if (typeof window.vtAppendLiveMessage === 'function') {
+            window.vtAppendLiveMessage(msg, currentUserId);
+            return;
+        }
         if (!msg || !msg.id) return;
         if (document.getElementById('msg-' + msg.id)) return;
 
@@ -131,7 +141,6 @@
         if (!list) return;
 
         var isOwn = currentUserId && String(msg.sender_id) === String(currentUserId);
-        // When this tab just submitted via HTMX (#chat-form / #tutor-chat-form), let the HTMX swap render the full server bubble.
         if (isOwn) {
             var activeForm = document.querySelector('#chat-form.htmx-request, #tutor-chat-form.htmx-request');
             if (activeForm) return;
@@ -146,68 +155,43 @@
         outer.setAttribute('data-is-own', isOwn ? 'true' : 'false');
         outer.setAttribute('data-is-read', msg.is_read ? 'true' : 'false');
         outer.setAttribute('data-created-at', msg.created_at || new Date().toISOString());
-        outer.className = 'flex w-full mb-2.5 ' + (isOwn ? 'justify-end' : 'justify-start');
+        outer.className = 'chat-row is-group-single ' + (isOwn ? 'is-own' : 'is-other');
 
         var bubble = document.createElement('div');
-        bubble.className = 'max-w-[86%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 shadow-xs text-sm relative group ' +
-            (isOwn ? 'text-white rounded-ee-xs' : 'vt-msg-in border rounded-es-xs');
-        if (isOwn) {
-            bubble.style.backgroundColor = 'var(--accent, #4f46e5)';
-            bubble.style.color = 'var(--accent-contrast, #ffffff)';
-        } else {
-            bubble.style.backgroundColor = 'var(--bg-surface, #ffffff)';
-            bubble.style.borderColor = 'var(--border-subtle, #e2e8f0)';
-            bubble.style.color = 'var(--text-primary, #1e293b)';
-        }
+        bubble.className = 'chat-bubble ' + (isOwn ? 'is-own' : 'is-other');
+        var textRow = document.createElement('div');
+        textRow.className = 'chat-text-row';
+        var textDiv = document.createElement('div');
+        textDiv.className = 'chat-msg-text msg-text whitespace-pre-wrap break-words select-text bidi-auto';
+        textDiv.textContent = msg.content || msg.attachment_name || '';
+        textRow.appendChild(textDiv);
 
-        if (msg.content) {
-            var textDiv = document.createElement('div');
-            textDiv.className = 'msg-text whitespace-pre-wrap break-words font-normal leading-relaxed text-sm select-text bidi-auto';
-            textDiv.textContent = msg.content;
-            bubble.appendChild(textDiv);
-        } else if (msg.attachment_name || msg.attachment_kind) {
-            var attDiv = document.createElement('div');
-            attDiv.className = 'text-xs font-semibold opacity-90';
-            attDiv.textContent = msg.attachment_kind === 'voice'
-                ? '🎤 ' + (msg.attachment_name || 'Voice message')
-                : '📎 ' + (msg.attachment_name || 'Attachment');
-            bubble.appendChild(attDiv);
-        }
-
-        var meta = document.createElement('div');
-        meta.className = 'mt-1.5 flex items-center justify-end gap-1.5 text-[11px] opacity-80';
-        var timeSpan = document.createElement('span');
-        timeSpan.className = 'tnum';
+        var meta = document.createElement('span');
+        meta.className = 'chat-meta';
+        var timeSpan = document.createElement('time');
         timeSpan.textContent = formatBubbleTime(msg.created_at);
         meta.appendChild(timeSpan);
-        if (isOwn) {
-            var tickSpan = document.createElement('span');
-            tickSpan.className = msg.is_read
-                ? 'msg-tick inline-flex items-center ms-0.5 text-sky-300 font-bold text-[11px]'
-                : 'msg-tick inline-flex items-center ms-0.5 opacity-80 text-[11px]';
-            tickSpan.textContent = msg.is_read ? '✓✓' : '✓';
-            meta.appendChild(tickSpan);
-        }
-        bubble.appendChild(meta);
-
+        textRow.appendChild(meta);
+        bubble.appendChild(textRow);
         outer.appendChild(bubble);
         list.appendChild(outer);
 
         if (typeof window.scrollToBottom === 'function') {
             window.scrollToBottom();
-        } else {
-            var container = document.getElementById('messages-container');
-            if (container) container.scrollTop = container.scrollHeight;
         }
     }
+
+    var DOUBLE_TICK_SVG =
+        '<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M2.5 12.5l4 4L14.5 8.5"/><path d="M8.5 12.5l4 4L21 7.5"/></svg>';
 
     function markVisibleOwnTicksAsRead() {
         document.querySelectorAll('#messages-list [data-is-own="true"][data-is-read="false"]').forEach(function (el) {
             el.setAttribute('data-is-read', 'true');
             var tickWrap = el.querySelector('.msg-tick');
             if (tickWrap) {
-                tickWrap.textContent = '✓✓';
-                tickWrap.className = 'msg-tick inline-flex items-center ms-0.5 text-sky-300 font-bold text-[11px]';
+                tickWrap.className = 'msg-tick chat-tick is-read';
+                tickWrap.innerHTML = DOUBLE_TICK_SVG;
             }
         });
     }
@@ -258,6 +242,7 @@
 
         ws.addEventListener('open', function () {
             reconnectAttempt = 0;
+            emitWsState('connected');
             startHeartbeat();
             sendPresence();
             var activeCfg = getActiveConfig();
@@ -320,6 +305,7 @@
             if (code === 1000 || code === 1008 || code === 4401 || code === 4403) {
                 return;
             }
+            emitWsState('reconnecting');
             scheduleReconnect();
         });
 

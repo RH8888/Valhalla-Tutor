@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
 from fastapi.templating import Jinja2Templates
@@ -163,6 +163,46 @@ def format_chat_time(context: Any, dt: Optional[datetime], tz_name: Optional[str
     if local.year == now_local.year:
         return local.strftime("%b %d, %I:%M %p")
     return local.strftime("%b %d, %Y %I:%M %p")
+
+
+@pass_context
+def format_chat_time_only(context: Any, dt: Optional[datetime], tz_name: Optional[str] = None) -> str:
+    if not dt:
+        return ""
+    local = to_local(dt, tz_name)
+    if jinja_get_locale(context) == "fa":
+        return to_persian_digits(local.strftime("%H:%M"))
+    return local.strftime("%I:%M %p").lstrip("0")
+
+
+@pass_context
+def format_chat_date_key(context: Any, dt: Optional[datetime], tz_name: Optional[str] = None) -> str:
+    if not dt:
+        return ""
+    return to_local(dt, tz_name).strftime("%Y-%m-%d")
+
+
+@pass_context
+def format_chat_date_label(context: Any, dt: Optional[datetime], tz_name: Optional[str] = None) -> str:
+    if not dt:
+        return ""
+    local = to_local(dt, tz_name)
+    now_local = to_local(now_utc(), tz_name)
+    msg_date = local.date()
+    today = now_local.date()
+    if jinja_get_locale(context) == "fa":
+        if msg_date == today:
+            return "امروز"
+        if msg_date == today - timedelta(days=1):
+            return "دیروز"
+        return to_persian_digits(format_jalali(local))
+    if msg_date == today:
+        return "Today"
+    if msg_date == today - timedelta(days=1):
+        return "Yesterday"
+    if local.year == now_local.year:
+        return local.strftime("%b %d")
+    return local.strftime("%b %d, %Y")
 
 
 @pass_context
@@ -360,6 +400,9 @@ def client_i18n_json(context: Any) -> str:
 
 templates.env.filters["local_dt"] = format_local_dt
 templates.env.filters["chat_time"] = format_chat_time
+templates.env.filters["chat_time_only"] = format_chat_time_only
+templates.env.filters["chat_date_key"] = format_chat_date_key
+templates.env.filters["chat_date_label"] = format_chat_date_label
 templates.env.filters["t"] = jinja_translate
 templates.env.filters["fa_digits"] = jinja_persian_digits
 templates.env.filters["smart_date"] = jinja_date_format

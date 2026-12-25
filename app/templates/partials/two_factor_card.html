@@ -74,7 +74,7 @@
                 {% endif %}
                 <div class="flex-1 space-y-2.5 w-full">
                     <div class="flex flex-wrap items-center gap-2 bidi-ltr" dir="ltr">
-                        <code id="totp-setup-key" class="px-3 py-2 rounded-lg bg-white border border-indigo-200 font-mono text-sm font-bold text-slate-900 select-all">{{ two_factor.pending_secret_formatted }}</code>
+                        <code id="totp-setup-key" class="px-3 py-2 rounded-lg bg-white border border-indigo-200 font-mono text-sm font-bold text-slate-900 select-all break-all">{{ two_factor.pending_secret_formatted }}</code>
                         <button type="button"
                                 data-copy-value="{{ two_factor.pending_secret }}"
                                 onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-copy-value') || '')"

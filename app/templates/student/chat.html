@@ -4,72 +4,134 @@
 
 {% block content %}
 {% set _tutor_name = conversation.tutor.full_name if conversation.tutor else _('valhalla_head_tutor') %}
-<div class="vt-chat-card st-chat-card">
-    <!-- Chat Header -->
-    <div class="px-4 py-3 sm:px-6 flex items-center justify-between gap-2 shrink-0"
-         style="background-color: var(--st-surface); border-bottom: 1px solid var(--st-border);">
-        <div class="flex items-center gap-3 min-w-0">
-            <div class="st-chat-avatar" aria-hidden="true">{{ _tutor_name[:1] }}</div>
-            <div class="min-w-0">
-                <h1 class="text-sm sm:text-base font-extrabold truncate" style="color: var(--st-ink);">{{ _tutor_name }}</h1>
-                <p class="st-meta truncate">{{ _('academic_tutor_dm') }}</p>
+<div class="vt-chat-shell vt-chat-shell-student" id="chat-shell-root">
+    <div class="chat-thread">
+        <header class="chat-header">
+            <div class="chat-header-start">
+                <a href="/student/dashboard"
+                   class="chat-icon-btn chat-mobile-only chat-hide-lg"
+                   aria-label="{{ _('chat_back_to_app') }}"
+                   title="{{ _('chat_back_to_app') }}">
+                    <svg class="w-5 h-5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5M12 19l-7-7 7-7" />
+                    </svg>
+                </a>
+                <div class="chat-avatar" aria-hidden="true">{{ _tutor_name[:1] }}</div>
+                <div class="chat-header-meta">
+                    <h1 class="chat-header-title">{{ _tutor_name }}</h1>
+                    <p class="chat-header-sub">{{ _('academic_tutor_dm') }}</p>
+                </div>
             </div>
-        </div>
-        <span class="st-pill st-pill-done">{{ _('private_chat') }}</span>
-    </div>
-
-    <!-- Messages Scroll Area -->
-    <div id="messages-container" class="vt-messages-bg flex-1 overflow-y-auto p-3 sm:p-5 space-y-1.5" style="background-color: var(--st-canvas);">
-        <div id="older-messages-slot">
-            {% if has_older and messages %}
-            <div class="text-center py-2" id="load-older-wrapper">
-                <button hx-get="/student/chat/older?before={{ messages[0].created_at.isoformat() }}"
-                        hx-target="#older-messages-slot" hx-swap="outerHTML"
-                        class="st-btn st-btn-sm">
-                    &uarr; {{ _('load_older_messages') }}
+            <div class="chat-header-end">
+                <button type="button"
+                        id="chat-search-toggle"
+                        class="chat-icon-btn"
+                        aria-label="{{ _('chat_search_messages') }}"
+                        title="{{ _('chat_search_messages') }}"
+                        aria-expanded="false"
+                        aria-controls="chat-search-bar">
+                    <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="M20 20l-3.5-3.5" />
+                    </svg>
+                </button>
+                <button type="button"
+                        data-vs-toggle-visibility
+                        class="chat-icon-btn chat-mobile-only chat-hide-lg"
+                        aria-label="{{ _('chat_open_menu') }}"
+                        title="{{ _('chat_open_menu') }}"
+                        aria-controls="vs-sidebar"
+                        aria-expanded="false">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="4" y1="7" x2="20" y2="7" />
+                        <line x1="4" y1="12" x2="20" y2="12" />
+                        <line x1="4" y1="17" x2="20" y2="17" />
+                    </svg>
                 </button>
             </div>
-            {% endif %}
+        </header>
+
+        <div id="chat-search-bar" class="chat-search-bar hidden">
+            <input type="search" id="chat-search-input" class="chat-search-input bidi-auto" placeholder="{{ _('chat_search_placeholder') }}" aria-label="{{ _('chat_search_placeholder') }}">
+            <span id="chat-search-count" class="chat-search-count"></span>
+            <button type="button" id="chat-search-prev" class="chat-icon-btn" style="width:32px;height:32px;" aria-label="Previous match">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+            <button type="button" id="chat-search-next" class="chat-icon-btn" style="width:32px;height:32px;" aria-label="Next match">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <button type="button" id="chat-search-close" class="chat-icon-btn" style="width:32px;height:32px;" aria-label="{{ _('Close') }}">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
 
-        <div id="messages-list">
-            {% if not messages %}
-            <div id="empty-state" class="st-empty">
-                <div class="st-empty-ico">
-                    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                    </svg>
+        <div class="chat-stream-wrap">
+            <div id="messages-container" class="chat-messages-scroll">
+                <div id="older-messages-slot">
+                    {% if has_older and messages %}
+                    <div class="chat-load-older-wrap" id="load-older-wrapper">
+                        <button type="button"
+                                hx-get="/student/chat/older?before={{ messages[0].created_at.isoformat() | urlencode }}"
+                                hx-target="#older-messages-slot"
+                                hx-swap="outerHTML"
+                                class="chat-load-older-btn">
+                            {{ _('load_older_messages') }}
+                        </button>
+                    </div>
+                    {% endif %}
                 </div>
-                <p class="st-section-title">{{ _('no_messages_yet') }}</p>
-                <p class="st-meta">{{ _('send_first_message_hint') }}</p>
+
+                <div id="messages-list" class="chat-messages-list">
+                    {% if not messages %}
+                    <div id="empty-state" class="chat-empty-state">
+                        <div class="chat-empty-icon" aria-hidden="true">
+                            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+                            </svg>
+                        </div>
+                        <p class="chat-empty-title">{{ _('no_messages_yet') }}</p>
+                        <p class="chat-empty-hint">{{ _('send_first_message_hint') }}</p>
+                    </div>
+                    {% else %}
+                    {% set _prev_date = namespace(key='') %}
+                    {% for msg in messages %}
+                        {% set _dk = msg.created_at | chat_date_key(current_user.timezone) %}
+                        {% if _dk != _prev_date.key %}
+                        <div class="chat-date-sep" data-date-sep="{{ _dk }}"><span>{{ msg.created_at | chat_date_label(current_user.timezone) }}</span></div>
+                        {% set _prev_date.key = _dk %}
+                        {% endif %}
+                        {% include "messaging/message_bubble.html" %}
+                    {% endfor %}
+                    {% endif %}
+                </div>
             </div>
-            {% else %}
-            {% for msg in messages %}
-            {% include "messaging/message_bubble.html" %}
-            {% endfor %}
-            {% endif %}
+
+            <button type="button" id="chat-jump-latest" class="chat-jump-latest hidden" aria-label="{{ _('chat_jump_latest') }}" title="{{ _('chat_jump_latest') }}">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+                <span id="chat-jump-badge" class="chat-jump-badge hidden"></span>
+            </button>
         </div>
-    </div>
 
-    <!-- Poller & Read-Tick Sync Config -->
-    <div id="chat-sync-config"
-         data-sync-url="/student/chat/sync"
-         data-thread-id="{{ conversation.id }}"
-         data-user-id="{{ current_user.id }}"
-         data-user-role="{{ current_user.role }}"
-         class="hidden"></div>
-    <div hx-get="/student/chat/poll" hx-trigger="every 4s"
-         hx-target="#messages-list" hx-swap="beforeend"
-         data-vt-chat-poller="1"
-         class="hidden">
-    </div>
+        <div id="chat-sync-config"
+             data-sync-url="/student/chat/sync"
+             data-thread-id="{{ conversation.id }}"
+             data-user-id="{{ current_user.id }}"
+             data-user-role="{{ current_user.role }}"
+             class="hidden"></div>
+        <div hx-get="/student/chat/poll" hx-trigger="every 4s"
+             hx-target="#messages-list" hx-swap="beforeend"
+             data-vt-chat-poller="1"
+             class="hidden"></div>
 
-    <!-- Message Input Bar -->
-    {% set composer_form_id = 'chat-form' %}
-    {% set composer_post_url = '/student/chat/send' %}
-    {% set composer_placeholder = _('type_message_placeholder') %}
-    {% include "messaging/composer.html" %}
+        {% set composer_form_id = 'chat-form' %}
+        {% set composer_post_url = '/student/chat/send' %}
+        {% set composer_placeholder = _('type_message_placeholder') %}
+        {% include "messaging/composer.html" %}
+    </div>
 </div>
 
+{% include "messaging/overlays.html" %}
 <script src="{{ static_url('/static/js/chat.js') }}"></script>
 {% endblock %}
