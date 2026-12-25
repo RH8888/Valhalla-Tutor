@@ -212,21 +212,34 @@ html[dir="rtl"] body.st-shell-active {
     border-color: var(--st-border);
 }
 
+/* Avoid Chromium Android compositor bug where body { overflow-x: clip } drops position:fixed + backdrop-filter children;
+   .vs-frame and <main> already clip horizontal overflow. */
+body.vs-shell-active.st-has-bottom-nav {
+    overflow-x: visible !important;
+}
+
 /* Compact 5-item mobile bottom navigation (< 1024px) */
 .st-bottom-nav {
     position: fixed;
+    left: 0;
+    right: 0;
     inset-inline: 0;
     bottom: 0;
-    z-index: 35;
+    z-index: 42;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     min-height: var(--st-bnav-h);
     padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    background-color: var(--st-surface, #fdfcfa);
     background-color: color-mix(in srgb, var(--st-surface) 95%, transparent);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     border-top: 1px solid var(--st-border);
     box-shadow: var(--st-shadow-nav);
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
 }
 
 @media (min-width: 1024px) {
