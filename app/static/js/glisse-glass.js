@@ -1243,7 +1243,7 @@
     ".chat-header",
     ".chat-composer-bar",
     ".chat-date-sep > span",
-    ".chat-jump-btn",
+    ".chat-jump-latest",
     "#cp-floating-trigger",
     "#cp-modal",
     "[data-nav-dropdown-panel]",
@@ -1287,7 +1287,7 @@
     ".s360-action-btn",
     ".vt-theme-btn",
     "#cp-floating-trigger",
-    ".chat-jump-btn",
+    ".chat-jump-latest",
     ".vt-ai-trigger-btn",
     ".st-bnav-item",
     ".vt-lg-preview-pill",
@@ -1304,7 +1304,7 @@
     "body > nav",
     ".chat-composer-bar",
     ".chat-date-sep > span",
-    ".chat-jump-btn",
+    ".chat-jump-latest",
     ".chat-header",
     "#cp-floating-trigger",
     "#cp-modal",
@@ -1491,8 +1491,11 @@
     var candidates = [];
     if (isGlobalGlassOn()) {
       scope.querySelectorAll(CHROME_SELECTORS).forEach(function (el) { candidates.push(el); });
+      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)').forEach(function (el) {
+        if (candidates.indexOf(el) === -1) candidates.push(el);
+      });
     } else {
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .lg-glass)').forEach(function (el) {
+      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)').forEach(function (el) {
         candidates.push(el);
       });
     }
@@ -1514,7 +1517,7 @@
     if (isGlobalGlassOn()) {
       scope.querySelectorAll(INTERACTIVE_SELECTORS).forEach(bindPress);
     } else {
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] .vt-lg-preview-pill').forEach(bindPress);
+      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-pill, .vt-ag-sim-rail-item, .vt-ag-sim-btn)').forEach(bindPress);
     }
   }
 

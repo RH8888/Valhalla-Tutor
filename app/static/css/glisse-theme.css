@@ -726,6 +726,13 @@ html[data-vt-liquid-glass="on"] .chat-composer-bar {
         0 6px 20px -4px var(--lg-drop) !important;
 }
 
+html[data-vt-liquid-glass="on"] .chat-composer-bar textarea,
+html[data-vt-liquid-glass="on"][data-vt-locked-theme] .chat-composer-bar textarea {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
 html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
     --lg-blur: 2px;
     --lg-glass: var(--lg-glass-clear);
@@ -777,6 +784,30 @@ html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
     background-size: 100% 100% !important;
     -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+}
+
+.vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-composer {
+    --lg-blur: 6px;
+    --lg-glass: var(--lg-field-glass);
+    --lg-saturate: var(--lg-field-saturate);
+    --lg-gain: var(--lg-field-gain);
+    --lg-rim-shine: var(--lg-field-shine);
+    --lg-rim-lit: along;
+    background-color: var(--lg-field-glass) !important;
+    background-image: var(--lg-rim, none) !important;
+    background-size: 100% 100% !important;
+    border-color: transparent !important;
+    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    box-shadow:
+        inset 0 2px 6px var(--lg-field-inner),
+        0 0 0 0.5px var(--lg-field-outline),
+        0 6px 16px -4px var(--lg-drop) !important;
+}
+
+.vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-rail-item.is-active {
+    background-color: var(--lg-glass-clear-active) !important;
+    box-shadow: inset 0 0 0 0.5px var(--lg-edge);
 }
 
 /* 5. Accessibility Fallbacks (Glisse Spec) */

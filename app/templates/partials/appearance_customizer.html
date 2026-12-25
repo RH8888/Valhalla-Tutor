@@ -343,90 +343,329 @@
                      class="vt-lg-preview-shell vt-ag-sim-shell">
                     <!-- Mini Rail -->
                     <div class="vt-ag-sim-rail">
-                        <span class="w-7 h-7 flex items-center justify-center text-[11px] font-black"
-                              style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 8px);">V</span>
-                        <span class="vt-ag-sim-rail-item"
-                              style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent-text, var(--accent));">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
-                            </svg>
-                        </span>
-                        <span class="vt-ag-sim-rail-item" style="color: var(--text-muted);">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                            </svg>
-                        </span>
-                        <span class="vt-ag-sim-rail-item" style="color: var(--text-muted);">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 5-6"/>
-                            </svg>
-                        </span>
+                        <button type="button"
+                                data-vt-preview-tab="overview"
+                                aria-label="{{ 'بازگشت به نمای کلی پیش‌نمایش' if is_fa else 'Return to preview overview' }}"
+                                title="{{ 'نمای کلی' if is_fa else 'Overview' }}"
+                                class="vt-ag-sim-brand w-7 h-7 flex items-center justify-center text-[11px] font-black cursor-pointer"
+                                style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 8px);">V</button>
+                        <div class="flex flex-col items-center gap-1.5"
+                             role="tablist"
+                             aria-orientation="vertical"
+                             aria-label="{{ 'بخش‌های پیش‌نمایش زنده' if is_fa else 'Live preview views' }}">
+                            <button type="button"
+                                    id="vt-preview-tab-overview"
+                                    data-vt-preview-tab="overview"
+                                    role="tab"
+                                    aria-selected="true"
+                                    aria-controls="vt-preview-pane-overview"
+                                    tabindex="0"
+                                    title="{{ 'نمای کلی' if is_fa else 'Overview' }}"
+                                    aria-label="{{ 'نمای کلی' if is_fa else 'Overview' }}"
+                                    class="vt-ag-sim-rail-item is-active">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+                                </svg>
+                            </button>
+                            <button type="button"
+                                    id="vt-preview-tab-chat"
+                                    data-vt-preview-tab="chat"
+                                    role="tab"
+                                    aria-selected="false"
+                                    aria-controls="vt-preview-pane-chat"
+                                    tabindex="-1"
+                                    title="{{ 'پیام‌ها و گفتگو' if is_fa else 'Messages & Chat' }}"
+                                    aria-label="{{ 'پیام‌ها و گفتگو' if is_fa else 'Messages & Chat' }}"
+                                    class="vt-ag-sim-rail-item">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                                </svg>
+                                <span id="vt-preview-chat-unread-dot" class="vt-ag-sim-unread-dot" aria-hidden="true"></span>
+                            </button>
+                            <button type="button"
+                                    id="vt-preview-tab-charts"
+                                    data-vt-preview-tab="charts"
+                                    role="tab"
+                                    aria-selected="false"
+                                    aria-controls="vt-preview-pane-charts"
+                                    tabindex="-1"
+                                    title="{{ 'نمودارها و آمار' if is_fa else 'Charts & Analytics' }}"
+                                    aria-label="{{ 'نمودارها و آمار' if is_fa else 'Charts & Analytics' }}"
+                                    class="vt-ag-sim-rail-item">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 5-6"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="vt-ag-sim-main">
                         <!-- Mini Top Nav -->
                         <div class="vt-lg-preview-bar px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
                              style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
-                            <span class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
-                            <span class="vt-lg-preview-pill px-2 py-0.5 text-[10px] font-bold shrink-0"
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
+                                <span class="text-[10px]" style="color: var(--text-muted, #71717a);" aria-hidden="true">/</span>
+                                <span id="vt-preview-topbar-title" class="text-[11px] font-semibold truncate" style="color: var(--text-secondary, #a1a1aa);">
+                                    {{ 'نمای کلی' if is_fa else 'Overview' }}
+                                </span>
+                            </div>
+                            <span id="vt-preview-topbar-pill"
+                                  class="vt-lg-preview-pill px-2 py-0.5 text-[10px] font-bold shrink-0"
                                   style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
-                                {{ _('Active') }}
+                                {{ 'فعال' if is_fa else 'Active' }}
                             </span>
                         </div>
 
                         <!-- Mini Body -->
-                        <div class="space-y-3" style="padding: var(--density-pad, 1rem);">
-                            <!-- Progress & Semantic Card -->
-                            <div class="vt-lg-preview-card border space-y-2.5"
-                                 style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 0.85rem);">
-                                <div class="flex items-center justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <div class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('Study Progress') }}</div>
-                                        <div class="text-[11px] truncate" style="color: var(--text-secondary, #a1a1aa);">{{ _('Daily goals & active tasks') }}</div>
+                        <div class="vt-ag-sim-body" style="padding: var(--density-pad, 1rem);">
+                            <!-- Pane 1: Overview -->
+                            <div id="vt-preview-pane-overview"
+                                 data-vt-preview-pane="overview"
+                                 role="tabpanel"
+                                 aria-labelledby="vt-preview-tab-overview"
+                                 class="vt-ag-sim-pane space-y-3">
+                                <!-- Progress & Semantic Card -->
+                                <div class="vt-lg-preview-card border space-y-2.5"
+                                     style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 0.85rem);">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('Study Progress') }}</div>
+                                            <div class="text-[11px] truncate" style="color: var(--text-secondary, #a1a1aa);">{{ _('Daily goals & active tasks') }}</div>
+                                        </div>
+                                        <span class="text-xs font-mono font-bold tnum px-2 py-0.5 shrink-0"
+                                              style="background-color: var(--accent-soft); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
+                                            85%
+                                        </span>
                                     </div>
-                                    <span class="text-xs font-mono font-bold tnum px-2 py-0.5 shrink-0"
-                                          style="background-color: var(--accent-soft); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
-                                        85%
-                                    </span>
+
+                                    <!-- Semantic Pills -->
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                              style="background-color: var(--color-success-soft); border-color: var(--color-success-border); color: var(--color-success-ink); border-radius: var(--radius-badge, 9999px);">{{ _('On Track') }}</span>
+                                        <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                              style="background-color: var(--color-warning-soft); border-color: var(--color-warning-border); color: var(--color-warning-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Review') }}</span>
+                                        <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                              style="background-color: var(--color-danger-soft); border-color: var(--color-danger-border); color: var(--color-danger-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Alert') }}</span>
+                                    </div>
+
+                                    <!-- Mini Chart (Click to open Charts pane) -->
+                                    <button type="button"
+                                            data-vt-preview-jump="charts"
+                                            aria-label="{{ 'مشاهده نمودارهای کامل' if is_fa else 'Open full charts view' }}"
+                                            class="vt-ag-sim-jump vt-ag-sim-chart">
+                                        <span class="vt-ag-sim-bar" style="height: 48%; background-color: var(--chart-1);"></span>
+                                        <span class="vt-ag-sim-bar" style="height: 76%; background-color: var(--chart-2);"></span>
+                                        <span class="vt-ag-sim-bar" style="height: 62%; background-color: var(--chart-3);"></span>
+                                        <span class="vt-ag-sim-bar" style="height: 92%; background-color: var(--chart-4);"></span>
+                                    </button>
                                 </div>
 
-                                <!-- Semantic Pills -->
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
-                                          style="background-color: var(--color-success-soft); border-color: var(--color-success-border); color: var(--color-success-ink); border-radius: var(--radius-badge, 9999px);">{{ _('On Track') }}</span>
-                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
-                                          style="background-color: var(--color-warning-soft); border-color: var(--color-warning-border); color: var(--color-warning-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Review') }}</span>
-                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
-                                          style="background-color: var(--color-danger-soft); border-color: var(--color-danger-border); color: var(--color-danger-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Alert') }}</span>
-                                </div>
+                                <!-- Mini Chat Exchange (Click to open Chat pane) -->
+                                <button type="button"
+                                        data-vt-preview-jump="chat"
+                                        aria-label="{{ 'باز کردن پیش‌نمایش گفتگو' if is_fa else 'Open chat preview' }}"
+                                        class="vt-ag-sim-jump vt-ag-sim-chat vt-ag-sim-chat-teaser">
+                                    <span class="vt-ag-sim-msg vt-ag-sim-msg-in">{{ _('Hello! Plan updated.') }}</span>
+                                    <span class="vt-ag-sim-msg vt-ag-sim-msg-out">{{ _('Thanks, checking now.') }}</span>
+                                </button>
 
-                                <!-- Mini Chart -->
-                                <div class="vt-ag-sim-chart" aria-hidden="true">
-                                    <span class="vt-ag-sim-bar" style="height: 48%; background-color: var(--chart-1);"></span>
-                                    <span class="vt-ag-sim-bar" style="height: 76%; background-color: var(--chart-2);"></span>
-                                    <span class="vt-ag-sim-bar" style="height: 62%; background-color: var(--chart-3);"></span>
-                                    <span class="vt-ag-sim-bar" style="height: 92%; background-color: var(--chart-4);"></span>
+                                <input type="text"
+                                       id="vt-preview-search-input"
+                                       autocomplete="off"
+                                       placeholder="{{ _('Search lessons or notes...') }}"
+                                       aria-label="{{ _('Search lessons or notes...') }}"
+                                       class="vt-ag-sim-input w-full px-3 py-1.5 text-[11px] border outline-none"
+                                       style="background-color: var(--bg-surface-elevated, #18181b); border-color: var(--border-strong, #3f3f46); color: var(--text-primary, #fafafa); border-radius: var(--radius-input, 10px);">
+
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Contrast Safe Button') }}</span>
+                                    <button type="button"
+                                            id="vt-preview-cta-btn"
+                                            data-vt-preview-cta
+                                            class="vt-ag-sim-btn px-3 py-1.5 text-[11px] font-bold shadow-xs"
+                                            style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
+                                        {{ _('Continue') }}
+                                    </button>
                                 </div>
                             </div>
 
-                            <!-- Mini Chat Exchange -->
-                            <div class="vt-ag-sim-chat">
-                                <div class="vt-ag-sim-msg vt-ag-sim-msg-in">{{ _('Hello! Plan updated.') }}</div>
-                                <div class="vt-ag-sim-msg vt-ag-sim-msg-out">{{ _('Thanks, checking now.') }}</div>
+                            <!-- Pane 2: Chat -->
+                            <div id="vt-preview-pane-chat"
+                                 data-vt-preview-pane="chat"
+                                 role="tabpanel"
+                                 aria-labelledby="vt-preview-tab-chat"
+                                 hidden
+                                 class="vt-ag-sim-pane vt-ag-sim-chat-wrap">
+                                <div class="vt-lg-preview-card vt-ag-sim-chat-head border"
+                                     style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px);">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="vt-ag-sim-avatar shrink-0"
+                                              style="background-color: var(--accent-soft); color: var(--accent-text, var(--accent));">
+                                            {{ 'م' if is_fa else 'A' }}
+                                            <span class="vt-ag-sim-online-dot" style="background-color: var(--color-success); border-color: var(--bg-surface);" aria-hidden="true"></span>
+                                        </span>
+                                        <div class="min-w-0">
+                                            <div class="text-[11px] font-bold truncate" style="color: var(--text-primary);">{{ 'مشاور تحصیلی' if is_fa else 'Study Advisor' }}</div>
+                                            <div class="text-[10px] truncate" style="color: var(--color-success-ink, var(--color-success));">{{ 'آنلاین' if is_fa else 'Online' }}</div>
+                                        </div>
+                                    </div>
+                                    <button type="button"
+                                            data-vt-preview-jump="overview"
+                                            aria-label="{{ 'بازگشت به نمای کلی' if is_fa else 'Back to overview' }}"
+                                            class="vt-ag-sim-back-btn">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            {% if is_fa %}
+                                            <path d="M9 18l6-6-6-6"/>
+                                            {% else %}
+                                            <path d="M15 18l-6-6 6-6"/>
+                                            {% endif %}
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <div class="vt-ag-sim-chat-log" id="vt-preview-chat-log" aria-live="polite">
+                                    <div class="flex justify-center my-0.5">
+                                        <span class="vt-lg-preview-pill vt-ag-sim-date-pill"
+                                              style="background-color: var(--bg-surface-elevated); color: var(--text-muted); border-radius: var(--radius-badge, 9999px);">
+                                            {{ 'امروز' if is_fa else 'Today' }}
+                                        </span>
+                                    </div>
+                                    <div class="vt-ag-sim-msg vt-ag-sim-msg-in">
+                                        <span class="vt-ag-sim-msg-text">{{ 'سلام! برنامه هفتگی جدیدت ثبت شد.' if is_fa else 'Hi! Your new weekly study plan is ready.' }}</span>
+                                        <span class="vt-ag-sim-msg-meta tnum">14:20</span>
+                                    </div>
+                                    <div class="vt-ag-sim-msg vt-ag-sim-msg-out">
+                                        <span class="vt-ag-sim-msg-text">{{ 'ممنون، همین الان چک می‌کنم.' if is_fa else 'Thanks, checking it right now.' }}</span>
+                                        <span class="vt-ag-sim-msg-meta tnum">
+                                            <span>14:21</span>
+                                            <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 18 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--chat-read-tick, currentColor);">
+                                                <path d="M1 6.5l3 3L10 2.5"/><path d="M7 6.5l3 3L17 2"/>
+                                            </svg>
+                                        </span>
+                                    </div>
+                                    <div class="vt-ag-sim-msg vt-ag-sim-msg-in">
+                                        <span class="vt-ag-sim-msg-text">{{ 'عالیه! هر سوالی داشتی همینجا پیام بده.' if is_fa else 'Great! Message me here anytime.' }}</span>
+                                        <span class="vt-ag-sim-msg-meta tnum">14:22</span>
+                                    </div>
+                                </div>
+
+                                <form id="vt-preview-chat-form" class="vt-ag-sim-composer" autocomplete="off">
+                                    <input type="text"
+                                           id="vt-preview-chat-input"
+                                           maxlength="140"
+                                           autocomplete="off"
+                                           placeholder="{{ 'پیام آزمایشی بنویسید...' if is_fa else 'Type a test message...' }}"
+                                           aria-label="{{ 'پیام آزمایشی بنویسید...' if is_fa else 'Type a test message...' }}">
+                                    <button type="submit"
+                                            class="vt-ag-sim-send-btn"
+                                            aria-label="{{ 'ارسال پیام پیش‌نمایش' if is_fa else 'Send preview message' }}"
+                                            style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff);">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            {% if is_fa %}
+                                            <path d="M22 2L11 13"/><path d="M22 2L15 22l-4-9-9-4z"/>
+                                            {% else %}
+                                            <path d="M22 2L11 13"/><path d="M22 2L15 22l-4-9-9-4z"/>
+                                            {% endif %}
+                                        </svg>
+                                    </button>
+                                </form>
                             </div>
 
-                            <input type="text"
-                                   readonly
-                                   value="{{ _('Search lessons or notes...') }}"
-                                   class="w-full px-3 py-1.5 text-[11px] border outline-none"
-                                   style="background-color: var(--bg-surface-elevated, #18181b); border-color: var(--border-strong, #3f3f46); color: var(--text-secondary, #a1a1aa); border-radius: var(--radius-input, 10px);">
+                            <!-- Pane 3: Charts / Analytics -->
+                            <div id="vt-preview-pane-charts"
+                                 data-vt-preview-pane="charts"
+                                 role="tabpanel"
+                                 aria-labelledby="vt-preview-tab-charts"
+                                 hidden
+                                 class="vt-ag-sim-pane space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-baseline gap-1.5 min-w-0">
+                                        <span id="vt-preview-chart-kpi" class="text-sm font-black tnum" style="color: var(--text-primary);">
+                                            {{ '۲۴.۵ ساعت' if is_fa else '24.5h' }}
+                                        </span>
+                                        <span id="vt-preview-chart-delta"
+                                              dir="ltr"
+                                              class="bidi-ltr px-1.5 py-0.5 text-[9px] font-bold tnum"
+                                              style="background-color: var(--color-success-soft); color: var(--color-success-ink); border-radius: var(--radius-badge, 9999px);">
+                                            +14%
+                                        </span>
+                                    </div>
+                                    <div class="vt-ag-sim-range-group" role="group" aria-label="{{ 'بازه زمانی نمودار' if is_fa else 'Chart range' }}">
+                                        <button type="button"
+                                                data-vt-chart-range="7d"
+                                                aria-pressed="true"
+                                                class="vt-ag-sim-range-btn is-active">
+                                            {{ '۷ روز' if is_fa else '7D' }}
+                                        </button>
+                                        <button type="button"
+                                                data-vt-chart-range="30d"
+                                                aria-pressed="false"
+                                                class="vt-ag-sim-range-btn">
+                                            {{ '۳۰ روز' if is_fa else '30D' }}
+                                        </button>
+                                    </div>
+                                </div>
 
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Contrast Safe Button') }}</span>
-                                <span class="px-3 py-1.5 text-[11px] font-bold shadow-xs"
-                                      style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
-                                    {{ _('Continue') }}
-                                </span>
+                                <!-- 6-bar themed chart card -->
+                                <div class="vt-lg-preview-card border space-y-2"
+                                     style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: 0.65rem 0.75rem;">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-bold" style="color: var(--text-secondary);">
+                                            {{ 'ساعت مطالعه دروس' if is_fa else 'Study Hours by Subject' }}
+                                        </span>
+                                        <span id="vt-preview-chart-selected" class="text-[10px] font-mono font-bold tnum" style="color: var(--accent-text, var(--accent));">
+                                            {{ 'ریاضی' if is_fa else 'Math' }} · <bdi dir="ltr">4.8h</bdi>
+                                        </span>
+                                    </div>
+                                    <div class="vt-ag-sim-bars" role="group" aria-label="{{ 'نمودار میله‌ای دروس' if is_fa else 'Subject bar chart' }}">
+                                        {% set chart_subjects = [
+                                            ('ریاضی', 'Math', 78, 1),
+                                            ('فیزیک', 'Phys', 62, 2),
+                                            ('شیمی', 'Chem', 54, 3),
+                                            ('زیست', 'Bio', 92, 4),
+                                            ('ادبیات', 'Lit', 44, 5),
+                                            ('زبان', 'Eng', 68, 6)
+                                        ] %}
+                                        {% for fa_lbl, en_lbl, pct, color_idx in chart_subjects %}
+                                        <button type="button"
+                                                data-vt-chart-bar="{{ loop.index0 }}"
+                                                aria-label="{{ fa_lbl if is_fa else en_lbl }}"
+                                                aria-pressed="{{ 'true' if loop.index0 == 0 else 'false' }}"
+                                                class="vt-ag-sim-bar-col {% if loop.index0 == 0 %}is-selected{% endif %}">
+                                            <span class="vt-ag-sim-bar-track">
+                                                <span class="vt-ag-sim-bar-fill" style="height: {{ pct }}%; background-color: var(--chart-{{ color_idx }});"></span>
+                                            </span>
+                                            <span class="vt-ag-sim-bar-label" style="color: var(--chart-text, var(--text-muted));">{{ fa_lbl if is_fa else en_lbl }}</span>
+                                        </button>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+
+                                <!-- Trend Sparkline & Consistency Heatmap -->
+                                <div class="vt-lg-preview-card border grid grid-cols-2 gap-2.5 items-center"
+                                     style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: 0.6rem 0.7rem;">
+                                    <div class="min-w-0 space-y-1">
+                                        <span class="text-[9px] font-bold block truncate" style="color: var(--text-muted);">
+                                            {{ 'روند تمرکز' if is_fa else 'Focus Trend' }}
+                                        </span>
+                                        <svg class="w-full h-7 overflow-visible" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true">
+                                            <path id="vt-preview-spark-area" d="M2 28 L22 21 L42 24 L62 14 L82 17 L102 9 L118 6 L118 33 L2 33 Z" style="fill: var(--accent-soft);"></path>
+                                            <path id="vt-preview-spark-line" d="M2 28 L22 21 L42 24 L62 14 L82 17 L102 9 L118 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke: var(--accent);"></path>
+                                            <circle id="vt-preview-spark-dot" cx="118" cy="6" r="3" style="fill: var(--chart-2, var(--accent));"></circle>
+                                        </svg>
+                                    </div>
+                                    <div class="min-w-0 space-y-1">
+                                        <span class="text-[9px] font-bold block truncate" style="color: var(--text-muted);">
+                                            {{ 'پیوستگی ۱۴ روزه' if is_fa else '14-Day Streak' }}
+                                        </span>
+                                        <div id="vt-preview-heatmap" class="vt-ag-sim-heatmap" aria-hidden="true">
+                                            {% for lvl in [1, 2, 3, 2, 4, 3, 1, 2, 4, 3, 2, 3, 4, 4] %}
+                                            <span class="vt-ag-sim-heat-cell" style="background-color: var(--heat-{{ lvl }});"></span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -472,6 +711,48 @@
         "custom_active": _("Custom Active"),
         "system_default": _("System Default"),
         "saving": _("Saving...")
+    },
+    "preview": {
+        "is_fa": true if is_fa else false,
+        "tabs": {
+            "overview": {
+                "title": "نمای کلی" if is_fa else "Overview",
+                "pill": "فعال" if is_fa else "Active"
+            },
+            "chat": {
+                "title": "پیام‌ها" if is_fa else "Chat",
+                "pill": "آنلاین" if is_fa else "Online"
+            },
+            "charts": {
+                "title": "نمودارها" if is_fa else "Analytics",
+                "pill": "۷ روزه" if is_fa else "7D"
+            }
+        },
+        "subjects": ["ریاضی", "فیزیک", "شیمی", "زیست", "ادبیات", "زبان"] if is_fa else ["Math", "Phys", "Chem", "Bio", "Lit", "Eng"],
+        "ranges": {
+            "7d": {
+                "pill": "۷ روزه" if is_fa else "7D",
+                "kpi": "۲۴.۵ ساعت" if is_fa else "24.5h",
+                "delta": "+14%",
+                "pcts": [78, 62, 54, 92, 44, 68],
+                "hours": ["4.8h", "3.9h", "3.3h", "5.7h", "2.7h", "4.1h"],
+                "spark_line": "M2 28 L22 21 L42 24 L62 14 L82 17 L102 9 L118 6",
+                "spark_area": "M2 28 L22 21 L42 24 L62 14 L82 17 L102 9 L118 6 L118 33 L2 33 Z",
+                "spark_dot": [118, 6],
+                "heat": [1, 2, 3, 2, 4, 3, 1, 2, 4, 3, 2, 3, 4, 4]
+            },
+            "30d": {
+                "pill": "۳۰ روزه" if is_fa else "30D",
+                "kpi": "۹۸.۲ ساعت" if is_fa else "98.2h",
+                "delta": "+22%",
+                "pcts": [88, 74, 69, 96, 58, 79],
+                "hours": ["19.4h", "16.2h", "14.8h", "21.5h", "11.1h", "15.2h"],
+                "spark_line": "M2 30 L22 25 L42 18 L62 20 L82 11 L102 13 L118 4",
+                "spark_area": "M2 30 L22 25 L42 18 L62 20 L82 11 L102 13 L118 4 L118 33 L2 33 Z",
+                "spark_dot": [118, 4],
+                "heat": [2, 3, 3, 4, 4, 2, 3, 4, 3, 4, 3, 4, 4, 3]
+            }
+        }
     }
 } | tojson }}
 </script>
@@ -1051,6 +1332,247 @@
         });
     }
 
+    // Interactive Live Preview (Overview / Chat / Charts)
+    const PREVIEW_DATA = DATA.preview || {};
+    const PREVIEW_ORDER = ['overview', 'chat', 'charts'];
+    let activePreviewTab = 'overview';
+    let activeChartRange = '7d';
+    let activeChartBarIdx = 0;
+
+    const previewCanvasEl = document.getElementById('vt-preview-canvas');
+    const previewTopTitle = document.getElementById('vt-preview-topbar-title');
+    const previewTopPill = document.getElementById('vt-preview-topbar-pill');
+    const previewUnreadDot = document.getElementById('vt-preview-chat-unread-dot');
+    const previewChatLog = document.getElementById('vt-preview-chat-log');
+    const previewChatForm = document.getElementById('vt-preview-chat-form');
+    const previewChatInput = document.getElementById('vt-preview-chat-input');
+    const previewCtaBtn = document.getElementById('vt-preview-cta-btn');
+    const previewChartKpi = document.getElementById('vt-preview-chart-kpi');
+    const previewChartDelta = document.getElementById('vt-preview-chart-delta');
+    const previewChartSelected = document.getElementById('vt-preview-chart-selected');
+    const previewSparkLine = document.getElementById('vt-preview-spark-line');
+    const previewSparkArea = document.getElementById('vt-preview-spark-area');
+    const previewSparkDot = document.getElementById('vt-preview-spark-dot');
+    const previewHeatmap = document.getElementById('vt-preview-heatmap');
+
+    function rescanPreviewGlass() {
+        if (!previewCanvasEl || !LG_AVAILABLE || !state.liquid_glass) return;
+        requestAnimationFrame(function () {
+            if (window.ValhallaGlisse) {
+                window.ValhallaGlisse.scan(previewCanvasEl);
+                window.ValhallaGlisse.refresh(false);
+            }
+        });
+    }
+
+    function updatePreviewTopbar() {
+        const tabs = PREVIEW_DATA.tabs || {};
+        const meta = tabs[activePreviewTab];
+        if (!meta) return;
+        if (previewTopTitle) previewTopTitle.textContent = meta.title;
+        if (previewTopPill) {
+            if (activePreviewTab === 'charts' && PREVIEW_DATA.ranges && PREVIEW_DATA.ranges[activeChartRange]) {
+                previewTopPill.textContent = PREVIEW_DATA.ranges[activeChartRange].pill;
+            } else {
+                previewTopPill.textContent = meta.pill;
+            }
+        }
+    }
+
+    function setPreviewTab(tabKey, moveFocus) {
+        if (PREVIEW_ORDER.indexOf(tabKey) === -1) return;
+        activePreviewTab = tabKey;
+
+        document.querySelectorAll('[data-vt-preview-tab]').forEach(function (btn) {
+            if (btn.getAttribute('role') !== 'tab') return;
+            const isActive = btn.getAttribute('data-vt-preview-tab') === tabKey;
+            btn.classList.toggle('is-active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            btn.setAttribute('tabindex', isActive ? '0' : '-1');
+            if (isActive && moveFocus) btn.focus();
+        });
+
+        document.querySelectorAll('[data-vt-preview-pane]').forEach(function (pane) {
+            const show = pane.getAttribute('data-vt-preview-pane') === tabKey;
+            pane.hidden = !show;
+        });
+
+        if (tabKey === 'chat') {
+            if (previewUnreadDot) previewUnreadDot.hidden = true;
+            if (previewChatLog) previewChatLog.scrollTop = previewChatLog.scrollHeight;
+        }
+
+        updatePreviewTopbar();
+        rescanPreviewGlass();
+    }
+
+    function renderPreviewChart() {
+        const ranges = PREVIEW_DATA.ranges || {};
+        const dataset = ranges[activeChartRange];
+        const subjects = PREVIEW_DATA.subjects || [];
+        if (!dataset) return;
+
+        if (previewChartKpi) previewChartKpi.textContent = dataset.kpi;
+        if (previewChartDelta) previewChartDelta.textContent = dataset.delta;
+
+        document.querySelectorAll('[data-vt-chart-range]').forEach(function (btn) {
+            const isActive = btn.getAttribute('data-vt-chart-range') === activeChartRange;
+            btn.classList.toggle('is-active', isActive);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+
+        document.querySelectorAll('[data-vt-chart-bar]').forEach(function (col) {
+            const idx = parseInt(col.getAttribute('data-vt-chart-bar'), 10);
+            const isSelected = idx === activeChartBarIdx;
+            col.classList.toggle('is-selected', isSelected);
+            col.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            const fill = col.querySelector('.vt-ag-sim-bar-fill');
+            if (fill && typeof dataset.pcts[idx] === 'number') {
+                fill.style.height = dataset.pcts[idx] + '%';
+            }
+        });
+
+        if (previewChartSelected) {
+            const subj = subjects[activeChartBarIdx] || '';
+            const hrs = (dataset.hours && dataset.hours[activeChartBarIdx]) || '';
+            previewChartSelected.textContent = '';
+            const subjSpan = document.createElement('span');
+            subjSpan.textContent = subj + ' · ';
+            const hrsBdi = document.createElement('bdi');
+            hrsBdi.setAttribute('dir', 'ltr');
+            hrsBdi.textContent = hrs;
+            previewChartSelected.appendChild(subjSpan);
+            previewChartSelected.appendChild(hrsBdi);
+        }
+
+        if (previewSparkLine && dataset.spark_line) previewSparkLine.setAttribute('d', dataset.spark_line);
+        if (previewSparkArea && dataset.spark_area) previewSparkArea.setAttribute('d', dataset.spark_area);
+        if (previewSparkDot && Array.isArray(dataset.spark_dot)) {
+            previewSparkDot.setAttribute('cx', String(dataset.spark_dot[0]));
+            previewSparkDot.setAttribute('cy', String(dataset.spark_dot[1]));
+        }
+
+        if (previewHeatmap && Array.isArray(dataset.heat)) {
+            const cells = previewHeatmap.querySelectorAll('.vt-ag-sim-heat-cell');
+            cells.forEach(function (cell, idx) {
+                const lvl = dataset.heat[idx] != null ? dataset.heat[idx] : 0;
+                cell.style.backgroundColor = 'var(--heat-' + lvl + ')';
+            });
+        }
+
+        if (activePreviewTab === 'charts') updatePreviewTopbar();
+    }
+
+    function createPreviewReadTick() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'w-3 h-3 shrink-0');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('viewBox', '0 0 18 12');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.8');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.style.color = 'var(--chat-read-tick, currentColor)';
+        const p1 = document.createElementNS(ns, 'path');
+        p1.setAttribute('d', 'M1 6.5l3 3L10 2.5');
+        const p2 = document.createElementNS(ns, 'path');
+        p2.setAttribute('d', 'M7 6.5l3 3L17 2');
+        svg.appendChild(p1);
+        svg.appendChild(p2);
+        return svg;
+    }
+
+    function formatNowHHMM() {
+        const now = new Date();
+        return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    }
+
+    document.querySelectorAll('[data-vt-preview-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            setPreviewTab(btn.getAttribute('data-vt-preview-tab'), false);
+        });
+        if (btn.getAttribute('role') === 'tab') {
+            btn.addEventListener('keydown', function (evt) {
+                const key = evt.key;
+                if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return;
+                evt.preventDefault();
+                const cur = PREVIEW_ORDER.indexOf(activePreviewTab);
+                let next = cur;
+                if (key === 'ArrowDown') next = (cur + 1) % PREVIEW_ORDER.length;
+                else if (key === 'ArrowUp') next = (cur - 1 + PREVIEW_ORDER.length) % PREVIEW_ORDER.length;
+                else if (key === 'Home') next = 0;
+                else if (key === 'End') next = PREVIEW_ORDER.length - 1;
+                setPreviewTab(PREVIEW_ORDER[next], true);
+            });
+        }
+    });
+
+    document.querySelectorAll('[data-vt-preview-jump]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            setPreviewTab(btn.getAttribute('data-vt-preview-jump'), false);
+        });
+    });
+
+    if (previewCtaBtn) {
+        previewCtaBtn.addEventListener('click', function () {
+            const nextIdx = (PREVIEW_ORDER.indexOf(activePreviewTab) + 1) % PREVIEW_ORDER.length;
+            setPreviewTab(PREVIEW_ORDER[nextIdx], false);
+        });
+    }
+
+    if (previewChatForm && previewChatInput && previewChatLog) {
+        previewChatForm.addEventListener('submit', function (evt) {
+            evt.preventDefault();
+            const text = previewChatInput.value.trim();
+            if (!text) return;
+
+            const bubble = document.createElement('div');
+            bubble.className = 'vt-ag-sim-msg vt-ag-sim-msg-out';
+
+            const body = document.createElement('span');
+            body.className = 'vt-ag-sim-msg-text';
+            body.textContent = text;
+
+            const meta = document.createElement('span');
+            meta.className = 'vt-ag-sim-msg-meta tnum';
+            const timeEl = document.createElement('span');
+            timeEl.textContent = formatNowHHMM();
+            meta.appendChild(timeEl);
+            meta.appendChild(createPreviewReadTick());
+
+            bubble.appendChild(body);
+            bubble.appendChild(meta);
+            previewChatLog.appendChild(bubble);
+
+            // Keep preview chat bounded to 12 messages
+            const msgs = previewChatLog.querySelectorAll('.vt-ag-sim-msg');
+            if (msgs.length > 12) msgs[0].remove();
+
+            previewChatInput.value = '';
+            previewChatLog.scrollTop = previewChatLog.scrollHeight;
+        });
+    }
+
+    document.querySelectorAll('[data-vt-chart-range]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            activeChartRange = btn.getAttribute('data-vt-chart-range') === '30d' ? '30d' : '7d';
+            renderPreviewChart();
+        });
+    });
+
+    document.querySelectorAll('[data-vt-chart-bar]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const idx = parseInt(btn.getAttribute('data-vt-chart-bar'), 10);
+            if (!isNaN(idx)) {
+                activeChartBarIdx = idx;
+                renderPreviewChart();
+            }
+        });
+    });
+
     syncControlHighlight();
+    renderPreviewChart();
 })();
 </script>
