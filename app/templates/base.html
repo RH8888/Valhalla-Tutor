@@ -50,18 +50,15 @@
         (function () {
             try {
                 var r = document.documentElement;
-                try { localStorage.removeItem("valhalla_sidebar_side"); } catch (_) { }
-                var pos = localStorage.getItem("valhalla_sidebar_position");
-                if (pos !== "auto" && pos !== "left" && pos !== "right") {
-                    pos = "auto";
-                }
-                var side = pos === "auto" ? (r.dir === "rtl" ? "right" : "left") : pos;
-                r.setAttribute("data-vs-position-pref", pos);
-                r.setAttribute("data-vs-side", side);
+                try {
+                    localStorage.removeItem("valhalla_sidebar_side");
+                    localStorage.removeItem("valhalla_sidebar_position");
+                    localStorage.removeItem("valhalla_sidebar_last_open");
+                } catch (_) { }
+                r.setAttribute("data-vs-side", r.dir === "rtl" ? "right" : "left");
                 var st = localStorage.getItem("valhalla_sidebar_state");
-                if (st !== "expanded" && st !== "collapsed" && st !== "hidden") {
-                    st = (window.innerWidth >= 1024 && window.innerWidth < 1280) ? "collapsed" : "expanded";
-                }
+                if (st === "hidden") st = "closed";
+                if (st !== "expanded" && st !== "closed") st = "expanded";
                 r.setAttribute("data-vs-state", st);
             } catch (e) { }
         })();

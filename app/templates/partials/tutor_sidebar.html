@@ -1,4 +1,4 @@
-{# Authenticated Tutor & Staff Pure Navigation Sidebar (3 states: expanded / collapsed / hidden) #}
+{# Authenticated Tutor & Staff Pure Navigation Sidebar (2 states: expanded / closed) #}
 {% set _cp = request.url.path if request else '/' %}
 
 {% set _nav_students = _cp.startswith('/tutor/students') or _cp.startswith('/tutor/plans') %}
@@ -34,7 +34,7 @@
 <aside id="vs-sidebar"
        class="vs-sidebar"
        aria-label="{{ 'منوی اصلی' if is_rtl() else 'Primary navigation' }}">
-    <!-- Header: Brand + Rail Collapse + Hide -->
+    <!-- Header: Brand + Mobile Close -->
     <div class="vs-head">
         <div class="vs-brand-row">
             <a href="/" class="vs-brand" aria-label="{{ _('app_name') }}">
@@ -43,30 +43,6 @@
             </a>
 
             <div class="vs-head-actions">
-                <button type="button"
-                        class="vs-icon-btn vs-desktop-only"
-                        data-vs-toggle-rail
-                        data-label-collapse="{{ 'حالت آیکون' if is_rtl() else 'Collapse to icons' }}"
-                        data-label-expand="{{ 'بازکردن منو' if is_rtl() else 'Expand sidebar' }}"
-                        aria-label="{{ 'حالت آیکون' if is_rtl() else 'Collapse to icons' }}"
-                        aria-expanded="true"
-                        title="{{ ('حالت آیکون' if is_rtl() else 'Collapse to icons') ~ ' (Alt+B)' }}">
-                    <svg class="vs-ico vs-collapse-ico rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                </button>
-
-                <button type="button"
-                        class="vs-icon-btn vs-desktop-only"
-                        data-vs-hide-sidebar
-                        aria-label="{{ 'پنهان‌کردن منو' if is_rtl() else 'Hide sidebar' }}"
-                        title="{{ ('پنهان‌کردن منو' if is_rtl() else 'Hide sidebar') ~ ' (Alt+Shift+B)' }}">
-                    <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                </button>
-
                 <button id="vs-mobile-close"
                         type="button"
                         class="vs-icon-btn vs-mobile-only"
@@ -95,7 +71,6 @@
             <div class="vs-nav-list">
                 {% if has_permission('students.view') %}
                 <a href="/tutor/students"
-                   data-vs-tip="{{ _('students') }}"
                    {% if _nav_students %}aria-current="page"{% endif %}
                    class="vs-link {% if _nav_students %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -114,7 +89,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ 'رادار هوشمند' if is_rtl() else 'Radar' }}"
                             aria-expanded="{{ 'true' if _nav_radar else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -154,7 +128,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ _('schedule') }}"
                             aria-expanded="{{ 'true' if _nav_schedule else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -181,7 +154,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ _('assessments') }}"
                             aria-expanded="{{ 'true' if _nav_assessments else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -216,7 +188,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ _('curriculum') }}"
                             aria-expanded="{{ 'true' if _nav_curriculum else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -248,7 +219,6 @@
             <div class="vs-nav-list">
                 {% if _can_chat %}
                 <a href="/tutor/messages"
-                   data-vs-tip="{{ _('messages') }}"
                    {% if _nav_messages %}aria-current="page"{% endif %}
                    class="vs-link {% if _nav_messages %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -258,13 +228,11 @@
                         <span class="vs-label">{{ _('messages') }}</span>
                     </span>
                     <span class="vs-badge-slot" data-sync-badge="tutor-unread-badge"></span>
-                    <span class="vs-dot-badge" aria-hidden="true"></span>
                 </a>
                 {% endif %}
 
                 {% if _can_teacher_only %}
                 <a href="/teacher/dashboard"
-                   data-vs-tip="{{ _('Teacher Panel') }}"
                    {% if _cp.startswith('/teacher') and not _cp.startswith('/teacher/templates') %}aria-current="page"{% endif %}
                    class="vs-link {% if _cp.startswith('/teacher') and not _cp.startswith('/teacher/templates') %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -275,11 +243,9 @@
                         <span class="vs-label">{{ _('Teacher Panel') }}</span>
                     </span>
                     <span class="vs-badge-slot" data-sync-badge="teacher-qa-unread-badge"></span>
-                    <span class="vs-dot-badge" aria-hidden="true"></span>
                 </a>
                 {% if has_permission('qa.templates') %}
                 <a href="/teacher/templates"
-                   data-vs-tip="{{ _('Answer Templates') }}"
                    {% if _cp.startswith('/teacher/templates') %}aria-current="page"{% endif %}
                    class="vs-link {% if _cp.startswith('/teacher/templates') %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -298,7 +264,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ 'دبیران و رفع اشکال' if is_rtl() else 'Teachers & Q&A' }}"
                             aria-expanded="{{ 'true' if _nav_qa else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -340,7 +305,6 @@
             <div class="vs-nav-list">
                 {% if _can_billing %}
                 <a href="/tutor/billing"
-                   data-vs-tip="{{ 'شهریه' if is_rtl() else 'Tuition' }}"
                    {% if _nav_billing %}aria-current="page"{% endif %}
                    class="vs-link {% if _nav_billing %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -358,7 +322,6 @@
                     <button type="button"
                             class="vs-group-btn"
                             data-vs-group-toggle
-                            data-vs-tip="{{ _('Admins') }}"
                             aria-expanded="{{ 'true' if _nav_admin else 'false' }}">
                         <span class="vs-link-start">
                             <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -394,7 +357,6 @@
 
                 {% if _can_dev %}
                 <a href="/developer"
-                   data-vs-tip="{{ _('bc_nav_developer') }}"
                    {% if _nav_dev %}aria-current="page"{% endif %}
                    class="vs-link {% if _nav_dev %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -414,7 +376,6 @@
             <div class="vs-section-title">{{ 'سامانه' if is_rtl() else 'System' }}</div>
             <div class="vs-nav-list">
                 <a href="/tutor/settings"
-                   data-vs-tip="{{ _('Settings') }}"
                    {% if _nav_settings %}aria-current="page"{% endif %}
                    class="vs-link {% if _nav_settings %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -429,7 +390,6 @@
                 {% if not is_student_preview() %}
                 <button type="button"
                         data-bug-report-open
-                        data-vs-tip="{{ _('bc_report_issue') }}"
                         class="vs-link vs-desktop-only">
                     <span class="vs-link-start">
                         <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -441,7 +401,6 @@
                     </span>
                 </button>
                 <a href="/bugs/my-reports"
-                   data-vs-tip="{{ _('bc_my_reports') }}"
                    {% if _cp.startswith('/bugs/my-reports') %}aria-current="page"{% endif %}
                    class="vs-link {% if _cp.startswith('/bugs/my-reports') %}is-active{% endif %}">
                     <span class="vs-link-start">
@@ -458,9 +417,7 @@
     </div>
 </aside>
 
-<!-- Fixed Non-Clipping Popover Hosts -->
-<div id="vs-tooltip" class="vs-tooltip" role="tooltip" aria-hidden="true"></div>
-<div id="vs-flyout" class="vs-flyout" role="menu" aria-label="{{ 'زیرمنو' if is_rtl() else 'Submenu' }}"></div>
+<!-- Fixed Non-Clipping Popover Host -->
 <div id="vs-notif-popover" class="vs-notif-popover" role="region" aria-label="{{ _('Notifications') }}">
     <div id="vs-notif-popover-body" class="p-4 text-xs text-slate-500 text-center">…</div>
 </div>

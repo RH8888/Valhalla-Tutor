@@ -1,18 +1,12 @@
-/* Valhalla Tutor — Hybrid Navigation Controller (3-State Sidebar + Auto RTL/LTR + Slim Header) */
+/* Valhalla Tutor — Hybrid Navigation Controller (2-State Sidebar + Auto RTL/LTR + Slim Header) */
 (function () {
     "use strict";
 
-    var KEY_STATE = "valhalla_sidebar_state";       // "expanded" | "collapsed" | "hidden"
-    var KEY_LAST_OPEN = "valhalla_sidebar_last_open"; // "expanded" | "collapsed"
-    var KEY_POS = "valhalla_sidebar_position";      // "auto" | "right" | "left"
-    var KEY_LEGACY_SIDE = "valhalla_sidebar_side";
+    var KEY_STATE = "valhalla_sidebar_state"; // "expanded" | "closed"
     var desktopMQ = window.matchMedia("(min-width: 1024px)");
 
     var root = document.documentElement;
     var sidebar = null;
-    var tooltipEl = null;
-    var flyoutEl = null;
-    var flyoutTrigger = null;
     var notifEl = null;
     var notifTrigger = null;
     var langMenu = null;
@@ -20,6 +14,7 @@
     var profileMenu = null;
     var profileTrigger = null;
     var lastDrawerOpener = null;
+    var resizeTimer = null;
 
     function isRtl() {
         return root.dir === "rtl";
@@ -31,184 +26,51 @@
 
     function getState() {
         var s = root.getAttribute("data-vs-state");
-        if (s === "expanded" || s === "collapsed" || s === "hidden") return s;
-        return "expanded";
-    }
-
-    function getPosPref() {
-        var p = root.getAttribute("data-vs-position-pref");
-        if (p === "right" || p === "left" || p === "auto") return p;
-        return "auto";
-    }
-
-    function getSide() {
-        var s = root.getAttribute("data-vs-side");
-        if (s === "left" || s === "right") return s;
-        return isRtl() ? "right" : "left";
-    }
-
-    function isCollapsedRail() {
-        return isDesktop() && getState() === "collapsed";
+        return s === "closed" ? "closed" : "expanded";
     }
 
     function syncControlLabels() {
         var st = getState();
-        var pref = getPosPref();
-
-        document.querySelectorAll("[data-vs-set-state]").forEach(function (btn) {
-            btn.setAttribute("aria-pressed", btn.getAttribute("data-vs-set-state") === st ? "true" : "false");
-        });
-        document.querySelectorAll("[data-vs-set-pos]").forEach(function (btn) {
-            btn.setAttribute("aria-pressed", btn.getAttribute("data-vs-set-pos") === pref ? "true" : "false");
-        });
         document.querySelectorAll("[data-vs-toggle-visibility]").forEach(function (btn) {
-            var visible = isDesktop() ? (st !== "hidden") : root.classList.contains("vs-drawer-open");
+            var visible = isDesktop() ? (st === "expanded") : root.classList.contains("vs-drawer-open");
             btn.setAttribute("aria-expanded", visible ? "true" : "false");
             var showLbl = btn.getAttribute("data-label-show") || "Show sidebar";
             var hideLbl = btn.getAttribute("data-label-hide") || "Hide sidebar";
             btn.setAttribute("aria-label", visible ? hideLbl : showLbl);
         });
-        document.querySelectorAll("[data-vs-toggle-rail]").forEach(function (btn) {
-            var isExpanded = st === "expanded";
-            btn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
-            var collapseLbl = btn.getAttribute("data-label-collapse") || "Collapse to icons";
-            var expandLbl = btn.getAttribute("data-label-expand") || "Expand sidebar";
-            btn.setAttribute("aria-label", isExpanded ? collapseLbl : expandLbl);
-            btn.setAttribute("title", (isExpanded ? collapseLbl : expandLbl) + " (Alt+B)");
+    }
+
+    function scheduleResize() {
+        window.requestAnimationFrame(function () {
+            window.dispatchEvent(new Event("resize"));
         });
+        if (resizeTimer) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () {
+            resizeTimer = null;
+            window.dispatchEvent(new Event("resize"));
+        }, 260);
     }
 
     function setState(nextState, persist) {
-        if (nextState !== "expanded" && nextState !== "collapsed" && nextState !== "hidden") {
-            nextState = "expanded";
-        }
-        root.setAttribute("data-vs-state", nextState);
+        var normalized = nextState === "closed" ? "closed" : "expanded";
+        root.setAttribute("data-vs-state", normalized);
         if (persist !== false) {
             try {
-                localStorage.setItem(KEY_STATE, nextState);
-                if (nextState === "expanded" || nextState === "collapsed") {
-                    localStorage.setItem(KEY_LAST_OPEN, nextState);
-                }
+                localStorage.setItem(KEY_STATE, normalized);
             } catch (_) {}
         }
-        hideTooltip();
-        closeFlyout();
         syncControlLabels();
-        window.requestAnimationFrame(function () {
-            window.dispatchEvent(new Event("resize"));
-        });
+        scheduleResize();
     }
 
-    function getLastOpenState() {
-        try {
-            var saved = localStorage.getItem(KEY_LAST_OPEN);
-            if (saved === "expanded" || saved === "collapsed") return saved;
-        } catch (_) {}
-        return window.innerWidth >= 1280 ? "expanded" : "collapsed";
-    }
-
-    function applyPosition(pref, persist) {
-        if (pref !== "auto" && pref !== "right" && pref !== "left") {
-            pref = "auto";
-        }
-        var effectiveSide = pref === "auto" ? (isRtl() ? "right" : "left") : pref;
-        root.setAttribute("data-vs-position-pref", pref);
-        root.setAttribute("data-vs-side", effectiveSide);
-        if (persist !== false) {
-            try {
-                localStorage.setItem(KEY_POS, pref);
-            } catch (_) {}
-        }
-        hideTooltip();
-        closeFlyout();
+    function syncSide() {
+        root.setAttribute("data-vs-side", isRtl() ? "right" : "left");
         closeNotif();
         syncControlLabels();
-        window.requestAnimationFrame(function () {
-            window.dispatchEvent(new Event("resize"));
-        });
     }
 
     /* ----------------------------------------------------------------------
-       Tooltip (Collapsed Icon Rail)
-       ---------------------------------------------------------------------- */
-    function showTooltip(el) {
-        if (!tooltipEl || !isCollapsedRail()) return;
-        var text = el.getAttribute("data-vs-tip");
-        if (!text) return;
-        var rect = el.getBoundingClientRect();
-        tooltipEl.textContent = text;
-        tooltipEl.style.top = (rect.top + rect.height / 2) + "px";
-        if (getSide() === "right") {
-            tooltipEl.style.right = (window.innerWidth - rect.left + 10) + "px";
-            tooltipEl.style.left = "auto";
-        } else {
-            tooltipEl.style.left = (rect.right + 10) + "px";
-            tooltipEl.style.right = "auto";
-        }
-        tooltipEl.classList.add("is-open");
-    }
-
-    function hideTooltip() {
-        if (tooltipEl) tooltipEl.classList.remove("is-open");
-    }
-
-    /* ----------------------------------------------------------------------
-       Flyout Submenu (Collapsed Icon Rail)
-       ---------------------------------------------------------------------- */
-    function closeFlyout() {
-        if (flyoutEl) flyoutEl.classList.remove("is-open");
-        if (flyoutTrigger) {
-            flyoutTrigger.setAttribute("aria-expanded", "false");
-            flyoutTrigger = null;
-        }
-    }
-
-    function openFlyout(trigger) {
-        if (!flyoutEl) return;
-        var item = trigger.closest(".vs-group-item");
-        if (!item) return;
-        var titleEl = trigger.querySelector(".vs-label");
-        var links = item.querySelectorAll(".vs-submenu .vs-sublink");
-        if (!links.length) return;
-
-        var nodes = [];
-        var hdr = document.createElement("div");
-        hdr.className = "vs-flyout-title";
-        hdr.textContent = titleEl ? titleEl.textContent.trim() : "";
-        nodes.push(hdr);
-
-        links.forEach(function (src) {
-            var a = document.createElement("a");
-            a.href = src.getAttribute("href") || "#";
-            a.className = "vs-flyout-link" + (src.classList.contains("is-active") ? " is-active" : "");
-            var span = document.createElement("span");
-            span.textContent = src.textContent.trim();
-            a.appendChild(span);
-            if (src.hasAttribute("aria-current")) {
-                a.setAttribute("aria-current", src.getAttribute("aria-current"));
-            }
-            a.addEventListener("click", closeFlyout);
-            nodes.push(a);
-        });
-
-        flyoutEl.replaceChildren.apply(flyoutEl, nodes);
-        var rect = trigger.getBoundingClientRect();
-        var topPos = Math.min(Math.max(8, rect.top - 4), Math.max(8, window.innerHeight - 280));
-        flyoutEl.style.top = topPos + "px";
-        if (getSide() === "right") {
-            flyoutEl.style.right = (window.innerWidth - rect.left + 10) + "px";
-            flyoutEl.style.left = "auto";
-        } else {
-            flyoutEl.style.left = (rect.right + 10) + "px";
-            flyoutEl.style.right = "auto";
-        }
-        flyoutTrigger = trigger;
-        trigger.setAttribute("aria-expanded", "true");
-        flyoutEl.classList.add("is-open");
-    }
-
-    /* ----------------------------------------------------------------------
-       Header Notifications Popover & Profile Menu
+       Header Popovers (Notifications, Language Flags, Profile Menu)
        ---------------------------------------------------------------------- */
     function closeNotif() {
         if (notifEl) notifEl.classList.remove("is-open");
@@ -222,8 +84,6 @@
         if (!notifEl) return;
         closeLang();
         closeProfile();
-        closeFlyout();
-        hideTooltip();
         var rect = trigger.getBoundingClientRect();
         notifEl.style.bottom = "auto";
         notifEl.style.top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 160)) + "px";
@@ -317,35 +177,40 @@
         sidebar = document.getElementById("vs-sidebar");
         if (!sidebar) return;
 
-        tooltipEl = document.getElementById("vs-tooltip");
-        flyoutEl = document.getElementById("vs-flyout");
         notifEl = document.getElementById("vs-notif-popover");
         langMenu = document.getElementById("vs-lang-menu");
         langTrigger = document.querySelector("[data-vs-lang-trigger]");
         profileMenu = document.getElementById("vs-profile-menu");
         profileTrigger = document.querySelector("[data-vs-profile-trigger]");
 
-        // Clear stale legacy manual side key so automatic RTL/LTR works reliably
-        try { localStorage.removeItem(KEY_LEGACY_SIDE); } catch (_) {}
-
-        var savedPos = "auto";
+        // Remove legacy 3-state & manual-side keys
         try {
-            var p = localStorage.getItem(KEY_POS);
-            if (p === "auto" || p === "right" || p === "left") savedPos = p;
+            localStorage.removeItem("valhalla_sidebar_side");
+            localStorage.removeItem("valhalla_sidebar_position");
+            localStorage.removeItem("valhalla_sidebar_last_open");
         } catch (_) {}
-        applyPosition(savedPos, false);
 
-        var savedState = root.getAttribute("data-vs-state") || "expanded";
-        setState(savedState, false);
+        syncSide();
+
+        var initialState = root.getAttribute("data-vs-state");
+        if (initialState === "hidden") initialState = "closed";
+        setState(initialState === "closed" ? "closed" : "expanded", false);
         expandActiveGroups();
+
+        // Enable slide transitions only after initial paint so page loads never flash
+        window.requestAnimationFrame(function () {
+            window.requestAnimationFrame(function () {
+                root.classList.add("vs-ready");
+            });
+        });
 
         window.toggleMobileMenu = toggleDrawer;
 
-        // Re-sync automatic sidebar side whenever <html dir> changes
+        // Automatically mirror sidebar edge whenever <html dir> changes
         var dirObserver = new MutationObserver(function (mutations) {
             for (var i = 0; i < mutations.length; i++) {
-                if (mutations[i].attributeName === "dir" && getPosPref() === "auto") {
-                    applyPosition("auto", false);
+                if (mutations[i].attributeName === "dir") {
+                    syncSide();
                     break;
                 }
             }
@@ -353,8 +218,7 @@
         dirObserver.observe(root, { attributes: true, attributeFilter: ["dir"] });
 
         window.addEventListener("pageshow", function () {
-            if (getPosPref() === "auto") applyPosition("auto", false);
-            syncControlLabels();
+            syncSide();
         });
 
         document.addEventListener("click", function (evt) {
@@ -363,28 +227,10 @@
 
             if (t.closest("[data-vs-toggle-visibility]")) {
                 if (isDesktop()) {
-                    setState(getState() === "hidden" ? getLastOpenState() : "hidden", true);
+                    setState(getState() === "closed" ? "expanded" : "closed", true);
                 } else {
                     toggleDrawer();
                 }
-                return;
-            }
-            if (t.closest("[data-vs-toggle-rail]")) {
-                setState(getState() === "collapsed" ? "expanded" : "collapsed", true);
-                return;
-            }
-            if (t.closest("[data-vs-hide-sidebar]")) {
-                setState("hidden", true);
-                return;
-            }
-            var setStateBtn = t.closest("[data-vs-set-state]");
-            if (setStateBtn) {
-                setState(setStateBtn.getAttribute("data-vs-set-state"), true);
-                return;
-            }
-            var setPosBtn = t.closest("[data-vs-set-pos]");
-            if (setPosBtn) {
-                applyPosition(setPosBtn.getAttribute("data-vs-set-pos"), true);
                 return;
             }
             if (t.closest("#vs-mobile-close") || t.closest("#vs-backdrop")) {
@@ -397,7 +243,6 @@
                 evt.stopPropagation();
                 closeNotif();
                 closeProfile();
-                closeFlyout();
                 if (langMenu) {
                     var openLang = !langMenu.classList.contains("is-open");
                     langMenu.classList.toggle("is-open", openLang);
@@ -418,9 +263,7 @@
                 if (targetLang === "fa" || targetLang === "en") {
                     root.setAttribute("dir", targetLang === "fa" ? "rtl" : "ltr");
                     root.setAttribute("lang", targetLang);
-                    if (getPosPref() === "auto") {
-                        applyPosition("auto", false);
-                    }
+                    syncSide();
                 }
                 return;
             }
@@ -430,7 +273,6 @@
                 evt.stopPropagation();
                 closeNotif();
                 closeLang();
-                closeFlyout();
                 if (profileMenu) {
                     var openNext = !profileMenu.classList.contains("is-open");
                     profileMenu.classList.toggle("is-open", openNext);
@@ -454,25 +296,14 @@
             var grpBtn = t.closest("[data-vs-group-toggle]");
             if (grpBtn) {
                 evt.preventDefault();
-                if (isCollapsedRail()) {
-                    if (flyoutEl && flyoutEl.classList.contains("is-open") && flyoutTrigger === grpBtn) {
-                        closeFlyout();
-                    } else {
-                        openFlyout(grpBtn);
-                    }
-                } else {
-                    var grp = grpBtn.closest(".vs-group-item");
-                    if (!grp) return;
-                    var nextOpen = !grp.classList.contains("is-open");
-                    grp.classList.toggle("is-open", nextOpen);
-                    grpBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-                }
+                var grp = grpBtn.closest(".vs-group-item");
+                if (!grp) return;
+                var nextOpen = !grp.classList.contains("is-open");
+                grp.classList.toggle("is-open", nextOpen);
+                grpBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
                 return;
             }
 
-            if (flyoutEl && flyoutEl.classList.contains("is-open") && !t.closest("#vs-flyout")) {
-                closeFlyout();
-            }
             if (notifEl && notifEl.classList.contains("is-open") && !t.closest("#vs-notif-popover")) {
                 closeNotif();
             }
@@ -484,23 +315,6 @@
             }
         });
 
-        // Tooltips on collapsed icon rail
-        sidebar.addEventListener("pointerenter", function (evt) {
-            var el = evt.target && evt.target.closest ? evt.target.closest("[data-vs-tip]") : null;
-            if (el) showTooltip(el);
-        }, true);
-        sidebar.addEventListener("pointerleave", function (evt) {
-            var el = evt.target && evt.target.closest ? evt.target.closest("[data-vs-tip]") : null;
-            if (el) hideTooltip();
-        }, true);
-        sidebar.addEventListener("focusin", function (evt) {
-            var el = evt.target && evt.target.closest ? evt.target.closest("[data-vs-tip]") : null;
-            if (el) showTooltip(el);
-        });
-        sidebar.addEventListener("focusout", function () {
-            hideTooltip();
-        });
-
         // Keyboard shortcuts
         document.addEventListener("keydown", function (evt) {
             if (evt.key === "Escape") {
@@ -510,10 +324,6 @@
                 } else if (profileMenu && profileMenu.classList.contains("is-open")) {
                     closeProfile();
                     if (profileTrigger) profileTrigger.focus();
-                } else if (flyoutEl && flyoutEl.classList.contains("is-open")) {
-                    var fBtn = flyoutTrigger;
-                    closeFlyout();
-                    if (fBtn) fBtn.focus();
                 } else if (notifEl && notifEl.classList.contains("is-open")) {
                     var nBtn = notifTrigger;
                     closeNotif();
@@ -523,13 +333,7 @@
                 }
             } else if (evt.altKey && !evt.ctrlKey && !evt.metaKey && evt.key.toLowerCase() === "b" && isDesktop()) {
                 evt.preventDefault();
-                if (evt.shiftKey) {
-                    setState(getState() === "hidden" ? getLastOpenState() : "hidden", true);
-                } else {
-                    var cur = getState();
-                    var next = cur === "expanded" ? "collapsed" : (cur === "collapsed" ? "hidden" : "expanded");
-                    setState(next, true);
-                }
+                setState(getState() === "closed" ? "expanded" : "closed", true);
             }
         });
 
@@ -537,11 +341,9 @@
             if (e.matches && root.classList.contains("vs-drawer-open")) {
                 toggleDrawer(true);
             }
-            closeFlyout();
             closeNotif();
             closeLang();
             closeProfile();
-            hideTooltip();
             syncControlLabels();
         });
 
