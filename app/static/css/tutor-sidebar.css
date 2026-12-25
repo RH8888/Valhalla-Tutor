@@ -261,6 +261,13 @@ html[data-vs-side="right"] .vs-toggle-ico {
     transform: scaleX(-1);
 }
 
+/* Hide top-header toggle button on desktop when sidebar is open (use the × inside the sidebar) */
+@media (min-width: 1024px) {
+    html[data-vs-state="expanded"] #mobile-menu-btn {
+        display: none;
+    }
+}
+
 /* Breadcrumbs & current page title */
 .vs-crumb {
     display: none;
