@@ -311,9 +311,13 @@ html[dir="rtl"] body.st-shell-active {
 /* ==========================================================================
    Shared Student Layout Primitives
    ========================================================================== */
-.st-page {
+.st-page,
+.st-plan-tabs {
     max-width: 1180px;
     margin-inline: auto;
+}
+
+.st-page {
     padding-bottom: 3rem;
     display: flex;
     flex-direction: column;
@@ -577,6 +581,24 @@ html[dir="rtl"] body.st-shell-active {
 }
 
 /* Clean Sub-Navigation Tabs */
+html:has(.st-plan-tabs) {
+    scrollbar-gutter: stable;
+}
+
+.st-plan-tabs {
+    margin-bottom: 20px;
+}
+
+/* Reserve the active label's width so bold text never moves the next tab. */
+.st-plan-tabs [data-label]::after {
+    content: attr(data-label);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 700;
+}
+
 .st-tabs {
     display: flex;
     align-items: center;

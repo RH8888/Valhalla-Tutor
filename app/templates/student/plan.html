@@ -7,12 +7,13 @@
 {% set _focus = focus_day if focus_day is defined else (days[0] if days else None) %}
 {% set _pct = ((completed_count / total_assignments_count) * 100) | round | int if total_assignments_count > 0 else 0 %}
 
+{% set active_plan_tab = 'active' %}
+{% include "partials/plan_tabs.html" %}
+
 <div id="st-plan-root"
      class="st-page st-page-wide"
      data-st-explicit-day="{{ '1' if focus_day_explicit is defined and focus_day_explicit else '0' }}">
 
-    {% set active_plan_tab = 'active' %}
-    {% include "partials/plan_tabs.html" %}
     {% set plan_export_base_url = '/student/plans/' ~ plan.id ~ '/export' if is_archived else '/student/plan/export' %}
     {% include "partials/plan_export_toolbar.html" %}
 

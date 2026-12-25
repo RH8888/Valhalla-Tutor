@@ -1815,6 +1815,10 @@
         moveToItem(drag ? drag.target : getActiveItem(), true);
       });
       ro.observe(bar);
+      // Font swaps can move a plan tab without resizing the bar itself.
+      if (bar.matches(".st-plan-tabs")) {
+        getItems().forEach(function (item) { ro.observe(item); });
+      }
     }
 
     boundSegmented.set(bar, function cleanup() {

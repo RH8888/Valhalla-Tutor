@@ -3,10 +3,10 @@
 {% block title %}{{ _('Study Plan History') }} &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="st-page">
-    {% set active_plan_tab = 'history' %}
-    {% include "partials/plan_tabs.html" %}
+{% set active_plan_tab = 'history' %}
+{% include "partials/plan_tabs.html" %}
 
+<div class="st-page">
     <header class="st-page-head">
         <div class="st-page-title-group">
             <h1 class="st-title">{{ _('Study Plan History') }}</h1>
