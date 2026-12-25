@@ -734,8 +734,10 @@ def send_test_student_telegram(db: Session, user: User) -> Tuple[bool, str]:
     if not token:
         return False, "Telegram Bot Token is not configured."
 
+    from app.services.branding_service import get_brand_app_name
+    _brand_name = html.escape(get_brand_app_name("fa"))
     msg = (
-        f"🔔 <b>پیام آزمایشی Valhalla Tutor</b>\n\n"
+        f"🔔 <b>پیام آزمایشی {_brand_name}</b>\n\n"
         f"سلام {html.escape(full_name)} عزیز! اتصال تلگرام شما فعال است و اطلاع‌رسانی‌ها به این گفتگو ارسال می‌شوند."
     )
     release_db_connection(db)
@@ -1261,9 +1263,11 @@ def handle_telegram_webhook_update(
                     target_user.telegram_link_token = None
                     target_user.telegram_link_token_expires_at = None
                     db.commit()
+                from app.services.branding_service import get_brand_app_name
+                _brand_fa = html.escape(get_brand_app_name("fa"))
                 _reply(
                     "❌ لینک اتصال نامعتبر یا منقضی شده است.\n"
-                    "لطفاً وارد پنل خود در Valhalla Tutor شوید و لینک اتصال جدید بسازید."
+                    f"لطفاً وارد پنل خود در {_brand_fa} شوید و لینک اتصال جدید بسازید."
                 )
                 return {"ok": True, "handled": True, "linked": False, "reason": "invalid_or_expired"}
 
@@ -1283,20 +1287,24 @@ def handle_telegram_webhook_update(
                     "⚠️ خطا در ثبت اتصال هم‌زمان تلگرام رخ داد. لطفاً یک بار دیگر تلاش کنید."
                 )
                 return {"ok": True, "handled": True, "linked": False, "reason": "conflict"}
+            from app.services.branding_service import get_brand_app_name
+            _brand_fa = html.escape(get_brand_app_name("fa"))
             if target_role == UserRole.TUTOR:
                 _reply(
-                    "✅ حساب تلگرام شما با موفقیت به پنل مدرس Valhalla Tutor متصل شد. "
+                    f"✅ حساب تلگرام شما با موفقیت به پنل مدرس {_brand_fa} متصل شد. "
                     "از این پس اعلان پرداخت‌های شهریه و پیام‌های دانش‌آموزان برای شما ارسال خواهد شد."
                 )
             else:
                 _reply(
-                    "✅ حساب تلگرام شما با موفقیت به پنل دانش‌آموزی Valhalla Tutor متصل شد. "
+                    f"✅ حساب تلگرام شما با موفقیت به پنل دانش‌آموزی {_brand_fa} متصل شد. "
                     "از این پس اطلاع‌رسانی‌های شهریه، برنامه مطالعاتی و آزمون‌ها برای شما ارسال خواهد شد."
                 )
             return {"ok": True, "handled": True, "linked": True, "user_id": str(target_user_id)}
 
+        from app.services.branding_service import get_brand_app_name
+        _brand_fa = html.escape(get_brand_app_name("fa"))
         _reply(
-            "👋 سلام! برای اتصال خودکار ربات به حساب Valhalla Tutor، "
+            f"👋 سلام! برای اتصال خودکار ربات به حساب {_brand_fa}، "
             "وارد بخش تنظیمات پنل کاربری خود شوید و دکمه «اتصال سریع به تلگرام» را بزنید."
         )
         return {"ok": True, "handled": True}
@@ -1306,7 +1314,9 @@ def handle_telegram_webhook_update(
             select(User).where(User.telegram_chat_id == chat_id)
         ).scalar_one_or_none()
         if not linked_user:
-            _reply("ℹ️ این حساب تلگرام هنوز به هیچ حسابی در Valhalla Tutor متصل نیست.")
+            from app.services.branding_service import get_brand_app_name
+            _brand_fa = html.escape(get_brand_app_name("fa"))
+            _reply(f"ℹ️ این حساب تلگرام هنوز به هیچ حسابی در {_brand_fa} متصل نیست.")
             return {"ok": True, "handled": True, "linked": False}
 
         billing_state = "فعال ✅" if linked_user.tg_notify_billing else "خاموش ⏸"
@@ -1330,7 +1340,9 @@ def handle_telegram_webhook_update(
             _reply("ℹ️ این حساب تلگرام در حال حاضر متصل نیست.")
             return {"ok": True, "handled": True, "unlinked": False}
         disconnect_student_telegram(db, linked_user)
-        _reply("🔌 اتصال تلگرام شما از حساب Valhalla Tutor با موفقیت قطع شد.")
+        from app.services.branding_service import get_brand_app_name
+        _brand_fa = html.escape(get_brand_app_name("fa"))
+        _reply(f"🔌 اتصال تلگرام شما از حساب {_brand_fa} با موفقیت قطع شد.")
         return {"ok": True, "handled": True, "unlinked": True}
 
     return {"ok": True, "handled": False}

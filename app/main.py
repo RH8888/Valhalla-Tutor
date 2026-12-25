@@ -23,6 +23,7 @@ from app.routers import (
     appearance,
     auth,
     billing_webhook,
+    branding,
     health,
     student,
     student_billing,
@@ -905,8 +906,9 @@ async def add_security_headers(request: Request, call_next):
 
     return response
 
-# Include core routers
+# Include core routers (branding.router MUST precede /icons mount for dynamic site.webmanifest)
 app.include_router(health.router)
+app.include_router(branding.router)
 app.include_router(appearance.router)
 app.include_router(analytics.router)
 app.include_router(auth.router)
@@ -1015,6 +1017,17 @@ if os.path.exists(icons_dir):
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():
+        from app.services.branding_service import load_branding_config, resolve_public_asset_file
+
+        cfg = load_branding_config()
+        if cfg.favicon_ico:
+            custom_ico = resolve_public_asset_file(cfg.favicon_ico)
+            if custom_ico is not None:
+                return FileResponse(
+                    custom_ico,
+                    media_type="image/x-icon",
+                    headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
+                )
         ico_path = os.path.join(icons_dir, "favicon.ico")
         if os.path.exists(ico_path):
             return FileResponse(ico_path, media_type="image/x-icon")
@@ -1123,8 +1136,10 @@ def root_index(request: Request, format: Optional[str] = None):
             context={},
         )
 
+    from app.services.branding_service import get_brand_app_name
+
     payload = {
-        "app": settings.APP_NAME,
+        "app": get_brand_app_name("en"),
         "environment": settings.ENVIRONMENT,
         "version": "0.1.0",
         "health": "/health",

@@ -37,9 +37,15 @@
     <!-- Header: Mobile Brand / Desktop Title + Close (×) -->
     <div class="vs-head">
         <div class="vs-brand-row">
-            <a href="/" class="vs-brand vs-mobile-only" aria-label="{{ _('app_name') }}">
+            {% set _sb_brand = get_branding() %}
+            <a href="/" class="vs-brand vs-mobile-only" aria-label="{{ _sb_brand.app_name }}">
+                {% if _sb_brand.has_custom_logo %}
+                <img src="{{ _sb_brand.logo_light_url }}" alt="" width="30" height="30" class="vt-brand-logo-light object-contain">
+                <img src="{{ _sb_brand.logo_dark_url }}" alt="" width="30" height="30" class="vt-brand-logo-dark object-contain">
+                {% else %}
                 <img src="/icons/favicon-96x96.png" alt="" width="30" height="30">
-                <span class="vs-brand-name">{{ _('app_name') }}</span>
+                {% endif %}
+                <span class="vs-brand-name">{{ _sb_brand.app_name }}</span>
             </a>
 
             <span class="vs-sidebar-title vs-desktop-only">{{ 'فهرست' if is_rtl() else 'Navigation' }}</span>

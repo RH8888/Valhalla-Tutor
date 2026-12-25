@@ -1,26 +1,31 @@
 {% set active_locale = get_locale() %}
 {% set rtl = is_rtl() %}
+{% set _brand = get_branding() %}
 <!DOCTYPE html>
 <html lang="{{ active_locale }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>{{ 'تایید هویت دو مرحله‌ای — سامانه آموزش وال‌هالا' if rtl else 'Two-Factor Verification — Valhalla Education' }}</title>
+  <title>{{ ('تایید هویت دو مرحله‌ای — ' ~ _brand.org_name) if rtl else ('Two-Factor Verification — ' ~ _brand.org_name) }}</title>
 
-  <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
-  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-  <link rel="shortcut icon" href="/icons/favicon.ico" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Valhalla" />
+  <link rel="icon" type="image/png" href="{{ _brand.favicon_url }}" sizes="96x96" />
+  {% if _brand.favicon_svg_url %}
+  <link rel="icon" type="image/svg+xml" href="{{ _brand.favicon_svg_url }}" />
+  {% endif %}
+  <link rel="shortcut icon" href="{{ _brand.favicon_ico_url }}" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ _brand.apple_touch_icon_url }}" />
+  <meta name="apple-mobile-web-app-title" content="{{ _brand.short_name }}" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#4f46e5" />
-  <link rel="manifest" href="/icons/site.webmanifest" />
+  <meta name="theme-color" content="{{ _brand.primary_color }}" />
+  <link rel="manifest" href="{{ _brand.manifest_url }}" />
 
   <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
   <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
+  {{ render_brand_vars() }}
+  <style>.vt-brand-logo-dark{display:none}html[data-theme="dark"] .vt-brand-logo-light{display:none}html[data-theme="dark"] .vt-brand-logo-dark{display:block}</style>
 
   <!-- Early FOUC-free theme bootstrap -->
   <script>
@@ -1003,11 +1008,16 @@
       <div class="form-container">
         <div class="form-brand">
           <div class="form-brand-icon" aria-hidden="true">
+            {% if _brand.has_custom_logo %}
+            <img src="{{ _brand.logo_light_url }}" alt="" class="vt-brand-logo-light" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;">
+            <img src="{{ _brand.logo_dark_url }}" alt="" class="vt-brand-logo-dark" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;">
+            {% else %}
             <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+            {% endif %}
           </div>
           <div class="form-brand-meta">
-            <span class="form-brand-title">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
-            <span class="form-brand-sub">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Smart Academic Planning System' }}</span>
+            <span class="form-brand-title">{{ _brand.org_name }}</span>
+            <span class="form-brand-sub">{{ _brand.tagline if _brand.is_customized else ('سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Smart Academic Planning System') }}</span>
           </div>
         </div>
 
@@ -1081,7 +1091,7 @@
           <button type="button" class="footer-link" data-modal="terms">{{ 'قوانین و مقررات' if rtl else 'Terms & Privacy' }}</button>
           <button type="button" class="footer-link" data-modal="support">{{ 'پشتیبانی و راهنما' if rtl else 'Help & Support' }}</button>
         </div>
-        <span class="tnum">{{ 'سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026' }}</span>
+        <span class="tnum">{{ (_brand.copyright_holder ~ (' © ۱۴۰۵' if rtl else ' © 2026')) if _brand.is_customized else ('سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026') }}</span>
         <div class="vt-auth-credit">{% include "partials/dev_attribution.html" %}</div>
       </footer>
     </section>
@@ -1123,7 +1133,7 @@
           helpTitle: 'دسترسی به برنامه احراز هویت ندارید؟',
           helpDesc: 'اگر به برنامه Authenticator دسترسی ندارید، می‌توانید از یکی از کدهای بازیابی یک‌بارمصرف استفاده کنید یا از استاد/مدیر بخواهید احراز هویت دو مرحله‌ای حساب شما را بازنشانی کند.',
           termsTitle: 'قوانین و مقررات استفاده',
-          termsDesc: 'تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در سامانه آموزش وال‌هالا محرمانه بوده و احراز هویت دو مرحله‌ای برای صیانت از حساب کاربری شما فعال است.',
+          termsDesc: {{ (('تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در ' ~ _brand.org_name ~ ' محرمانه بوده و احراز هویت دو مرحله‌ای برای صیانت از حساب کاربری شما فعال است.') | tojson) }},
           supTitle: 'پشتیبانی و راهنمای ورود',
           supDesc: 'در صورت بروز مشکل در تایید کد دو مرحله‌ای یا تغییر دستگاه، از طریق مشاور یا مدیر سامانه اقدام کنید.'
         },
@@ -1139,7 +1149,7 @@
           helpTitle: 'Lost access to your authenticator app?',
           helpDesc: 'Use one of your one-time recovery codes to sign in, or ask your tutor to reset two-factor authentication on your account.',
           termsTitle: 'Terms & Privacy Policy',
-          termsDesc: 'All study schedules, exam scores, and advising sessions on Valhalla Education are confidential and protected by two-factor authentication.',
+          termsDesc: {{ (('All study schedules, exam scores, and advising sessions on ' ~ _brand.org_name ~ ' are confidential and protected by two-factor authentication.') | tojson) }},
           supTitle: 'Help & Verification Support',
           supDesc: 'Need help verifying your code or recovering a lost device? Reach out to your tutor or administrator.'
         }

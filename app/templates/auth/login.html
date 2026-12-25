@@ -1,5 +1,6 @@
 {% set active_locale = get_locale() %}
 {% set rtl = is_rtl() %}
+{% set _brand = get_branding() %}
 <!DOCTYPE html>
 <html lang="{{ active_locale }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light">
 <head>
@@ -7,30 +8,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ current_session.csrf_token if current_session else '' }}">
   <meta name="color-scheme" content="light dark">
-  <title>{{ 'والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Sign In — Valhalla Tutor' }}</title>
-  <meta name="description" content="{{ 'والهالا توتور (Valhalla Tutor) — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون، مشاوره کنکور و پیگیری پیشرفت تحصیلی دانش‌آموزان.' if rtl else 'Valhalla Tutor — Smart study planning, exam analysis, and academic progress tracking platform.' }}">
-  <meta name="keywords" content="{{ 'والهالا توتور, وال‌هالا توتور, سامانه وال‌هالا, Valhalla Tutor, برنامه‌ریزی درسی, تحلیل آزمون, مشاوره کنکور' if rtl else 'Valhalla Tutor, study planner, exam analysis, academic tracking' }}">
+  <title>{{ (_brand.app_name ~ ' | ' ~ _brand.org_name) if _brand.is_customized else ('والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Sign In — Valhalla Tutor') }}</title>
+  <meta name="description" content="{{ (_brand.org_name ~ ' — ' ~ _brand.tagline) if _brand.is_customized else ('والهالا توتور (Valhalla Tutor) — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون، مشاوره کنکور و پیگیری پیشرفت تحصیلی دانش‌آموزان.' if rtl else 'Valhalla Tutor — Smart study planning, exam analysis, and academic progress tracking platform.') }}">
+  <meta name="keywords" content="{{ (_brand.app_name ~ ', ' ~ _brand.org_name) if _brand.is_customized else ('والهالا توتور, وال‌هالا توتور, سامانه وال‌هالا, Valhalla Tutor, برنامه‌ریزی درسی, تحلیل آزمون, مشاوره کنکور' if rtl else 'Valhalla Tutor, study planner, exam analysis, academic tracking') }}">
   <link rel="canonical" href="{{ request.url_for('get_login_page') }}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="{{ 'fa_IR' if rtl else 'en_US' }}">
-  <meta property="og:site_name" content="{{ 'والهالا توتور | Valhalla Tutor' if rtl else 'Valhalla Tutor' }}">
-  <meta property="og:title" content="{{ 'والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Valhalla Tutor' }}">
-  <meta property="og:description" content="{{ 'والهالا توتور — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون و پیگیری پیشرفت تحصیلی' if rtl else 'Smart study planning, exam analysis, and academic progress tracking.' }}">
+  <meta property="og:site_name" content="{{ _brand.app_name if _brand.is_customized else ('والهالا توتور | Valhalla Tutor' if rtl else 'Valhalla Tutor') }}">
+  <meta property="og:title" content="{{ (_brand.app_name ~ ' — ' ~ _brand.org_name) if _brand.is_customized else ('والهالا توتور | سامانه آموزش وال‌هالا — Valhalla Tutor' if rtl else 'Valhalla Tutor') }}">
+  <meta property="og:description" content="{{ _brand.tagline if _brand.is_customized else ('والهالا توتور — سامانه هوشمند برنامه‌ریزی درسی، تحلیل آزمون و پیگیری پیشرفت تحصیلی' if rtl else 'Smart study planning, exam analysis, and academic progress tracking.') }}">
   <meta property="og:url" content="{{ request.url_for('get_login_page') }}">
 
-  <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
-  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-  <link rel="shortcut icon" href="/icons/favicon.ico" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Valhalla" />
+  <link rel="icon" type="image/png" href="{{ _brand.favicon_url }}" sizes="96x96" />
+  {% if _brand.favicon_svg_url %}
+  <link rel="icon" type="image/svg+xml" href="{{ _brand.favicon_svg_url }}" />
+  {% endif %}
+  <link rel="shortcut icon" href="{{ _brand.favicon_ico_url }}" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ _brand.apple_touch_icon_url }}" />
+  <meta name="apple-mobile-web-app-title" content="{{ _brand.short_name }}" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#4f46e5" />
-  <link rel="manifest" href="/icons/site.webmanifest" />
+  <meta name="theme-color" content="{{ _brand.primary_color }}" />
+  <link rel="manifest" href="{{ _brand.manifest_url }}" />
 
   <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
   <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
+  {{ render_brand_vars() }}
+  <style>.vt-brand-logo-dark{display:none}html[data-theme="dark"] .vt-brand-logo-light{display:none}html[data-theme="dark"] .vt-brand-logo-dark{display:block}</style>
   {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
   <script src="https://js.hcaptcha.com/1/api.js?hl={{ active_locale }}" async defer></script>
   {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
@@ -1342,11 +1347,15 @@
         <header class="showcase-top">
           <div class="brand-lockup">
             <div class="brand-mark" aria-hidden="true">
+              {% if _brand.has_custom_logo %}
+              <img src="{{ _brand.logo_dark_url }}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;">
+              {% else %}
               <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+              {% endif %}
             </div>
             <div class="brand-text">
-              <span class="brand-name">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
-              <span class="brand-tag">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Valhalla Education System' }}</span>
+              <span class="brand-name">{{ _brand.org_name }}</span>
+              <span class="brand-tag">{{ _brand.tagline if _brand.is_customized else ('سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Valhalla Education System') }}</span>
             </div>
           </div>
 
@@ -1414,7 +1423,7 @@
             <span class="accent-grad">{{ 'مسیر با ما...' if rtl else 'the path is with us...' }}</span>
           </h2>
           <p class="hero-subtitle">
-            {{ 'برنامه‌ریزی هوشمند تحصیلی، پیگیری تکالیف و تحلیل دقیق آزمون‌ها در سامانه وال‌هالا' if rtl else 'Smart academic planning, study tracking, and precise exam analytics inside Valhalla.' }}
+            {{ _brand.login_headline if _brand.login_headline else (('برنامه‌ریزی هوشمند تحصیلی، پیگیری تکالیف و تحلیل دقیق آزمون‌ها در ' ~ _brand.org_name) if (rtl and _brand.is_customized) else (('Smart academic planning, study tracking, and precise exam analytics inside ' ~ _brand.org_name ~ '.') if _brand.is_customized else ('برنامه‌ریزی هوشمند تحصیلی، پیگیری تکالیف و تحلیل دقیق آزمون‌ها در سامانه وال‌هالا' if rtl else 'Smart academic planning, study tracking, and precise exam analytics inside Valhalla.'))) }}
           </p>
         </div>
       </div>
@@ -1436,11 +1445,16 @@
       <div class="form-container">
         <div class="form-brand">
           <div class="form-brand-icon" aria-hidden="true">
+            {% if _brand.has_custom_logo %}
+            <img src="{{ _brand.logo_light_url }}" alt="" class="vt-brand-logo-light" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;">
+            <img src="{{ _brand.logo_dark_url }}" alt="" class="vt-brand-logo-dark" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;">
+            {% else %}
             <svg focusable="false"><use href="#valhalla-ship-logo" /></svg>
+            {% endif %}
           </div>
           <div class="form-brand-meta">
-            <span class="form-brand-title">{{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Education' }}</span>
-            <span class="form-brand-sub">{{ 'سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Valhalla Education System' }}</span>
+            <span class="form-brand-title">{{ _brand.org_name }}</span>
+            <span class="form-brand-sub">{{ _brand.tagline if _brand.is_customized else ('سامانه هوشمند برنامه‌ریزی تحصیلی' if rtl else 'Valhalla Education System') }}</span>
           </div>
         </div>
 
@@ -1556,7 +1570,7 @@
           <button type="button" class="footer-link" data-modal="terms">{{ 'قوانین و مقررات' if rtl else 'Terms & Privacy' }}</button>
           <button type="button" class="footer-link" data-modal="support">{{ 'پشتیبانی و راهنما' if rtl else 'Help & Support' }}</button>
         </div>
-        <span class="tnum">{{ 'سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026' }}</span>
+        <span class="tnum">{{ (_brand.copyright_holder ~ (' © ۱۴۰۵' if rtl else ' © 2026')) if _brand.is_customized else ('سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026') }}</span>
         <div class="vt-auth-credit">{% include "partials/dev_attribution.html" %}</div>
       </footer>
     </section>
@@ -1601,9 +1615,9 @@
           submitIdle: 'ورود به سامانه',
           loadingBtn: 'در حال احراز هویت...',
           termsTitle: 'قوانین و مقررات استفاده',
-          termsDesc: 'تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در سامانه آموزش وال‌هالا محرمانه بوده و تنها در اختیار دانش‌آموز و مشاور مجاز قرار می‌گیرد.',
+          termsDesc: {{ (('تمامی اطلاعات مطالعاتی، کارنامه‌ها و جلسات مشاوره در ' ~ _brand.org_name ~ ' محرمانه بوده و تنها در اختیار دانش‌آموز و مشاور مجاز قرار می‌گیرد.') | tojson) }},
           supTitle: 'پشتیبانی و راهنمای ورود',
-          supDesc: 'در صورت بروز مشکل در ورود به حساب کاربری، از طریق واحد پشتیبانی سامانه آموزش وال‌هالا یا مشاور اختصاصی خود اقدام کنید.'
+          supDesc: {{ (('در صورت بروز مشکل در ورود به حساب کاربری، از طریق واحد پشتیبانی ' ~ _brand.org_name ~ ((' (' ~ _brand.support_email ~ ')') if _brand.support_email else '') ~ ((' یا شماره ' ~ _brand.support_phone) if _brand.support_phone else '') ~ ' یا مشاور اختصاصی خود اقدام کنید.') | tojson) }}
         },
         en: {
           errId: 'Please enter a valid username or email.',
@@ -1615,9 +1629,9 @@
           submitIdle: 'Sign In',
           loadingBtn: 'Signing in...',
           termsTitle: 'Terms & Privacy Policy',
-          termsDesc: 'All study schedules, exam scores, and advising sessions on Valhalla Education are private and accessible only to authorized students and advisors.',
+          termsDesc: {{ (('All study schedules, exam scores, and advising sessions on ' ~ _brand.org_name ~ ' are private and accessible only to authorized students and advisors.') | tojson) }},
           supTitle: 'Help & Login Support',
-          supDesc: 'Need assistance accessing your account? Reach out to Valhalla Education support or your assigned advisor.'
+          supDesc: {{ (('Need assistance accessing your account? Reach out to ' ~ _brand.org_name ~ ' support' ~ ((' (' ~ _brand.support_email ~ ')') if _brand.support_email else '') ~ ((' or call ' ~ _brand.support_phone) if _brand.support_phone else '') ~ ' or your assigned advisor.') | tojson) }}
         }
       };
 

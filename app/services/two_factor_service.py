@@ -307,7 +307,9 @@ def get_two_factor_context(
 ) -> Dict[str, Any]:
     """Build template context for rendering `partials/two_factor_card.html`."""
     pending_secret = None if user.totp_enabled else get_pending_two_factor_secret(user)
-    pending_uri = build_otpauth_uri(pending_secret, user.username) if pending_secret else None
+    from app.services.branding_service import get_brand_app_name
+    _totp_issuer = get_brand_app_name("en") or TOTP_ISSUER
+    pending_uri = build_otpauth_uri(pending_secret, user.username, issuer=_totp_issuer) if pending_secret else None
     pending_qr_svg = None
     if pending_uri:
         try:

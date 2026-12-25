@@ -569,7 +569,9 @@ def render_study_plan_png_bytes(sheet: Dict[str, Any]) -> bytes:
     # 7. Footer Rule
     fy = canvas_h - 44 * s
     draw.line((bx0, fy - 18 * s, bx1, fy - 18 * s), fill=gold, width=max(1, s))
-    footer_brand = f"VALHALLA S+  /  {plan.get('gregorian_footer', '')}"
+    from app.services.branding_service import get_brand_app_name, is_branding_customized
+    _export_label = get_brand_app_name("en").upper() if is_branding_customized() else "VALHALLA S+"
+    footer_brand = f"{_export_label}  /  {plan.get('gregorian_footer', '')}"
     _draw_text(draw, (bx0, fy), footer_brand, f_footer, pine if not is_dark else gold, "lm")
     _draw_text(draw, (bx1, fy), _shape_text(f"{student['full_name']} • {palette['label_fa'] if is_rtl else palette['label_en']}", is_rtl), f_footer, text_muted, "rm")
 

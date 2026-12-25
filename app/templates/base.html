@@ -1,4 +1,4 @@
-{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}
+{% set _vt_locked_theme = get_user_theme_mode() %}{% set _vt_liquid_glass = get_user_liquid_glass() %}{% set _brand = get_branding() %}
 <!DOCTYPE html>
 <html lang="{{ get_locale() }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}" data-theme="{{ _vt_locked_theme or 'light' }}"
     {% if _vt_locked_theme %} data-vt-locked-theme="{{ _vt_locked_theme }}" {% endif %}{% if _vt_liquid_glass %}
@@ -8,18 +8,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
-    <title>{% block title %}{{ _('app_name') }}{% endblock %}</title>
+    <title>{% block title %}{{ _brand.app_name }}{% endblock %}</title>
+    {{ render_brand_vars() }}
     {{ render_user_theme_vars() }}
-    <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
-    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-    <link rel="shortcut icon" href="/icons/favicon.ico" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Valhalla" />
+    <link rel="icon" type="image/png" href="{{ _brand.favicon_url }}" sizes="96x96" />
+    {% if _brand.favicon_svg_url %}
+    <link rel="icon" type="image/svg+xml" href="{{ _brand.favicon_svg_url }}" />
+    {% endif %}
+    <link rel="shortcut icon" href="{{ _brand.favicon_ico_url }}" />
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ _brand.apple_touch_icon_url }}" />
+    <meta name="apple-mobile-web-app-title" content="{{ _brand.short_name }}" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#4f46e5" />
-    <link rel="manifest" href="/icons/site.webmanifest" />
+    <meta name="theme-color" content="{{ _brand.primary_color }}" />
+    <link rel="manifest" href="{{ _brand.manifest_url }}" />
     <meta name="csrf-token" content="{{ current_session.csrf_token if current_session else '' }}">
     <script>
         (function () {
@@ -72,6 +75,18 @@
         }
 
         .vt-icon-moon {
+            display: block;
+        }
+
+        .vt-brand-logo-dark {
+            display: none;
+        }
+
+        html[data-theme="dark"] .vt-brand-logo-light {
+            display: none;
+        }
+
+        html[data-theme="dark"] .vt-brand-logo-dark {
             display: block;
         }
 
@@ -469,11 +484,16 @@
         <div class="flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-3 lg:gap-5 min-w-0">
                 <a href="/"
-                    aria-label="{{ _('app_name') }}"
+                    aria-label="{{ _brand.app_name }}"
                     class="vt-brand text-sm sm:text-xl font-bold tracking-tight text-indigo-700 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    {% if _brand.has_custom_logo %}
+                    <img src="{{ _brand.logo_light_url }}" alt="" class="vt-brand-logo-light w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
+                    <img src="{{ _brand.logo_dark_url }}" alt="" class="vt-brand-logo-dark w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
+                    {% else %}
                     <img src="/icons/favicon-96x96.png" alt=""
                         class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0" width="40" height="40">
-                    <span class="truncate">{{ _('app_name') }}</span>
+                    {% endif %}
+                    <span class="truncate">{{ _brand.app_name }}</span>
                 </a>
                 <div class="hidden lg:flex items-center gap-3.5 xl:gap-5">
                     {% if current_user and current_user.role == "STUDENT" %}
@@ -854,7 +874,15 @@
     </div>
 
     <footer class="vt-footer bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500 flex flex-wrap items-center justify-center gap-3">
-        <span>{{ _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _('footer_tagline') }}</span>
+        <span>{{ _brand.copyright_holder if _brand.is_customized else _('app_name') }} &copy; {{ 2026 | fa_digits }} &mdash; {{ _brand.footer_text or _('footer_tagline') }}</span>
+        {% if _brand.support_email %}
+        <span aria-hidden="true">&bull;</span>
+        <a href="mailto:{{ _brand.support_email }}" class="hover:text-indigo-600" dir="ltr">{{ _brand.support_email }}</a>
+        {% endif %}
+        {% for _soc in _brand.socials %}
+        <span aria-hidden="true">&bull;</span>
+        <a href="{{ _soc.url }}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600">{{ _soc.label }}</a>
+        {% endfor %}
         {% if current_user and not is_student_preview() %}
         <span aria-hidden="true">&bull;</span>
         <button type="button" data-bug-report-open class="font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">

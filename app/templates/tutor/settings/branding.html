@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+{% set _fa = is_rtl() %}
+{% set _brand = get_branding() %}
+{% block title %}{{ 'برندسازی سازمانی' if _fa else 'White-Label Branding' }} — {{ _brand.app_name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-6 pb-12">
+    {% with active_tab='branding' %}
+        {% include "partials/tutor_settings_tabs.html" %}
+    {% endwith %}
+
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
+                {{ 'برندسازی اختصاصی استقرار (White-Label)' if _fa else 'Deployment White-Label Branding' }}
+            </h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                {{ 'هویت بصری و متنی این نصب را بدون تغییر کدهای Git سفارشی کنید. تنظیمات در حافظهٔ دائمی ذخیره می‌شوند و در آپدیت‌ها و بکاپ‌ها حفظ می‌گردند.' if _fa else 'Customize this installation’s identity without modifying tracked Git files. Assets and settings live in persistent storage and survive updates and backups.' }}
+            </p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full text-xs font-semibold border {% if _brand.is_customized %}border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300{% else %}border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300{% endif %}">
+            <span class="w-1.5 h-1.5 rounded-full {% if _brand.is_customized %}bg-emerald-500{% else %}bg-slate-400{% endif %}"></span>
+            <span>{{ ('سفارشی‌شده' if _fa else 'Customized') if _brand.is_customized else ('پیش‌فرض Valhalla' if _fa else 'Valhalla Default') }}</span>
+        </span>
+    </div>
+
+    {% if msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if err %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+        {{ err }}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Main Form -->
+        <form id="vt-branding-form" action="/tutor/settings/branding" method="POST" enctype="multipart/form-data" class="lg:col-span-7 space-y-5">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+
+            <!-- Identity -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                    {{ 'نام سازمان و برنامه' if _fa else 'Organization & Application Identity' }}
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'نام سازمان (فارسی)' if _fa else 'Organization Name (Persian)' }}</span>
+                        <input type="text" name="org_name_fa" maxlength="120" value="{{ branding_cfg.org_name_fa }}"
+                               placeholder="{{ branding_defaults.org_name_fa }}"
+                               data-brand-preview="org_name_fa"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'نام سازمان (انگلیسی)' if _fa else 'Organization Name (English)' }}</span>
+                        <input type="text" name="org_name_en" maxlength="120" dir="ltr" value="{{ branding_cfg.org_name_en }}"
+                               placeholder="{{ branding_defaults.org_name_en }}"
+                               data-brand-preview="org_name_en"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'نام نمایشی برنامه (فارسی)' if _fa else 'App Display Name (Persian)' }}</span>
+                        <input type="text" name="app_name_fa" maxlength="80" value="{{ branding_cfg.app_name_fa }}"
+                               placeholder="{{ branding_defaults.app_name_fa }}"
+                               data-brand-preview="app_name_fa"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'نام نمایشی برنامه (انگلیسی)' if _fa else 'App Display Name (English)' }}</span>
+                        <input type="text" name="app_name_en" maxlength="80" dir="ltr" value="{{ branding_cfg.app_name_en }}"
+                               placeholder="{{ branding_defaults.app_name_en }}"
+                               data-brand-preview="app_name_en"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'نام کوتاه (PWA)' if _fa else 'Short Name (PWA)' }}</span>
+                        <input type="text" name="short_name" maxlength="32" dir="ltr" value="{{ branding_cfg.short_name }}"
+                               placeholder="{{ branding_defaults.short_name }}"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'شعار کوتاه (فارسی)' if _fa else 'Tagline (Persian)' }}</span>
+                        <input type="text" name="tagline_fa" maxlength="180" value="{{ branding_cfg.tagline_fa }}"
+                               placeholder="{{ branding_defaults.tagline_fa }}"
+                               data-brand-preview="tagline_fa"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'شعار کوتاه (انگلیسی)' if _fa else 'Tagline (English)' }}</span>
+                        <input type="text" name="tagline_en" maxlength="180" dir="ltr" value="{{ branding_cfg.tagline_en }}"
+                               placeholder="{{ branding_defaults.tagline_en }}"
+                               data-brand-preview="tagline_en"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                </div>
+            </section>
+
+            <!-- Brand Colors -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                    {{ 'رنگ‌های اصلی برند' if _fa else 'Brand Colors' }}
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label for="vt-color-primary-hex" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {{ 'رنگ اصلی (Primary)' if _fa else 'Primary Brand Color' }}
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="vt-color-primary-picker" value="{{ branding_cfg.primary_color }}"
+                                   data-color-sync="vt-color-primary-hex"
+                                   class="w-10 h-10 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent shrink-0">
+                            <input type="text" id="vt-color-primary-hex" name="primary_color" dir="ltr"
+                                   pattern="^#[0-9a-fA-F]{6}$" maxlength="7"
+                                   value="{{ branding_cfg.primary_color }}"
+                                   data-brand-preview="primary_color"
+                                   class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="vt-color-secondary-hex" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {{ 'رنگ ثانویه (Secondary)' if _fa else 'Secondary Brand Color' }}
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="vt-color-secondary-picker" value="{{ branding_cfg.secondary_color }}"
+                                   data-color-sync="vt-color-secondary-hex"
+                                   class="w-10 h-10 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent shrink-0">
+                            <input type="text" id="vt-color-secondary-hex" name="secondary_color" dir="ltr"
+                                   pattern="^#[0-9a-fA-F]{6}$" maxlength="7"
+                                   value="{{ branding_cfg.secondary_color }}"
+                                   data-brand-preview="secondary_color"
+                                   class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Logos & Icons -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <div class="border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {{ 'لوگوها، فاوآیکون و آیکون PWA' if _fa else 'Logos, Favicon & PWA Icons' }}
+                    </h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        {{ 'فقط تصاویر ایمن PNG، JPEG یا WebP (حداکثر ۲ مگابایت، حداقل ۱۶×۱۶ و حداکثر ۲۰۴۸×۲۰۴۸). فایل‌های SVG و اسکریپت برای امنیت مسدود می‌شوند.' if _fa else 'Safe raster uploads only: PNG, JPEG, or WebP (max 2 MB, 16–2048 px). SVG and script files are rejected for security. PWA icon auto-generates 512, 192, Apple Touch, and Favicon sizes.' }}
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Light Logo -->
+                    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'لوگوی حالت روشن' if _fa else 'Light Mode Logo' }}</span>
+                            {% if _brand.has_custom_logo_light %}
+                            <button type="submit" form="vt-del-logo-light" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">{{ 'حذف' if _fa else 'Remove' }}</button>
+                            {% endif %}
+                        </div>
+                        <div class="h-14 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center p-2">
+                            <img src="{{ _brand.logo_light_url }}" alt="" class="max-h-10 max-w-full object-contain" data-preview-img="logo_light">
+                        </div>
+                        <input type="file" name="logo_light_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                               data-file-preview="logo_light"
+                               class="block w-full text-[11px] text-slate-600 dark:text-slate-400 file:me-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer">
+                    </div>
+
+                    <!-- Dark Logo -->
+                    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'لوگوی حالت تاریک' if _fa else 'Dark Mode Logo' }}</span>
+                            {% if _brand.has_custom_logo_dark %}
+                            <button type="submit" form="vt-del-logo-dark" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">{{ 'حذف' if _fa else 'Remove' }}</button>
+                            {% endif %}
+                        </div>
+                        <div class="h-14 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center p-2">
+                            <img src="{{ _brand.logo_dark_url }}" alt="" class="max-h-10 max-w-full object-contain" data-preview-img="logo_dark">
+                        </div>
+                        <input type="file" name="logo_dark_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                               data-file-preview="logo_dark"
+                               class="block w-full text-[11px] text-slate-600 dark:text-slate-400 file:me-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer">
+                    </div>
+
+                    <!-- PWA Icon -->
+                    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'آیکون اپلیکیشن (PWA)' if _fa else 'App / PWA Icon' }}</span>
+                            {% if _brand.has_custom_pwa_icon %}
+                            <button type="submit" form="vt-del-pwa-icon" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">{{ 'حذف' if _fa else 'Remove' }}</button>
+                            {% endif %}
+                        </div>
+                        <div class="h-14 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-2 gap-3">
+                            <img src="{{ _brand.pwa_icon_192_url }}" alt="" class="w-10 h-10 rounded-lg object-contain">
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'حداقل ۱۲۸×۱۲۸ پیکسل' if _fa else 'Min 128×128 px' }}</span>
+                        </div>
+                        <input type="file" name="pwa_icon_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                               class="block w-full text-[11px] text-slate-600 dark:text-slate-400 file:me-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer">
+                    </div>
+
+                    <!-- Favicon -->
+                    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'فاوآیکون مرورگر' if _fa else 'Browser Favicon' }}</span>
+                            {% if _brand.has_custom_favicon %}
+                            <button type="submit" form="vt-del-favicon" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">{{ 'حذف' if _fa else 'Remove' }}</button>
+                            {% endif %}
+                        </div>
+                        <div class="h-14 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-2 gap-3">
+                            <img src="{{ _brand.favicon_url }}" alt="" class="w-8 h-8 rounded object-contain">
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400">PNG / WebP / ICO</span>
+                        </div>
+                        <input type="file" name="favicon_file" accept=".png,.jpg,.jpeg,.webp,.ico,image/png,image/jpeg,image/webp,image/x-icon"
+                               class="block w-full text-[11px] text-slate-600 dark:text-slate-400 file:me-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Copy & Footer -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                    {{ 'متن صفحات ورود، فرود و فوتر' if _fa else 'Login, Landing & Footer Copy' }}
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'زیرعنوان صفحه ورود (فارسی)' if _fa else 'Login Subtitle (Persian)' }}</span>
+                        <input type="text" name="login_headline_fa" maxlength="240" value="{{ branding_cfg.login_headline_fa }}"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'زیرعنوان صفحه ورود (انگلیسی)' if _fa else 'Login Subtitle (English)' }}</span>
+                        <input type="text" name="login_headline_en" maxlength="240" dir="ltr" value="{{ branding_cfg.login_headline_en }}"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'توضیح صفحه فرود (فارسی)' if _fa else 'Landing Subtitle (Persian)' }}</span>
+                        <input type="text" name="landing_subtitle_fa" maxlength="280" value="{{ branding_cfg.landing_subtitle_fa }}"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'توضیح صفحه فرود (انگلیسی)' if _fa else 'Landing Subtitle (English)' }}</span>
+                        <input type="text" name="landing_subtitle_en" maxlength="280" dir="ltr" value="{{ branding_cfg.landing_subtitle_en }}"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'مالک کپی‌رایت (فارسی)' if _fa else 'Copyright Holder (Persian)' }}</span>
+                        <input type="text" name="copyright_holder_fa" maxlength="140" value="{{ branding_cfg.copyright_holder_fa }}"
+                               data-brand-preview="copyright_holder_fa"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'مالک کپی‌رایت (انگلیسی)' if _fa else 'Copyright Holder (English)' }}</span>
+                        <input type="text" name="copyright_holder_en" maxlength="140" dir="ltr" value="{{ branding_cfg.copyright_holder_en }}"
+                               data-brand-preview="copyright_holder_en"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'متن فوتر (فارسی)' if _fa else 'Footer Text (Persian)' }}</span>
+                        <input type="text" name="footer_text_fa" maxlength="200" value="{{ branding_cfg.footer_text_fa }}"
+                               data-brand-preview="footer_text_fa"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'متن فوتر (انگلیسی)' if _fa else 'Footer Text (English)' }}</span>
+                        <input type="text" name="footer_text_en" maxlength="200" dir="ltr" value="{{ branding_cfg.footer_text_en }}"
+                               data-brand-preview="footer_text_en"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                </div>
+            </section>
+
+            <!-- Contact & Social -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                    {{ 'اطلاعات تماس و شبکه‌های اجتماعی' if _fa else 'Contact & Social Links' }}
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'ایمیل پشتیبانی' if _fa else 'Support Email' }}</span>
+                        <input type="email" name="support_email" dir="ltr" value="{{ branding_cfg.support_email }}" placeholder="support@example.com"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'تلفن پشتیبانی' if _fa else 'Support Phone' }}</span>
+                        <input type="text" name="support_phone" dir="ltr" value="{{ branding_cfg.support_phone }}" placeholder="+98 21 0000 0000"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'وب‌سایت' if _fa else 'Website URL' }}</span>
+                        <input type="url" name="website_url" dir="ltr" value="{{ branding_cfg.website_url }}" placeholder="https://example.com"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'تلگرام (@handle یا لینک)' if _fa else 'Telegram (@handle or URL)' }}</span>
+                        <input type="text" name="social_telegram" dir="ltr" value="{{ branding_cfg.social_telegram }}" placeholder="@youracademy"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'اینستاگرام (@handle یا لینک)' if _fa else 'Instagram (@handle or URL)' }}</span>
+                        <input type="text" name="social_instagram" dir="ltr" value="{{ branding_cfg.social_instagram }}" placeholder="@youracademy"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <span>{{ 'لینکدین' if _fa else 'LinkedIn URL' }}</span>
+                        <input type="url" name="social_linkedin" dir="ltr" value="{{ branding_cfg.social_linkedin }}" placeholder="https://linkedin.com/company/..."
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                </div>
+            </section>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <button type="submit"
+                        class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition cursor-pointer">
+                    {{ 'ذخیره تنظیمات برند' if _fa else 'Save Branding Settings' }}
+                </button>
+                <button type="submit" form="vt-branding-reset"
+                        class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition cursor-pointer">
+                    {{ 'بازنشانی به پیش‌فرض Valhalla' if _fa else 'Reset to Valhalla Defaults' }}
+                </button>
+            </div>
+        </form>
+
+        <!-- Hidden Asset Delete & Reset Forms -->
+        {% for slot in ('logo_light', 'logo_dark', 'pwa_icon', 'favicon') %}
+        <form id="vt-del-{{ slot | replace('_', '-') }}" action="/tutor/settings/branding/delete-asset" method="POST" class="hidden">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+            <input type="hidden" name="slot" value="{{ slot }}">
+        </form>
+        {% endfor %}
+        <form id="vt-branding-reset" action="/tutor/settings/branding/reset" method="POST" class="hidden">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+        </form>
+
+        <!-- Live Light/Dark Preview -->
+        <aside class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'پیش‌نمایش زنده' if _fa else 'Live Preview' }}</span>
+                    <div class="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold">
+                        <button type="button" data-preview-mode="light" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer">{{ 'روشن' if _fa else 'Light' }}</button>
+                        <button type="button" data-preview-mode="dark" class="px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300 cursor-pointer">{{ 'تاریک' if _fa else 'Dark' }}</button>
+                    </div>
+                </div>
+
+                <div id="vt-brand-preview-card"
+                     data-mode="light"
+                     data-locale="{{ 'fa' if _fa else 'en' }}"
+                     style="--preview-primary: {{ branding_cfg.primary_color }}; --preview-secondary: {{ branding_cfg.secondary_color }};"
+                     class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 text-slate-900 transition-colors">
+                    <div id="vt-bp-bar" class="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <img id="vt-bp-logo-light" src="{{ _brand.logo_light_url }}" alt="" class="w-7 h-7 rounded-md object-contain shrink-0">
+                            <img id="vt-bp-logo-dark" src="{{ _brand.logo_dark_url }}" alt="" class="w-7 h-7 rounded-md object-contain shrink-0 hidden">
+                            <span id="vt-bp-app-name" class="text-xs font-bold truncate">{{ _brand.app_name }}</span>
+                        </div>
+                        <span id="vt-bp-pill" class="px-2 py-0.5 rounded-full text-[10px] font-bold text-white" style="background-color: {{ branding_cfg.primary_color }};">
+                            {{ 'فعال' if _fa else 'Active' }}
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        <div>
+                            <div id="vt-bp-org-name" class="text-sm font-extrabold">{{ _brand.org_name }}</div>
+                            <div id="vt-bp-tagline" class="text-[11px] opacity-75 mt-0.5">{{ _brand.tagline }}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="vt-bp-btn-primary" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white" style="background-color: {{ branding_cfg.primary_color }};">
+                                {{ 'دکمه اصلی' if _fa else 'Primary Action' }}
+                            </span>
+                            <span id="vt-bp-btn-secondary" class="px-3 py-1.5 rounded-lg text-[11px] font-bold border" style="color: {{ branding_cfg.secondary_color }}; border-color: {{ branding_cfg.secondary_color }};">
+                                {{ 'ثانویه' if _fa else 'Secondary' }}
+                            </span>
+                        </div>
+                        <div id="vt-bp-footer" class="pt-3 border-t border-slate-200/80 text-[10px] opacity-75 flex flex-col gap-1">
+                            <span id="vt-bp-copy">{{ _brand.copyright_holder }} &copy; {{ 2026 | fa_digits }}</span>
+                            <span>{{ 'طراحی و توسعه توسط Valhalla' if _fa else 'Designed & Developed by Valhalla' }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {{ 'یادداشت: نام توسعه‌دهنده (Valhalla) در فوتر مستقل از برند سازمان باقی می‌ماند. نسخه فعلی کش دارایی‌ها:' if _fa else 'Note: Valhalla developer attribution in the footer stays independent of organization branding. Active cache version:' }}
+                    <code class="font-mono text-[10px]" dir="ltr">{{ _brand.version }}</code>
+                </p>
+            </div>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ static_url('/static/js/branding-settings.js') }}" defer></script>
+{% endblock %}

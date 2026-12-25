@@ -67,6 +67,8 @@
     {% set _bc.current = _('bc_nav_developer') %}
 {% elif _cp.startswith('/tutor/settings/appearance') %}
     {% set _bc.parent = _('Settings') %}{% set _bc.parent_url = '/tutor/settings' %}{% set _bc.current = _('Appearance') %}
+{% elif _cp.startswith('/tutor/settings/branding') %}
+    {% set _bc.parent = _('Settings') %}{% set _bc.parent_url = '/tutor/settings' %}{% set _bc.current = 'برندسازی' if _fa else 'Branding' %}
 {% elif _cp.startswith('/tutor/settings') %}
     {% set _bc.current = _('Settings') %}
 {% elif _cp.startswith('/bugs/my-reports') %}
@@ -91,9 +93,15 @@
             </svg>
         </button>
 
-        <a href="/" class="vs-header-brand" aria-label="{{ _('app_name') }}">
+        {% set _tb_brand = get_branding() %}
+        <a href="/" class="vs-header-brand" aria-label="{{ _tb_brand.app_name }}">
+            {% if _tb_brand.has_custom_logo %}
+            <img src="{{ _tb_brand.logo_light_url }}" alt="" width="28" height="28" class="vt-brand-logo-light object-contain">
+            <img src="{{ _tb_brand.logo_dark_url }}" alt="" width="28" height="28" class="vt-brand-logo-dark object-contain">
+            {% else %}
             <img src="/icons/favicon-96x96.png" alt="" width="28" height="28">
-            <span>{{ _('app_name') }}</span>
+            {% endif %}
+            <span>{{ _tb_brand.app_name }}</span>
         </a>
 
         <nav class="vs-crumb" aria-label="{{ 'مسیر صفحه' if _fa else 'Breadcrumb' }}">

@@ -546,6 +546,39 @@ finally:
 "
 fi
 
+if [[ -t 0 ]]; then
+    brand_prompt=""
+    read -r -p "Configure custom organization branding now? [y/N]: " brand_prompt
+    if [[ "${brand_prompt,,}" == "y" || "${brand_prompt,,}" == "yes" ]]; then
+        log_step "Optional White-Label Branding"
+        B_ORG_FA="$(prompt_default "Organization name (Persian)" "سامانه آموزش وال‌هالا")"
+        B_ORG_EN="$(prompt_default "Organization name (English)" "Valhalla Education")"
+        B_APP_FA="$(prompt_default "App display name (Persian)" "والهالا توتور")"
+        B_APP_EN="$(prompt_default "App display name (English)" "Valhalla Tutor")"
+        B_SHORT="$(prompt_default "Short name (PWA)" "Valhalla")"
+        B_TAG_FA="$(prompt_default "Tagline (Persian)" "سامانه هوشمند برنامه‌ریزی تحصیلی")"
+        B_TAG_EN="$(prompt_default "Tagline (English)" "Smart Academic Planning & Tutoring Platform")"
+        B_COLOR_1="$(prompt_default "Primary brand hex color" "#4f46e5")"
+        B_COLOR_2="$(prompt_default "Secondary brand hex color" "#1e40af")"
+        read -r -p "Support email (optional, Enter to skip): " B_EMAIL
+        read -r -p "Website URL (optional, Enter to skip): " B_WEB
+        compose --profile "$slot" exec -T \
+            -e VALHALLA_BRAND_ORG_NAME_FA="$B_ORG_FA" \
+            -e VALHALLA_BRAND_ORG_NAME_EN="$B_ORG_EN" \
+            -e VALHALLA_BRAND_APP_NAME_FA="$B_APP_FA" \
+            -e VALHALLA_BRAND_APP_NAME_EN="$B_APP_EN" \
+            -e VALHALLA_BRAND_SHORT_NAME="$B_SHORT" \
+            -e VALHALLA_BRAND_TAGLINE_FA="$B_TAG_FA" \
+            -e VALHALLA_BRAND_TAGLINE_EN="$B_TAG_EN" \
+            -e VALHALLA_BRAND_PRIMARY_COLOR="$B_COLOR_1" \
+            -e VALHALLA_BRAND_SECONDARY_COLOR="$B_COLOR_2" \
+            -e VALHALLA_BRAND_SUPPORT_EMAIL="$B_EMAIL" \
+            -e VALHALLA_BRAND_WEBSITE_URL="$B_WEB" \
+            "$svc" python -m app.services.branding_service --apply-env \
+            || log_warn "Branding setup skipped due to invalid input. You can edit it anytime in Settings > Branding."
+    fi
+fi
+
 switch_nginx_upstream "$port"
 record_active_slot "$slot"
 log_step "Valhalla Tutor Setup Complete"

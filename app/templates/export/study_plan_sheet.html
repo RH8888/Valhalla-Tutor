@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#254934">
-<title>{{ sheet.splus_payload.title }} | {{ sheet.student.full_name }} | S+</title>
-<link rel="icon" type="image/webp" href="{{ static_url('/static/vendor/splus-export/splus-logo.webp') }}">
+{% set _brand = get_branding() if get_branding is defined else None %}
+<title>{{ sheet.splus_payload.title }} | {{ sheet.student.full_name }} | {{ _brand.short_name if (_brand and _brand.is_customized) else 'S+' }}</title>
+<link rel="icon" type="image/webp" href="{{ _brand.favicon_url if (_brand and _brand.has_custom_favicon) else static_url('/static/vendor/splus-export/splus-logo.webp') }}">
 <link rel="stylesheet" href="{{ static_url('/static/vendor/splus-export/splus-fonts.css') }}">
 <link rel="stylesheet" href="{{ static_url('/static/css/splus-plan-sheet.css') }}">
 </head>

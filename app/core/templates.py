@@ -319,6 +319,34 @@ def jinja_preview_url(context: Any, path: str) -> str:
 
 
 @pass_context
+def jinja_get_branding(context: Any) -> dict[str, Any]:
+    from app.services.branding_service import get_branding_view
+
+    return get_branding_view(jinja_get_locale(context))
+
+
+@pass_context
+def jinja_render_brand_vars(context: Any) -> Any:
+    from app.services.branding_service import render_brand_style_block
+
+    return render_brand_style_block()
+
+
+@pass_context
+def jinja_translate_with_branding(context: Any, key: str, **kwargs: Any) -> str:
+    if key == "app_name" and not kwargs:
+        from app.services.branding_service import get_brand_app_name, load_branding_config, DEFAULT_APP_NAME_EN, DEFAULT_APP_NAME_FA
+
+        cfg = load_branding_config()
+        locale = jinja_get_locale(context)
+        if (locale == "fa" and cfg.app_name_fa != DEFAULT_APP_NAME_FA) or (
+            locale != "fa" and cfg.app_name_en != DEFAULT_APP_NAME_EN
+        ):
+            return get_brand_app_name(locale)
+    return jinja_translate(context, key, **kwargs)
+
+
+@pass_context
 def client_i18n_data(context: Any) -> dict[str, str]:
     locale = jinja_get_locale(context)
     return get_client_translations(locale)
@@ -347,8 +375,10 @@ templates.env.filters["fa_role"] = jinja_role_format
 templates.env.filters["fa_status"] = jinja_status_format
 templates.env.filters["country_label"] = jinja_country_label
 
-templates.env.globals["_"] = jinja_translate
+templates.env.globals["_"] = jinja_translate_with_branding
 templates.env.globals["get_locale"] = jinja_get_locale
+templates.env.globals["get_branding"] = jinja_get_branding
+templates.env.globals["render_brand_vars"] = jinja_render_brand_vars
 templates.env.globals["render_user_theme_vars"] = jinja_render_user_theme_vars
 templates.env.globals["get_user_theme_mode"] = jinja_get_user_theme_mode
 templates.env.globals["get_user_liquid_glass"] = jinja_get_user_liquid_glass

@@ -332,18 +332,23 @@
   <div class="vt-pwa-accent-bar"></div>
   <div class="vt-pwa-inner">
     <div class="vt-pwa-head">
+      {% set _pwa_brand = get_branding() %}
       <div class="vt-pwa-app-icon" aria-hidden="true">
+        {% if _pwa_brand.has_custom_pwa_icon %}
+        <img src="{{ _pwa_brand.pwa_icon_192_url }}" alt="" width="40" height="40" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">
+        {% else %}
         <svg viewBox="0 0 240 180" focusable="false">
           <path fill="currentColor" d="M 76 16 L 106 20 Q 87 58 102 95 Q 88 98 76 104 Q 58 58 76 16 Z M 112 21 L 141 25 Q 123 60 137 93 Q 124 92 109 94 Q 94 58 112 21 Z M 147 26 L 174 30 Q 155 64 176 101 Q 160 95 144 93 Q 130 60 147 26 Z M 111 96 H 115.5 V 109.5 L 111 111.5 Z"/>
           <path fill="currentColor" fill-rule="evenodd" d="M 54 31 C 46 39, 36 42, 30 45 L 12 49 L 17 58 L 31 54 L 19 61 L 23 67 L 38 61 C 39 67, 24 82, 24 103 C 24 139, 69 165, 118 165 C 145 165, 166 157, 180 142 C 161 150, 141 152, 118 152 C 74 152, 38 128, 38 100 C 38 85, 45 74, 51 64 C 56 66, 61 69, 63 72 C 64 64, 60 58, 55 56 C 60 56, 64 58, 66 61 C 66 51, 60 44, 54 43 C 55 39, 56 35, 54 31 Z"/>
           <path fill="currentColor" d="M 45 79 C 41 103, 55 129, 86 141 C 111 149, 149 148, 182 135 C 195 119, 194 96, 194 73 C 194 62.5, 201 55.5, 210 55.5 C 219 55.5, 225.5 62.5, 225.5 72 C 225.5 81, 218.5 88.5, 209.5 88.5 C 205 88.5, 201 87, 198.5 84.5 L 198.5 92.5 C 201.5 94.8, 205.5 96, 209.5 96 C 222.5 96, 233 86, 233 72 C 233 58, 224 48, 210 48 C 197 48, 185 55, 185 72 L 185 94 C 184 101, 180 105, 176.5 109 A 12.6 12.6 0 0 1 156.7 124.5 A 12.6 12.6 0 0 1 134.1 128.6 A 12.6 12.6 0 0 1 110.9 128.6 A 12.6 12.6 0 0 1 88.3 124.5 A 12.6 12.6 0 0 1 68.5 109 C 55 103, 48 92, 45 79 Z"/>
           <circle fill="currentColor" cx="209.5" cy="72" r="4.2"/>
         </svg>
+        {% endif %}
       </div>
 
       <div class="vt-pwa-title-wrap">
         <div class="vt-pwa-title-row">
-          <span class="vt-pwa-title" id="vt-pwa-title">{{ 'نصب اپلیکیشن وال‌هالا' if _pwa_rtl else 'Install Valhalla App' }}</span>
+          <span class="vt-pwa-title" id="vt-pwa-title">{% if _pwa_brand.is_customized %}{{ ('نصب اپلیکیشن ' ~ _pwa_brand.app_name) if _pwa_rtl else ('Install ' ~ _pwa_brand.short_name ~ ' App') }}{% else %}{{ 'نصب اپلیکیشن وال‌هالا' if _pwa_rtl else 'Install Valhalla App' }}{% endif %}</span>
           <span class="vt-pwa-badge">
             <span style="width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block;"></span>
             <span id="vt-pwa-platform-badge">{{ 'وب‌اپ' if _pwa_rtl else 'PWA' }}</span>
@@ -402,7 +407,7 @@
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          <span>{{ 'نصب میانبر وال‌هالا' if _pwa_rtl else 'Install App Shortcut' }}</span>
+          <span>{% if _pwa_brand.is_customized %}{{ ('نصب میانبر ' ~ _pwa_brand.short_name) if _pwa_rtl else ('Install ' ~ _pwa_brand.short_name) }}{% else %}{{ 'نصب میانبر وال‌هالا' if _pwa_rtl else 'Install App Shortcut' }}{% endif %}</span>
         </button>
         <button type="button" id="vt-pwa-dismiss-btn" class="vt-pwa-later">
           {{ 'فعلاً نه' if _pwa_rtl else 'Not now' }}

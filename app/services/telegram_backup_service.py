@@ -292,9 +292,10 @@ def send_test_message(
 ) -> Tuple[bool, str]:
     """Send a test message via Telegram Bot API."""
     url = f"{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage"
+    from app.services.branding_service import get_brand_app_name
     payload = {
         "chat_id": chat_id,
-        "text": "✅ Valhalla Tutor: Telegram backup connection test succeeded.",
+        "text": f"✅ {get_brand_app_name('en')}: Telegram backup connection test succeeded.",
     }
     own_client = client is None
     http_client = client or httpx.Client(timeout=15.0)
@@ -468,17 +469,19 @@ def deliver_backup_to_telegram(
             total_parts = len(parts)
             if http_client is None:
                 http_client = httpx.Client(timeout=120.0)
+            from app.services.branding_service import get_brand_app_name
+            _bk_brand = get_brand_app_name("en")
             for idx, part_path in enumerate(parts, start=1):
                 if total_parts == 1:
                     caption = (
-                        f"Valhalla Tutor Backup\n"
+                        f"{_bk_brand} Backup\n"
                         f"File: {backup_path.name}\n"
                         f"Size: {total_size} bytes\n"
                         f"SHA256: {full_sha}"
                     )
                 else:
                     caption = (
-                        f"Valhalla Tutor Backup [Part {idx}/{total_parts}]\n"
+                        f"{_bk_brand} Backup [Part {idx}/{total_parts}]\n"
                         f"Archive: {backup_path.name} ({total_size} bytes)\n"
                         f"Full SHA256: {full_sha}\n"
                         "Restore with scripts/restore.sh and the first part."

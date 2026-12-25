@@ -1,15 +1,19 @@
 {% set active_locale = get_locale() if get_locale is defined else 'en' %}
 {% set rtl = is_rtl() if is_rtl is defined else (active_locale == 'fa') %}
+{% set _brand = get_branding() if get_branding is defined else None %}
 <!DOCTYPE html>
 <html lang="{{ active_locale }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>{{ error_title }} — {{ 'سامانه آموزش وال‌هالا' if rtl else 'Valhalla Tutor' }}</title>
-  <link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
-  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-  <link rel="shortcut icon" href="/icons/favicon.ico" />
+  <title>{{ error_title }} — {{ _brand.app_name if _brand else ('سامانه آموزش وال‌هالا' if rtl else 'Valhalla Tutor') }}</title>
+  <link rel="icon" type="image/png" href="{{ _brand.favicon_url if _brand else '/icons/favicon-96x96.png' }}" sizes="96x96" />
+  {% if not _brand or _brand.favicon_svg_url %}
+  <link rel="icon" type="image/svg+xml" href="{{ _brand.favicon_svg_url if _brand else '/icons/favicon.svg' }}" />
+  {% endif %}
+  <link rel="shortcut icon" href="{{ _brand.favicon_ico_url if _brand else '/icons/favicon.ico' }}" />
+  {{ render_brand_vars() if render_brand_vars is defined else '' }}
   <script>
     (function () {
       try {
