@@ -316,7 +316,7 @@
   // Ambient Refractive Backdrop Painter (stationary, zero scroll thrash)
   // ------------------------------------------------------------------
   var lastBackdropKey = "";
-  var isScrolling = false;
+  var scrollUntil = 0;
   var scrollCalmTimer = 0;
   var pendingRefractEls = new Set();
   var scanRaf = 0;
@@ -530,18 +530,18 @@
     canvas.height = rows;
     var ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
-    var across = ctx.createImageData(cols, rows);
-    var down = ctx.createImageData(cols, rows);
+    // Both displacement fields are opaque. Pack them into R and G so the
+    // compositor can sample one image for both axes on every scroll frame.
+    var pull = ctx.createImageData(cols, rows);
     var mask = ctx.createImageData(cols, rows);
-    var acrossData = across.data;
-    var downData = down.data;
+    var pullData = pull.data;
     var maskData = mask.data;
 
     // Between the rounded ends, each row has a constant vertical pull
     // and no horizontal pull. Copy the first full RGBA pixel across it.
     var start = Math.ceil(round * cols / width);
     var end = cols - start;
-    var planes = [acrossData, downData, maskData].map(function (data) {
+    var planes = [pullData, maskData].map(function (data) {
       return new Uint32Array(data.buffer, data.byteOffset, cols * rows);
     });
     var edge = { distance: 0, x: 0, y: 0 };
@@ -554,10 +554,8 @@
         edgeOf(x, y, hw, hh, radius, exponent, edge);
         var eDist = edge.distance;
         if (eDist >= 0) {
-          acrossData[idx] = acrossData[idx + 1] = acrossData[idx + 2] = 128;
-          acrossData[idx + 3] = 255;
-          downData[idx] = downData[idx + 1] = downData[idx + 2] = 128;
-          downData[idx + 3] = 255;
+          pullData[idx] = pullData[idx + 1] = pullData[idx + 2] = 128;
+          pullData[idx + 3] = 255;
           maskData[idx] = maskData[idx + 1] = maskData[idx + 2] = 128;
           maskData[idx + 3] = 0;
           continue;
@@ -584,10 +582,10 @@
         }
         var gx = Math.round((0.5 - 0.5 * px * amount) * 255);
         var gy = Math.round((0.5 - 0.5 * py * amount) * 255);
-        acrossData[idx] = acrossData[idx + 1] = acrossData[idx + 2] = gx;
-        acrossData[idx + 3] = 255;
-        downData[idx] = downData[idx + 1] = downData[idx + 2] = gy;
-        downData[idx + 3] = 255;
+        pullData[idx] = gx;
+        pullData[idx + 1] = gy;
+        pullData[idx + 2] = 128;
+        pullData[idx + 3] = 255;
         var bendsAlpha = Math.round(255 * Math.min(1, amount * 20, dIn));
         maskData[idx] = maskData[idx + 1] = maskData[idx + 2] = 128;
         maskData[idx + 3] = bendsAlpha;
@@ -605,10 +603,10 @@
       ctx.putImageData(img, 0, 0);
       return canvas.toDataURL();
     }
-    return { across: toPng(across), down: toPng(down), mask: toPng(mask) };
+    return { pull: toPng(pull), mask: toPng(mask) };
   }
 
-  function getOrCreateBackdropFilter(shape, reach, dispersion, density) {
+  function getOrCreateBackdropFilter(el, shape, reach, dispersion, density) {
     var qw = quantizeDim(shape.width);
     var qh = quantizeDim(shape.height);
     var qShape = { width: qw, height: qh, radius: shape.radius, exponent: shape.exponent };
@@ -623,8 +621,13 @@
     var cached = filterCache.get(filterKey);
     if (cached) return cached;
 
-    // Defer brand-new displacement map compilation while actively scrolling for 60fps mobile
-    if (isScrolling) return null;
+    // Only schedule work when scrolling actually encounters a new lens.
+    var remaining = scrollUntil - performance.now();
+    if (remaining > 0) {
+      pendingRefractEls.add(el);
+      if (!scrollCalmTimer) scrollCalmTimer = setTimeout(finishScroll, remaining);
+      return null;
+    }
 
     var maps = lensMapCache.get(mapKey);
     if (!maps) {
@@ -660,26 +663,13 @@
       });
     }
 
-    filter.appendChild(imgPrim(maps.across, "across"));
-    filter.appendChild(imgPrim(maps.down, "down"));
+    filter.appendChild(imgPrim(maps.pull, "axes"));
     filter.appendChild(imgPrim(maps.mask, "raw"));
-    filter.appendChild(makeSvgEl("feFlood", { "flood-color": "rgb(128,128,128)", result: "neutral" }));
-
-    var pulls = ["across", "down"];
-    for (var p = 0; p < pulls.length; p++) {
-      var name = pulls[p];
-      filter.appendChild(
-        makeSvgEl("feComposite", {
-          in: name,
-          in2: "neutral",
-          operator: "over",
-          result: name + "-grey",
-        })
-      );
-      var ct = makeSvgEl("feComponentTransfer", { in: name + "-grey", result: name + "-pull" });
-      ct.appendChild(makeSvgEl("feFuncA", { type: "linear", slope: 0, intercept: 0.5 }));
-      filter.appendChild(ct);
-    }
+    // Keep the original exact half-alpha for the inactive axis. The opaque
+    // input needs no neutral flood or compositing before this transfer.
+    var ct = makeSvgEl("feComponentTransfer", { in: "axes", result: "pull" });
+    ct.appendChild(makeSvgEl("feFuncA", { type: "linear", slope: 0, intercept: 0.5 }));
+    filter.appendChild(ct);
 
     if (dispersion <= 0.05) {
       // Fast 2-pass single-ray Snell's Law refraction (3x cheaper on mobile GPUs)
@@ -687,7 +677,7 @@
       filter.appendChild(
         makeSvgEl("feDisplacementMap", {
           in: "SourceGraphic",
-          in2: "across-pull",
+          in2: "pull",
           xChannelSelector: "R",
           yChannelSelector: "A",
           scale: scFast,
@@ -701,9 +691,9 @@
       filter.appendChild(
         makeSvgEl("feDisplacementMap", {
           in: "across-fast",
-          in2: "down-pull",
+          in2: "pull",
           xChannelSelector: "A",
-          yChannelSelector: "R",
+          yChannelSelector: "G",
           scale: scFast,
           result: "bent",
         })
@@ -715,7 +705,7 @@
         filter.appendChild(
           makeSvgEl("feDisplacementMap", {
             in: "SourceGraphic",
-            in2: "across-pull",
+            in2: "pull",
             xChannelSelector: "R",
             yChannelSelector: "A",
             scale: sc,
@@ -729,9 +719,9 @@
         filter.appendChild(
           makeSvgEl("feDisplacementMap", {
             in: "across-" + i,
-            in2: "down-pull",
+            in2: "pull",
             xChannelSelector: "A",
-            yChannelSelector: "R",
+            yChannelSelector: "G",
             scale: sc,
             result: "ray-" + i,
           })
@@ -944,6 +934,7 @@
   }
 
   var paintedRims = new WeakMap();
+  var slicedRims = new Map();
 
   function paintRim(el, moving, shape, style, density) {
     var tuned = parseFloat(style.getPropertyValue("--lg-rim-shine"));
@@ -953,9 +944,16 @@
     var useSlice = moving || shape.width > 96 || shape.height > 96;
     var key = [shape.width, shape.height, shape.radius, shape.exponent, shine, edgeColour, density, useSlice].join("|");
     if (paintedRims.get(el) === key && el.hasAttribute("data-rim")) return;
-    var url = useSlice
-      ? slicedRimUrl(shape, shine, edgeColour, density)
-      : buildRimDataUrl(shape, shine, edgeColour, density);
+    var url = useSlice && slicedRims.get(key);
+    if (!url) {
+      url = useSlice
+        ? slicedRimUrl(shape, shine, edgeColour, density)
+        : buildRimDataUrl(shape, shine, edgeColour, density);
+      if (url && useSlice) {
+        if (slicedRims.size >= 64) slicedRims.delete(slicedRims.keys().next().value);
+        slicedRims.set(key, url);
+      }
+    }
     if (!url) return;
     el.style.setProperty("--lg-rim", 'url("' + url + '")');
     paintedRims.set(el, key);
@@ -2234,7 +2232,7 @@
     var reach = bendStrength * depth;
 
     if (isChromium()) {
-      var filterId = getOrCreateBackdropFilter(shape, reach, dispersion, density);
+      var filterId = getOrCreateBackdropFilter(el, shape, reach, dispersion, density);
       if (filterId) {
         pendingRefractEls.delete(el);
         if (appliedFilters.get(el) === filterId) return true;
@@ -2242,7 +2240,6 @@
         el.style.setProperty("--lg-filter", 'url("#' + filterId + '") var(--lg-finish, brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5)))');
         return true;
       }
-      if (isScrolling) pendingRefractEls.add(el);
     } else if (!moving && !isInPreview(el)) {
       // Non-Chromium WebGL2 fallback over <canvas data-glisse-backdrop>
       return webglFallback.drawEl(el, shape, reach, dispersion);
@@ -2392,7 +2389,8 @@
     cancelAnimationFrame(scanRaf);
     cancelAnimationFrame(scrollRaf);
     scanRaf = scrollRaf = 0;
-    isScrolling = viewportChanged = false;
+    scrollUntil = scrollCalmTimer = 0;
+    viewportChanged = false;
     scanRoots.clear();
     resized.clear();
     pendingRefractEls.clear();
@@ -2427,6 +2425,21 @@
       if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
     lastBackdropKey = "";
+  }
+
+  function finishScroll() {
+    scrollCalmTimer = 0;
+    if (!pendingRefractEls.size || !hasActiveSurface()) return;
+    var remaining = scrollUntil - performance.now();
+    if (remaining > 0) {
+      scrollCalmTimer = setTimeout(finishScroll, remaining);
+      return;
+    }
+    var count = 0;
+    pendingRefractEls.forEach(function (el) {
+      if (el.isConnected && visibleEls.has(el) && applyGlassToEl(el, false, count)) count++;
+    });
+    pendingRefractEls.clear();
   }
 
   var lastScrolled;
@@ -2531,26 +2544,16 @@
       attributeFilter: ["class", "hidden", "data-lg-preview", "open"],
     });
 
-    window.addEventListener("scroll", function () {
+    // Element scroll events do not bubble. Capture them too, so chat and
+    // other overflow containers never compile uncached lenses mid-scroll.
+    window.addEventListener("scroll", function (event) {
       if (!isGlobalGlassOn()) return;
-      isScrolling = true;
-      clearTimeout(scrollCalmTimer);
-      scrollCalmTimer = setTimeout(function () {
-        isScrolling = false;
-        if (!hasActiveSurface() || pendingRefractEls.size === 0) return;
-        var count = 0;
-        var items = Array.from(pendingRefractEls);
-        pendingRefractEls.clear();
-        for (var i = 0; i < items.length; i++) {
-          if (items[i].isConnected && visibleEls.has(items[i])) {
-            if (applyGlassToEl(items[i], false, count)) count++;
-          }
-        }
-      }, 120);
+      scrollUntil = performance.now() + 120;
+      if (event.target !== document && event.target !== window) return;
       if (!scrollRaf && (window.scrollY > 8) !== lastScrolled) {
         scrollRaf = requestAnimationFrame(updateScrollBars);
       }
-    }, { passive: true });
+    }, { passive: true, capture: true });
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("vt:theme-mode-changed", themeChanged);
     window.addEventListener("vt:liquid-glass-changed", themeChanged);
