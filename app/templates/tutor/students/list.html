@@ -2,367 +2,513 @@
 
 {% block title %}{{ _('students') }} &mdash; {{ _('app_name') }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_url('/static/css/tutor-dashboard.css') }}">
+{% endblock %}
+
 {% block content %}
-<div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ _('Student Directory') }}</h1>
-            <p class="text-sm text-slate-500 mt-1">{{ _('Manage student accounts, credentials, and access permissions.')
-                }}</p>
-        </div>
-        {% if has_permission('students.create') %}
-        <a href="/tutor/students/create"
-            class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">
-            + {{ _('Add Student') }}
-        </a>
-        {% endif %}
-    </div>
-
-    {% if radar_summary %}
-        {% include "radar/partials/dashboard_widget.html" %}
+{# Pure-template operational aggregates derived from existing dashboard context #}
+{% set ns = namespace(total=0, active=0, inactive=0, online=0, telegram=0, grades={}, tracks={}) %}
+{% set _online_ids = online_student_ids if online_student_ids is defined and online_student_ids else [] %}
+{% for s in students %}
+    {% set ns.total = ns.total + 1 %}
+    {% if s.is_active %}
+        {% set ns.active = ns.active + 1 %}
+    {% else %}
+        {% set ns.inactive = ns.inactive + 1 %}
     {% endif %}
-
-    {% set show_hub_schedule = has_any_permission('meetings.view', 'meetings.create') %}
-    {% set show_hub_exams = has_permission('exams.view') %}
-    {% set show_hub_curriculum = has_permission('curriculum.view') %}
-    {% if show_hub_schedule or show_hub_exams or show_hub_curriculum %}
-    <!-- Tutor Operations Hub -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {% if show_hub_schedule %}
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-indigo-200 transition">
-            <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <span>📅</span> {{ _('Schedule & Meetings') }}
-                </span>
-                <span class="text-[10px] uppercase font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{{
-                    _('hub_badge') }}</span>
-            </div>
-            <p class="text-xs text-slate-500 mb-3">{{ _('Manage recurring availability, student meeting slots, and calendar events.') }}</p>
-            <div class="flex items-center flex-wrap gap-2 text-xs font-semibold">
-                <a href="/tutor/calendar"
-                    class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 transition"><span>{{
-                        _('Calendar') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-                <span class="text-slate-300">&bull;</span>
-                <a href="/tutor/scheduler"
-                    class="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 transition"><span>{{
-                        _('Weekly Scheduler') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none"
-                        viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if show_hub_exams %}
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-indigo-200 transition">
-            <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <span>✍️</span> {{ _('Assessments & Exams') }}
-                </span>
-                <span class="text-[10px] uppercase font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{{
-                    _('hub_badge') }}</span>
-            </div>
-            <p class="text-xs text-slate-500 mb-3">{{ _('Configure practice exam booklets, external exam schedules, and past results.') }}</p>
-            <div class="flex items-center flex-wrap gap-2 text-xs font-semibold">
-                <a href="/tutor/practice-exams"
-                    class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 transition"><span>{{
-                        _('Practice Tests') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-                <span class="text-slate-300">&bull;</span>
-                <a href="/tutor/exams"
-                    class="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 transition"><span>{{
-                        _('Exam Sessions') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-                <span class="text-slate-300">&bull;</span>
-                <a href="/tutor/historical-exams"
-                    class="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 transition"><span>{{
-                        _('History') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if show_hub_curriculum %}
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-indigo-200 transition">
-            <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <span>📚</span> {{ _('Academic Curriculum') }}
-                </span>
-                <span class="text-[10px] uppercase font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{{
-                    _('hub_badge') }}</span>
-            </div>
-            <p class="text-xs text-slate-500 mb-3">{{ _('Organize tracks, subjects, video course chapters, and textbook test counts.') }}</p>
-            <div class="flex items-center flex-wrap gap-2 text-xs font-semibold">
-                <a href="/tutor/tracks"
-                    class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 transition"><span>{{
-                        _('tracks') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-                <span class="text-slate-300">&bull;</span>
-                <a href="/tutor/subjects"
-                    class="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 transition"><span>{{
-                        _('subjects') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-                <span class="text-slate-300">&bull;</span>
-                <a href="/tutor/books"
-                    class="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 transition"><span>{{
-                        _('books') }}</span><svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg></a>
-            </div>
-        </div>
-        {% endif %}
-    </div>
+    {% if s.id in _online_ids %}
+        {% set ns.online = ns.online + 1 %}
     {% endif %}
+    {% if s.telegram_chat_id %}
+        {% set ns.telegram = ns.telegram + 1 %}
+    {% endif %}
+    {% set _g_key = s.grade if s.grade else 'none' %}
+    {% set _g_cur = ns.grades.get(_g_key, 0) %}
+    {% set _ = ns.grades.update({_g_key: _g_cur + 1}) %}
+    {% set _t_key = s.academic_track.name if s.academic_track else ('بدون رشته' if is_rtl() else 'Unassigned') %}
+    {% set _t_cur = ns.tracks.get(_t_key, 0) %}
+    {% set _ = ns.tracks.update({_t_key: _t_cur + 1}) %}
+{% endfor %}
 
-    {% if has_permission('meetings.view') %}
-    <!-- Upcoming Meetings Section -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-                <span class="text-lg">🗓️</span>
-                <h2 class="text-base font-bold text-slate-900">{{ _('Upcoming Meetings') }}</h2>
-            </div>
-            <a href="/tutor/calendar"
-                class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition">
-                <span>{{ _('View Full Calendar') }}</span>
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                </svg>
-            </a>
-        </div>
-
-        {% if meeting_dashboard and (meeting_dashboard.today_meetings or meeting_dashboard.next_upcoming) %}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <!-- Today's Meetings -->
-            <div class="space-y-2">
-                <span class="font-bold text-slate-600 block uppercase tracking-wider text-[11px]">{{ _('Today')
-                    }}</span>
-                {% if meeting_dashboard.today_meetings %}
-                <div class="space-y-1.5">
-                    {% for m in meeting_dashboard.today_meetings %}
-                    <a href="/tutor/calendar?date={{ m.start_time.strftime('%Y-%m-%d') }}"
-                        class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-indigo-50/50 hover:border-indigo-200 transition flex items-center justify-between gap-2">
-                        <div>
-                            <div class="font-bold text-slate-900">{{ m.student.full_name }}</div>
-                            <div class="text-[11px] text-slate-500 flex items-center flex-wrap gap-1.5 mt-0.5">
-                                <span class="font-semibold text-indigo-700 tnum">{{ m.start_time |
-                                    chat_time(current_user.timezone) }}</span>
-                                <span>&bull;</span>
-                                <span class="tnum">{{ m.duration_minutes | fa_duration }}</span>
-                                <span>&bull;</span>
-                                <span>{% if m.meeting_type == 'ONLINE' %}🌐 {{ 'ONLINE' | fa_status }}{% else %}📍 {{
-                                    'OFFLINE' | fa_status }}{% endif %}</span>
-                            </div>
-                        </div>
-                        <span
-                            class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 {% if m.status == 'SCHEDULED' %}bg-indigo-100 text-indigo-800{% elif m.status == 'COMPLETED' %}bg-emerald-100 text-emerald-800{% elif m.status == 'STUDENT_ABSENT' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-600{% endif %}">
-                            {{ m.status | fa_status }}
-                        </span>
-                    </a>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 rounded-lg bg-slate-50 text-slate-400 italic text-center">{{ _('No meetings scheduled
-                    for today.') }}</div>
-                {% endif %}
-            </div>
-
-            <!-- Next Upcoming -->
-            <div class="space-y-2">
-                <span class="font-bold text-slate-600 block uppercase tracking-wider text-[11px]">{{ _('Next Upcoming')
-                    }}</span>
-                {% if meeting_dashboard.next_upcoming %}
-                <div class="space-y-1.5">
-                    {% for m in meeting_dashboard.next_upcoming %}
-                    <a href="/tutor/calendar?date={{ m.start_time.strftime('%Y-%m-%d') }}"
-                        class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-indigo-50/50 hover:border-indigo-200 transition flex items-center justify-between gap-2">
-                        <div>
-                            <div class="font-bold text-slate-900">{{ m.student.full_name }}</div>
-                            <div class="text-[11px] text-slate-500 flex items-center flex-wrap gap-1.5 mt-0.5">
-                                <span class="font-semibold text-indigo-700 tnum">{{ m.start_time |
-                                    local_dt(current_user.timezone) }}</span>
-                                <span>&bull;</span>
-                                <span class="tnum">{{ m.duration_minutes | fa_duration }}</span>
-                                <span>&bull;</span>
-                                <span>{% if m.meeting_type == 'ONLINE' %}🌐 {{ 'ONLINE' | fa_status }}{% else %}📍 {{
-                                    'OFFLINE' | fa_status }}{% endif %}</span>
-                            </div>
-                        </div>
-                        <span
-                            class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 shrink-0">
-                            {{ m.status | fa_status }}
-                        </span>
-                    </a>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 rounded-lg bg-slate-50 text-slate-400 italic text-center">{{ _('No further upcoming
-                    meetings.') }}</div>
-                {% endif %}
-            </div>
-        </div>
+{% set grade_items = [] %}
+{% for g_code in ['10', '11', '12', 'Konkur', 'none'] %}
+    {% if ns.grades.get(g_code, 0) > 0 %}
+        {% if g_code == 'none' %}
+            {% set _g_lbl = _('no_grade_badge') %}
         {% else %}
-        <div class="text-center py-6 bg-slate-50/60 rounded-lg border border-dashed border-slate-200">
-            <span class="text-xl">📅</span>
-            <p class="text-xs font-semibold text-slate-700 mt-1">{{ _('No upcoming meetings scheduled') }}</p>
-            <a href="/tutor/calendar"
-                class="inline-flex items-center gap-1 mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 underline">
-                <span>{{ _('Open Calendar to schedule appointments') }}</span>
-                <svg class="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            {% set _g_lbl = _('grade_n', grade=(g_code | fa_digits)) %}
+        {% endif %}
+        {% set _ = grade_items.append({'label': _g_lbl, 'count': ns.grades.get(g_code, 0)}) %}
+    {% endif %}
+{% endfor %}
+{% for g_code, g_cnt in ns.grades.items() %}
+    {% if g_code not in ['10', '11', '12', 'Konkur', 'none'] %}
+        {% set _ = grade_items.append({'label': _('grade_n', grade=(g_code | fa_digits)), 'count': g_cnt}) %}
+    {% endif %}
+{% endfor %}
+
+{% set track_items = [] %}
+{% for t_name, t_cnt in ns.tracks.items() | sort(attribute='1', reverse=True) %}
+    {% set _ = track_items.append({'label': t_name, 'count': t_cnt}) %}
+{% endfor %}
+
+{% set _tg_pct = ((ns.telegram * 100) // ns.total) if ns.total > 0 else 0 %}
+{% set _active_pct = ((ns.active * 100) // ns.total) if ns.total > 0 else 0 %}
+{% set _today_meetings = (meeting_dashboard.today_meetings | length) if (meeting_dashboard and meeting_dashboard.today_meetings) else 0 %}
+{% set _has_radar = true if radar_summary else false %}
+{% set _has_meetings = has_permission('meetings.view') %}
+{% set _show_hub_schedule = has_any_permission('meetings.view', 'meetings.create') %}
+{% set _show_hub_exams = has_permission('exams.view') %}
+{% set _show_hub_curriculum = has_permission('curriculum.view') %}
+{% set _show_hub_analytics = has_permission('analytics.view') %}
+
+<script id="vd-cohort-data" type="application/json">{{ {'grades': grade_items, 'tracks': track_items, 'total': ns.total} | tojson }}</script>
+
+<div class="vd-dashboard">
+    <!-- 1. Editorial Masthead -->
+    <header class="vd-masthead vd-reveal">
+        <div class="vd-masthead-main">
+            <h1 class="vd-title">{{ _('Student Directory') }}</h1>
+            <p class="vd-subtitle">{{ _('Manage student accounts, credentials, and access permissions.') }}</p>
+            <div class="vd-masthead-meta">
+                <span class="vd-meta-pill">
+                    <span>{{ 'کل دانش‌آموزان' if is_rtl() else 'Total' }}</span>
+                    <strong class="vd-tnum">{{ ns.total | fa_digits }}</strong>
+                </span>
+                <span class="vd-meta-pill">
+                    <span>{{ 'فعال' if is_rtl() else 'Active' }}</span>
+                    <strong class="vd-tnum">{{ ns.active | fa_digits }}</strong>
+                </span>
+                {% if ns.online > 0 %}
+                <span class="vd-meta-pill is-live">
+                    <span>{{ 'آنلاین اکنون' if is_rtl() else 'Online now' }}</span>
+                    <strong class="vd-tnum">{{ ns.online | fa_digits }}</strong>
+                </span>
+                {% endif %}
+                {% if _has_meetings and _today_meetings > 0 %}
+                <span class="vd-meta-pill">
+                    <span>{{ 'جلسات امروز' if is_rtl() else 'Today meetings' }}</span>
+                    <strong class="vd-tnum">{{ _today_meetings | fa_digits }}</strong>
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="vd-masthead-actions">
+            <button type="button" data-cp-open class="vd-btn vd-btn-secondary">
+                <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
                 </svg>
+                <span>{{ _('cp_title') }}</span>
+                <span class="vd-kbd" dir="ltr">Ctrl K</span>
+            </button>
+            {% if has_permission('students.create') %}
+            <a href="/tutor/students/create" class="vd-btn vd-btn-primary">
+                <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>{{ _('Add Student') }}</span>
             </a>
+            {% endif %}
+        </div>
+    </header>
+
+    <!-- 2. Compact Operations Workspace Rail -->
+    {% if _show_hub_schedule or _show_hub_exams or _show_hub_curriculum or _show_hub_analytics %}
+    <nav class="vd-ops-rail vd-reveal vd-reveal-d1" aria-label="{{ 'دسترسی سریع عملیات' if is_rtl() else 'Operations shortcuts' }}">
+        {% if _show_hub_schedule %}
+        <div class="vd-ops-group">
+            <span class="vd-ops-label" title="{{ _('Manage recurring availability, student meeting slots, and calendar events.') }}">
+                <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="3" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+                <span>{{ _('schedule') }}</span>
+            </span>
+            <a href="/tutor/calendar" class="vd-ops-link">{{ _('Calendar') }}</a>
+            <a href="/tutor/scheduler" class="vd-ops-link">{{ _('Weekly Scheduler') }}</a>
         </div>
         {% endif %}
-    </div>
+
+        {% if _show_hub_schedule and (_show_hub_exams or _show_hub_analytics) %}
+        <span class="vd-ops-divider" aria-hidden="true"></span>
+        {% endif %}
+
+        {% if _show_hub_exams or _show_hub_analytics %}
+        <div class="vd-ops-group">
+            <span class="vd-ops-label" title="{{ _('Configure practice exam booklets, external exam schedules, and past results.') }}">
+                <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3 8-8" />
+                    <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
+                </svg>
+                <span>{{ _('assessments') }}</span>
+            </span>
+            {% if _show_hub_exams %}
+            <a href="/tutor/practice-exams" class="vd-ops-link">{{ _('Practice Tests') }}</a>
+            <a href="/tutor/exams" class="vd-ops-link">{{ _('Exam Sessions') }}</a>
+            <a href="/tutor/historical-exams" class="vd-ops-link">{{ _('History') }}</a>
+            {% endif %}
+            {% if _show_hub_analytics %}
+            <a href="/tutor/analytics" class="vd-ops-link">{{ _('Progress & Cohort Analytics') }}</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if (_show_hub_schedule or _show_hub_exams or _show_hub_analytics) and _show_hub_curriculum %}
+        <span class="vd-ops-divider" aria-hidden="true"></span>
+        {% endif %}
+
+        {% if _show_hub_curriculum %}
+        <div class="vd-ops-group">
+            <span class="vd-ops-label" title="{{ _('Organize tracks, subjects, video course chapters, and textbook test counts.') }}">
+                <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+                </svg>
+                <span>{{ _('curriculum') }}</span>
+            </span>
+            <a href="/tutor/tracks" class="vd-ops-link">{{ _('tracks') }}</a>
+            <a href="/tutor/subjects" class="vd-ops-link">{{ _('subjects') }}</a>
+            <a href="/tutor/books" class="vd-ops-link">{{ _('books') }}</a>
+        </div>
+        {% endif %}
+    </nav>
     {% endif %}
 
-    <div class="bg-white shadow-sm rounded-xl border border-slate-200">
-        <div data-student-filter-bar="1" class="p-3 sm:p-4 border-b border-slate-100 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <input type="search" data-student-search="#tutor-students-tbody"
-                        placeholder="{{ 'جستجوی دانش‌آموز (نام یا نام کاربری)...' if is_rtl() else 'Search students by name or username...' }}"
-                        class="w-full sm:max-w-sm px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+    <!-- 3. Asymmetric Operational Overview Grid (RBAC-aware) -->
+    <div class="vd-overview-grid">
+        {% if _has_radar %}
+        <div class="vd-span-7">
+            {% include "radar/partials/dashboard_widget.html" %}
+        </div>
+        {% endif %}
+
+        {% if _has_meetings %}
+        <section class="vd-surface vd-panel-pad vd-agenda vd-reveal vd-reveal-d2 {% if _has_radar %}vd-span-5{% else %}vd-span-7{% endif %}" aria-label="{{ _('Upcoming Meetings') }}">
+            <div class="vd-panel-head">
+                <div class="vd-panel-title-wrap">
+                    <span class="vd-panel-icon" aria-hidden="true">
+                        <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="3" />
+                            <path d="M16 2v4M8 2v4M3 10h18" />
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="vd-panel-title">{{ _('Upcoming Meetings') }}</h2>
+                        <p class="vd-panel-desc vd-tnum">
+                            {% if _today_meetings > 0 %}
+                                {{ (_today_meetings | fa_digits) ~ (' جلسه برای امروز' if is_rtl() else ' scheduled today') }}
+                            {% else %}
+                                {{ 'برنامه جلسات نزدیک' if is_rtl() else 'Today and upcoming schedule' }}
+                            {% endif %}
+                        </p>
+                    </div>
                 </div>
-                <span data-student-count
-                    class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 tnum"></span>
+                <a href="/tutor/calendar" class="vd-text-link">
+                    <span>{{ _('View Full Calendar') }}</span>
+                    <svg class="vd-icon-sm rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 6l6 6-6 6" />
+                    </svg>
+                </a>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <div data-grade-filter class="flex flex-wrap items-center gap-1.5"></div>
-                <div data-track-filter class="flex flex-wrap items-center gap-1.5"></div>
+
+            {% if meeting_dashboard and (meeting_dashboard.today_meetings or meeting_dashboard.next_upcoming) %}
+            <div class="vd-agenda-group">
+                <span class="vd-agenda-group-label">{{ _('Today') }}</span>
+                {% if meeting_dashboard.today_meetings %}
+                <div class="vd-agenda-list">
+                    {% for m in meeting_dashboard.today_meetings %}
+                    <a href="/tutor/calendar?date={{ m.start_time.strftime('%Y-%m-%d') }}" class="vd-agenda-row">
+                        <span class="vd-agenda-time vd-tnum">{{ m.start_time | chat_time(current_user.timezone) }}</span>
+                        <div class="vd-agenda-body">
+                            <span class="vd-agenda-name">{{ m.student.full_name }}</span>
+                            <div class="vd-agenda-meta">
+                                <span class="vd-agenda-meta-item vd-tnum">{{ m.duration_minutes | fa_duration }}</span>
+                                <span class="vd-agenda-meta-item">
+                                    {% if m.meeting_type == 'ONLINE' %}
+                                    <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="2" y="6" width="14" height="12" rx="2" />
+                                        <path d="M22 8l-6 4 6 4V8z" />
+                                    </svg>
+                                    <span>{{ 'ONLINE' | fa_status }}</span>
+                                    {% else %}
+                                    <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                                        <circle cx="12" cy="10" r="3" />
+                                    </svg>
+                                    <span>{{ 'OFFLINE' | fa_status }}</span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <span class="vd-status-chip {% if m.status == 'SCHEDULED' %}is-scheduled{% elif m.status == 'COMPLETED' %}is-ok{% elif m.status == 'STUDENT_ABSENT' %}is-warn{% endif %}">
+                            {{ m.status | fa_status }}
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="vd-empty-box">{{ _('No meetings scheduled for today.') }}</div>
+                {% endif %}
+            </div>
+
+            <div class="vd-agenda-group">
+                <span class="vd-agenda-group-label">{{ _('Next Upcoming') }}</span>
+                {% if meeting_dashboard.next_upcoming %}
+                <div class="vd-agenda-list">
+                    {% for m in meeting_dashboard.next_upcoming %}
+                    <a href="/tutor/calendar?date={{ m.start_time.strftime('%Y-%m-%d') }}" class="vd-agenda-row">
+                        <div class="vd-agenda-body">
+                            <span class="vd-agenda-name">{{ m.student.full_name }}</span>
+                            <div class="vd-agenda-meta">
+                                <span class="vd-agenda-meta-item vd-tnum" style="color: var(--vd-accent); font-weight: 600;">{{ m.start_time | local_dt(current_user.timezone) }}</span>
+                                <span class="vd-agenda-meta-item vd-tnum">{{ m.duration_minutes | fa_duration }}</span>
+                                <span class="vd-agenda-meta-item">{{ ('ONLINE' if m.meeting_type == 'ONLINE' else 'OFFLINE') | fa_status }}</span>
+                            </div>
+                        </div>
+                        <span class="vd-status-chip is-scheduled">{{ m.status | fa_status }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="vd-empty-box">{{ _('No further upcoming meetings.') }}</div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="vd-empty-box">
+                <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="3" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+                <span style="font-weight: 600; color: var(--vd-ink-secondary);">{{ _('No upcoming meetings scheduled') }}</span>
+                <a href="/tutor/calendar" class="vd-text-link">
+                    <span>{{ _('Open Calendar to schedule appointments') }}</span>
+                    <svg class="vd-icon-sm rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 6l6 6-6 6" />
+                    </svg>
+                </a>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <!-- Cohort Composition & Readiness Panel -->
+        {% set _cohort_span = 'vd-span-12' if (_has_radar and _has_meetings) or (not _has_radar and not _has_meetings) else 'vd-span-5' %}
+        <section class="vd-surface vd-panel-pad vd-reveal vd-reveal-d3 {{ _cohort_span }}" aria-label="{{ 'ترکیب و آمادگی دانش‌آموزان' if is_rtl() else 'Cohort overview' }}">
+            <div class="vd-panel-head">
+                <div class="vd-panel-title-wrap">
+                    <span class="vd-panel-icon" aria-hidden="true">
+                        <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 3v18h18" />
+                            <path d="M7 16v-4M12 16V8M17 16v-6" />
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="vd-panel-title">{{ 'ترکیب دانش‌آموزان و اتصال' if is_rtl() else 'Cohort composition' }}</h2>
+                        <p class="vd-panel-desc">{{ 'نمای خلاصه وضعیت فعلی بر اساس پایه و رشته' if is_rtl() else 'Live distribution by grade and academic track' }}</p>
+                    </div>
+                </div>
+                <div class="vd-segmented" role="group" aria-label="{{ 'تغییر محور نمودار' if is_rtl() else 'Chart grouping' }}">
+                    <button type="button" class="vd-seg-btn" data-vd-chart-mode="grade" aria-pressed="true">{{ 'پایه' if is_rtl() else 'Grade' }}</button>
+                    <button type="button" class="vd-seg-btn" data-vd-chart-mode="track" aria-pressed="false">{{ 'رشته' if is_rtl() else 'Track' }}</button>
+                </div>
+            </div>
+
+            <div class="vd-cohort-layout">
+                <div class="vd-cohort-stats">
+                    <div class="vd-stat-cell">
+                        <span class="vd-stat-label">{{ 'نسبت فعال' if is_rtl() else 'Active rate' }}</span>
+                        <span class="vd-stat-value vd-tnum is-accent">{{ _active_pct | fa_digits }}{{ '٪' if is_rtl() else '%' }}</span>
+                        <span class="vd-stat-sub vd-tnum">{{ (ns.active | fa_digits) ~ ' / ' ~ (ns.total | fa_digits) }}</span>
+                    </div>
+                    <div class="vd-stat-cell">
+                        <span class="vd-stat-label">{{ 'اتصال تلگرام' if is_rtl() else 'Telegram linked' }}</span>
+                        <span class="vd-stat-value vd-tnum">{{ _tg_pct | fa_digits }}{{ '٪' if is_rtl() else '%' }}</span>
+                        <span class="vd-stat-sub vd-tnum">{{ (ns.telegram | fa_digits) ~ (' دانش‌آموز' if is_rtl() else ' linked') }}</span>
+                    </div>
+                    <div class="vd-stat-cell">
+                        <span class="vd-stat-label">{{ 'آنلاین اکنون' if is_rtl() else 'Online now' }}</span>
+                        <span class="vd-stat-value vd-tnum {% if ns.online > 0 %}is-ok{% endif %}">{{ ns.online | fa_digits }}</span>
+                        <span class="vd-stat-sub">{{ 'در حال استفاده از پنل' if is_rtl() else 'Active sessions' }}</span>
+                    </div>
+                    <div class="vd-stat-cell">
+                        <span class="vd-stat-label">{{ 'غیرفعال' if is_rtl() else 'Inactive' }}</span>
+                        <span class="vd-stat-value vd-tnum">{{ ns.inactive | fa_digits }}</span>
+                        <span class="vd-stat-sub">{{ 'حساب‌های متوقف‌شده' if is_rtl() else 'Suspended accounts' }}</span>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="vd-chart-shell">
+                        <canvas id="vd-cohort-chart" aria-label="{{ 'نمودار توزیع دانش‌آموزان' if is_rtl() else 'Student distribution chart' }}"></canvas>
+                    </div>
+                    <div id="vd-chart-fallback" class="vd-chart-fallback">
+                        {% for item in grade_items %}
+                        <div class="vd-fallback-row">
+                            <span class="vd-fallback-label">{{ item.label }}</span>
+                            <div class="vd-fallback-track">
+                                <div class="vd-fallback-fill" style="width: {{ ((item.count * 100) // ns.total) if ns.total > 0 else 0 }}%;"></div>
+                            </div>
+                            <span class="vd-fallback-count vd-tnum">{{ item.count | fa_digits }}</span>
+                        </div>
+                        {% else %}
+                        <div class="vd-empty-box">{{ _('No students enrolled yet.') }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 4. Student Roster Table (with Mobile Card Layout) -->
+    <section class="vd-surface vd-roster vd-reveal vd-reveal-d4" aria-label="{{ _('Student Directory') }}">
+        <div data-student-filter-bar="1" class="vd-roster-head">
+            <div class="vd-roster-top">
+                <div class="vd-panel-title-wrap">
+                    <span class="vd-panel-icon" aria-hidden="true">
+                        <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 00-3-3.87" />
+                            <path d="M16 3.13a4 4 0 010 7.75" />
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="vd-panel-title">{{ _('students') }}</h2>
+                    </div>
+                </div>
+                <span data-student-count class="vd-count-badge vd-tnum"></span>
+            </div>
+
+            <div class="vd-toolbar">
+                <div class="vd-search-row">
+                    <input type="search" data-student-search="#tutor-students-tbody"
+                        placeholder="{{ 'جستجوی دانش‌آموز (نام یا نام کاربری)' if is_rtl() else 'Search students by name or username' }}"
+                        class="vd-search-input">
+                </div>
+                <div class="vd-status-pills" role="group" aria-label="{{ 'فیلتر وضعیت' if is_rtl() else 'Status filter' }}">
+                    <button type="button" class="vd-filter-pill" data-vd-status-filter="all" aria-pressed="true">{{ 'همه' if is_rtl() else 'All' }}</button>
+                    <button type="button" class="vd-filter-pill" data-vd-status-filter="online" aria-pressed="false">{{ 'آنلاین' if is_rtl() else 'Online' }} <span class="vd-tnum">{{ ns.online | fa_digits }}</span></button>
+                    <button type="button" class="vd-filter-pill" data-vd-status-filter="active" aria-pressed="false">{{ 'فعال' if is_rtl() else 'Active' }}</button>
+                    <button type="button" class="vd-filter-pill" data-vd-status-filter="inactive" aria-pressed="false">{{ 'غیرفعال' if is_rtl() else 'Inactive' }}</button>
+                </div>
+                <div class="hidden">
+                    <div data-grade-filter></div>
+                    <div data-track-filter></div>
+                </div>
             </div>
         </div>
-        <div class="overflow-x-auto rounded-b-xl">
-            <table class="min-w-full divide-y divide-slate-200">
-                <thead class="bg-slate-50">
+
+        <div class="vd-table-wrap">
+            <table class="vd-table">
+                <thead>
                     <tr>
-                        <th scope="col"
-                            class="px-3 py-3 sm:px-5 sm:py-3.5 text-start text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {{ _('Student') }}</th>
-                        <th scope="col"
-                            class="hidden lg:table-cell px-3 py-3 sm:px-5 sm:py-3.5 text-start text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {{ _('Email') }}</th>
-                        <th scope="col"
-                            class="hidden xl:table-cell px-3 py-3 sm:px-5 sm:py-3.5 text-start text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {{ _('Timezone') }}</th>
-                        <th scope="col"
-                            class="px-3 py-3 sm:px-5 sm:py-3.5 text-start text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {{ _('Status') }}</th>
-                        <th scope="col"
-                            class="px-3 py-3 sm:px-5 sm:py-3.5 text-end text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {{ _('Actions') }}</th>
+                        <th scope="col">{{ _('Student') }}</th>
+                        <th scope="col" class="hidden lg:table-cell">{{ _('Email') }}</th>
+                        <th scope="col" class="hidden xl:table-cell">{{ _('Timezone') }}</th>
+                        <th scope="col">{{ _('Status') }}</th>
+                        <th scope="col" class="is-end">{{ _('Actions') }}</th>
                     </tr>
                 </thead>
-                <tbody id="tutor-students-tbody" class="bg-white divide-y divide-slate-100">
+                <tbody id="tutor-students-tbody">
                     {% for s in students %}
-                    <tr data-student-item="1" data-student-search-text="{{ s.full_name }} @{{ s.username }}"
+                    {% set _is_online = s.id in _online_ids %}
+                    <tr data-student-item="1"
+                        data-student-search-text="{{ s.full_name }} @{{ s.username }}"
                         data-student-grade="{{ s.grade or '' }}"
                         data-student-track="{{ s.academic_track.name if s.academic_track else '' }}"
-                        class="hover:bg-slate-50 transition">
-                        <td class="px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap">
-                            <div class="flex items-center gap-2">
-                                {% if online_student_ids is defined and s.id in online_student_ids %}
-                                <span
-                                    class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0"
-                                    title="{{ _('Online now') }}" aria-label="{{ _('Online now') }}"></span>
-                                {% endif %}
-                                <span class="font-semibold text-slate-900">{{ s.full_name }}</span>
-                                {% if s.grade %}
-                                <span
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">{{
-                                    _('grade_n', grade=(s.grade | fa_digits)) }}</span>
-                                {% else %}
-                                <span
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">{{
-                                    _('no_grade_badge') }}</span>
-                                {% endif %}
+                        data-student-status="{{ 'active' if s.is_active else 'inactive' }}"
+                        data-student-online="{{ '1' if _is_online else '0' }}">
+                        <td>
+                            <div class="vd-student-cell">
+                                <div class="vd-avatar {% if _is_online %}is-online{% endif %}" aria-hidden="true">
+                                    <span>{{ s.full_name[:1] }}</span>
+                                    {% if _is_online %}
+                                    <span class="vd-online-dot" title="{{ _('Online now') }}"></span>
+                                    {% endif %}
+                                </div>
+                                <div class="vd-student-info">
+                                    <div class="vd-student-name-row">
+                                        <a href="/tutor/students/{{ s.id }}" class="vd-student-name">{{ s.full_name }}</a>
+                                        {% if s.grade %}
+                                        <span class="vd-chip-mini is-grade">{{ _('grade_n', grade=(s.grade | fa_digits)) }}</span>
+                                        {% else %}
+                                        <span class="vd-chip-mini is-warn">{{ _('no_grade_badge') }}</span>
+                                        {% endif %}
+                                        {% if s.academic_track %}
+                                        <span class="vd-chip-mini">{{ s.academic_track.name }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="vd-student-meta">
+                                        <bdi dir="ltr">@{{ s.username }}</bdi>
+                                        {% if s.email %}
+                                        <bdi dir="ltr" class="lg:hidden truncate max-w-[180px]">{{ s.email }}</bdi>
+                                        {% endif %}
+                                        {% if s.telegram_chat_id %}
+                                        <span class="vd-chip-mini is-telegram">
+                                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M22 2L11 13" />
+                                                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                                            </svg>
+                                            <span>{{ _('Telegram Connected') }}</span>
+                                        </span>
+                                        {% else %}
+                                        <span>{{ _('No Telegram') }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </div>
-                            <div class="text-xs text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
-                                <span class="bidi-ltr text-start" dir="ltr">@{{ s.username }}</span>
-                                {% if s.email %}
-                                <span class="lg:hidden bidi-ltr truncate max-w-[160px]" dir="ltr">&bull; {{ s.email
-                                    }}</span>
-                                {% endif %}
-                                {% if s.telegram_chat_id %}
-                                <span
-                                    class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">✈️
-                                    {{ _('Telegram Connected') }}</span>
-                                {% else %}
-                                <span
-                                    class="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">{{
-                                    _('No Telegram') }}</span>
-                                {% endif %}
-                            </div>
                         </td>
-                        <td
-                            class="hidden lg:table-cell px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap text-sm text-slate-600">
-                            {% if s.email %}<span class="bidi-ltr" dir="ltr">{{ s.email }}</span>{% else %}&mdash;{%
-                            endif %}
+                        <td class="hidden lg:table-cell">
+                            {% if s.email %}<bdi dir="ltr">{{ s.email }}</bdi>{% else %}&mdash;{% endif %}
                         </td>
-                        <td
-                            class="hidden xl:table-cell px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap text-sm text-slate-600">
-                            <span class="bidi-ltr" dir="ltr">{{ s.timezone }}</span>
+                        <td class="hidden xl:table-cell">
+                            <bdi dir="ltr">{{ s.timezone }}</bdi>
                         </td>
-                        <td class="px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap">
+                        <td class="vd-cell-status">
                             {% if s.is_active %}
-                            <span
-                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                {{ 'ACTIVE' | fa_status }}
-                            </span>
+                            <span class="vd-status-chip is-ok">{{ 'ACTIVE' | fa_status }}</span>
                             {% else %}
-                            <span
-                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                {{ 'INACTIVE' | fa_status }}
-                            </span>
+                            <span class="vd-status-chip is-urgent">{{ 'INACTIVE' | fa_status }}</span>
                             {% endif %}
                         </td>
-                        <td class="px-3 py-3 sm:px-5 sm:py-4 whitespace-nowrap text-end text-xs sm:text-sm font-medium">
-                            <div class="inline-flex items-center gap-1.5 sm:gap-2">
+                        <td class="is-end vd-cell-actions">
+                            <div class="vd-action-group">
                                 {% if has_permission('students.view_as') %}
                                 <form method="POST" action="/tutor/preview/start" class="inline">
                                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
                                     <input type="hidden" name="student_id" value="{{ s.id }}">
                                     <input type="hidden" name="return_url" value="/tutor/students">
-                                    <button type="submit" title="{{ _('vp_view_as_student') }}"
-                                        class="inline-flex items-center min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition cursor-pointer">
-                                        👁️
+                                    <button type="submit" title="{{ _('vp_view_as_student') }}" aria-label="{{ _('vp_view_as_student') }}" class="vd-row-btn is-icon">
+                                        <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                            <circle cx="12" cy="12" r="3" />
+                                        </svg>
                                     </button>
                                 </form>
                                 {% endif %}
                                 {% if has_permission('exams.view') %}
-                                <a href="/tutor/exams/students/{{ s.id }}"
-                                    class="inline-flex items-center min-h-[36px] px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold transition">
-                                    📊 {{ _('Exams') }}
+                                <a href="/tutor/exams/students/{{ s.id }}" class="vd-row-btn">
+                                    <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M18 20V10M12 20V4M6 20v-6" />
+                                    </svg>
+                                    <span>{{ _('Exams') }}</span>
                                 </a>
                                 {% endif %}
                                 {% if has_permission('plans.view') %}
-                                <a href="/tutor/students/{{ s.id }}/plans"
-                                    class="inline-flex items-center min-h-[36px] px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition">
-                                    📅 {{ _('Plans') }}
+                                <a href="/tutor/students/{{ s.id }}/plans" class="vd-row-btn">
+                                    <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="18" rx="3" />
+                                        <path d="M16 2v4M8 2v4M3 10h18" />
+                                    </svg>
+                                    <span>{{ _('Plans') }}</span>
                                 </a>
                                 {% endif %}
-                                <a href="/tutor/students/{{ s.id }}"
-                                    class="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium transition">
+                                <a href="/tutor/students/{{ s.id }}" class="vd-row-btn is-primary">
                                     <span>{{ _('Manage') }}</span>
-                                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
-                                        stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M9 5l7 7-7 7" />
+                                    <svg class="vd-icon-sm rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M9 6l6 6-6 6" />
                                     </svg>
                                 </a>
                             </div>
@@ -370,15 +516,35 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-6 py-12 text-center text-slate-400 text-sm">
-                            {{ _('No students enrolled yet.') }}{% if has_permission('students.create') %} <a href="/tutor/students/create"
-                                class="text-indigo-600 underline">{{ _('Add Student') }}</a>{% endif %}
+                        <td colspan="5" style="padding: 3rem 1.5rem; text-align: center; color: var(--vd-ink-muted);">
+                            <div style="display: flex; flex-direction: column; align-items: center; gap: 0.625rem;">
+                                <span>{{ _('No students enrolled yet.') }}</span>
+                                {% if has_permission('students.create') %}
+                                <a href="/tutor/students/create" class="vd-btn vd-btn-primary">{{ _('Add Student') }}</a>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-    </div>
+
+        <div id="vd-roster-empty-filter" class="vd-empty-filter" role="status" aria-live="polite">
+            <svg class="vd-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <span>{{ 'دانش‌آموزی با این فیلتر یافت نشد' if is_rtl() else 'No students match the current filters' }}</span>
+            <button type="button" id="vd-roster-reset-filters" class="vd-chip-btn">
+                {{ 'پاک کردن فیلترها' if is_rtl() else 'Reset filters' }}
+            </button>
+        </div>
+    </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/tutor-dashboard.js') }}" defer></script>
 {% endblock %}

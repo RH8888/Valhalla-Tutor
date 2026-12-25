@@ -58,7 +58,7 @@
     <!-- Quick access -->
     <button type="button" data-cp-open onclick="toggleMobileMenu(true)"
         class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
-        <span aria-hidden="true">🔍</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <span>{{ _('cp_title') }}</span>
     </button>
     {% if not is_student_preview() %}
@@ -83,62 +83,66 @@
             {% if has_permission('students.view') %}
             <a href="/tutor/students" {% if current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}vt-drawer-active{% endif %}">
-                <span>👥</span> {{ _('students') }}
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>{{ _('students') }}</span>
             </a>
             {% endif %}
             {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('teachers.view', 'qa.view_all', 'qa.configure') %}
             <a href="/teacher/dashboard" {% if current_path.startswith('/teacher') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/teacher') %}vt-drawer-active{% endif %}">
-                <span class="flex items-center gap-2"><span>🎓</span> {{ _('Teacher Panel') }}</span>
+                <span class="flex items-center gap-2"><svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5a6 3 0 0012 0v-5"/></svg> {{ _('Teacher Panel') }}</span>
                 <span data-sync-badge="teacher-qa-unread-badge"></span>
             </a>
             {% if has_permission('qa.templates') %}
             <a href="/teacher/templates" {% if current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/teacher/templates') %}vt-drawer-active{% endif %}">
-                <span>🧩</span> {{ _('Answer Templates') }}
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <span>{{ _('Answer Templates') }}</span>
             </a>
             {% endif %}
             {% endif %}
             {% if has_permission('chat.view') %}
             <a href="/tutor/messages" {% if current_path.startswith('/tutor/messages') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/messages') %}vt-drawer-active{% endif %}">
-                <span class="flex items-center gap-2"><span>💬</span> {{ _('messages') }}</span>
+                <span class="flex items-center gap-2"><svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> {{ _('messages') }}</span>
                 <span id="tutor-unread-badge-drawer" data-unread-badge="1" data-sync-badge="tutor-unread-badge"></span>
             </a>
             {% endif %}
             {% if has_permission('billing.view') %}
             <a href="/tutor/billing" {% if current_path.startswith('/tutor/billing') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/billing') %}vt-drawer-active{% endif %}">
-                <span>💳</span> {{ 'شهریه و صورتحساب' if is_rtl() else 'Tuition & Billing' }}
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                <span>{{ 'شهریه و صورتحساب' if is_rtl() else 'Tuition & Billing' }}</span>
             </a>
             {% endif %}
             <a href="/tutor/settings" {% if current_path.startswith('/tutor/settings') %}aria-current="page"{% endif %}
                 class="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-800 transition {% if current_path.startswith('/tutor/settings') %}vt-drawer-active{% endif %}">
-                <span>⚙️</span> {{ _('Settings') }}
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 01-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 01-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 012.8-2.8l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 012.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+                <span>{{ _('Settings') }}</span>
             </a>
         </div>
 
         {% if has_any_permission('radar.view', 'radar.manage_rules') %}
         <!-- Smart Student Radar -->
         <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">📡 {{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}</span>
+            <span class="text-xs font-bold text-indigo-700 block">{{ 'رادار هوشمند دانش‌آموزان' if is_rtl() else 'Smart Student Radar' }}</span>
             <div class="grid grid-cols-1 gap-1.5">
                 {% if has_permission('radar.view') %}
                 <a href="/tutor/radar"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>📡 {{ 'داشبورد رادار' if is_rtl() else 'Radar Dashboard' }}</span>
+                    <span>{{ 'داشبورد رادار' if is_rtl() else 'Radar Dashboard' }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
                 </a>
                 <a href="/tutor/radar/briefing"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>🗞️ {{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}</span>
+                    <span>{{ 'گزارش روزانه' if is_rtl() else 'Daily Briefing' }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
                 </a>
                 {% endif %}
                 {% if has_permission('radar.manage_rules') %}
                 <a href="/tutor/radar/settings"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>⚙️ {{ 'تنظیمات رادار' if is_rtl() else 'Radar Settings' }}</span>
+                    <span>{{ 'تنظیمات رادار' if is_rtl() else 'Radar Settings' }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
                 </a>
                 {% endif %}
@@ -149,12 +153,12 @@
         {% if has_any_permission('teachers.view', 'qa.view_all', 'qa.configure') %}
         <!-- Teachers & Academic Q&A Domain -->
         <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">🎓 {{ 'دبیران و رفع اشکال' if is_rtl() else 'Teachers & Q&A' }}</span>
+            <span class="text-xs font-bold text-indigo-700 block">{{ 'دبیران و رفع اشکال' if is_rtl() else 'Teachers & Q&A' }}</span>
             <div class="grid grid-cols-1 gap-1.5">
                 {% if has_permission('qa.view_all') %}
                 <a href="/tutor/admin/qa"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>❓ {{ _('Academic Q&A') }}</span>
+                    <span>{{ _('Academic Q&A') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -163,7 +167,7 @@
                 {% if has_permission('teachers.view') %}
                 <a href="/tutor/admin/teachers"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>👨‍🏫 {{ _('Teacher Management') }}</span>
+                    <span>{{ _('Teacher Management') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -172,7 +176,7 @@
                 {% if has_permission('qa.configure') %}
                 <a href="/tutor/admin/qa/settings"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>⚙️ {{ _('Q&A Settings') }}</span>
+                    <span>{{ _('Q&A Settings') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -181,7 +185,7 @@
                 {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
                 <a href="/teacher/dashboard"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>🎓 {{ _('Teacher Panel') }}</span>
+                    <span>{{ _('Teacher Panel') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -194,12 +198,12 @@
         {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'org.view') %}
         <!-- Multi-Admin Domain -->
         <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200/80 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">🛡️ {{ _('Admins') }}</span>
+            <span class="text-xs font-bold text-indigo-700 block">{{ _('Admins') }}</span>
             <div class="grid grid-cols-1 gap-1.5">
                 {% if has_permission('org.view') %}
                 <a href="/tutor/admin/org-chart"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>🏛️ {{ _('org_nav_title') }}</span>
+                    <span>{{ _('org_nav_title') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -208,7 +212,7 @@
                 {% if has_permission('staff.view') %}
                 <a href="/tutor/admin/staff"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>👥 {{ _('Staff Management') }}</span>
+                    <span>{{ _('Staff Management') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -217,7 +221,7 @@
                 {% if has_permission('roles.view') %}
                 <a href="/tutor/admin/roles"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>🛡️ {{ _('Role Builder') }}</span>
+                    <span>{{ _('Role Builder') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -226,7 +230,7 @@
                 {% if has_any_permission('staff.view', 'staff.create', 'staff.edit', 'staff.suspend', 'roles.manage', 'audit.view') %}
                 <a href="/tutor/admin/approvals"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>🔐 {{ _('VPS Approvals') }}</span>
+                    <span>{{ _('VPS Approvals') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -235,7 +239,7 @@
                 {% if has_permission('audit.view') %}
                 <a href="/tutor/admin/audit"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-indigo-100">
-                    <span>📜 {{ _('Audit Logs') }}</span>
+                    <span>{{ _('Audit Logs') }}</span>
                     <svg class="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
@@ -248,8 +252,7 @@
         {% if has_any_permission('meetings.view', 'meetings.create') %}
         <!-- Schedule Domain -->
         <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">📅 {{ _('schedule')
-                }}</span>
+            <span class="text-xs font-bold text-slate-600 block">{{ _('schedule') }}</span>
             <div class="grid grid-cols-1 gap-1.5">
                 <a href="/tutor/calendar"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-slate-700 flex items-center justify-between border border-slate-100">
@@ -274,8 +277,7 @@
         {% if has_any_permission('exams.view', 'analytics.view') %}
         <!-- Assessments Domain -->
         <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">✍️ {{ _('assessments')
-                }}</span>
+            <span class="text-xs font-bold text-slate-600 block">{{ _('assessments') }}</span>
             <div class="grid grid-cols-1 gap-1.5">
                 {% if has_permission('exams.view') %}
                 <a href="/tutor/practice-exams"
@@ -306,7 +308,7 @@
                 {% if has_permission('analytics.view') %}
                 <a href="/tutor/analytics"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-indigo-700 flex items-center justify-between border border-indigo-100">
-                    <span>📈 {{ _('Progress & Cohort Analytics') }}</span>
+                    <span>{{ _('Progress & Cohort Analytics') }}</span>
                     <svg class="w-3.5 h-3.5 text-indigo-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
                         stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -316,7 +318,7 @@
                 {% if has_any_permission('analytics.view', 'qa.view_assigned') %}
                 <a href="/tutor/compare"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 text-xs font-semibold text-indigo-700 flex items-center justify-between border border-indigo-100">
-                    <span>⚖️ {{ _('sc_nav_compare') }}</span>
+                    <span>{{ _('sc_nav_compare') }}</span>
                     <svg class="w-3.5 h-3.5 text-indigo-400 rtl:rotate-180" fill="none" viewBox="0 0 24 24"
                         stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -330,20 +332,19 @@
         {% if has_permission('curriculum.view') %}
         <!-- Curriculum Domain -->
         <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">📚 {{ _('curriculum')
-                }}</span>
+            <span class="text-xs font-bold text-slate-600 block">{{ _('curriculum') }}</span>
             <div class="grid grid-cols-2 gap-1.5 text-xs">
                 <a href="/tutor/tracks"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 font-semibold text-slate-700 flex items-center gap-1.5 border border-slate-100">
-                    <span>🧭</span> {{ _('tracks') }}
+                    <span>{{ _('tracks') }}</span>
                 </a>
                 <a href="/tutor/subjects"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 font-semibold text-slate-700 flex items-center gap-1.5 border border-slate-100">
-                    <span>📖</span> {{ _('subjects') }}
+                    <span>{{ _('subjects') }}</span>
                 </a>
                 <a href="/tutor/books"
                     class="min-h-[40px] px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-50 font-semibold text-slate-700 flex items-center gap-1.5 border border-slate-100">
-                    <span>📑</span> {{ _('books') }}
+                    <span>{{ _('books') }}</span>
                 </a>
             </div>
         </div>
