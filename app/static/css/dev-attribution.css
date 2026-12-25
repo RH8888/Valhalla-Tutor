@@ -1,0 +1,135 @@
+/* Hallmark · v2.0.0 · theme: custom · scope: app · idea: "Shared developer attribution colophon — subtle monochrome GitHub link matching light/dark stone & ink system" */
+:root {
+    --vt-dev-muted: #5d6473;
+    --vt-dev-ink: #323947;
+    --vt-dev-ink-hover: #131822;
+    --vt-dev-bg-hover: rgba(19, 24, 34, 0.055);
+    --vt-dev-ring: rgba(30, 64, 175, 0.55);
+    --vt-dev-line: rgba(19, 24, 34, 0.09);
+    --vt-dev-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme="dark"] {
+    --vt-dev-muted: #8f99ac;
+    --vt-dev-ink: #c7cedb;
+    --vt-dev-ink-hover: #f4f2ec;
+    --vt-dev-bg-hover: rgba(244, 242, 236, 0.075);
+    --vt-dev-ring: rgba(96, 165, 250, 0.65);
+    --vt-dev-line: rgba(244, 242, 236, 0.09);
+}
+
+.vt-dev-attr {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3125rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--vt-dev-muted);
+    white-space: nowrap;
+}
+
+.vt-dev-prefix {
+    color: var(--vt-dev-muted);
+    font-weight: 400;
+}
+
+.vt-dev-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.125rem 0.375rem;
+    margin-inline: -0.125rem;
+    border-radius: 6px;
+    color: var(--vt-dev-ink);
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 180ms var(--vt-dev-ease),
+                background-color 180ms var(--vt-dev-ease);
+}
+
+.vt-dev-link:hover {
+    color: var(--vt-dev-ink-hover);
+    background-color: var(--vt-dev-bg-hover);
+}
+
+.vt-dev-link:focus-visible {
+    outline: 2px solid var(--vt-dev-ring);
+    outline-offset: 2px;
+}
+
+.vt-dev-gh {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    opacity: 0.82;
+    transition: transform 200ms var(--vt-dev-ease),
+                opacity 180ms var(--vt-dev-ease);
+}
+
+.vt-dev-link:hover .vt-dev-gh,
+.vt-dev-link:focus-visible .vt-dev-gh {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.06);
+}
+
+.vt-dev-name {
+    position: relative;
+    display: inline-block;
+    line-height: 1.35;
+}
+
+.vt-dev-name::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: 1px;
+    background-color: currentColor;
+    opacity: 0.55;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 200ms var(--vt-dev-ease);
+}
+
+.vt-dev-link:hover .vt-dev-name::after,
+.vt-dev-link:focus-visible .vt-dev-name::after {
+    transform: scaleX(1);
+}
+
+/* Landing page bottom colophon row */
+footer .wrap.vt-footer-credit {
+    min-height: 44px;
+    padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+    justify-content: center;
+    border-top: 1px solid var(--line, var(--vt-dev-line));
+}
+
+/* Authentication pages centered sub-row */
+.vt-auth-credit {
+    flex: 1 0 100%;
+    display: flex;
+    justify-content: center;
+    padding-top: 4px;
+}
+
+@media (max-width: 479px) {
+    .vt-dev-attr {
+        font-size: 0.72rem;
+        white-space: normal;
+        text-align: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vt-dev-link,
+    .vt-dev-gh,
+    .vt-dev-name::after {
+        transition: none;
+    }
+    .vt-dev-link:hover .vt-dev-gh,
+    .vt-dev-link:focus-visible .vt-dev-gh {
+        transform: none;
+    }
+}

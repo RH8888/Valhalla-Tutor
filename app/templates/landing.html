@@ -42,6 +42,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/geist-latin-wght-normal.woff2">
   {% endif %}
   <link rel="stylesheet" href="{{ static_url('/static/css/landing.css') }}">
+  <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
   <script>
     (function () {
       try {
@@ -323,6 +324,9 @@
       {{ brand() }}
       <a href="#modules" class="footer-tools">{{ 'امکانات' if rtl else 'Features' }}</a>
       <a class="text-link" href="#main">{{ 'بازگشت به بالا' if rtl else 'Back to Top' }} {{ arrow('up') }}</a>
+    </div>
+    <div class="wrap vt-footer-credit">
+      {% include "partials/dev_attribution.html" %}
     </div>
   </footer>
   <script src="{{ static_url('/static/js/i18n.js') }}" defer></script>

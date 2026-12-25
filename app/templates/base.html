@@ -39,6 +39,7 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/tailwind.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/persian-ui.css') }}">
+    <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/glisse-theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
     {% if current_user %}
@@ -863,6 +864,8 @@
             {{ _('bc_my_reports') }}
         </a>
         {% endif %}
+        <span aria-hidden="true">&bull;</span>
+        {% include "partials/dev_attribution.html" %}
     </footer>
     {% if _vs_tutor %}
     </div>

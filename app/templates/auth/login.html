@@ -30,6 +30,7 @@
   <link rel="manifest" href="/icons/site.webmanifest" />
 
   <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
+  <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
   {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
   <script src="https://js.hcaptcha.com/1/api.js?hl={{ active_locale }}" async defer></script>
   {% elif captcha_provider == 'recaptcha' and captcha_site_key %}
@@ -1556,6 +1557,7 @@
           <button type="button" class="footer-link" data-modal="support">{{ 'پشتیبانی و راهنما' if rtl else 'Help & Support' }}</button>
         </div>
         <span class="tnum">{{ 'سامانه آموزش وال‌هالا © ۱۴۰۵' if rtl else 'Valhalla Education © 2026' }}</span>
+        <div class="vt-auth-credit">{% include "partials/dev_attribution.html" %}</div>
       </footer>
     </section>
   </main>
