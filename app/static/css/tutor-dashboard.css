@@ -340,33 +340,43 @@ html[dir="rtl"] .vd-title {
 /* Sliding Mode Switcher (Overview | Students) */
 .vd-tabs {
     position: relative;
-    display: inline-flex;
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     padding: 4px;
     border-radius: 12px;
     background-color: var(--vd-surface-well);
     border: 1px solid var(--vd-border);
-    gap: 2px;
+    gap: 4px;
     max-width: 100%;
 }
 
 .vd-tab-indicator {
     position: absolute;
-    inset-block: 4px;
-    left: 0;
-    width: 1px;
+    top: 4px;
+    bottom: 4px;
+    inset-inline-start: 4px;
+    width: calc(50% - 6px);
     border-radius: 8px;
     background-color: var(--vd-surface);
+    border: 1px solid var(--vd-border);
     box-shadow: var(--vd-shadow-tab);
-    transform-origin: left center;
-    transform: translateX(0) scaleX(0);
-    transition: transform var(--vd-dur-base) var(--vd-ease);
+    transform: translate3d(0, 0, 0);
     pointer-events: none;
     z-index: 0;
+    will-change: transform;
 }
 
-.vd-tab-indicator.is-ready {
-    transition: transform var(--vd-dur-base) var(--vd-ease);
+.vd-tabs.is-ready .vd-tab-indicator {
+    transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.vd-tabs[data-active-tab="students"] .vd-tab-indicator {
+    transform: translate3d(calc(100% + 4px), 0, 0);
+}
+
+html[dir="rtl"] .vd-tabs[data-active-tab="students"] .vd-tab-indicator {
+    transform: translate3d(calc(-100% - 4px), 0, 0);
 }
 
 .vd-tab-btn {
@@ -387,7 +397,12 @@ html[dir="rtl"] .vd-title {
     white-space: nowrap;
     cursor: pointer;
     touch-action: manipulation;
-    transition: color var(--vd-dur-fast) var(--vd-ease);
+    transition: color 180ms var(--vd-ease),
+                transform 120ms var(--vd-ease);
+}
+
+.vd-tab-btn:active {
+    transform: scale(0.975);
 }
 
 .vd-tab-btn:hover {
@@ -411,6 +426,8 @@ html[dir="rtl"] .vd-title {
     border-radius: 6px;
     background-color: var(--vd-surface-active);
     line-height: 1.45;
+    transition: background-color 200ms var(--vd-ease),
+                color 200ms var(--vd-ease);
 }
 
 .vd-tab-btn[aria-selected="true"] .vd-tab-count {
@@ -426,10 +443,10 @@ html[dir="rtl"] .vd-title {
         gap: 0.625rem;
     }
     .vd-tabs {
+        display: grid;
         width: 100%;
     }
     .vd-tab-btn {
-        flex: 1 1 0;
         min-height: 44px;
     }
 }
@@ -623,14 +640,25 @@ html[dir="rtl"] .vd-title {
 /* ==========================================================================
    3. View Panels (Overview / Students)
    ========================================================================== */
-@keyframes vdViewIn {
+@keyframes vdSlideFromRight {
     from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translate3d(16px, 0, 0);
     }
     to {
         opacity: 1;
-        transform: translateY(0);
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes vdSlideFromLeft {
+    from {
+        opacity: 0;
+        transform: translate3d(-16px, 0, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
     }
 }
 
@@ -643,7 +671,14 @@ html[dir="rtl"] .vd-title {
 
 .vd-view-panel.is-active {
     display: flex;
-    animation: vdViewIn var(--vd-dur-view) var(--vd-ease) both;
+}
+
+.vd-view-panel.is-active.is-enter-from-right {
+    animation: vdSlideFromRight 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vd-view-panel.is-active.is-enter-from-left {
+    animation: vdSlideFromLeft 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ==========================================================================
@@ -1844,11 +1879,13 @@ button.vd-readiness-item:focus-visible {
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-    .vd-view-panel.is-active {
+    .vd-view-panel.is-active.is-enter-from-right,
+    .vd-view-panel.is-active.is-enter-from-left {
         animation: none;
     }
-    .vd-tab-indicator,
+    .vd-tabs.is-ready .vd-tab-indicator,
     .vd-tab-btn,
+    .vd-tab-count,
     .vd-btn,
     .vd-menu-panel,
     .vd-menu-item,

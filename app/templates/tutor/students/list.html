@@ -68,7 +68,7 @@
                 <h1 class="vd-title">{{ _('Student Directory') }}</h1>
 
                 {% if _has_overview %}
-                <div class="vd-tabs" role="tablist" aria-label="{{ 'حالت نمایش داشبورد' if is_rtl() else 'Dashboard view' }}">
+                <div class="vd-tabs" role="tablist" data-active-tab="overview" aria-label="{{ 'حالت نمایش داشبورد' if is_rtl() else 'Dashboard view' }}">
                     <span class="vd-tab-indicator" aria-hidden="true"></span>
                     <button type="button"
                             id="vd-tab-overview"

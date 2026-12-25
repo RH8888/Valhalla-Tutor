@@ -37,30 +37,19 @@
        1. Two-Mode Workspace Switcher (Overview <-> Students) + Sliding Indicator
        ---------------------------------------------------------------------- */
     var workspace = null;
+    var tabsEl = null;
     var tabButtons = [];
-    var tabIndicator = null;
     var tabPanels = {};
     var activeView = "students";
     var chartInstance = null;
 
-    function moveTabIndicator() {
-        if (!tabIndicator || !tabButtons.length) return;
-        var activeBtn = null;
+    function getTabIndex(view) {
         for (var i = 0; i < tabButtons.length; i++) {
-            if (tabButtons[i].getAttribute("aria-selected") === "true") {
-                activeBtn = tabButtons[i];
-                break;
+            if (tabButtons[i].getAttribute("data-vd-tab") === view) {
+                return i;
             }
         }
-        if (!activeBtn) return;
-        var left = activeBtn.offsetLeft;
-        var width = activeBtn.offsetWidth;
-        tabIndicator.style.transform = "translateX(" + left + "px) scaleX(" + width + ")";
-        if (!tabIndicator.classList.contains("is-ready")) {
-            window.requestAnimationFrame(function () {
-                if (tabIndicator) tabIndicator.classList.add("is-ready");
-            });
-        }
+        return -1;
     }
 
     function setActiveView(view, opts) {
@@ -68,7 +57,21 @@
         if (!tabPanels[view]) {
             view = tabPanels.overview ? "overview" : "students";
         }
+        var prevView = activeView;
+        var prevIdx = getTabIndex(prevView);
+        var nextIdx = getTabIndex(view);
+        var shouldAnimate = options.animate === true && prevIdx !== -1 && prevIdx !== nextIdx && !prefersReducedMotion();
+        var enterClass = "";
+        if (shouldAnimate) {
+            var enterFromRight = isRtl() ? (nextIdx < prevIdx) : (nextIdx > prevIdx);
+            enterClass = enterFromRight ? "is-enter-from-right" : "is-enter-from-left";
+        }
+
         activeView = view;
+
+        if (tabsEl) {
+            tabsEl.setAttribute("data-active-tab", view);
+        }
 
         tabButtons.forEach(function (btn) {
             var isMatch = btn.getAttribute("data-vd-tab") === view;
@@ -80,11 +83,14 @@
             var panel = tabPanels[key];
             if (!panel) return;
             var show = key === view;
+            panel.classList.remove("is-enter-from-right", "is-enter-from-left");
             panel.classList.toggle("is-active", show);
             panel.hidden = !show;
+            if (show && enterClass) {
+                void panel.offsetWidth;
+                panel.classList.add(enterClass);
+            }
         });
-
-        moveTabIndicator();
 
         if (options.syncUrl !== false && window.history && typeof window.history.replaceState === "function") {
             try {
@@ -112,8 +118,8 @@
         workspace = document.querySelector(".vd-workspace");
         if (!workspace) return;
 
+        tabsEl = workspace.querySelector(".vd-tabs");
         tabButtons = Array.prototype.slice.call(workspace.querySelectorAll("[data-vd-tab]"));
-        tabIndicator = workspace.querySelector(".vd-tab-indicator");
         var ovPanel = document.getElementById("vd-panel-overview");
         var stPanel = document.getElementById("vd-panel-students");
         if (ovPanel) tabPanels.overview = ovPanel;
@@ -130,7 +136,7 @@
 
         tabButtons.forEach(function (btn, idx) {
             btn.addEventListener("click", function () {
-                setActiveView(btn.getAttribute("data-vd-tab"), { syncUrl: true });
+                setActiveView(btn.getAttribute("data-vd-tab"), { syncUrl: true, animate: true });
             });
             btn.addEventListener("keydown", function (evt) {
                 var nextIdx = -1;
@@ -149,13 +155,20 @@
                 if (nextIdx >= tabButtons.length) nextIdx = 0;
                 if (nextIdx < 0) nextIdx = tabButtons.length - 1;
                 var target = tabButtons[nextIdx];
-                setActiveView(target.getAttribute("data-vd-tab"), { syncUrl: true });
+                setActiveView(target.getAttribute("data-vd-tab"), { syncUrl: true, animate: true });
                 target.focus();
             });
         });
 
-        setActiveView(defaultView, { syncUrl: false });
-        window.addEventListener("resize", moveTabIndicator);
+        setActiveView(defaultView, { syncUrl: false, animate: false });
+
+        if (tabsEl) {
+            window.requestAnimationFrame(function () {
+                window.requestAnimationFrame(function () {
+                    if (tabsEl) tabsEl.classList.add("is-ready");
+                });
+            });
+        }
     }
 
     /* ----------------------------------------------------------------------
@@ -402,7 +415,7 @@
                 var status = el.getAttribute("data-vd-jump-status") || "all";
                 applyFacet("", "", "");
                 setStatus(status);
-                setActiveView("students", { syncUrl: true });
+                setActiveView("students", { syncUrl: true, animate: true });
             });
         });
 
@@ -496,7 +509,7 @@
                     if (!picked) return;
                     if (applyStatusFn) applyStatusFn("all");
                     applyFacet(mode, picked.key || picked.label, picked.label);
-                    setActiveView("students", { syncUrl: true });
+                    setActiveView("students", { syncUrl: true, animate: true });
                 },
                 onHover: function (evt, elements) {
                     if (evt && evt.native && evt.native.target) {
