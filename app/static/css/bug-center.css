@@ -397,3 +397,39 @@ html[data-theme="dark"] .bc-nav-trigger {
     border-color: #334155;
     color: #e2e8f0;
 }
+
+/* Custom Appearance Theme Bridge */
+html[data-vt-locked-theme] .bc-card,
+html[data-vt-locked-theme] .bc-kpi-card {
+    background-color: var(--bg-surface);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .bc-table tr:hover td {
+    background-color: var(--bg-surface-hover, var(--bg-surface-elevated));
+}
+html[data-vt-locked-theme] .bc-nav-trigger {
+    background-color: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .bc-nav-trigger:hover {
+    border-color: var(--accent);
+    color: var(--accent-text, var(--accent));
+}
+html[data-vt-locked-theme] .bc-accent-indigo { --bc-accent: var(--accent); }
+html[data-vt-locked-theme] .bc-accent-rose { --bc-accent: var(--color-danger); }
+html[data-vt-locked-theme] .bc-accent-amber { --bc-accent: var(--color-warning); }
+html[data-vt-locked-theme] .bc-accent-sky { --bc-accent: var(--color-info); }
+html[data-vt-locked-theme] .bc-sev-critical,
+html[data-vt-locked-theme] .bc-sev-high {
+    background-color: var(--color-danger-soft);
+    color: var(--color-danger-ink);
+}
+html[data-vt-locked-theme] .bc-sev-medium {
+    background-color: var(--color-warning-soft);
+    color: var(--color-warning-ink);
+}
+html[data-vt-locked-theme] .bc-sev-low {
+    background-color: var(--color-info-soft);
+    color: var(--color-info-ink);
+}

@@ -895,6 +895,30 @@ html[data-theme="dark"] .s360-shell input[type="datetime-local"] {
     border-color: #334155;
 }
 
+/* Custom Appearance Theme Bridge */
+html[data-vt-locked-theme] {
+    --s360-heat-0: var(--heat-0, var(--bg-surface-muted));
+    --s360-heat-1: var(--heat-1, var(--accent-soft));
+    --s360-heat-2: var(--heat-2, var(--accent-border));
+    --s360-heat-3: var(--heat-3, var(--accent));
+    --s360-heat-4: var(--heat-4, var(--chart-1));
+    --s360-rail: var(--border-subtle);
+    --s360-surface-soft: var(--bg-surface-elevated);
+}
+
+html[data-vt-locked-theme] .s360-empty {
+    background-color: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+}
+
+html[data-vt-locked-theme] .s360-shell select,
+html[data-vt-locked-theme] .s360-shell input[type="date"],
+html[data-vt-locked-theme] .s360-shell input[type="datetime-local"] {
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+}
+
 /* Motion Safety */
 @media (prefers-reduced-motion: reduce) {
     .s360-panel:not(.hidden),

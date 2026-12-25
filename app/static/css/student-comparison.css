@@ -482,6 +482,40 @@
 [data-theme="dark"] .sc-badge-info { background: rgba(55, 48, 163, 0.35); color: #c7d2fe; border-color: rgba(129, 140, 248, 0.35); }
 [data-theme="dark"] .sc-badge-neutral { background: #1e293b; color: #cbd5e1; border-color: #334155; }
 
+/* Custom Appearance Theme Bridge */
+html[data-vt-locked-theme] .sc-card {
+    background: var(--bg-surface);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .sc-hero {
+    background: linear-gradient(135deg, var(--accent-soft), var(--color-info-soft) 55%, var(--bg-surface));
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .sc-table th.sc-sticky-col,
+html[data-vt-locked-theme] .sc-table td.sc-sticky-col {
+    background: var(--bg-surface);
+    border-inline-end-color: var(--border-strong);
+}
+html[data-vt-locked-theme] .sc-table th,
+html[data-vt-locked-theme] .sc-table td {
+    border-bottom-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .sc-badge-high { background: var(--color-success-soft); color: var(--color-success-ink); border-color: var(--color-success-border); }
+html[data-vt-locked-theme] .sc-badge-medium { background: var(--color-warning-soft); color: var(--color-warning-ink); border-color: var(--color-warning-border); }
+html[data-vt-locked-theme] .sc-badge-low { background: var(--color-danger-soft); color: var(--color-danger-ink); border-color: var(--color-danger-border); }
+html[data-vt-locked-theme] .sc-badge-info { background: var(--accent-soft); color: var(--accent-text, var(--accent)); border-color: var(--accent-border, var(--accent)); }
+html[data-vt-locked-theme] .sc-badge-neutral { background: var(--bg-surface-muted); color: var(--text-secondary); border-color: var(--border-subtle); }
+html[data-vt-locked-theme] .sc-tip-panel {
+    background: var(--accent-soft);
+    border-color: var(--accent-border, var(--accent));
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .sc-caveat-box {
+    background: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-ink);
+}
+
 /* Printable Report Styles */
 @media print {
     nav, footer, #mobile-menu, .sc-no-print, #vt-error-modal, #bug-report-modal {

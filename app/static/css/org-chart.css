@@ -964,6 +964,72 @@ html[dir="rtl"] .org-drawer {
 .org-modal form > .flex { flex-wrap: wrap; gap: .5rem; }
 .org-modal form > .grid > div { min-width: 0; }
 .org-modal .org-input, .org-modal .org-select { min-width: 0; }
+/* Custom Appearance Theme Bridge */
+html[data-vt-locked-theme] .org-studio {
+    background: var(--bg-canvas);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .org-toolbar {
+    background: var(--bg-surface);
+    border-bottom-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .org-seg {
+    background: var(--bg-surface-muted);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .org-seg-btn {
+    color: var(--text-secondary);
+}
+html[data-vt-locked-theme] .org-seg-btn:hover {
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .org-seg-btn.is-active {
+    background: var(--bg-surface);
+    color: var(--accent-text, var(--accent));
+}
+html[data-vt-locked-theme] .org-btn {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .org-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border, var(--accent));
+    color: var(--accent-text, var(--accent));
+}
+html[data-vt-locked-theme] .org-btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+}
+html[data-vt-locked-theme] .org-btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--accent-contrast);
+}
+html[data-vt-locked-theme] .org-rel-ctx-menu,
+html[data-vt-locked-theme] .org-port,
+html[data-vt-locked-theme] .org-rel-badge,
+html[data-vt-locked-theme] .org-team-label {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .org-rel-ctx-btn {
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .org-rel-ctx-btn:hover {
+    background: var(--accent-soft);
+    color: var(--accent-text, var(--accent));
+}
+html[data-vt-locked-theme] .org-perm-grid {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .org-perm-grid input {
+    accent-color: var(--accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .org-world, .org-node, .org-port, .org-rel-badge { transition: none; }
     .org-rel-edge.is-pending, .org-live-wire { animation: none; }

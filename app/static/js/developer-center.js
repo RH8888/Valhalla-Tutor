@@ -5,14 +5,23 @@
     var isRtl = document.documentElement.getAttribute("dir") === "rtl";
     var chartInstance = null;
 
+    function cssVar(name, fallback) {
+        try {
+            var val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+            return val || fallback;
+        } catch (_) {
+            return fallback;
+        }
+    }
+
     function getColors() {
         var dark = document.documentElement.getAttribute("data-theme") === "dark";
         return {
-            text: dark ? "#cbd5e1" : "#475569",
-            grid: dark ? "rgba(148,163,184,0.15)" : "rgba(15,23,42,0.08)",
-            surface: dark ? "#0f172a" : "#ffffff",
-            title: dark ? "#f8fafc" : "#0f172a",
-            bar: dark ? "#818cf8" : "#4f46e5",
+            text: cssVar("--chart-text", dark ? "#cbd5e1" : "#475569"),
+            grid: cssVar("--chart-grid", dark ? "rgba(148,163,184,0.15)" : "rgba(15,23,42,0.08)"),
+            surface: cssVar("--chart-tooltip-bg", cssVar("--bg-surface", dark ? "#0f172a" : "#ffffff")),
+            title: cssVar("--chart-tooltip-text", cssVar("--text-primary", dark ? "#f8fafc" : "#0f172a")),
+            bar: cssVar("--chart-1", cssVar("--accent", dark ? "#818cf8" : "#4f46e5")),
             font: isRtl ? "Vazirmatn, system-ui, sans-serif" : "ui-sans-serif, system-ui, sans-serif",
         };
     }
@@ -107,4 +116,7 @@
             }
         }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    window.addEventListener("vt:theme-mode-changed", function () {
+        renderFrequencyChart();
+    });
 })();

@@ -141,10 +141,45 @@ html[data-vt-locked-theme] {
     --st-canvas: var(--bg-canvas, var(--st-canvas));
     --st-surface: var(--bg-surface, var(--st-surface));
     --st-surface-elev: var(--bg-surface-elevated, var(--st-surface-elev));
+    --st-surface-recessed: var(--bg-surface-muted, var(--st-surface-recessed));
+    --st-surface-hover: var(--bg-surface-hover, var(--st-surface-hover));
+    --st-track: var(--bg-surface-muted, var(--st-track));
+    --st-pill: var(--bg-surface-elevated, var(--st-pill));
+    --st-ink: var(--text-primary, var(--st-ink));
+    --st-ink-secondary: var(--text-secondary, var(--st-ink-secondary));
+    --st-ink-muted: var(--text-muted, var(--st-ink-muted));
+    --st-ink-faint: var(--text-muted, var(--st-ink-faint));
     --st-accent: var(--accent, var(--st-accent));
     --st-accent-contrast: var(--accent-contrast, var(--st-accent-contrast));
     --st-accent-soft: var(--accent-soft, var(--st-accent-soft));
+    --st-accent-border: var(--accent-border, var(--st-accent-border));
     --st-border: var(--border-subtle, var(--st-border));
+    --st-border-strong: var(--border-strong, var(--st-border-strong));
+    --st-border-dash: var(--border-strong, var(--st-border-dash));
+    --st-done: var(--color-success-ink, var(--st-done));
+    --st-done-soft: var(--color-success-soft, var(--st-done-soft));
+    --st-done-border: var(--color-success-border, var(--st-done-border));
+    --st-warn: var(--color-warning-ink, var(--st-warn));
+    --st-warn-soft: var(--color-warning-soft, var(--st-warn-soft));
+    --st-warn-border: var(--color-warning-border, var(--st-warn-border));
+    --st-danger: var(--color-danger-ink, var(--st-danger));
+    --st-danger-soft: var(--color-danger-soft, var(--st-danger-soft));
+    --st-danger-border: var(--color-danger-border, var(--st-danger-border));
+    --st-info: var(--color-info-ink, var(--st-info));
+    --st-info-soft: var(--color-info-soft, var(--st-info-soft));
+    --st-info-border: var(--color-info-border, var(--st-info-border));
+    --st-subj-0: var(--chart-1, var(--st-subj-0));
+    --st-subj-1: var(--chart-2, var(--st-subj-1));
+    --st-subj-2: var(--chart-3, var(--st-subj-2));
+    --st-subj-3: var(--chart-4, var(--st-subj-3));
+    --st-subj-4: var(--chart-5, var(--st-subj-4));
+    --st-subj-5: var(--chart-6, var(--st-subj-5));
+    --st-subj-0-soft: color-mix(in srgb, var(--chart-1, #1e4b6e) 12%, transparent);
+    --st-subj-1-soft: color-mix(in srgb, var(--chart-2, #0f766e) 12%, transparent);
+    --st-subj-2-soft: color-mix(in srgb, var(--chart-3, #9a5b13) 12%, transparent);
+    --st-subj-3-soft: color-mix(in srgb, var(--chart-4, #5b4b8a) 12%, transparent);
+    --st-subj-4-soft: color-mix(in srgb, var(--chart-5, #9f3a52) 12%, transparent);
+    --st-subj-5-soft: color-mix(in srgb, var(--chart-6, #2d6a4f) 12%, transparent);
 }
 
 /* ==========================================================================

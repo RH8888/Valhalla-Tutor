@@ -6,16 +6,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 ThemePreset = Literal[
     "apple_dark",
     "midnight_slate",
-    "emerald_noir",
     "clean_light",
     "warm_paper",
-    "royal_amethyst",
-    "rose_blush",
-    "arctic_teal",
-    "copper_dusk",
-    "nordic_sage",
-    "crimson_velvet",
-    "golden_dune",
+    "pure_bw",
+    "nord_frost",
+    "catppuccin",
+    "rose_pine",
+    "forest_sage",
+    "obsidian_gold",
+    "sunset_coral",
+    "electric_lime",
 ]
 ColorMode = Literal["light", "dark"]
 SidebarStyle = Literal["unified", "contrasted", "tinted"]

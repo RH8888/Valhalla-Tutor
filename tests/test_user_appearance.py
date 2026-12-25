@@ -174,7 +174,7 @@ def test_student_appearance_persistence_zero_fouc_and_reset(
     # Re-save and reset via POST reset=true flag
     resp_save2 = client.post(
         "/api/settings/appearance",
-        json={"preset": "emerald_noir", "accent_color": "#10b981"},
+        json={"preset": "forest_sage", "accent_color": "#7bae7f"},
         headers={"X-CSRF-Token": session_rec.csrf_token},
     )
     assert resp_save2.status_code == 200
@@ -306,7 +306,12 @@ def test_appearance_page_renders_in_persian_rtl(
     assert student_page.status_code == 200
     assert 'dir="rtl"' in student_page.text
     assert "مینیمال اپل" in student_page.text
-    assert "یاقوت بنفش" in student_page.text
+    assert "اقیانوس نیمه‌شب" in student_page.text
+    assert "مینیمال کلاسیک" in student_page.text
+    assert "سیاه و سفید خالص" in student_page.text
+    assert "یخ‌زده نورد" in student_page.text
+    assert "کتپوچین" in student_page.text
+    assert "رز پاین" in student_page.text
     assert "شخصی‌سازی ظاهر و تم" in student_page.text
 
     _auth_client(client, tutor_token)
@@ -315,9 +320,10 @@ def test_appearance_page_renders_in_persian_rtl(
     assert tutor_page.status_code == 200
     assert 'dir="rtl"' in tutor_page.text
     assert "کاغذی و اسپرسو" in tutor_page.text
-    assert "شفق قطبی" in tutor_page.text
-    assert "مخمل یاقوتی" in tutor_page.text
-    assert "شن‌های طلایی" in tutor_page.text
+    assert "مریم‌گلی جنگلی" in tutor_page.text
+    assert "ابسیدین طلایی" in tutor_page.text
+    assert "مرجانی غروب" in tutor_page.text
+    assert "لیمو الکتریک" in tutor_page.text
     assert "ظاهر و تم" in tutor_page.text
 
 
@@ -456,6 +462,232 @@ def test_legacy_saved_preferences_without_liquid_glass_still_render(
     )
     assert del_resp.status_code == 200
     assert del_resp.json()["reset"] is True
+
+
+def test_all_24_theme_mode_combinations_tokens_and_wcag_contrast():
+    expected_presets = {
+        "apple_dark",
+        "midnight_slate",
+        "clean_light",
+        "warm_paper",
+        "pure_bw",
+        "nord_frost",
+        "catppuccin",
+        "rose_pine",
+        "forest_sage",
+        "obsidian_gold",
+        "sunset_coral",
+        "electric_lime",
+    }
+    assert len(PRESET_DEFINITIONS) == 12
+    assert set(PRESET_DEFINITIONS.keys()) == expected_presets
+
+    required_tokens = (
+        "--bg-canvas",
+        "--bg-surface",
+        "--bg-surface-elevated",
+        "--bg-surface-muted",
+        "--bg-surface-hover",
+        "--bg-sidebar",
+        "--border-subtle",
+        "--border-strong",
+        "--text-primary",
+        "--text-secondary",
+        "--text-muted",
+        "--accent",
+        "--accent-hover",
+        "--accent-soft",
+        "--accent-border",
+        "--accent-contrast",
+        "--accent-text",
+        "--accent-ring",
+        "--color-success",
+        "--color-success-soft",
+        "--color-success-border",
+        "--color-success-ink",
+        "--color-warning",
+        "--color-warning-soft",
+        "--color-warning-border",
+        "--color-warning-ink",
+        "--color-danger",
+        "--color-danger-soft",
+        "--color-danger-border",
+        "--color-danger-ink",
+        "--color-info",
+        "--color-info-soft",
+        "--color-info-border",
+        "--color-info-ink",
+        "--chart-1",
+        "--chart-2",
+        "--chart-3",
+        "--chart-4",
+        "--chart-5",
+        "--chart-6",
+        "--chart-grid",
+        "--chart-text",
+        "--heat-0",
+        "--heat-4",
+        "--chat-bubble-in-bg",
+        "--chat-bubble-in-ink",
+        "--chat-bubble-out-bg",
+        "--chat-bubble-out-ink",
+        "--chat-read-tick",
+        "--triage-bg",
+        "--triage-ink",
+    )
+
+    for preset_key, preset_def in PRESET_DEFINITIONS.items():
+        sig_accent = preset_def["recommended_accent"]
+        light_vars = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_key, accent_color=sig_accent),
+            mode_override="light",
+        )
+        dark_vars = resolve_theme_css_from_prefs(
+            AppearancePreferences(preset=preset_key, accent_color=sig_accent),
+            mode_override="dark",
+        )
+        assert light_vars["--bg-canvas"] != dark_vars["--bg-canvas"], preset_key
+        assert light_vars["--bg-surface"] != dark_vars["--bg-surface"] or preset_key == "pure_bw"
+
+        for mode, v in (("light", light_vars), ("dark", dark_vars)):
+            label = f"{preset_key}/{mode}"
+            for tok in required_tokens:
+                assert tok in v, f"Missing {tok} in {label}"
+            assert contrast_ratio(v["--text-primary"], v["--bg-canvas"]) >= 7.0, label
+            assert contrast_ratio(v["--text-primary"], v["--bg-surface"]) >= 7.0, label
+            assert contrast_ratio(v["--text-secondary"], v["--bg-surface"]) >= 4.5, label
+            assert contrast_ratio(v["--accent"], v["--accent-contrast"]) >= 4.5, label
+            assert contrast_ratio(v["--accent-text"], v["--bg-surface"]) >= 4.5, label
+            for sem in ("success", "warning", "danger", "info"):
+                assert contrast_ratio(v[f"--color-{sem}-ink"], v["--bg-surface"]) >= 4.5, f"{label}:{sem}"
+
+    # Pure B&W must be true OLED black / pure white and clearly distinct from Clean Monochrome
+    pbw_dark = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="pure_bw", accent_color="#ffffff"), mode_override="dark"
+    )
+    pbw_light = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="pure_bw", accent_color="#ffffff"), mode_override="light"
+    )
+    clean_dark = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="clean_light", accent_color="#6366f1"), mode_override="dark"
+    )
+    clean_light = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="clean_light", accent_color="#6366f1"), mode_override="light"
+    )
+    assert pbw_dark["--bg-canvas"] == "#000000"
+    assert pbw_dark["--accent"] == "#ffffff"
+    assert pbw_dark["--accent-contrast"] == "#000000"
+    assert pbw_light["--bg-canvas"] == "#ffffff"
+    assert pbw_light["--accent"] == "#000000"
+    assert pbw_light["--accent-contrast"] == "#ffffff"
+    assert pbw_dark["--bg-canvas"] != clean_dark["--bg-canvas"]
+    assert pbw_light["--bg-canvas"] != clean_light["--bg-canvas"]
+
+
+def test_retired_themes_safely_migrate_and_cannot_be_selected(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_session,
+):
+    from app.services.appearance_service import (
+        RETIRED_PRESET_FALLBACK_MAP,
+        has_saved_appearance_preferences,
+        parse_user_preferences,
+    )
+
+    raw_token, session_rec = student_session
+    _auth_client(client, raw_token)
+
+    for retired_key, (expected_fallback, expected_mode) in RETIRED_PRESET_FALLBACK_MAP.items():
+        # Cannot be newly selected via API
+        bad = client.post(
+            "/api/settings/appearance",
+            json={"preset": retired_key},
+            headers={"X-CSRF-Token": session_rec.csrf_token},
+        )
+        assert bad.status_code == 422, f"Expected 422 for retired preset {retired_key}"
+
+        # Stored DB preference migrates gracefully without losing custom radius/density/mode
+        student_user.ui_preferences = {
+            "preset": retired_key,
+            "mode": "light",
+            "accent_color": "#3b82f6",
+            "sidebar_style": "contrasted",
+            "radius": "sharp",
+            "density": "compact",
+            "liquid_glass": False,
+        }
+        db_session.commit()
+        assert has_saved_appearance_preferences(student_user) is True
+        migrated = parse_user_preferences(student_user)
+        assert migrated.preset == expected_fallback
+        assert migrated.mode == "light"
+        assert migrated.radius == "sharp"
+        assert migrated.density == "compact"
+        assert migrated.sidebar_style == "contrasted"
+        rendered = str(render_user_theme_style_block(student_user))
+        assert 'html[data-vt-locked-theme][data-theme="light"]' in rendered
+
+        # Missing mode falls back to retired theme's default mode
+        student_user.ui_preferences = {"preset": retired_key}
+        assert parse_user_preferences(student_user).mode == expected_mode
+
+    # Page renders cleanly with retired preset stored
+    student_user.ui_preferences = {"preset": "royal_amethyst", "mode": "dark"}
+    db_session.commit()
+    resp = client.get("/student/dashboard")
+    assert resp.status_code == 200
+    assert 'data-vt-locked-theme="dark"' in _extract_html_tag(resp.text)
+
+    student_user.ui_preferences = None
+    db_session.commit()
+
+
+def test_theme_selection_independent_from_light_dark_mode(
+    client: TestClient,
+    student_session,
+):
+    raw_token, session_rec = student_session
+    _auth_client(client, raw_token)
+
+    # Save Catppuccin explicitly in LIGHT mode
+    r1 = client.post(
+        "/api/settings/appearance",
+        json={"preset": "catppuccin", "mode": "light", "accent_color": "#cba6f7"},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["mode"] == "light"
+    assert r1.json()["preferences"]["preset"] == "catppuccin"
+
+    # Switch ONLY preset to Obsidian Gold (default_mode is dark) -> mode MUST stay light!
+    r2 = client.post(
+        "/api/settings/appearance",
+        json={"preset": "obsidian_gold", "accent_color": "#d4af37"},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["mode"] == "light"
+    assert r2.json()["preferences"]["preset"] == "obsidian_gold"
+
+    # Toggle ONLY mode to dark -> preset MUST stay obsidian_gold!
+    r3 = client.post(
+        "/api/settings/appearance",
+        json={"mode": "dark"},
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    )
+    assert r3.status_code == 200
+    assert r3.json()["mode"] == "dark"
+    assert r3.json()["preferences"]["preset"] == "obsidian_gold"
+    assert r3.json()["css_vars"]["--bg-canvas"] == "#101010"
+    assert r3.json()["css_vars"]["--accent"] == "#d4af37"
+
+    # Reset cleanly
+    assert client.delete(
+        "/api/settings/appearance",
+        headers={"X-CSRF-Token": session_rec.csrf_token},
+    ).status_code == 200
 
 
 

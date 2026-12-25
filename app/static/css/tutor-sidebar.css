@@ -72,11 +72,20 @@ html[data-theme="dark"] {
 html[data-vt-locked-theme] {
     --vs-bg: var(--bg-sidebar, var(--bg-surface));
     --vs-bg-elev: var(--bg-surface-elevated, var(--bg-surface));
-    --vs-topbar-bg: var(--bg-surface);
-    --vs-accent: var(--accent);
+    --vs-topbar-bg: var(--bg-sidebar, var(--bg-surface));
+    --vs-surface-hover: var(--bg-surface-hover, var(--bg-surface-elevated));
+    --vs-surface-active: var(--accent-soft);
+    --vs-ink: var(--text-primary);
+    --vs-ink-secondary: var(--text-secondary);
+    --vs-ink-muted: var(--text-muted);
+    --vs-accent: var(--accent-text, var(--accent));
     --vs-accent-soft: var(--accent-soft);
+    --vs-accent-border: var(--accent-border, var(--accent));
     --vs-border: var(--border-subtle);
     --vs-border-strong: var(--border-strong);
+    --vs-danger: var(--color-danger-ink, #dc2626);
+    --vs-danger-soft: var(--color-danger-soft, rgba(220, 38, 38, 0.10));
+    --vs-badge-bg: var(--color-danger, #e11d48);
 }
 
 /* Liquid glass bridge */

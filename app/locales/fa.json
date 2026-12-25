@@ -4098,5 +4098,16 @@
   "chat_mic_unsupported": "ضبط صدا در این مرورگر پشتیبانی نمی‌شود.",
   "chat_mic_denied": "دسترسی به میکروفون رد شد یا در دسترس نیست.",
   "chat_voice_send_failed": "ارسال پیام صوتی ناموفق بود.",
-  "chat_voice_network_error": "خطای شبکه هنگام ارسال پیام صوتی."
+  "chat_voice_network_error": "خطای شبکه هنگام ارسال پیام صوتی.",
+  "12 Curated Themes": "۱۲ تم برگزیده",
+  "Selected": "انتخاب‌شده",
+  "Light Mode": "حالت روشن",
+  "Dark Mode": "حالت تیره",
+  "Theme & Mode": "تم و حالت رنگ",
+  "All 12 themes support independent Light and Dark variants.": "هر ۱۲ تم دارای دو نسخه مجزای روشن و تیره هستند.",
+  "Hello! Plan updated.": "سلام! برنامه به‌روزرسانی شد.",
+  "Thanks, checking now.": "ممنون، الان بررسی می‌کنم.",
+  "On Track": "مطلوب",
+  "Review": "بررسی",
+  "Alert": "هشدار"
 }

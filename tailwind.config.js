@@ -35,6 +35,7 @@ module.exports = {
     'text-slate-600',
     'shadow-xs',
     'shadow-2xs',
+    'rounded-xs',
     'ring-indigo-500/30',
     'bg-indigo-50/30',
     'bg-indigo-600',

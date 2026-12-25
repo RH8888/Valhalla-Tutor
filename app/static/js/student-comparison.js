@@ -13,12 +13,21 @@
         return document.documentElement.getAttribute("data-theme") === "dark";
     }
 
+    function cssVar(name, fallback) {
+        try {
+            var val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+            return val || fallback;
+        } catch (_) {
+            return fallback;
+        }
+    }
+
     function gridColor() {
-        return isDark() ? "rgba(148,163,184,0.18)" : "rgba(15,23,42,0.08)";
+        return cssVar("--chart-grid", isDark() ? "rgba(148,163,184,0.18)" : "rgba(15,23,42,0.08)");
     }
 
     function tickColor() {
-        return isDark() ? "#cbd5e1" : "#475569";
+        return cssVar("--chart-text", isDark() ? "#cbd5e1" : "#475569");
     }
 
     function hexToRgba(hex, alpha) {
@@ -530,5 +539,8 @@
             }
         });
         obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        window.addEventListener("vt:theme-mode-changed", function () {
+            renderAllCharts();
+        });
     });
 })();

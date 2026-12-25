@@ -2,10 +2,13 @@
 <div id="vt-appearance-root" class="space-y-6">
     <!-- Top Header & Action Bar -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="space-y-1">
+        <div class="vt-ag-header">
+            <div class="space-y-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">{{ _('Appearance & Theme') }}</h2>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                        {{ _('12 Curated Themes') }}
+                    </span>
                     <span id="vt-appearance-badge"
                           class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if appearance_has_custom %}bg-indigo-100 text-indigo-800{% else %}bg-slate-100 text-slate-600{% endif %}">
                         {% if appearance_has_custom %}{{ _('Custom Active') }}{% else %}{{ _('System Default') }}{% endif %}
@@ -16,6 +19,27 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div class="vt-ag-mode-switch" role="group" aria-label="{{ _('Color Mode') }}">
+                    <button type="button"
+                            data-vt-mode="light"
+                            aria-pressed="{{ 'true' if appearance_mode == 'light' else 'false' }}"
+                            class="vt-ag-mode-btn {% if appearance_mode == 'light' %}is-active{% endif %}">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                        </svg>
+                        <span>{{ _('Light') }}</span>
+                    </button>
+                    <button type="button"
+                            data-vt-mode="dark"
+                            aria-pressed="{{ 'true' if appearance_mode == 'dark' else 'false' }}"
+                            class="vt-ag-mode-btn {% if appearance_mode == 'dark' %}is-active{% endif %}">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                        </svg>
+                        <span>{{ _('Dark') }}</span>
+                    </button>
+                </div>
                 <button type="button" id="vt-appearance-reset-btn"
                         class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition min-h-[40px]">
                     {{ _('Reset to Default') }}
@@ -32,76 +56,97 @@
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <!-- Controls Column -->
         <div class="xl:col-span-7 space-y-6">
-            <!-- 1. Design Templates + Color Mode Switcher -->
+            <!-- 1. 12-Theme Visual Gallery -->
             <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div>
                         <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ _('Design Templates') }}</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">{{ _('Every design adapts seamlessly between Light and Dark modes.') }}</p>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ _('All 12 themes support independent Light and Dark variants.') }}</p>
                     </div>
-
-                    <!-- Color Mode Segmented Switch -->
-                    <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1" role="group" aria-label="{{ _('Color Mode') }}">
-                        <button type="button"
-                                data-vt-mode="light"
-                                class="vt-mode-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition {% if appearance_mode == 'light' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-                            <span>☀️</span>
-                            <span>{{ _('Light') }}</span>
-                        </button>
-                        <button type="button"
-                                data-vt-mode="dark"
-                                class="vt-mode-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition {% if appearance_mode == 'dark' %}bg-slate-900 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-                            <span>🌙</span>
-                            <span>{{ _('Dark') }}</span>
-                        </button>
-                    </div>
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                        <input type="checkbox" id="vt-sync-accent-toggle" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span>{{ _('Match template signature accent color automatically') }}</span>
+                    </label>
                 </div>
 
-                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
-                    <input type="checkbox" id="vt-sync-accent-toggle" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                    <span>{{ _('Match template signature accent color automatically') }}</span>
-                </label>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="vt-preset-grid">
+                <div class="vt-ag-grid" id="vt-preset-grid">
                     {% for preset_key, preset in appearance_presets.items() %}
                     {% set selected = (appearance_prefs.preset == preset_key) %}
                     {% set pal = preset[appearance_mode] %}
                     {% set opp_pal = preset['light' if appearance_mode == 'dark' else 'dark'] %}
+                    {% set btn_ink = '#000000' if pal.accent in ['#ffffff', '#bef264', '#cba6f7', '#ebbcba', '#d4af37', '#88c0d0', '#7bae7f', '#38bdf8', '#f08568', '#818cf8', '#0284c7', '#3b82f6', '#d97706'] else '#ffffff' %}
                     <button type="button"
                             data-vt-preset="{{ preset_key }}"
-                            class="vt-preset-card text-start rounded-xl border p-3 transition relative flex flex-col gap-2.5 {% if selected %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
-                        <!-- Dual-Mode Miniature Palette Swatch -->
-                        <div class="vt-preset-thumb w-full h-16 rounded-lg overflow-hidden border flex relative"
-                             style="background-color: {{ pal.canvas }}; border-color: {{ pal.border_subtle }};">
-                            <div class="vt-thumb-sidebar w-1/4 h-full border-e p-1.5 flex flex-col gap-1"
+                            aria-pressed="{{ 'true' if selected else 'false' }}"
+                            class="vt-ag-card {% if selected %}is-selected{% endif %}">
+                        <!-- Miniature Interface Preview -->
+                        <div class="vt-ag-mini"
+                             style="background-color: {{ pal.canvas }}; border-color: {{ pal.border_strong }};">
+                            <!-- Mini Sidebar -->
+                            <div class="vt-ag-mini-sb"
                                  style="background-color: {{ pal.sidebar_contrasted }}; border-color: {{ pal.border_subtle }};">
-                                <span class="block w-full h-1.5 rounded-xs" style="background-color: {{ preset.recommended_accent }};"></span>
-                                <span class="vt-thumb-muted block w-3/4 h-1 rounded-xs opacity-45" style="background-color: {{ pal.text_muted }};"></span>
-                                <span class="vt-thumb-muted block w-2/3 h-1 rounded-xs opacity-30" style="background-color: {{ pal.text_muted }};"></span>
+                                <span class="vt-ag-mini-dot-brand" style="background-color: {{ pal.accent }};"></span>
+                                <span class="vt-ag-mini-nav" style="width: 100%; background-color: {{ pal.accent }}; opacity: 0.9;"></span>
+                                <span class="vt-ag-mini-nav" style="width: 78%; background-color: {{ pal.text_muted }}; opacity: 0.45;"></span>
+                                <span class="vt-ag-mini-nav" style="width: 64%; background-color: {{ pal.text_muted }}; opacity: 0.35;"></span>
+                                <span class="vt-ag-mini-nav" style="width: 82%; background-color: {{ pal.text_muted }}; opacity: 0.28;"></span>
                             </div>
-                            <div class="flex-1 p-2 flex flex-col justify-between">
-                                <div class="vt-thumb-surface rounded-sm p-1.5 border flex items-center justify-between"
+                            <!-- Mini Content Pane -->
+                            <div class="vt-ag-mini-main">
+                                <div class="vt-ag-mini-top"
                                      style="background-color: {{ pal.surface }}; border-color: {{ pal.border_subtle }};">
-                                    <span class="vt-thumb-text block w-8 h-1.5 rounded-xs" style="background-color: {{ pal.text_primary }};"></span>
-                                    <span class="block w-3 h-1.5 rounded-full" style="background-color: {{ preset.recommended_accent }};"></span>
+                                    <span class="vt-ag-mini-line vt-m-text" style="width: 2.2rem; background-color: {{ pal.text_primary }}; opacity: 0.85;"></span>
+                                    <span class="vt-ag-mini-opp"
+                                          title="{{ _('Light Mode') if appearance_mode == 'dark' else _('Dark Mode') }}"
+                                          style="background-color: {{ opp_pal.canvas }}; border-color: {{ opp_pal.border_strong }};"></span>
                                 </div>
-                                <div class="flex gap-1 items-center">
-                                    <span class="vt-thumb-elevated block w-1/2 h-2 rounded-xs" style="background-color: {{ pal.elevated }};"></span>
-                                    <span class="vt-thumb-alt block w-1/2 h-2 rounded-xs border" style="background-color: {{ opp_pal.canvas }}; border-color: {{ opp_pal.border_strong }};" title="Dual Light/Dark"></span>
+                                <div class="vt-ag-mini-body">
+                                    <div class="vt-ag-mini-card"
+                                         style="background-color: {{ pal.surface }}; border-color: {{ pal.border_subtle }};">
+                                        <div class="vt-ag-mini-row">
+                                            <span class="vt-ag-mini-line vt-m-text" style="width: 55%; background-color: {{ pal.text_primary }}; opacity: 0.85;"></span>
+                                            <span class="vt-ag-mini-btn" style="background-color: {{ pal.accent }}; color: {{ btn_ink }};">Aa</span>
+                                        </div>
+                                        <span class="vt-ag-mini-line vt-m-muted" style="width: 78%; background-color: {{ pal.text_muted }}; opacity: 0.55;"></span>
+                                    </div>
+                                    <div class="vt-ag-mini-footer">
+                                        <div class="vt-ag-mini-bubbles">
+                                            <span class="vt-ag-mini-b vt-m-elev" style="width: 1.5rem; background-color: {{ pal.elevated }};"></span>
+                                            <span class="vt-ag-mini-b vt-m-accent" style="width: 1.25rem; background-color: {{ pal.accent }};"></span>
+                                        </div>
+                                        <div class="vt-ag-mini-dots">
+                                            <span class="vt-ag-mini-dot vt-m-ok" style="background-color: {{ pal.success }};"></span>
+                                            <span class="vt-ag-mini-dot vt-m-warn" style="background-color: {{ pal.warning }};"></span>
+                                            <span class="vt-ag-mini-dot vt-m-err" style="background-color: {{ pal.danger }};"></span>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-xs font-bold text-slate-900">
-                                    {{ preset.label_fa if is_fa else preset.label_en }}
+                        <div class="vt-ag-card-meta">
+                            <div class="vt-ag-card-head">
+                                <div class="min-w-0">
+                                    <div class="vt-ag-card-title">
+                                        {{ preset.label_fa if is_fa else preset.label_en }}
+                                    </div>
+                                    <div class="vt-ag-card-sub">
+                                        {% if is_fa %}
+                                        <bdi dir="ltr">{{ preset.label_en }}</bdi>
+                                        {% else %}
+                                        <bdi dir="rtl">{{ preset.label_fa }}</bdi>
+                                        {% endif %}
+                                    </div>
                                 </div>
-                                <div class="text-[11px] text-slate-500 leading-snug mt-0.5">
-                                    {{ preset.desc_fa if is_fa else preset.desc_en }}
-                                </div>
+                                <span class="vt-ag-check" aria-hidden="true">
+                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="20 6 9 17 4 12"/>
+                                    </svg>
+                                </span>
                             </div>
-                            <span class="vt-preset-check shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold {% if selected %}bg-indigo-600 text-white{% else %}bg-slate-200 text-transparent{% endif %}">✓</span>
+                            <p class="vt-ag-card-desc">
+                                {{ preset.desc_fa if is_fa else preset.desc_en }}
+                            </p>
                         </div>
                     </button>
                     {% endfor %}
@@ -117,23 +162,28 @@
                     </div>
                     <div id="vt-contrast-pill"
                          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs transition"
-                         style="background-color: {{ appearance_prefs.accent_color }}; color: {{ appearance_css_vars['--accent-contrast'] }};">
+                         style="background-color: {{ appearance_css_vars['--accent'] }}; color: {{ appearance_css_vars['--accent-contrast'] }};">
                         <span>{{ _('Sample Button') }}</span>
-                        <span class="opacity-80 font-mono bidi-ltr" dir="ltr" id="vt-contrast-ratio-badge">{{ appearance_contrast_ratio }}:1</span>
+                        <span class="opacity-85 font-mono bidi-ltr" dir="ltr" id="vt-contrast-ratio-badge">{{ appearance_contrast_ratio }}:1</span>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3">
                     <div class="flex flex-wrap items-center gap-2" id="vt-accent-swatches">
                         {% for swatch in appearance_accents %}
-                        {% set active_swatch = (appearance_prefs.accent_color|lower == swatch.hex|lower) %}
+                        {% set active_swatch = (appearance_css_vars['--accent']|lower == swatch.hex|lower) %}
+                        {% set check_ink = '#09090b' if swatch.hex|lower in ['#ffffff', '#bef264', '#cba6f7', '#ebbcba', '#d4af37', '#88c0d0', '#7bae7f', '#38bdf8', '#facc15', '#f59e0b'] else '#ffffff' %}
                         <button type="button"
                                 data-vt-accent="{{ swatch.hex }}"
                                 title="{{ swatch.name_fa if is_fa else swatch.name_en }} ({{ swatch.hex }})"
                                 aria-label="{{ swatch.name_fa if is_fa else swatch.name_en }}"
-                                class="vt-accent-swatch w-8 h-8 rounded-full border-2 transition flex items-center justify-center {% if active_swatch %}ring-2 ring-offset-2 ring-indigo-500 border-white{% else %}border-slate-200 hover:scale-105{% endif %}"
+                                class="vt-ag-swatch-btn {% if active_swatch %}is-active{% endif %}"
                                 style="background-color: {{ swatch.hex }};">
-                            <span class="text-[11px] font-bold {% if not active_swatch %}opacity-0{% endif %}" style="color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.45);">✓</span>
+                            <span class="text-[11px] font-bold {% if not active_swatch %}opacity-0{% endif %}" style="color: {{ check_ink }};">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12"/>
+                                </svg>
+                            </span>
                         </button>
                         {% endfor %}
                     </div>
@@ -142,11 +192,11 @@
                         <label for="vt-accent-color-picker" class="text-xs font-semibold text-slate-600">{{ _('Custom') }}</label>
                         <input type="color"
                                id="vt-accent-color-picker"
-                               value="{{ appearance_prefs.accent_color }}"
+                               value="{{ appearance_css_vars['--accent'] }}"
                                class="w-9 h-9 p-0.5 rounded-lg border border-slate-300 cursor-pointer bg-white">
                         <input type="text"
                                id="vt-accent-hex-input"
-                               value="{{ appearance_prefs.accent_color }}"
+                               value="{{ appearance_css_vars['--accent'] }}"
                                maxlength="7"
                                spellcheck="false"
                                dir="ltr"
@@ -172,10 +222,10 @@
                     {% set selected_sb = (appearance_prefs.sidebar_style == sb_key) %}
                     <button type="button"
                             data-vt-sidebar="{{ sb_key }}"
-                            class="vt-sidebar-btn text-start rounded-xl border p-3.5 transition space-y-1 {% if selected_sb %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                            class="vt-ag-opt-card space-y-1 {% if selected_sb %}is-active{% endif %}">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-xs font-bold text-slate-900">{{ sb_title }}</span>
-                            <span class="vt-opt-dot w-3.5 h-3.5 rounded-full border {% if selected_sb %}border-indigo-600 bg-indigo-600{% else %}border-slate-300{% endif %}"></span>
+                            <span class="vt-ag-opt-dot"></span>
                         </div>
                         <p class="text-[11px] text-slate-500 leading-snug">{{ sb_desc }}</p>
                     </button>
@@ -200,11 +250,11 @@
                         {% set selected_r = (appearance_prefs.radius == r_key) %}
                         <button type="button"
                                 data-vt-radius="{{ r_key }}"
-                                class="vt-radius-btn flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition {% if selected_r %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
-                            <span class="w-6 h-6 border-2 border-indigo-500/70 bg-indigo-50 shrink-0" style="border-radius: {{ r_preview }};"></span>
+                                class="vt-ag-opt-card flex items-center gap-2.5 {% if selected_r %}is-active{% endif %}">
+                            <span class="w-6 h-6 border-2 shrink-0" style="border-radius: {{ r_preview }}; border-color: var(--accent, #4f46e5); background-color: var(--accent-soft, rgba(79,70,229,0.12));"></span>
                             <div>
                                 <div class="text-xs font-bold text-slate-900">{{ r_label }}</div>
-                                <div class="text-[10px] font-mono text-slate-400 bidi-ltr" dir="ltr">{{ r_preview }}</div>
+                                <div class="text-[10px] font-mono text-slate-500 bidi-ltr" dir="ltr">{{ r_preview }}</div>
                             </div>
                         </button>
                         {% endfor %}
@@ -224,12 +274,12 @@
                         {% set selected_d = (appearance_prefs.density == d_key) %}
                         <button type="button"
                                 data-vt-density="{{ d_key }}"
-                                class="vt-density-btn w-full text-start rounded-xl border px-3.5 py-2.5 transition flex items-center justify-between gap-2 {% if selected_d %}border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/30{% else %}border-slate-200 hover:border-slate-300{% endif %}">
+                                class="vt-ag-opt-card w-full flex items-center justify-between gap-2 {% if selected_d %}is-active{% endif %}">
                             <div>
                                 <div class="text-xs font-bold text-slate-900">{{ d_label }}</div>
                                 <div class="text-[11px] text-slate-500">{{ d_desc }}</div>
                             </div>
-                            <span class="vt-opt-dot w-3.5 h-3.5 rounded-full border shrink-0 {% if selected_d %}border-indigo-600 bg-indigo-600{% else %}border-slate-300{% endif %}"></span>
+                            <span class="vt-ag-opt-dot"></span>
                         </button>
                         {% endfor %}
                     </div>
@@ -277,43 +327,85 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                     <h3 class="text-sm font-bold text-slate-900">{{ _('Live Preview') }}</h3>
-                    <span class="text-[11px] font-semibold text-slate-400">{{ _('Instant Workspace Simulation') }}</span>
+                    <span class="text-[11px] font-semibold text-slate-500">{{ _('Instant Workspace Simulation') }}</span>
                 </div>
 
                 <!-- Mini App Frame consuming live CSS variables -->
                 <div id="vt-preview-canvas"
                      data-lg-preview="{{ 'on' if lg_enabled_ui else 'off' }}"
-                     class="vt-lg-preview-shell overflow-hidden border transition-all"
-                     style="background-color: var(--bg-canvas, #09090b); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); color: var(--text-primary, #fafafa);">
-                    <!-- Mini Top Nav -->
-                    <div class="vt-lg-preview-bar px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
-                         style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
-                        <div class="flex items-center gap-2">
-                            <span class="w-5 h-5 flex items-center justify-center text-[10px] font-black"
-                                  style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">V</span>
-                            <span class="text-xs font-bold" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="px-2 py-0.5 text-[10px] font-bold"
-                                  style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent, #3b82f6); border-radius: var(--radius-badge, 9999px);">
+                     class="vt-lg-preview-shell vt-ag-sim-shell">
+                    <!-- Mini Rail -->
+                    <div class="vt-ag-sim-rail">
+                        <span class="w-7 h-7 flex items-center justify-center text-[11px] font-black"
+                              style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 8px);">V</span>
+                        <span class="vt-ag-sim-rail-item"
+                              style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent-text, var(--accent));">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+                            </svg>
+                        </span>
+                        <span class="vt-ag-sim-rail-item" style="color: var(--text-muted);">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                            </svg>
+                        </span>
+                        <span class="vt-ag-sim-rail-item" style="color: var(--text-muted);">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 5-6"/>
+                            </svg>
+                        </span>
+                    </div>
+
+                    <div class="vt-ag-sim-main">
+                        <!-- Mini Top Nav -->
+                        <div class="vt-lg-preview-bar px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
+                             style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
+                            <span class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
+                            <span class="px-2 py-0.5 text-[10px] font-bold shrink-0"
+                                  style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
                                 {{ _('Active') }}
                             </span>
                         </div>
-                    </div>
 
-                    <!-- Mini Body -->
-                    <div class="space-y-3" style="padding: var(--density-pad, 1rem);">
-                        <div class="vt-lg-preview-card border space-y-2.5"
-                             style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 1rem);">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <div class="text-xs font-bold" style="color: var(--text-primary, #fafafa);">{{ _('Study Progress') }}</div>
-                                    <div class="text-[11px]" style="color: var(--text-secondary, #a1a1aa);">{{ _('Daily goals & active tasks') }}</div>
+                        <!-- Mini Body -->
+                        <div class="space-y-3" style="padding: var(--density-pad, 1rem);">
+                            <!-- Progress & Semantic Card -->
+                            <div class="vt-lg-preview-card border space-y-2.5"
+                                 style="background-color: var(--bg-surface, #111114); border-color: var(--border-subtle, #27272a); border-radius: var(--radius-card, 12px); padding: var(--density-pad, 0.85rem);">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('Study Progress') }}</div>
+                                        <div class="text-[11px] truncate" style="color: var(--text-secondary, #a1a1aa);">{{ _('Daily goals & active tasks') }}</div>
+                                    </div>
+                                    <span class="text-xs font-mono font-bold tnum px-2 py-0.5 shrink-0"
+                                          style="background-color: var(--accent-soft); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
+                                        85%
+                                    </span>
                                 </div>
-                                <span class="text-xs font-mono font-bold tnum px-2 py-0.5"
-                                      style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent, #3b82f6); border-radius: var(--radius-badge, 9999px);">
-                                    85%
-                                </span>
+
+                                <!-- Semantic Pills -->
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                          style="background-color: var(--color-success-soft); border-color: var(--color-success-border); color: var(--color-success-ink); border-radius: var(--radius-badge, 9999px);">{{ _('On Track') }}</span>
+                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                          style="background-color: var(--color-warning-soft); border-color: var(--color-warning-border); color: var(--color-warning-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Review') }}</span>
+                                    <span class="px-2 py-0.5 text-[10px] font-bold border"
+                                          style="background-color: var(--color-danger-soft); border-color: var(--color-danger-border); color: var(--color-danger-ink); border-radius: var(--radius-badge, 9999px);">{{ _('Alert') }}</span>
+                                </div>
+
+                                <!-- Mini Chart -->
+                                <div class="vt-ag-sim-chart" aria-hidden="true">
+                                    <span class="vt-ag-sim-bar" style="height: 48%; background-color: var(--chart-1);"></span>
+                                    <span class="vt-ag-sim-bar" style="height: 76%; background-color: var(--chart-2);"></span>
+                                    <span class="vt-ag-sim-bar" style="height: 62%; background-color: var(--chart-3);"></span>
+                                    <span class="vt-ag-sim-bar" style="height: 92%; background-color: var(--chart-4);"></span>
+                                </div>
+                            </div>
+
+                            <!-- Mini Chat Exchange -->
+                            <div class="vt-ag-sim-chat">
+                                <div class="vt-ag-sim-msg vt-ag-sim-msg-in">{{ _('Hello! Plan updated.') }}</div>
+                                <div class="vt-ag-sim-msg vt-ag-sim-msg-out">{{ _('Thanks, checking now.') }}</div>
                             </div>
 
                             <input type="text"
@@ -322,7 +414,7 @@
                                    class="w-full px-3 py-1.5 text-[11px] border outline-none"
                                    style="background-color: var(--bg-surface-elevated, #18181b); border-color: var(--border-strong, #3f3f46); color: var(--text-secondary, #a1a1aa); border-radius: var(--radius-input, 10px);">
 
-                            <div class="flex items-center justify-between gap-2 pt-1">
+                            <div class="flex items-center justify-between gap-2">
                                 <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Contrast Safe Button') }}</span>
                                 <span class="px-3 py-1.5 text-[11px] font-bold shadow-xs"
                                       style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
@@ -336,19 +428,19 @@
                 <!-- Token Readout -->
                 <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3 font-mono bidi-ltr" dir="ltr">
                     <div>
-                        <span class="text-slate-400 block">Design & Mode</span>
+                        <span class="text-slate-500 block">Theme & Mode</span>
                         <span id="vt-token-preset" class="font-bold text-slate-800">{{ appearance_prefs.preset }} ({{ appearance_mode }})</span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block">Accent / Ink</span>
-                        <span id="vt-token-accent" class="font-bold text-slate-800">{{ appearance_prefs.accent_color }} / {{ appearance_css_vars['--accent-contrast'] }}</span>
+                        <span class="text-slate-500 block">Accent / Ink</span>
+                        <span id="vt-token-accent" class="font-bold text-slate-800">{{ appearance_css_vars['--accent'] }} / {{ appearance_css_vars['--accent-contrast'] }}</span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block">Radius (Card/Btn)</span>
+                        <span class="text-slate-500 block">Radius (Card/Btn)</span>
                         <span id="vt-token-radius" class="font-bold text-slate-800">{{ appearance_css_vars['--radius-card'] }} / {{ appearance_css_vars['--radius-btn'] }}</span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block">Density Scale</span>
+                        <span class="text-slate-500 block">Density Scale</span>
                         <span id="vt-token-density" class="font-bold text-slate-800">{{ appearance_css_vars['--density-scale'] }}</span>
                     </div>
                 </div>
@@ -385,9 +477,12 @@
     const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
     const LG_AVAILABLE = Boolean(DATA.liquid_glass_available);
+    const initialDomMode = document.documentElement.getAttribute('data-theme');
     const state = {
         preset: DATA.prefs.preset || 'apple_dark',
-        mode: DATA.prefs.mode === 'light' || DATA.prefs.mode === 'dark' ? DATA.prefs.mode : 'dark',
+        mode: DATA.has_custom
+            ? (DATA.prefs.mode === 'light' || DATA.prefs.mode === 'dark' ? DATA.prefs.mode : 'dark')
+            : (initialDomMode === 'light' || initialDomMode === 'dark' ? initialDomMode : (DATA.prefs.mode || 'dark')),
         accent_color: DATA.prefs.accent_color || '#3b82f6',
         sidebar_style: DATA.prefs.sidebar_style || 'unified',
         radius: DATA.prefs.radius || 'modern',
@@ -419,6 +514,11 @@
         ];
     }
 
+    function rgbaHex(hex, alpha) {
+        const rgb = hexToRgb(hex);
+        return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + alpha.toFixed(2) + ')';
+    }
+
     function relativeLuminance(hex) {
         const rgb = hexToRgb(hex).map(function (c) {
             const ch = c / 255.0;
@@ -433,10 +533,11 @@
         return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     }
 
-    function computeAccentContrast(accent) {
+    function computeAccentContrast(accent, pureBw) {
+        const darkInk = pureBw ? '#000000' : '#09090b';
         const rw = calcContrastRatio(accent, '#ffffff');
-        const rd = calcContrastRatio(accent, '#09090b');
-        return rd > rw ? '#09090b' : '#ffffff';
+        const rd = calcContrastRatio(accent, darkInk);
+        return rd > rw ? darkInk : '#ffffff';
     }
 
     function mixHex(baseHex, overlayHex, weight) {
@@ -447,6 +548,24 @@
         const g = Math.round(b[1] * (1 - w) + o[1] * w);
         const bl = Math.round(b[2] * (1 - w) + o[2] * w);
         return '#' + [r, g, bl].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    function ensureMinContrast(fgHex, bgHex, isDark, minRatio) {
+        if (calcContrastRatio(fgHex, bgHex) >= minRatio) return fgHex;
+        const target = isDark ? '#ffffff' : '#09090b';
+        for (let step = 1; step <= 20; step++) {
+            const candidate = mixHex(fgHex, target, step * 0.05);
+            if (calcContrastRatio(candidate, bgHex) >= minRatio) return candidate;
+        }
+        return target;
+    }
+
+    function isPresetSignatureAccent(presetDef, hex) {
+        if (!presetDef || !hex) return false;
+        const low = hex.toLowerCase();
+        return low === String(presetDef.recommended_accent || '').toLowerCase() ||
+               low === String((presetDef.light && presetDef.light.accent) || '').toLowerCase() ||
+               low === String((presetDef.dark && presetDef.dark.accent) || '').toLowerCase();
     }
 
     function showStatus(kind, msg) {
@@ -466,76 +585,108 @@
         const presetDef = DATA.presets[s.preset] || DATA.presets.apple_dark;
         const mode = modeOverride === 'light' || modeOverride === 'dark' ? modeOverride : s.mode;
         const p = presetDef[mode] || presetDef.dark;
-        const accent = HEX_RE.test(s.accent_color) ? s.accent_color.toLowerCase() : '#3b82f6';
-        const rgb = hexToRgb(accent);
-        const contrast = computeAccentContrast(accent);
         const isDark = mode === 'dark';
-        const hover = mixHex(accent, isDark ? '#ffffff' : '#000000', 0.14);
-        const soft = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.16' : '0.12') + ')';
-        const ring = 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.32' : '0.24') + ')';
+        const isPureBw = s.preset === 'pure_bw';
+
+        const rawAccent = HEX_RE.test(s.accent_color) ? s.accent_color.toLowerCase() : String(p.accent).toLowerCase();
+        const usesSig = isPresetSignatureAccent(presetDef, rawAccent);
+        const accent = usesSig ? String(p.accent).toLowerCase() : rawAccent;
+        const contrast = computeAccentContrast(accent, isPureBw);
+        const accentText = ensureMinContrast(usesSig ? String(p.accent_text || accent).toLowerCase() : accent, p.surface, isDark, 4.5);
+
+        let hover = mixHex(accent, isDark ? '#ffffff' : '#000000', 0.14);
+        if (isPureBw && !isDark) hover = '#262626';
+        else if (isPureBw && isDark) hover = '#e5e5e5';
+
+        const soft = rgbaHex(accent, isDark ? 0.16 : 0.12);
+        const borderAccent = rgbaHex(accent, isDark ? 0.34 : 0.28);
+        const ring = rgbaHex(accent, isDark ? 0.32 : 0.24);
 
         let sidebarBg = p.sidebar_unified;
-        if (s.sidebar_style === 'contrasted') {
-            sidebarBg = p.sidebar_contrasted;
-        } else if (s.sidebar_style === 'tinted') {
-            sidebarBg = mixHex(p.surface, accent, isDark ? 0.11 : 0.08);
-        }
+        if (s.sidebar_style === 'contrasted') sidebarBg = p.sidebar_contrasted;
+        else if (s.sidebar_style === 'tinted') sidebarBg = mixHex(p.surface, accent, isDark ? 0.11 : 0.08);
 
         const radii = DATA.radii[s.radius] || DATA.radii.modern;
         const density = DATA.densities[s.density] || DATA.densities.comfortable;
+        const chart = Array.isArray(p.chart) ? p.chart : [accent, '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e', '#64748b'];
+        const tickRead = contrast === '#ffffff' ? mixHex(contrast, '#38bdf8', 0.55) : mixHex(contrast, '#0369a1', 0.65);
+
+        const vars = {
+            '--bg-canvas': p.canvas,
+            '--bg-surface': p.surface,
+            '--bg-surface-elevated': p.elevated,
+            '--bg-surface-muted': p.muted,
+            '--bg-surface-hover': p.hover,
+            '--bg-sidebar': sidebarBg,
+            '--border-subtle': p.border_subtle,
+            '--border-strong': p.border_strong,
+            '--text-primary': p.text_primary,
+            '--text-secondary': p.text_secondary,
+            '--text-muted': p.text_muted,
+            '--accent': accent,
+            '--accent-hover': hover,
+            '--accent-soft': soft,
+            '--accent-border': borderAccent,
+            '--accent-contrast': contrast,
+            '--accent-text': accentText,
+            '--accent-ring': ring,
+            '--radius-card': radii.card,
+            '--radius-input': radii.input,
+            '--radius-btn': radii.btn,
+            '--radius-badge': radii.badge,
+            '--density-scale': density.scale,
+            '--density-pad': density.pad,
+            '--vt-bg': p.canvas,
+            '--vt-surface': p.surface,
+            '--vt-surface-muted': p.muted,
+            '--vt-surface-subtle': p.elevated,
+            '--vt-surface-hover': p.hover,
+            '--vt-text': p.text_primary,
+            '--vt-text-secondary': p.text_secondary,
+            '--vt-text-muted': p.text_muted,
+            '--vt-border': p.border_subtle,
+            '--vt-border-strong': p.border_strong,
+            '--vt-accent': accentText,
+            '--triage-bg': p.triage_bg,
+            '--triage-surface': p.triage_surface,
+            '--triage-border': p.triage_border,
+            '--triage-ink': p.triage_ink,
+            '--triage-muted': p.triage_muted,
+            '--chart-grid': rgbaHex(p.text_muted, isDark ? 0.22 : 0.18),
+            '--chart-text': p.text_secondary,
+            '--chart-tooltip-bg': isDark ? p.elevated : p.triage_bg,
+            '--chart-tooltip-text': isDark ? p.text_primary : p.triage_ink,
+            '--heat-0': p.muted,
+            '--heat-1': mixHex(p.surface, chart[0], 0.28),
+            '--heat-2': mixHex(p.surface, chart[0], 0.52),
+            '--heat-3': mixHex(p.surface, chart[0], 0.76),
+            '--heat-4': chart[0],
+            '--chat-bubble-in-bg': isDark ? p.elevated : p.surface,
+            '--chat-bubble-in-ink': p.text_primary,
+            '--chat-bubble-in-border': p.border_subtle,
+            '--chat-bubble-out-bg': accent,
+            '--chat-bubble-out-ink': contrast,
+            '--chat-read-tick': tickRead,
+            '--lg-fill': accent,
+            '--lg-on': p.success,
+            '--lg-foreground': p.text_primary
+        };
+
+        ['success', 'warning', 'danger', 'info'].forEach(function (name) {
+            const base = String(p[name] || accent).toLowerCase();
+            vars['--color-' + name] = base;
+            vars['--color-' + name + '-soft'] = rgbaHex(base, isDark ? 0.15 : 0.10);
+            vars['--color-' + name + '-border'] = rgbaHex(base, isDark ? 0.34 : 0.26);
+            vars['--color-' + name + '-ink'] = ensureMinContrast(base, p.surface, isDark, 4.5);
+        });
+        chart.slice(0, 6).forEach(function (hex, i) {
+            vars['--chart-' + (i + 1)] = hex;
+        });
 
         return {
             mode: mode,
             contrastRatio: calcContrastRatio(accent, contrast).toFixed(2),
-            vars: {
-                '--bg-canvas': p.canvas,
-                '--bg-surface': p.surface,
-                '--bg-surface-elevated': p.elevated,
-                '--bg-surface-muted': p.muted,
-                '--bg-sidebar': sidebarBg,
-                '--border-subtle': p.border_subtle,
-                '--border-strong': p.border_strong,
-                '--text-primary': p.text_primary,
-                '--text-secondary': p.text_secondary,
-                '--text-muted': p.text_muted,
-                '--accent': accent,
-                '--accent-hover': hover,
-                '--accent-soft': soft,
-                '--accent-contrast': contrast,
-                '--accent-ring': ring,
-                '--radius-card': radii.card,
-                '--radius-input': radii.input,
-                '--radius-btn': radii.btn,
-                '--radius-badge': radii.badge,
-                '--density-scale': density.scale,
-                '--density-pad': density.pad,
-                '--vt-bg': p.canvas,
-                '--vt-surface': p.surface,
-                '--vt-surface-muted': p.muted,
-                '--vt-surface-subtle': p.elevated,
-                '--vt-surface-hover': p.hover,
-                '--vt-text': p.text_primary,
-                '--vt-text-secondary': p.text_secondary,
-                '--vt-text-muted': p.text_muted,
-                '--vt-border': p.border_subtle,
-                '--vt-border-strong': p.border_strong,
-                '--vt-accent': accent,
-                '--lg-transparency': isDark ? '0.58' : '0.66',
-                '--lg-blur': isDark ? '22px' : '20px',
-                '--lg-saturate': isDark ? '1.72' : '1.85',
-                '--lg-contrast': isDark ? '1.06' : '1.04',
-                '--lg-brightness': isDark ? '1.06' : '1.03',
-                '--lg-fill': accent,
-                '--lg-on': isDark ? '#30d158' : '#34c759',
-                '--lg-foreground': p.text_primary,
-                '--lg-glass': isDark ? 'rgba(26, 29, 38, 0.62)' : 'rgba(255, 255, 255, 0.66)',
-                '--lg-glass-tinted': 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (isDark ? '0.22' : '0.14') + ')',
-                '--lg-glass-clear': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.24)',
-                '--lg-rim-light': isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.88)',
-                '--lg-rim-inner': isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.06)',
-                '--lg-edge': isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.65)',
-                '--lg-rim-shine': isDark ? '0.45' : '0.65'
-            }
+            vars: vars
         };
     }
 
@@ -565,116 +716,115 @@
         });
     }
 
-    function syncControlHighlight() {
-        document.querySelectorAll('[data-vt-mode]').forEach(function (btn) {
-            const m = btn.getAttribute('data-vt-mode');
-            const active = m === state.mode;
-            btn.classList.remove('bg-white', 'bg-slate-900', 'text-white', 'text-slate-900', 'text-slate-600', 'shadow-xs');
-            if (active) {
-                if (m === 'dark') {
-                    btn.classList.add('bg-slate-900', 'text-white', 'shadow-xs');
-                } else {
-                    btn.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
-                }
-            } else {
-                btn.classList.add('text-slate-600');
-            }
-        });
-
+    function syncGalleryMiniatures() {
         document.querySelectorAll('[data-vt-preset]').forEach(function (btn) {
             const pKey = btn.getAttribute('data-vt-preset');
             const presetDef = DATA.presets[pKey];
             const active = pKey === state.preset;
-            btn.classList.toggle('border-indigo-500', active);
-            btn.classList.toggle('ring-2', active);
-            btn.classList.toggle('ring-indigo-500/30', active);
-            btn.classList.toggle('bg-indigo-50/30', active);
-            btn.classList.toggle('border-slate-200', !active);
-            const check = btn.querySelector('.vt-preset-check');
-            if (check) {
-                check.classList.toggle('bg-indigo-600', active);
-                check.classList.toggle('text-white', active);
-                check.classList.toggle('bg-slate-200', !active);
-                check.classList.toggle('text-transparent', !active);
+            btn.classList.toggle('is-selected', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (!presetDef) return;
+
+            const pal = presetDef[state.mode] || presetDef.dark;
+            const oppPal = presetDef[state.mode === 'dark' ? 'light' : 'dark'];
+            const btnInk = computeAccentContrast(pal.accent, pKey === 'pure_bw');
+
+            const mini = btn.querySelector('.vt-ag-mini');
+            if (mini) {
+                mini.style.backgroundColor = pal.canvas;
+                mini.style.borderColor = pal.border_strong;
             }
-            if (presetDef) {
-                const pal = presetDef[state.mode] || presetDef.dark;
-                const oppPal = presetDef[state.mode === 'dark' ? 'light' : 'dark'];
-                const thumb = btn.querySelector('.vt-preset-thumb');
-                if (thumb) {
-                    thumb.style.backgroundColor = pal.canvas;
-                    thumb.style.borderColor = pal.border_subtle;
-                }
-                const sb = btn.querySelector('.vt-thumb-sidebar');
-                if (sb) {
-                    sb.style.backgroundColor = pal.sidebar_contrasted;
-                    sb.style.borderColor = pal.border_subtle;
-                }
-                btn.querySelectorAll('.vt-thumb-muted').forEach(function (el) { el.style.backgroundColor = pal.text_muted; });
-                const surf = btn.querySelector('.vt-thumb-surface');
-                if (surf) {
-                    surf.style.backgroundColor = pal.surface;
-                    surf.style.borderColor = pal.border_subtle;
-                }
-                const txt = btn.querySelector('.vt-thumb-text');
-                if (txt) txt.style.backgroundColor = pal.text_primary;
-                const elev = btn.querySelector('.vt-thumb-elevated');
-                if (elev) elev.style.backgroundColor = pal.elevated;
-                const alt = btn.querySelector('.vt-thumb-alt');
-                if (alt) {
-                    alt.style.backgroundColor = oppPal.canvas;
-                    alt.style.borderColor = oppPal.border_strong;
-                }
+            const sb = btn.querySelector('.vt-ag-mini-sb');
+            if (sb) {
+                sb.style.backgroundColor = pal.sidebar_contrasted;
+                sb.style.borderColor = pal.border_subtle;
             }
+            const brand = btn.querySelector('.vt-ag-mini-dot-brand');
+            if (brand) brand.style.backgroundColor = pal.accent;
+            const navs = btn.querySelectorAll('.vt-ag-mini-nav');
+            if (navs[0]) navs[0].style.backgroundColor = pal.accent;
+            for (let i = 1; i < navs.length; i++) navs[i].style.backgroundColor = pal.text_muted;
+
+            const top = btn.querySelector('.vt-ag-mini-top');
+            if (top) {
+                top.style.backgroundColor = pal.surface;
+                top.style.borderColor = pal.border_subtle;
+            }
+            const opp = btn.querySelector('.vt-ag-mini-opp');
+            if (opp) {
+                opp.style.backgroundColor = oppPal.canvas;
+                opp.style.borderColor = oppPal.border_strong;
+            }
+            const card = btn.querySelector('.vt-ag-mini-card');
+            if (card) {
+                card.style.backgroundColor = pal.surface;
+                card.style.borderColor = pal.border_subtle;
+            }
+            btn.querySelectorAll('.vt-m-text').forEach(function (el) { el.style.backgroundColor = pal.text_primary; });
+            btn.querySelectorAll('.vt-m-muted').forEach(function (el) { el.style.backgroundColor = pal.text_muted; });
+            btn.querySelectorAll('.vt-m-elev').forEach(function (el) { el.style.backgroundColor = pal.elevated; });
+            btn.querySelectorAll('.vt-m-accent').forEach(function (el) { el.style.backgroundColor = pal.accent; });
+            const miniBtn = btn.querySelector('.vt-ag-mini-btn');
+            if (miniBtn) {
+                miniBtn.style.backgroundColor = pal.accent;
+                miniBtn.style.color = btnInk;
+            }
+            const ok = btn.querySelector('.vt-m-ok');
+            if (ok) ok.style.backgroundColor = pal.success;
+            const warn = btn.querySelector('.vt-m-warn');
+            if (warn) warn.style.backgroundColor = pal.warning;
+            const err = btn.querySelector('.vt-m-err');
+            if (err) err.style.backgroundColor = pal.danger;
+        });
+    }
+
+    function syncControlHighlight() {
+        document.querySelectorAll('[data-vt-mode]').forEach(function (btn) {
+            const active = btn.getAttribute('data-vt-mode') === state.mode;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
 
+        syncGalleryMiniatures();
+
+        const activeRes = resolveVarsForMode(state, state.mode);
+        const effAccent = activeRes.vars['--accent'].toLowerCase();
+
         document.querySelectorAll('[data-vt-accent]').forEach(function (btn) {
-            const active = btn.getAttribute('data-vt-accent').toLowerCase() === state.accent_color.toLowerCase();
-            btn.classList.toggle('ring-2', active);
-            btn.classList.toggle('ring-offset-2', active);
-            btn.classList.toggle('ring-indigo-500', active);
-            btn.classList.toggle('border-white', active);
-            btn.classList.toggle('border-slate-200', !active);
+            const active = btn.getAttribute('data-vt-accent').toLowerCase() === effAccent;
+            btn.classList.toggle('is-active', active);
             const span = btn.querySelector('span');
             if (span) span.classList.toggle('opacity-0', !active);
         });
 
         function toggleOptionGroup(selector, attr, currentVal) {
             document.querySelectorAll(selector).forEach(function (btn) {
-                const active = btn.getAttribute(attr) === currentVal;
-                btn.classList.toggle('border-indigo-500', active);
-                btn.classList.toggle('ring-2', active);
-                btn.classList.toggle('ring-indigo-500/30', active);
-                btn.classList.toggle('bg-indigo-50/30', active);
-                btn.classList.toggle('border-slate-200', !active);
-                const dot = btn.querySelector('.vt-opt-dot');
-                if (dot) {
-                    dot.classList.toggle('border-indigo-600', active);
-                    dot.classList.toggle('bg-indigo-600', active);
-                    dot.classList.toggle('border-slate-300', !active);
-                }
+                btn.classList.toggle('is-active', btn.getAttribute(attr) === currentVal);
             });
         }
-
         toggleOptionGroup('[data-vt-sidebar]', 'data-vt-sidebar', state.sidebar_style);
         toggleOptionGroup('[data-vt-radius]', 'data-vt-radius', state.radius);
         toggleOptionGroup('[data-vt-density]', 'data-vt-density', state.density);
 
         const lgBtn = document.getElementById('vt-liquid-glass-toggle');
-        if (lgBtn) {
-            lgBtn.setAttribute('aria-checked', (LG_AVAILABLE && state.liquid_glass) ? 'true' : 'false');
-        }
+        if (lgBtn) lgBtn.setAttribute('aria-checked', (LG_AVAILABLE && state.liquid_glass) ? 'true' : 'false');
         const previewCanvas = document.getElementById('vt-preview-canvas');
-        if (previewCanvas) {
-            previewCanvas.setAttribute('data-lg-preview', (LG_AVAILABLE && state.liquid_glass) ? 'on' : 'off');
-        }
+        if (previewCanvas) previewCanvas.setAttribute('data-lg-preview', (LG_AVAILABLE && state.liquid_glass) ? 'on' : 'off');
 
-        if (colorPicker && HEX_RE.test(state.accent_color)) {
-            colorPicker.value = state.accent_color.toLowerCase();
+        if (colorPicker && HEX_RE.test(effAccent)) colorPicker.value = effAccent;
+        if (hexInput && document.activeElement !== hexInput) hexInput.value = effAccent;
+    }
+
+    function updateReadout(activeRes) {
+        if (contrastPill) {
+            contrastPill.style.backgroundColor = activeRes.vars['--accent'];
+            contrastPill.style.color = activeRes.vars['--accent-contrast'];
         }
-        if (hexInput && document.activeElement !== hexInput) {
-            hexInput.value = state.accent_color.toLowerCase();
-        }
+        if (contrastRatioBadge) contrastRatioBadge.textContent = activeRes.contrastRatio + ':1';
+        if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + activeRes.mode + ')';
+        if (tokenAccent) tokenAccent.textContent = activeRes.vars['--accent'] + ' / ' + activeRes.vars['--accent-contrast'];
+        if (tokenRadius) tokenRadius.textContent = activeRes.vars['--radius-card'] + ' / ' + activeRes.vars['--radius-btn'];
+        if (tokenDensity) tokenDensity.textContent = activeRes.vars['--density-scale'];
     }
 
     function applyLivePreview(markUnsaved) {
@@ -686,11 +836,9 @@
         updateStyleTag(activeRes, lightRes, darkRes);
 
         const rootEl = document.documentElement;
-        if (LG_AVAILABLE && state.liquid_glass) {
-            rootEl.setAttribute('data-vt-liquid-glass', 'on');
-        } else {
-            rootEl.removeAttribute('data-vt-liquid-glass');
-        }
+        if (LG_AVAILABLE && state.liquid_glass) rootEl.setAttribute('data-vt-liquid-glass', 'on');
+        else rootEl.removeAttribute('data-vt-liquid-glass');
+
         rootEl.setAttribute('data-vt-locked-theme', activeRes.mode);
         if (window.applyValhallaTheme) {
             window.applyValhallaTheme(activeRes.mode);
@@ -700,22 +848,9 @@
             rootEl.style.colorScheme = activeRes.mode;
         }
 
-        if (contrastPill) {
-            contrastPill.style.backgroundColor = activeRes.vars['--accent'];
-            contrastPill.style.color = activeRes.vars['--accent-contrast'];
-        }
-        if (contrastRatioBadge) {
-            contrastRatioBadge.textContent = activeRes.contrastRatio + ':1';
-        }
-        if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + activeRes.mode + ')';
-        if (tokenAccent) tokenAccent.textContent = activeRes.vars['--accent'] + ' / ' + activeRes.vars['--accent-contrast'];
-        if (tokenRadius) tokenRadius.textContent = activeRes.vars['--radius-card'] + ' / ' + activeRes.vars['--radius-btn'];
-        if (tokenDensity) tokenDensity.textContent = activeRes.vars['--density-scale'];
-
+        updateReadout(activeRes);
         syncControlHighlight();
-        if (markUnsaved) {
-            showStatus('info', DATA.messages.unsaved);
-        }
+        if (markUnsaved) showStatus('info', DATA.messages.unsaved);
     }
 
     function getCsrfToken() {
@@ -735,9 +870,11 @@
             const pKey = btn.getAttribute('data-vt-preset');
             const presetDef = DATA.presets[pKey];
             state.preset = pKey;
-            if (syncAccentCheckbox && syncAccentCheckbox.checked && presetDef && presetDef.recommended_accent) {
-                state.accent_color = presetDef.recommended_accent.toLowerCase();
+            if (syncAccentCheckbox && syncAccentCheckbox.checked && presetDef) {
+                const modePal = presetDef[state.mode];
+                state.accent_color = String((modePal && modePal.accent) || presetDef.recommended_accent || '#3b82f6').toLowerCase();
             }
+            // Note: state.mode is intentionally NOT modified here so theme and mode stay independent.
             applyLivePreview(true);
         });
     });
@@ -804,12 +941,7 @@
         if (nextMode === 'light' || nextMode === 'dark') {
             state.mode = nextMode;
             const activeRes = resolveVarsForMode(state, nextMode);
-            if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + nextMode + ')';
-            if (contrastPill) {
-                contrastPill.style.backgroundColor = activeRes.vars['--accent'];
-                contrastPill.style.color = activeRes.vars['--accent-contrast'];
-            }
-            if (contrastRatioBadge) contrastRatioBadge.textContent = activeRes.contrastRatio + ':1';
+            updateReadout(activeRes);
             syncControlHighlight();
         }
     });
@@ -856,9 +988,7 @@
             try {
                 const resp = await fetch('/api/settings/appearance', {
                     method: 'DELETE',
-                    headers: {
-                        'X-CSRF-Token': getCsrfToken()
-                    }
+                    headers: { 'X-CSRF-Token': getCsrfToken() }
                 });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const body = await resp.json();
@@ -883,18 +1013,15 @@
                 try {
                     fallbackTheme = localStorage.getItem('valhalla_theme') === 'dark' ? 'dark' : 'light';
                 } catch (e) {}
-                if (window.applyValhallaTheme) {
-                    window.applyValhallaTheme(fallbackTheme);
-                }
+                state.mode = fallbackTheme;
+                if (window.applyValhallaTheme) window.applyValhallaTheme(fallbackTheme);
 
                 syncControlHighlight();
                 if (contrastPill && body.css_vars) {
                     contrastPill.style.backgroundColor = body.css_vars['--accent'];
                     contrastPill.style.color = body.css_vars['--accent-contrast'];
                 }
-                if (contrastRatioBadge && body.contrast_ratio) {
-                    contrastRatioBadge.textContent = body.contrast_ratio + ':1';
-                }
+                if (contrastRatioBadge && body.contrast_ratio) contrastRatioBadge.textContent = body.contrast_ratio + ':1';
                 if (tokenPreset) tokenPreset.textContent = state.preset + ' (' + fallbackTheme + ')';
                 if (tokenAccent && body.css_vars) tokenAccent.textContent = body.css_vars['--accent'] + ' / ' + body.css_vars['--accent-contrast'];
                 if (tokenRadius && body.css_vars) tokenRadius.textContent = body.css_vars['--radius-card'] + ' / ' + body.css_vars['--radius-btn'];

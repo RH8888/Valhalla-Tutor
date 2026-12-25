@@ -856,3 +856,43 @@ html:has(.cp-backdrop:not(.hidden)) { overflow: hidden; }
     border-top-color: #1e293b;
     color: #94a3b8;
 }
+
+/* Custom Appearance Theme Bridge */
+html[data-vt-locked-theme] .cp-fab-btn {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .cp-fab-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent-text, var(--accent));
+}
+html[data-vt-locked-theme] .cp-kbd {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+}
+html[data-vt-locked-theme] .cp-modal {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .cp-input-row { border-bottom-color: var(--border-subtle); }
+html[data-vt-locked-theme] .cp-input { color: var(--text-primary); }
+html[data-vt-locked-theme] .cp-chip {
+    background: var(--accent-soft);
+    color: var(--accent-text, var(--accent));
+    border-color: var(--accent-border, var(--accent));
+}
+html[data-vt-locked-theme] .cp-item:hover,
+html[data-vt-locked-theme] .cp-item.is-active {
+    background: var(--accent-soft);
+}
+html[data-vt-locked-theme] .cp-item-icon { background: var(--bg-surface-elevated); }
+html[data-vt-locked-theme] .cp-item-title { color: var(--text-primary); }
+html[data-vt-locked-theme] .cp-item-sub { color: var(--text-muted); }
+html[data-vt-locked-theme] .cp-footer {
+    background: var(--bg-surface-elevated);
+    border-top-color: var(--border-subtle);
+    color: var(--text-muted);
+}

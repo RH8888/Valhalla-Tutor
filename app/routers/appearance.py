@@ -41,7 +41,7 @@ def get_user_appearance_settings(
         "css_vars": css_vars,
         "accent_contrast": css_vars["--accent-contrast"],
         "contrast_ratio": round(
-            contrast_ratio(prefs.accent_color, css_vars["--accent-contrast"]), 2
+            contrast_ratio(css_vars["--accent"], css_vars["--accent-contrast"]), 2
         ),
     }
 
@@ -56,14 +56,16 @@ def update_user_appearance_settings(
     if payload.reset:
         return reset_user_appearance(db, current_user)
 
+    has_custom = has_saved_appearance_preferences(current_user)
     current = parse_user_preferences(current_user)
     next_preset = payload.preset if payload.preset is not None else current.preset
     if payload.mode is not None:
         next_mode = payload.mode
-    elif payload.preset is not None and payload.preset != current.preset:
-        next_mode = PRESET_DEFINITIONS[next_preset]["default_mode"]
-    else:
+    elif has_custom:
+        # Theme selection stays independent from the user's chosen Light/Dark mode.
         next_mode = get_effective_mode(current)
+    else:
+        next_mode = PRESET_DEFINITIONS[next_preset]["default_mode"]
 
     merged = AppearancePreferences(
         preset=next_preset,

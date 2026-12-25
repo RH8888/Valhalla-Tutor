@@ -50,24 +50,49 @@
         return sign + fmtNum(n, 1) + (unit || "");
     }
 
+    function cssVar(name, fallback) {
+        try {
+            const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+            return val || fallback;
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function hexOrVarRgba(hex, alpha, fallback) {
+        const clean = (hex || "").trim();
+        if (!/^#[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+        const r = parseInt(clean.slice(1, 3), 16);
+        const g = parseInt(clean.slice(3, 5), 16);
+        const b = parseInt(clean.slice(5, 7), 16);
+        return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
+    }
+
     function getThemeColors() {
         const dark = document.documentElement.getAttribute("data-theme") === "dark";
+        const c1 = cssVar("--chart-1", dark ? "#818cf8" : "#4f46e5");
+        const c2 = cssVar("--chart-2", dark ? "#34d399" : "#10b981");
+        const c3 = cssVar("--chart-3", dark ? "#38bdf8" : "#0ea5e9");
+        const c4 = cssVar("--chart-4", dark ? "#fbbf24" : "#f59e0b");
+        const c5 = cssVar("--chart-5", dark ? "#fb7185" : "#f43f5e");
+        const c6 = cssVar("--chart-6", dark ? "#c084fc" : "#8b5cf6");
+        const muted = cssVar("--text-muted", dark ? "#64748b" : "#94a3b8");
         return {
             dark,
-            text: dark ? "#cbd5e1" : "#475569",
-            title: dark ? "#f8fafc" : "#0f172a",
-            grid: dark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.07)",
-            surface: dark ? "#0f172a" : "#ffffff",
+            text: cssVar("--chart-text", dark ? "#cbd5e1" : "#475569"),
+            title: cssVar("--chart-tooltip-text", cssVar("--text-primary", dark ? "#f8fafc" : "#0f172a")),
+            grid: cssVar("--chart-grid", dark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.07)"),
+            surface: cssVar("--chart-tooltip-bg", cssVar("--bg-surface", dark ? "#0f172a" : "#ffffff")),
             fontFamily: isRtl ? "Vazirmatn, system-ui, sans-serif" : "ui-sans-serif, system-ui, sans-serif",
-            indigo: dark ? "#818cf8" : "#4f46e5",
-            indigoSoft: dark ? "rgba(129, 140, 248, 0.25)" : "rgba(79, 70, 229, 0.14)",
-            slate: dark ? "#64748b" : "#94a3b8",
-            slateSoft: dark ? "rgba(100, 116, 139, 0.35)" : "rgba(148, 163, 184, 0.32)",
-            emerald: dark ? "#34d399" : "#10b981",
-            amber: dark ? "#fbbf24" : "#f59e0b",
-            rose: dark ? "#fb7185" : "#f43f5e",
-            sky: dark ? "#38bdf8" : "#0ea5e9",
-            purple: dark ? "#c084fc" : "#8b5cf6",
+            indigo: c1,
+            indigoSoft: cssVar("--accent-soft", hexOrVarRgba(c1, dark ? 0.25 : 0.14, "rgba(79, 70, 229, 0.14)")),
+            slate: muted,
+            slateSoft: hexOrVarRgba(muted, dark ? 0.32 : 0.28, dark ? "rgba(100, 116, 139, 0.35)" : "rgba(148, 163, 184, 0.32)"),
+            emerald: c2,
+            amber: c4,
+            rose: c5,
+            sky: c3,
+            purple: c6,
         };
     }
 
@@ -753,6 +778,9 @@
         }
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    window.addEventListener("vt:theme-mode-changed", function () {
+        if (analyticsDataCache) renderAnalytics(analyticsDataCache);
+    });
 
     // Initialize starting tab (URL param > data-initial-tab > overview)
     let initialTab = root.dataset.initialTab || "overview";

@@ -36,6 +36,21 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
         assert pal["sheet_bg"] != light_palettes[preset_key]["sheet_bg"]
 
     student_user.ui_preferences = {
+        "preset": "catppuccin",
+        "mode": "dark",
+        "accent_color": "#cba6f7",
+        "sidebar_style": "unified",
+        "radius": "modern",
+        "density": "comfortable",
+        "liquid_glass": False,
+    }
+    resolved = resolve_sheet_palette(student_user)
+    assert resolved["preset"] == "catppuccin"
+    assert resolved["mode"] == "dark"
+    assert resolved["accent"] == "#cba6f7"
+
+    # Retired preset migrates safely via RETIRED_PRESET_FALLBACK_MAP
+    student_user.ui_preferences = {
         "preset": "royal_amethyst",
         "mode": "dark",
         "accent_color": "#a855f7",
@@ -44,10 +59,9 @@ def test_all_presets_map_to_sheet_palettes_with_safe_fallback(student_user):
         "density": "comfortable",
         "liquid_glass": False,
     }
-    resolved = resolve_sheet_palette(student_user)
-    assert resolved["preset"] == "royal_amethyst"
-    assert resolved["mode"] == "dark"
-    assert resolved["accent"] == "#a855f7"
+    migrated = resolve_sheet_palette(student_user)
+    assert migrated["preset"] == "apple_dark"
+    assert migrated["mode"] == "dark"
 
     fallback_light = resolve_sheet_palette(student_user, mode_override="light", preset_override="nonexistent_theme")
     assert fallback_light["preset"] == "clean_light"
@@ -99,9 +113,9 @@ def test_splus_pillow_png_and_pdf_export_routes(
     student_user.custom_subjects.extend([subj_phys, subj_math])
     student_user.is_subjects_customized = True
     student_user.ui_preferences = {
-        "preset": "emerald_noir",
+        "preset": "forest_sage",
         "mode": "light",
-        "accent_color": "#10b981",
+        "accent_color": "#285943",
         "sidebar_style": "unified",
         "radius": "modern",
         "density": "comfortable",

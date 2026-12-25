@@ -20,6 +20,7 @@ from app.models.user import User, UserRole
 from app.services.academic_service import get_student_effective_subjects
 from app.services.appearance_service import (
     PRESET_DEFINITIONS,
+    RETIRED_PRESET_FALLBACK_MAP,
     compute_accent_contrast,
     get_effective_mode,
     has_saved_appearance_preferences,
@@ -186,6 +187,8 @@ def _build_palette_from_preset(
     accent_color: Optional[str] = None,
 ) -> Dict[str, str]:
     """Map an app ThemePreset + ColorMode into a high-contrast S+ study sheet palette."""
+    if preset_key in RETIRED_PRESET_FALLBACK_MAP:
+        preset_key = RETIRED_PRESET_FALLBACK_MAP[preset_key][0]
     if preset_key not in PRESET_DEFINITIONS:
         preset_key = "clean_light" if mode == "light" else "apple_dark"
 
@@ -194,7 +197,7 @@ def _build_palette_from_preset(
     p = preset_def[resolved_mode]
     is_dark = resolved_mode == "dark"
 
-    accent = (accent_color or preset_def.get("recommended_accent") or "#4f46e5").strip()
+    accent = (accent_color or p.get("accent") or preset_def.get("recommended_accent") or "#4f46e5").strip()
     if not accent.startswith("#") or len(accent) != 7:
         accent = "#4f46e5"
 
@@ -274,9 +277,14 @@ def resolve_sheet_palette(
 
     if preset_override is not None:
         clean_preset = str(preset_override).strip().lower()
+        resolved_preset = (
+            RETIRED_PRESET_FALLBACK_MAP[clean_preset][0]
+            if clean_preset in RETIRED_PRESET_FALLBACK_MAP
+            else clean_preset
+        )
         target_mode = clean_mode or (
-            PRESET_DEFINITIONS[clean_preset]["default_mode"]
-            if clean_preset in PRESET_DEFINITIONS
+            PRESET_DEFINITIONS[resolved_preset]["default_mode"]
+            if resolved_preset in PRESET_DEFINITIONS
             else "light"
         )
         return _build_palette_from_preset(clean_preset, target_mode)

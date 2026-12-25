@@ -33,9 +33,9 @@ html[dir="ltr"] .vt-ai-support-root {
     min-height: 42px;
     padding: 0.65rem 1rem;
     border-radius: 9999px;
-    border: 1px solid var(--lg-border-crisp, rgba(15, 23, 42, 0.12));
-    background: var(--lg-fill, #4f46e5);
-    color: #ffffff;
+    border: 1px solid var(--border-subtle, var(--lg-border-crisp, rgba(15, 23, 42, 0.12)));
+    background: var(--accent, var(--lg-fill, #4f46e5));
+    color: var(--accent-contrast, #ffffff);
     font-size: 0.8125rem;
     font-weight: 700;
     box-shadow: var(--lg-shadow, 0 12px 32px -8px rgba(15, 23, 42, 0.2));
@@ -234,8 +234,8 @@ html[data-theme="dark"] .vt-ai-input {
     padding: 0.5rem 0.85rem;
     border-radius: 0.75rem;
     border: none;
-    background: var(--lg-fill, #4f46e5);
-    color: #ffffff;
+    background: var(--accent, var(--lg-fill, #4f46e5));
+    color: var(--accent-contrast, #ffffff);
     font-size: 0.8125rem;
     font-weight: 700;
     cursor: pointer;
@@ -245,4 +245,21 @@ html[data-theme="dark"] .vt-ai-input {
 .vt-ai-send-btn:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+}
+
+html[data-vt-locked-theme] .vt-ai-panel {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+html[data-vt-locked-theme] .vt-ai-panel-header {
+    border-bottom-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .vt-ai-form {
+    border-top-color: var(--border-subtle);
+}
+html[data-vt-locked-theme] .vt-ai-input {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }

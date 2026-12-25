@@ -4098,5 +4098,16 @@
   "chat_mic_unsupported": "Voice recording is not supported in this browser.",
   "chat_mic_denied": "Microphone permission denied or unavailable.",
   "chat_voice_send_failed": "Failed to send voice message.",
-  "chat_voice_network_error": "Network error while sending voice message."
+  "chat_voice_network_error": "Network error while sending voice message.",
+  "12 Curated Themes": "12 Curated Themes",
+  "Selected": "Selected",
+  "Light Mode": "Light Mode",
+  "Dark Mode": "Dark Mode",
+  "Theme & Mode": "Theme & Mode",
+  "All 12 themes support independent Light and Dark variants.": "All 12 themes support independent Light and Dark variants.",
+  "Hello! Plan updated.": "Hello! Plan updated.",
+  "Thanks, checking now.": "Thanks, checking now.",
+  "On Track": "On Track",
+  "Review": "Review",
+  "Alert": "Alert"
 }

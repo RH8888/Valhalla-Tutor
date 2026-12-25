@@ -408,7 +408,7 @@
             line.setAttribute('x2', String(W - padR));
             line.setAttribute('y1', String(y));
             line.setAttribute('y2', String(y));
-            line.setAttribute('stroke', 'var(--border-subtle, #e2e8f0)');
+            line.setAttribute('stroke', 'var(--chart-grid, var(--border-subtle, #e2e8f0))');
             line.setAttribute('stroke-width', tick === 60 ? '1.5' : '1');
             svg.appendChild(line);
 
@@ -417,7 +417,7 @@
             txt.setAttribute('y', String(y + 3.5));
             txt.setAttribute('text-anchor', 'end');
             txt.setAttribute('font-size', '10');
-            txt.setAttribute('fill', 'var(--text-muted, #64748b)');
+            txt.setAttribute('fill', 'var(--chart-text, var(--text-muted, #64748b))');
             txt.textContent = fmtPct(tick);
             svg.appendChild(txt);
         });

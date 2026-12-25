@@ -21,6 +21,18 @@ _SAFE_CSS_VAL_RE = re.compile(r"^[#a-zA-Z0-9(),.%\s-]+$")
 # while preventing activation and forcing normal rendering even if previously enabled.
 LIQUID_GLASS_TEMPORARILY_DISABLED = True
 
+# Safe migration map from retired preset IDs to preserved defaults (preserving user mode when set).
+RETIRED_PRESET_FALLBACK_MAP: dict[str, tuple[ThemePreset, ColorMode]] = {
+    "emerald_noir": ("apple_dark", "dark"),
+    "royal_amethyst": ("apple_dark", "dark"),
+    "arctic_teal": ("apple_dark", "dark"),
+    "copper_dusk": ("apple_dark", "dark"),
+    "crimson_velvet": ("apple_dark", "dark"),
+    "rose_blush": ("clean_light", "light"),
+    "nordic_sage": ("clean_light", "light"),
+    "golden_dune": ("warm_paper", "light"),
+}
+
 PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
     "apple_dark": {
         "default_mode": "dark",
@@ -41,7 +53,19 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "border_strong": "#d4d4d8",
             "text_primary": "#09090b",
             "text_secondary": "#3f3f46",
-            "text_muted": "#71717a",
+            "text_muted": "#52525b",
+            "accent": "#2563eb",
+            "accent_text": "#1d4ed8",
+            "success": "#15803d",
+            "warning": "#a16207",
+            "danger": "#b91c1c",
+            "info": "#0369a1",
+            "chart": ["#2563eb", "#0f766e", "#7c3aed", "#b45309", "#be123c", "#475569"],
+            "triage_bg": "#111114",
+            "triage_surface": "#18181b",
+            "triage_border": "rgba(250, 250, 250, 0.12)",
+            "triage_ink": "#fafafa",
+            "triage_muted": "#a1a1aa",
         },
         "dark": {
             "canvas": "#09090b",
@@ -55,7 +79,19 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "border_strong": "#3f3f46",
             "text_primary": "#fafafa",
             "text_secondary": "#a1a1aa",
-            "text_muted": "#71717a",
+            "text_muted": "#8e8e98",
+            "accent": "#3b82f6",
+            "accent_text": "#60a5fa",
+            "success": "#34d399",
+            "warning": "#fbbf24",
+            "danger": "#fb7185",
+            "info": "#38bdf8",
+            "chart": ["#60a5fa", "#34d399", "#a78bfa", "#fbbf24", "#fb7185", "#94a3b8"],
+            "triage_bg": "#111114",
+            "triage_surface": "#18181b",
+            "triage_border": "rgba(250, 250, 250, 0.10)",
+            "triage_ink": "#fafafa",
+            "triage_muted": "#a1a1aa",
         },
     },
     "midnight_slate": {
@@ -77,7 +113,19 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "border_strong": "#cbd5e1",
             "text_primary": "#0f172a",
             "text_secondary": "#334155",
-            "text_muted": "#64748b",
+            "text_muted": "#475569",
+            "accent": "#0284c7",
+            "accent_text": "#0369a1",
+            "success": "#0f766e",
+            "warning": "#a16207",
+            "danger": "#be123c",
+            "info": "#0369a1",
+            "chart": ["#0284c7", "#0f766e", "#4f46e5", "#d97706", "#e11d48", "#475569"],
+            "triage_bg": "#0f172a",
+            "triage_surface": "#1e293b",
+            "triage_border": "rgba(248, 250, 252, 0.12)",
+            "triage_ink": "#f8fafc",
+            "triage_muted": "#94a3b8",
         },
         "dark": {
             "canvas": "#070b14",
@@ -92,42 +140,18 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "text_primary": "#f8fafc",
             "text_secondary": "#cbd5e1",
             "text_muted": "#94a3b8",
-        },
-    },
-    "emerald_noir": {
-        "default_mode": "dark",
-        "recommended_accent": "#10b981",
-        "label_en": "Emerald Forest",
-        "label_fa": "جنگل زمردی",
-        "desc_en": "Fresh mint botanical light or deep forest obsidian",
-        "desc_fa": "نعنایی روشن و شاداب یا زغالی زمردی عمیق",
-        "light": {
-            "canvas": "#f0fdf9",
-            "surface": "#ffffff",
-            "elevated": "#dcfce7",
-            "muted": "#e7f9f2",
-            "hover": "#d1fae5",
-            "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#e2f7ee",
-            "border_subtle": "#cceee0",
-            "border_strong": "#a7f3d0",
-            "text_primary": "#062c22",
-            "text_secondary": "#16503e",
-            "text_muted": "#3f7a68",
-        },
-        "dark": {
-            "canvas": "#04110e",
-            "surface": "#081c17",
-            "elevated": "#0f2922",
-            "muted": "#0b221c",
-            "hover": "#15362c",
-            "sidebar_unified": "#04110e",
-            "sidebar_contrasted": "#020a08",
-            "border_subtle": "#14382e",
-            "border_strong": "#1f4f42",
-            "text_primary": "#ecfdf5",
-            "text_secondary": "#a7f3d0",
-            "text_muted": "#6ee7b7",
+            "accent": "#38bdf8",
+            "accent_text": "#7dd3fc",
+            "success": "#34d399",
+            "warning": "#fbbf24",
+            "danger": "#fb7185",
+            "info": "#38bdf8",
+            "chart": ["#38bdf8", "#34d399", "#818cf8", "#fbbf24", "#fb7185", "#94a3b8"],
+            "triage_bg": "#0f172a",
+            "triage_surface": "#182338",
+            "triage_border": "rgba(148, 163, 184, 0.16)",
+            "triage_ink": "#f8fafc",
+            "triage_muted": "#94a3b8",
         },
     },
     "clean_light": {
@@ -149,7 +173,19 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "border_strong": "#cbd5e1",
             "text_primary": "#0f172a",
             "text_secondary": "#334155",
-            "text_muted": "#64748b",
+            "text_muted": "#475569",
+            "accent": "#4f46e5",
+            "accent_text": "#4338ca",
+            "success": "#047857",
+            "warning": "#a16207",
+            "danger": "#b91c1c",
+            "info": "#1d4ed8",
+            "chart": ["#4f46e5", "#0f766e", "#0284c7", "#d97706", "#be123c", "#475569"],
+            "triage_bg": "#131822",
+            "triage_surface": "#1c2434",
+            "triage_border": "rgba(248, 250, 252, 0.12)",
+            "triage_ink": "#f8fafc",
+            "triage_muted": "#94a3b8",
         },
         "dark": {
             "canvas": "#111317",
@@ -164,6 +200,18 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "text_primary": "#f3f4f6",
             "text_secondary": "#cbd5e1",
             "text_muted": "#9ca3af",
+            "accent": "#818cf8",
+            "accent_text": "#a5b4fc",
+            "success": "#34d399",
+            "warning": "#fbbf24",
+            "danger": "#fb7185",
+            "info": "#60a5fa",
+            "chart": ["#818cf8", "#34d399", "#38bdf8", "#fbbf24", "#fb7185", "#9ca3af"],
+            "triage_bg": "#181b20",
+            "triage_surface": "#22262e",
+            "triage_border": "rgba(243, 244, 246, 0.11)",
+            "triage_ink": "#f3f4f6",
+            "triage_muted": "#9ca3af",
         },
     },
     "warm_paper": {
@@ -185,7 +233,19 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "border_strong": "#d5cbbd",
             "text_primary": "#1c1917",
             "text_secondary": "#44403c",
-            "text_muted": "#78716c",
+            "text_muted": "#57534e",
+            "accent": "#b45309",
+            "accent_text": "#92400e",
+            "success": "#166534",
+            "warning": "#9a3412",
+            "danger": "#9f1239",
+            "info": "#1e4b6e",
+            "chart": ["#b45309", "#1e4b6e", "#2d6a4f", "#7c2d12", "#6d28d9", "#57534e"],
+            "triage_bg": "#1c1917",
+            "triage_surface": "#292524",
+            "triage_border": "rgba(250, 245, 239, 0.12)",
+            "triage_ink": "#faf5ef",
+            "triage_muted": "#a8a29e",
         },
         "dark": {
             "canvas": "#14110f",
@@ -200,258 +260,498 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "text_primary": "#faf5ef",
             "text_secondary": "#d6cdc2",
             "text_muted": "#a89f94",
+            "accent": "#d97706",
+            "accent_text": "#fbbf24",
+            "success": "#6ee7b7",
+            "warning": "#fcd34d",
+            "danger": "#fda4af",
+            "info": "#93c5fd",
+            "chart": ["#f59e0b", "#6ee7b7", "#93c5fd", "#fdba74", "#fda4af", "#c4b5a6"],
+            "triage_bg": "#1c1815",
+            "triage_surface": "#27211d",
+            "triage_border": "rgba(250, 245, 239, 0.12)",
+            "triage_ink": "#faf5ef",
+            "triage_muted": "#a89f94",
         },
     },
-    "royal_amethyst": {
+    "pure_bw": {
         "default_mode": "dark",
-        "recommended_accent": "#8b5cf6",
-        "label_en": "Royal Amethyst",
-        "label_fa": "یاقوت بنفش",
-        "desc_en": "Soft lavender mist or deep velvet violet sanctuary",
-        "desc_fa": "اسطوخودوس ملایم در روز و مخمل بنفش تیره در شب",
+        "recommended_accent": "#ffffff",
+        "label_en": "Pure Black & White",
+        "label_fa": "سیاه و سفید خالص",
+        "desc_en": "Geist-inspired OLED black and pure white with razor contrast",
+        "desc_fa": "سیاه خالص OLED و سفید مطلق با کنتراست حداکثری",
         "light": {
-            "canvas": "#f7f5ff",
+            "canvas": "#ffffff",
             "surface": "#ffffff",
-            "elevated": "#ede9fe",
-            "muted": "#f1eeff",
-            "hover": "#e4ddfd",
+            "elevated": "#f5f5f5",
+            "muted": "#ededed",
+            "hover": "#e5e5e5",
             "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#efeafc",
-            "border_subtle": "#e1daf9",
-            "border_strong": "#c8baf5",
-            "text_primary": "#1b1136",
-            "text_secondary": "#42326e",
-            "text_muted": "#72649a",
+            "sidebar_contrasted": "#f7f7f7",
+            "border_subtle": "#e5e5e5",
+            "border_strong": "#a3a3a3",
+            "text_primary": "#000000",
+            "text_secondary": "#3f3f46",
+            "text_muted": "#52525b",
+            "accent": "#000000",
+            "accent_text": "#000000",
+            "success": "#15803d",
+            "warning": "#a16207",
+            "danger": "#b91c1c",
+            "info": "#1d4ed8",
+            "chart": ["#000000", "#52525b", "#71717a", "#27272a", "#a1a1aa", "#3f3f46"],
+            "triage_bg": "#000000",
+            "triage_surface": "#171717",
+            "triage_border": "rgba(255, 255, 255, 0.16)",
+            "triage_ink": "#ffffff",
+            "triage_muted": "#a1a1aa",
         },
         "dark": {
-            "canvas": "#0c0816",
-            "surface": "#140f24",
-            "elevated": "#201836",
-            "muted": "#19132b",
-            "hover": "#2a2046",
-            "sidebar_unified": "#0c0816",
-            "sidebar_contrasted": "#07040e",
-            "border_subtle": "#271e42",
-            "border_strong": "#3a2d61",
-            "text_primary": "#f5f3ff",
-            "text_secondary": "#ddd6fe",
-            "text_muted": "#a78bfa",
+            "canvas": "#000000",
+            "surface": "#0a0a0a",
+            "elevated": "#171717",
+            "muted": "#141414",
+            "hover": "#262626",
+            "sidebar_unified": "#000000",
+            "sidebar_contrasted": "#0c0c0c",
+            "border_subtle": "#262626",
+            "border_strong": "#404040",
+            "text_primary": "#ffffff",
+            "text_secondary": "#d4d4d8",
+            "text_muted": "#a1a1aa",
+            "accent": "#ffffff",
+            "accent_text": "#ffffff",
+            "success": "#4ade80",
+            "warning": "#facc15",
+            "danger": "#f87171",
+            "info": "#60a5fa",
+            "chart": ["#ffffff", "#a1a1aa", "#d4d4d8", "#71717a", "#e4e4e7", "#52525b"],
+            "triage_bg": "#0a0a0a",
+            "triage_surface": "#171717",
+            "triage_border": "rgba(255, 255, 255, 0.14)",
+            "triage_ink": "#ffffff",
+            "triage_muted": "#a1a1aa",
         },
     },
-    "rose_blush": {
-        "default_mode": "light",
-        "recommended_accent": "#ec4899",
-        "label_en": "Rose Quartz",
-        "label_fa": "رز کوارتز",
-        "desc_en": "Warm blossom blush by day or velvet bordeaux by night",
-        "desc_fa": "صورتی ملایم شکوفه‌ای در روز و زرشکی مخملی در شب",
-        "light": {
-            "canvas": "#fff6f9",
-            "surface": "#ffffff",
-            "elevated": "#fce7f3",
-            "muted": "#fdf0f6",
-            "hover": "#f8d8ea",
-            "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#fcebf3",
-            "border_subtle": "#f5d7e6",
-            "border_strong": "#eab9d2",
-            "text_primary": "#331022",
-            "text_secondary": "#642847",
-            "text_muted": "#965877",
-        },
-        "dark": {
-            "canvas": "#160910",
-            "surface": "#210f19",
-            "elevated": "#301725",
-            "muted": "#27121e",
-            "hover": "#3d1e30",
-            "sidebar_unified": "#160910",
-            "sidebar_contrasted": "#0e050a",
-            "border_subtle": "#3b1b2d",
-            "border_strong": "#552841",
-            "text_primary": "#fdf2f8",
-            "text_secondary": "#fbcfe8",
-            "text_muted": "#d68ab2",
-        },
-    },
-    "arctic_teal": {
+    "nord_frost": {
         "default_mode": "dark",
-        "recommended_accent": "#06b6d4",
-        "label_en": "Arctic Aurora",
-        "label_fa": "شفق قطبی",
-        "desc_en": "Glacier cyan ice or abyssal teal horizon",
-        "desc_fa": "یخی شفاف در روز و فیروزه‌ای قطبی در شب",
+        "recommended_accent": "#88c0d0",
+        "label_en": "Nord Frost",
+        "label_fa": "یخ‌زده نورد",
+        "desc_en": "Cool arctic blues, snow storm neutrals, and understated calm",
+        "desc_fa": "آبی قطبی خنک و خاکستری برفی الهام‌گرفته از پالت Nord",
         "light": {
-            "canvas": "#f0fdfa",
-            "surface": "#ffffff",
-            "elevated": "#cffafe",
-            "muted": "#e6faf8",
-            "hover": "#bceff5",
-            "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#e2f7f7",
-            "border_subtle": "#c8ecef",
-            "border_strong": "#9be0e8",
-            "text_primary": "#082930",
-            "text_secondary": "#154f59",
-            "text_muted": "#427b85",
+            "canvas": "#eceff4",
+            "surface": "#f8fafc",
+            "elevated": "#e5e9f0",
+            "muted": "#e2e7f0",
+            "hover": "#d8dee9",
+            "sidebar_unified": "#f8fafc",
+            "sidebar_contrasted": "#e5e9f0",
+            "border_subtle": "#d8dee9",
+            "border_strong": "#b8c3d4",
+            "text_primary": "#2e3440",
+            "text_secondary": "#3b4252",
+            "text_muted": "#4c566a",
+            "accent": "#4c7099",
+            "accent_text": "#3b5d85",
+            "success": "#3d6e47",
+            "warning": "#8f5c10",
+            "danger": "#a63a46",
+            "info": "#3e6b89",
+            "chart": ["#5e81ac", "#4c8a8a", "#81a1c1", "#6c8f59", "#c06c55", "#8f6587"],
+            "triage_bg": "#2e3440",
+            "triage_surface": "#3b4252",
+            "triage_border": "rgba(236, 239, 244, 0.14)",
+            "triage_ink": "#eceff4",
+            "triage_muted": "#b8c3d4",
         },
         "dark": {
-            "canvas": "#041014",
-            "surface": "#091c22",
-            "elevated": "#102a33",
-            "muted": "#0c2229",
-            "hover": "#163844",
-            "sidebar_unified": "#041014",
-            "sidebar_contrasted": "#02090c",
-            "border_subtle": "#153640",
-            "border_strong": "#204f5e",
-            "text_primary": "#ecfeff",
-            "text_secondary": "#a5f3fc",
-            "text_muted": "#67c8d6",
+            "canvas": "#2e3440",
+            "surface": "#353c4a",
+            "elevated": "#3b4252",
+            "muted": "#384050",
+            "hover": "#434c5e",
+            "sidebar_unified": "#2e3440",
+            "sidebar_contrasted": "#272c36",
+            "border_subtle": "#434c5e",
+            "border_strong": "#566178",
+            "text_primary": "#eceff4",
+            "text_secondary": "#d8dee9",
+            "text_muted": "#aeb7c8",
+            "accent": "#88c0d0",
+            "accent_text": "#88c0d0",
+            "success": "#a3be8c",
+            "warning": "#ebcb8b",
+            "danger": "#e07a84",
+            "info": "#81a1c1",
+            "chart": ["#88c0d0", "#81a1c1", "#8fbcbb", "#a3be8c", "#ebcb8b", "#b48ead"],
+            "triage_bg": "#272c36",
+            "triage_surface": "#353c4a",
+            "triage_border": "rgba(236, 239, 244, 0.12)",
+            "triage_ink": "#eceff4",
+            "triage_muted": "#aeb7c8",
         },
     },
-    "copper_dusk": {
+    "catppuccin": {
         "default_mode": "dark",
-        "recommended_accent": "#f97316",
-        "label_en": "Copper Sunset",
-        "label_fa": "غروب مسی",
-        "desc_en": "Warm terracotta sandstone or volcanic embers at dusk",
-        "desc_fa": "ماسه مسی گرم در روز و کهربای آتشفشانی در شب",
+        "recommended_accent": "#cba6f7",
+        "label_en": "Catppuccin",
+        "label_fa": "کتپوچین",
+        "desc_en": "Soothing Latte and Mocha pastels with lavender harmony",
+        "desc_fa": "پاستل‌های لطیف Latte و Mocha با هارمونی اسطوخودوس",
         "light": {
-            "canvas": "#fff7f2",
+            "canvas": "#eff1f5",
             "surface": "#ffffff",
-            "elevated": "#ffedd5",
-            "muted": "#fef1e6",
-            "hover": "#fedec0",
+            "elevated": "#e6e9ef",
+            "muted": "#e9ecf2",
+            "hover": "#dce0e8",
             "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#fbece0",
-            "border_subtle": "#f5dbc7",
-            "border_strong": "#ebc09f",
-            "text_primary": "#2e160a",
-            "text_secondary": "#5c311c",
-            "text_muted": "#8e5f47",
+            "sidebar_contrasted": "#e6e9ef",
+            "border_subtle": "#dce0e8",
+            "border_strong": "#bcc0cc",
+            "text_primary": "#3b3e54",
+            "text_secondary": "#4c4f69",
+            "text_muted": "#5c5f77",
+            "accent": "#7c3aed",
+            "accent_text": "#6d28d9",
+            "success": "#2d7d26",
+            "warning": "#9f5807",
+            "danger": "#c21536",
+            "info": "#1e66f5",
+            "chart": ["#8839ef", "#1e66f5", "#179299", "#d63384", "#40a02b", "#df8e1d"],
+            "triage_bg": "#1e1e2e",
+            "triage_surface": "#313244",
+            "triage_border": "rgba(205, 214, 244, 0.14)",
+            "triage_ink": "#cdd6f4",
+            "triage_muted": "#a6adc8",
         },
         "dark": {
-            "canvas": "#140b07",
-            "surface": "#1f120c",
-            "elevated": "#2d1b12",
-            "muted": "#25160f",
-            "hover": "#3b2318",
-            "sidebar_unified": "#140b07",
-            "sidebar_contrasted": "#0c0604",
-            "border_subtle": "#3a2216",
-            "border_strong": "#543221",
-            "text_primary": "#fff7ed",
-            "text_secondary": "#fed7aa",
-            "text_muted": "#d4986d",
+            "canvas": "#1e1e2e",
+            "surface": "#252538",
+            "elevated": "#313244",
+            "muted": "#2a2b3d",
+            "hover": "#3b3d52",
+            "sidebar_unified": "#181825",
+            "sidebar_contrasted": "#11111b",
+            "border_subtle": "#313244",
+            "border_strong": "#45475a",
+            "text_primary": "#cdd6f4",
+            "text_secondary": "#bac2de",
+            "text_muted": "#9399b2",
+            "accent": "#cba6f7",
+            "accent_text": "#cba6f7",
+            "success": "#a6e3a1",
+            "warning": "#f9e2af",
+            "danger": "#f38ba8",
+            "info": "#89b4fa",
+            "chart": ["#cba6f7", "#89b4fa", "#94e2d5", "#f5c2e7", "#a6e3a1", "#fab387"],
+            "triage_bg": "#181825",
+            "triage_surface": "#252538",
+            "triage_border": "rgba(205, 214, 244, 0.12)",
+            "triage_ink": "#cdd6f4",
+            "triage_muted": "#9399b2",
         },
     },
-    "nordic_sage": {
-        "default_mode": "light",
-        "recommended_accent": "#65a30d",
-        "label_en": "Nordic Olive",
-        "label_fa": "زیتونی اسکاندیناوی",
-        "desc_en": "Organic oat linen or calm botanical moss obsidian",
-        "desc_fa": "کتان کرم گیاهی در روز و خزه زیتونی تیره در شب",
-        "light": {
-            "canvas": "#f6f7f2",
-            "surface": "#fcfdf9",
-            "elevated": "#eaede1",
-            "muted": "#eff2e8",
-            "hover": "#dfe4d3",
-            "sidebar_unified": "#fcfdf9",
-            "sidebar_contrasted": "#ecefe3",
-            "border_subtle": "#dce1cf",
-            "border_strong": "#c4ccb3",
-            "text_primary": "#1a2013",
-            "text_secondary": "#3e4830",
-            "text_muted": "#687356",
-        },
-        "dark": {
-            "canvas": "#0c1009",
-            "surface": "#141a10",
-            "elevated": "#1f2719",
-            "muted": "#192014",
-            "hover": "#283220",
-            "sidebar_unified": "#0c1009",
-            "sidebar_contrasted": "#070a05",
-            "border_subtle": "#26301e",
-            "border_strong": "#38472d",
-            "text_primary": "#f7fee7",
-            "text_secondary": "#d9f99d",
-            "text_muted": "#9cb874",
-        },
-    },
-    "crimson_velvet": {
+    "rose_pine": {
         "default_mode": "dark",
-        "recommended_accent": "#ef4444",
-        "label_en": "Crimson Velvet",
-        "label_fa": "مخمل یاقوتی",
-        "desc_en": "Crisp porcelain blush or deep obsidian ruby contrast",
-        "desc_fa": "سفید یاقوتی در روز و مخمل زغالی با درخشش سرخ در شب",
+        "recommended_accent": "#ebbcba",
+        "label_en": "Rosé Pine",
+        "label_fa": "رز پاین",
+        "desc_en": "Muted rose, plum, gold, and pine across Dawn and Main",
+        "desc_fa": "رز ملایم، آلو، طلایی و کاج در دو حالت سپیده‌دم و شب",
         "light": {
-            "canvas": "#fff8f8",
-            "surface": "#ffffff",
-            "elevated": "#fee2e2",
-            "muted": "#fef2f2",
-            "hover": "#fecaca",
-            "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#fdecec",
-            "border_subtle": "#f8dada",
-            "border_strong": "#efbdbd",
-            "text_primary": "#2b0c10",
-            "text_secondary": "#5c2128",
-            "text_muted": "#8f5158",
+            "canvas": "#faf4ed",
+            "surface": "#fffaf3",
+            "elevated": "#f2e9e1",
+            "muted": "#f4ede6",
+            "hover": "#eae0d6",
+            "sidebar_unified": "#fffaf3",
+            "sidebar_contrasted": "#f2e9e1",
+            "border_subtle": "#e5dcd3",
+            "border_strong": "#cecacd",
+            "text_primary": "#433f5e",
+            "text_secondary": "#575279",
+            "text_muted": "#6e6a86",
+            "accent": "#9e4d63",
+            "accent_text": "#9e4d63",
+            "success": "#286983",
+            "warning": "#9c5f12",
+            "danger": "#a63d5a",
+            "info": "#376f7a",
+            "chart": ["#b4637a", "#907aa9", "#286983", "#c46b67", "#c47d1d", "#56949f"],
+            "triage_bg": "#191724",
+            "triage_surface": "#26233a",
+            "triage_border": "rgba(224, 222, 244, 0.14)",
+            "triage_ink": "#e0def4",
+            "triage_muted": "#908caa",
         },
         "dark": {
-            "canvas": "#130709",
-            "surface": "#1d0c0f",
-            "elevated": "#2c1317",
-            "muted": "#240f13",
-            "hover": "#39181e",
-            "sidebar_unified": "#130709",
-            "sidebar_contrasted": "#0b0405",
-            "border_subtle": "#38181d",
-            "border_strong": "#54252d",
-            "text_primary": "#fef2f2",
-            "text_secondary": "#fecaca",
-            "text_muted": "#d6858c",
+            "canvas": "#191724",
+            "surface": "#1f1d2e",
+            "elevated": "#26233a",
+            "muted": "#232034",
+            "hover": "#2e2a45",
+            "sidebar_unified": "#191724",
+            "sidebar_contrasted": "#13111c",
+            "border_subtle": "#2e2a45",
+            "border_strong": "#443f61",
+            "text_primary": "#e0def4",
+            "text_secondary": "#b8b4d1",
+            "text_muted": "#908caa",
+            "accent": "#ebbcba",
+            "accent_text": "#ebbcba",
+            "success": "#9ccfd8",
+            "warning": "#f6c177",
+            "danger": "#eb6f92",
+            "info": "#c4a7e7",
+            "chart": ["#ebbcba", "#c4a7e7", "#9ccfd8", "#f6c177", "#31748f", "#eb6f92"],
+            "triage_bg": "#13111c",
+            "triage_surface": "#1f1d2e",
+            "triage_border": "rgba(224, 222, 244, 0.12)",
+            "triage_ink": "#e0def4",
+            "triage_muted": "#908caa",
         },
     },
-    "golden_dune": {
-        "default_mode": "light",
-        "recommended_accent": "#eab308",
-        "label_en": "Golden Ochre",
-        "label_fa": "شن‌های طلایی",
-        "desc_en": "Sunlit limestone parchment or midnight bronze obsidian",
-        "desc_fa": "کرمی آفتابی و طلایی در روز و برنز تیره در شب",
+    "forest_sage": {
+        "default_mode": "dark",
+        "recommended_accent": "#7bae7f",
+        "label_en": "Forest Sage",
+        "label_fa": "مریم‌گلی جنگلی",
+        "desc_en": "Natural forest pine, botanical sage, and warm ivory paper",
+        "desc_fa": "سبز جنگلی و مریم‌گلی طبیعی همراه با عاجی گرم",
         "light": {
-            "canvas": "#fcfaf2",
-            "surface": "#ffffff",
-            "elevated": "#fef3c7",
-            "muted": "#fbf6e2",
-            "hover": "#fde68a",
-            "sidebar_unified": "#ffffff",
-            "sidebar_contrasted": "#f7f1d9",
-            "border_subtle": "#ece3c0",
-            "border_strong": "#dcd09c",
-            "text_primary": "#261f08",
-            "text_secondary": "#524418",
-            "text_muted": "#827240",
+            "canvas": "#f5f5e9",
+            "surface": "#fcfcf6",
+            "elevated": "#eaeed9",
+            "muted": "#edf0e0",
+            "hover": "#dfe6cd",
+            "sidebar_unified": "#fcfcf6",
+            "sidebar_contrasted": "#eaeed9",
+            "border_subtle": "#d6dec8",
+            "border_strong": "#b4c3a4",
+            "text_primary": "#142d24",
+            "text_secondary": "#284b3c",
+            "text_muted": "#476557",
+            "accent": "#285943",
+            "accent_text": "#224e3a",
+            "success": "#236342",
+            "warning": "#946110",
+            "danger": "#b33240",
+            "info": "#245d73",
+            "chart": ["#285943", "#4c8462", "#7bae7f", "#946110", "#2f6b7a", "#607d57"],
+            "triage_bg": "#142d24",
+            "triage_surface": "#1f4235",
+            "triage_border": "rgba(245, 245, 233, 0.14)",
+            "triage_ink": "#f5f5e9",
+            "triage_muted": "#a7c4ad",
         },
         "dark": {
-            "canvas": "#120f06",
-            "surface": "#1b1709",
-            "elevated": "#29230e",
-            "muted": "#221d0b",
-            "hover": "#362e13",
-            "sidebar_unified": "#120f06",
-            "sidebar_contrasted": "#0a0803",
-            "border_subtle": "#332c12",
-            "border_strong": "#4d421d",
-            "text_primary": "#fefce8",
-            "text_secondary": "#fef08a",
-            "text_muted": "#c2b164",
+            "canvas": "#142d24",
+            "surface": "#1a382d",
+            "elevated": "#23493b",
+            "muted": "#1e4033",
+            "hover": "#285943",
+            "sidebar_unified": "#142d24",
+            "sidebar_contrasted": "#0f231b",
+            "border_subtle": "#285241",
+            "border_strong": "#3b6e59",
+            "text_primary": "#f5f5e9",
+            "text_secondary": "#cadaba",
+            "text_muted": "#9bb89e",
+            "accent": "#7bae7f",
+            "accent_text": "#98cc9c",
+            "success": "#86d496",
+            "warning": "#e6c373",
+            "danger": "#f08a8a",
+            "info": "#85c7d4",
+            "chart": ["#7bae7f", "#cadaba", "#589674", "#e6c373", "#85c7d4", "#a7c99b"],
+            "triage_bg": "#0f231b",
+            "triage_surface": "#1a382d",
+            "triage_border": "rgba(245, 245, 233, 0.12)",
+            "triage_ink": "#f5f5e9",
+            "triage_muted": "#9bb89e",
+        },
+    },
+    "obsidian_gold": {
+        "default_mode": "dark",
+        "recommended_accent": "#d4af37",
+        "label_en": "Obsidian Gold",
+        "label_fa": "ابسیدین طلایی",
+        "desc_en": "Restrained luxury charcoal with refined champagne gold",
+        "desc_fa": "زغالی مجلل و آرام همراه با جزئیات طلایی شامپاینی",
+        "light": {
+            "canvas": "#f7f2e8",
+            "surface": "#fdfaf4",
+            "elevated": "#eee6d6",
+            "muted": "#f1eadc",
+            "hover": "#e6dcc8",
+            "sidebar_unified": "#fdfaf4",
+            "sidebar_contrasted": "#eee6d6",
+            "border_subtle": "#dfd5c2",
+            "border_strong": "#c2b49b",
+            "text_primary": "#181614",
+            "text_secondary": "#3f3a34",
+            "text_muted": "#5f584e",
+            "accent": "#8c650b",
+            "accent_text": "#7d5908",
+            "success": "#256947",
+            "warning": "#9a5b0c",
+            "danger": "#ad2c39",
+            "info": "#255880",
+            "chart": ["#9a7010", "#b8902c", "#5c5346", "#256947", "#255880", "#8f4d36"],
+            "triage_bg": "#101010",
+            "triage_surface": "#242220",
+            "triage_border": "rgba(247, 242, 232, 0.14)",
+            "triage_ink": "#f7f2e8",
+            "triage_muted": "#b4a998",
+        },
+        "dark": {
+            "canvas": "#101010",
+            "surface": "#191816",
+            "elevated": "#242220",
+            "muted": "#1f1d1b",
+            "hover": "#2e2b27",
+            "sidebar_unified": "#101010",
+            "sidebar_contrasted": "#0a0a09",
+            "border_subtle": "#2c2925",
+            "border_strong": "#454039",
+            "text_primary": "#f7f2e8",
+            "text_secondary": "#d9d0c1",
+            "text_muted": "#a69d8e",
+            "accent": "#d4af37",
+            "accent_text": "#e8cf91",
+            "success": "#6cc98d",
+            "warning": "#e8cf91",
+            "danger": "#f07c7c",
+            "info": "#7db3e0",
+            "chart": ["#d4af37", "#e8cf91", "#a89878", "#6cc98d", "#7db3e0", "#d48b6a"],
+            "triage_bg": "#0a0a09",
+            "triage_surface": "#191816",
+            "triage_border": "rgba(212, 175, 55, 0.20)",
+            "triage_ink": "#f7f2e8",
+            "triage_muted": "#a69d8e",
+        },
+    },
+    "sunset_coral": {
+        "default_mode": "dark",
+        "recommended_accent": "#e76f51",
+        "label_en": "Sunset Coral",
+        "label_fa": "مرجانی غروب",
+        "desc_en": "Warm coral and amber balanced with deep coastal teal",
+        "desc_fa": "مرجانی و کهربایی گرم در تعادل با آبی‌سبز عمیق",
+        "light": {
+            "canvas": "#fdf7f2",
+            "surface": "#ffffff",
+            "elevated": "#f5eae0",
+            "muted": "#f7eee6",
+            "hover": "#eddcd0",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#f5eae0",
+            "border_subtle": "#e8d8ca",
+            "border_strong": "#cfb8a5",
+            "text_primary": "#1f353f",
+            "text_secondary": "#2f4e5c",
+            "text_muted": "#4d6773",
+            "accent": "#b84329",
+            "accent_text": "#a63b23",
+            "success": "#1c7a6f",
+            "warning": "#995c0f",
+            "danger": "#b82e3c",
+            "info": "#264653",
+            "chart": ["#b84329", "#2a9d8f", "#264653", "#c97428", "#a87e18", "#7a516c"],
+            "triage_bg": "#152933",
+            "triage_surface": "#264653",
+            "triage_border": "rgba(249, 243, 236, 0.14)",
+            "triage_ink": "#f9f3ec",
+            "triage_muted": "#a8bdc7",
+        },
+        "dark": {
+            "canvas": "#152933",
+            "surface": "#1d3642",
+            "elevated": "#264653",
+            "muted": "#213d4a",
+            "hover": "#2f5463",
+            "sidebar_unified": "#152933",
+            "sidebar_contrasted": "#102028",
+            "border_subtle": "#2b4e5c",
+            "border_strong": "#3f697a",
+            "text_primary": "#f9f3ec",
+            "text_secondary": "#d3dde2",
+            "text_muted": "#9bb0ba",
+            "accent": "#f08568",
+            "accent_text": "#f4a261",
+            "success": "#4fd1c0",
+            "warning": "#e9c46a",
+            "danger": "#f58a8a",
+            "info": "#7ec8e3",
+            "chart": ["#f08568", "#2a9d8f", "#e9c46a", "#f4a261", "#7ec8e3", "#d6a4c2"],
+            "triage_bg": "#102028",
+            "triage_surface": "#1d3642",
+            "triage_border": "rgba(249, 243, 236, 0.12)",
+            "triage_ink": "#f9f3ec",
+            "triage_muted": "#9bb0ba",
+        },
+    },
+    "electric_lime": {
+        "default_mode": "dark",
+        "recommended_accent": "#bef264",
+        "label_en": "Electric Lime",
+        "label_fa": "لیمو الکتریک",
+        "desc_en": "Modern graphite surfaces with crisp, restrained lime accents",
+        "desc_fa": "گرافیت مدرن با رنگ تاکیدی لیمویی شارپ و بدون شلوغی",
+        "light": {
+            "canvas": "#f4f7ef",
+            "surface": "#ffffff",
+            "elevated": "#e8efe0",
+            "muted": "#ecf2e5",
+            "hover": "#dde7d2",
+            "sidebar_unified": "#ffffff",
+            "sidebar_contrasted": "#e8efe0",
+            "border_subtle": "#d7e2cb",
+            "border_strong": "#b3c5a0",
+            "text_primary": "#111411",
+            "text_secondary": "#2f382f",
+            "text_muted": "#4e5c4e",
+            "accent": "#46700c",
+            "accent_text": "#3f650a",
+            "success": "#2d6e32",
+            "warning": "#94600c",
+            "danger": "#b82838",
+            "info": "#205d7d",
+            "chart": ["#4d7c0f", "#65a30d", "#2d6e32", "#205d7d", "#94600c", "#576557"],
+            "triage_bg": "#111411",
+            "triage_surface": "#202520",
+            "triage_border": "rgba(244, 247, 239, 0.14)",
+            "triage_ink": "#f4f7ef",
+            "triage_muted": "#a2ae9c",
+        },
+        "dark": {
+            "canvas": "#111411",
+            "surface": "#181d18",
+            "elevated": "#202520",
+            "muted": "#1c211c",
+            "hover": "#293029",
+            "sidebar_unified": "#111411",
+            "sidebar_contrasted": "#0b0d0b",
+            "border_subtle": "#282f28",
+            "border_strong": "#3c463c",
+            "text_primary": "#f4f7ef",
+            "text_secondary": "#cad4c2",
+            "text_muted": "#95a18e",
+            "accent": "#bef264",
+            "accent_text": "#bef264",
+            "success": "#86efac",
+            "warning": "#fde047",
+            "danger": "#fb7185",
+            "info": "#7dd3fc",
+            "chart": ["#bef264", "#84cc16", "#86efac", "#7dd3fc", "#fde047", "#a3b599"],
+            "triage_bg": "#0b0d0b",
+            "triage_surface": "#181d18",
+            "triage_border": "rgba(190, 242, 100, 0.16)",
+            "triage_ink": "#f4f7ef",
+            "triage_muted": "#95a18e",
         },
     },
 }
@@ -469,18 +769,19 @@ DENSITY_MAP: dict[LayoutDensity, dict[str, str]] = {
 }
 
 CURATED_ACCENTS: list[dict[str, str]] = [
-    {"hex": "#3b82f6", "name_en": "Blue", "name_fa": "آبی"},
-    {"hex": "#38bdf8", "name_en": "Sky", "name_fa": "آبی آسمانی"},
+    {"hex": "#3b82f6", "name_en": "Apple Blue", "name_fa": "آبی اپل"},
+    {"hex": "#38bdf8", "name_en": "Ocean Sky", "name_fa": "آبی اقیانوسی"},
     {"hex": "#6366f1", "name_en": "Indigo", "name_fa": "نیلی"},
-    {"hex": "#8b5cf6", "name_en": "Violet", "name_fa": "بنفش"},
-    {"hex": "#06b6d4", "name_en": "Cyan", "name_fa": "فیروزه‌ای"},
-    {"hex": "#10b981", "name_en": "Emerald", "name_fa": "زمردی"},
-    {"hex": "#65a30d", "name_en": "Olive", "name_fa": "زیتونی"},
-    {"hex": "#f59e0b", "name_en": "Amber", "name_fa": "کهربایی"},
-    {"hex": "#facc15", "name_en": "Gold", "name_fa": "طلایی"},
-    {"hex": "#f97316", "name_en": "Copper", "name_fa": "مسی"},
-    {"hex": "#ef4444", "name_en": "Crimson", "name_fa": "قرمز یاقوتی"},
-    {"hex": "#ec4899", "name_en": "Rose", "name_fa": "سرخابی"},
+    {"hex": "#d97706", "name_en": "Warm Amber", "name_fa": "کهربایی گرم"},
+    {"hex": "#000000", "name_en": "Pure Black", "name_fa": "سیاه خالص"},
+    {"hex": "#ffffff", "name_en": "Pure White", "name_fa": "سفید خالص"},
+    {"hex": "#88c0d0", "name_en": "Nord Frost", "name_fa": "آبی نورد"},
+    {"hex": "#cba6f7", "name_en": "Catppuccin Mauve", "name_fa": "اسطوخودوس"},
+    {"hex": "#ebbcba", "name_en": "Rosé Pine", "name_fa": "رز ملایم"},
+    {"hex": "#7bae7f", "name_en": "Forest Sage", "name_fa": "مریم‌گلی"},
+    {"hex": "#d4af37", "name_en": "Obsidian Gold", "name_fa": "طلایی شامپاینی"},
+    {"hex": "#e76f51", "name_en": "Sunset Coral", "name_fa": "مرجانی غروب"},
+    {"hex": "#bef264", "name_en": "Electric Lime", "name_fa": "لیمو الکتریک"},
 ]
 
 
@@ -506,11 +807,12 @@ def contrast_ratio(hex_a: str, hex_b: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def compute_accent_contrast(accent_hex: str) -> str:
-    """Return '#09090b' or '#ffffff' ensuring maximum WCAG readability on `accent_hex`."""
+def compute_accent_contrast(accent_hex: str, *, pure_bw: bool = False) -> str:
+    """Return high-contrast dark ('#09090b' / '#000000') or white ('#ffffff') text on `accent_hex`."""
+    dark_ink = "#000000" if pure_bw else "#09090b"
     ratio_white = contrast_ratio(accent_hex, "#ffffff")
-    ratio_dark = contrast_ratio(accent_hex, "#09090b")
-    return "#09090b" if ratio_dark > ratio_white else "#ffffff"
+    ratio_dark = contrast_ratio(accent_hex, dark_ink)
+    return dark_ink if ratio_dark > ratio_white else "#ffffff"
 
 
 def mix_hex_colors(base_hex: str, overlay_hex: str, overlay_weight: float) -> str:
@@ -524,6 +826,51 @@ def mix_hex_colors(base_hex: str, overlay_hex: str, overlay_weight: float) -> st
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def _ensure_min_contrast(
+    fg_hex: str,
+    bg_hex: str,
+    *,
+    is_dark: bool,
+    min_ratio: float = 4.5,
+) -> str:
+    """Shift `fg_hex` toward white (dark mode) or ink (light mode) until contrast >= min_ratio."""
+    if contrast_ratio(fg_hex, bg_hex) >= min_ratio:
+        return fg_hex
+    target = "#ffffff" if is_dark else "#09090b"
+    for step in range(1, 21):
+        candidate = mix_hex_colors(fg_hex, target, step * 0.05)
+        if contrast_ratio(candidate, bg_hex) >= min_ratio:
+            return candidate
+    return target
+
+
+def _rgba_hex(hex_color: str, alpha: float) -> str:
+    r, g, b = _hex_to_rgb(hex_color)
+    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
+
+
+def _normalize_raw_preferences(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Migrate retired theme preset IDs to preserved defaults without touching valid user fields."""
+    data = dict(raw)
+    preset = data.get("preset")
+    if isinstance(preset, str) and preset in RETIRED_PRESET_FALLBACK_MAP:
+        fallback_preset, fallback_mode = RETIRED_PRESET_FALLBACK_MAP[preset]
+        data["preset"] = fallback_preset
+        if data.get("mode") not in ("light", "dark"):
+            data["mode"] = fallback_mode
+    return data
+
+
+def _is_preset_signature_accent(preset_def: dict[str, Any], accent_hex: str) -> bool:
+    low = accent_hex.lower()
+    sigs = {
+        str(preset_def.get("recommended_accent", "")).lower(),
+        str(preset_def["light"].get("accent", "")).lower(),
+        str(preset_def["dark"].get("accent", "")).lower(),
+    }
+    return low in sigs
+
+
 def get_effective_mode(prefs: AppearancePreferences) -> ColorMode:
     """Resolve active color mode ('light' or 'dark') from explicit preference or preset default."""
     if prefs.mode in ("light", "dark"):
@@ -532,14 +879,14 @@ def get_effective_mode(prefs: AppearancePreferences) -> ColorMode:
 
 
 def parse_user_preferences(user: Optional[User]) -> AppearancePreferences:
-    """Safely parse and validate stored `user.ui_preferences`, falling back to defaults."""
+    """Safely parse and validate stored `user.ui_preferences`, migrating retired presets."""
     if user is None or not isinstance(getattr(user, "ui_preferences", None), dict):
         return AppearancePreferences()
     raw = user.ui_preferences
     if not raw:
         return AppearancePreferences()
     try:
-        return AppearancePreferences.model_validate(raw)
+        return AppearancePreferences.model_validate(_normalize_raw_preferences(raw))
     except Exception:
         return AppearancePreferences()
 
@@ -551,7 +898,7 @@ def has_saved_appearance_preferences(user: Optional[User]) -> bool:
     if not isinstance(raw, dict) or not raw:
         return False
     try:
-        AppearancePreferences.model_validate(raw)
+        AppearancePreferences.model_validate(_normalize_raw_preferences(raw))
         return True
     except Exception:
         return False
@@ -584,12 +931,28 @@ def resolve_theme_css_from_prefs(
     mode: ColorMode = mode_override if mode_override in ("light", "dark") else get_effective_mode(prefs)
     p = preset_def[mode]
     is_dark = mode == "dark"
+    is_pure_bw = prefs.preset == "pure_bw"
 
-    accent = prefs.accent_color if HEX_COLOR_RE.fullmatch(prefs.accent_color) else "#3b82f6"
+    raw_accent = prefs.accent_color.lower() if HEX_COLOR_RE.fullmatch(prefs.accent_color) else str(p["accent"]).lower()
+    uses_signature_accent = _is_preset_signature_accent(preset_def, raw_accent)
+    accent = str(p["accent"]).lower() if uses_signature_accent else raw_accent
+
     ar, ag, ab = _hex_to_rgb(accent)
-    accent_contrast = compute_accent_contrast(accent)
-    accent_hover = mix_hex_colors(accent, "#ffffff" if is_dark else "#000000", 0.14)
+    accent_contrast = compute_accent_contrast(accent, pure_bw=is_pure_bw)
+    accent_text_raw = str(p["accent_text"]).lower() if uses_signature_accent else accent
+    accent_text = _ensure_min_contrast(accent_text_raw, p["surface"], is_dark=is_dark, min_ratio=4.5)
+    accent_hover = mix_hex_colors(
+        accent,
+        "#000000" if (is_pure_bw and is_dark) else ("#ffffff" if (is_pure_bw and not is_dark) else ("#ffffff" if is_dark else "#000000")),
+        0.14,
+    )
+    if is_pure_bw and not is_dark:
+        accent_hover = "#262626"
+    elif is_pure_bw and is_dark:
+        accent_hover = "#e5e5e5"
+
     accent_soft = f"rgba({ar}, {ag}, {ab}, {0.16 if is_dark else 0.12})"
+    accent_border = f"rgba({ar}, {ag}, {ab}, {0.34 if is_dark else 0.28})"
     accent_ring = f"rgba({ar}, {ag}, {ab}, {0.32 if is_dark else 0.24})"
 
     if prefs.sidebar_style == "contrasted":
@@ -602,11 +965,55 @@ def resolve_theme_css_from_prefs(
     radii = RADIUS_MAP[prefs.radius]
     density = DENSITY_MAP[prefs.density]
 
+    # Semantic status palettes (guaranteed >= 4.5:1 text contrast on surface)
+    sem_vars: Dict[str, str] = {}
+    for sem_name in ("success", "warning", "danger", "info"):
+        base_hex = str(p[sem_name]).lower()
+        ink_hex = _ensure_min_contrast(base_hex, p["surface"], is_dark=is_dark, min_ratio=4.5)
+        sem_vars[f"--color-{sem_name}"] = base_hex
+        sem_vars[f"--color-{sem_name}-soft"] = _rgba_hex(base_hex, 0.15 if is_dark else 0.10)
+        sem_vars[f"--color-{sem_name}-border"] = _rgba_hex(base_hex, 0.34 if is_dark else 0.26)
+        sem_vars[f"--color-{sem_name}-ink"] = ink_hex
+
+    # Chart & heatmap palettes
+    chart_list = list(p["chart"])
+    chart_vars: Dict[str, str] = {
+        f"--chart-{idx + 1}": str(chart_list[idx]) for idx in range(min(6, len(chart_list)))
+    }
+    chart_vars["--chart-grid"] = _rgba_hex(p["text_muted"], 0.22 if is_dark else 0.18)
+    chart_vars["--chart-text"] = p["text_secondary"]
+    chart_vars["--chart-tooltip-bg"] = p["triage_bg"] if not is_dark else p["elevated"]
+    chart_vars["--chart-tooltip-text"] = p["triage_ink"] if not is_dark else p["text_primary"]
+
+    heat_vars: Dict[str, str] = {
+        "--heat-0": p["muted"],
+        "--heat-1": mix_hex_colors(p["surface"], chart_list[0], 0.28),
+        "--heat-2": mix_hex_colors(p["surface"], chart_list[0], 0.52),
+        "--heat-3": mix_hex_colors(p["surface"], chart_list[0], 0.76),
+        "--heat-4": chart_list[0],
+    }
+
+    # Chat bubble semantic tokens
+    chat_tick_read = (
+        mix_hex_colors(accent_contrast, "#38bdf8", 0.55)
+        if accent_contrast == "#ffffff"
+        else mix_hex_colors(accent_contrast, "#0369a1", 0.65)
+    )
+    chat_vars: Dict[str, str] = {
+        "--chat-bubble-in-bg": p["elevated"] if is_dark else p["surface"],
+        "--chat-bubble-in-ink": p["text_primary"],
+        "--chat-bubble-in-border": p["border_subtle"],
+        "--chat-bubble-out-bg": accent,
+        "--chat-bubble-out-ink": accent_contrast,
+        "--chat-read-tick": chat_tick_read,
+    }
+
     raw_vars: Dict[str, str] = {
         "--bg-canvas": p["canvas"],
         "--bg-surface": p["surface"],
         "--bg-surface-elevated": p["elevated"],
         "--bg-surface-muted": p["muted"],
+        "--bg-surface-hover": p["hover"],
         "--bg-sidebar": sidebar_bg,
         "--border-subtle": p["border_subtle"],
         "--border-strong": p["border_strong"],
@@ -616,7 +1023,9 @@ def resolve_theme_css_from_prefs(
         "--accent": accent,
         "--accent-hover": accent_hover,
         "--accent-soft": accent_soft,
+        "--accent-border": accent_border,
         "--accent-contrast": accent_contrast,
+        "--accent-text": accent_text,
         "--accent-ring": accent_ring,
         "--radius-card": radii["card"],
         "--radius-input": radii["input"],
@@ -634,14 +1043,19 @@ def resolve_theme_css_from_prefs(
         "--vt-text-muted": p["text_muted"],
         "--vt-border": p["border_subtle"],
         "--vt-border-strong": p["border_strong"],
-        "--vt-accent": accent,
+        "--vt-accent": accent_text,
+        "--triage-bg": p["triage_bg"],
+        "--triage-surface": p["triage_surface"],
+        "--triage-border": p["triage_border"],
+        "--triage-ink": p["triage_ink"],
+        "--triage-muted": p["triage_muted"],
         "--lg-transparency": "0.58" if is_dark else "0.66",
         "--lg-blur": "22px" if is_dark else "20px",
         "--lg-saturate": "1.72" if is_dark else "1.85",
         "--lg-contrast": "1.06" if is_dark else "1.04",
         "--lg-brightness": "1.06" if is_dark else "1.03",
         "--lg-fill": accent,
-        "--lg-on": "#30d158" if is_dark else "#34c759",
+        "--lg-on": sem_vars["--color-success"],
         "--lg-foreground": p["text_primary"],
         "--lg-glass": "rgba(26, 29, 38, 0.62)" if is_dark else "rgba(255, 255, 255, 0.66)",
         "--lg-glass-tinted": f"rgba({ar}, {ag}, {ab}, {0.22 if is_dark else 0.14})",
@@ -651,6 +1065,10 @@ def resolve_theme_css_from_prefs(
         "--lg-edge": "rgba(255, 255, 255, 0.15)" if is_dark else "rgba(255, 255, 255, 0.65)",
         "--lg-rim-shine": "0.45" if is_dark else "0.65",
     }
+    raw_vars.update(sem_vars)
+    raw_vars.update(chart_vars)
+    raw_vars.update(heat_vars)
+    raw_vars.update(chat_vars)
 
     safe_vars: Dict[str, str] = {}
     for key, val in raw_vars.items():
@@ -675,12 +1093,28 @@ def render_user_theme_style_block(user: Optional[User]) -> Markup:
     prefs = parse_user_preferences(user)
     if not has_custom:
         css_vars = resolve_theme_css_from_prefs(prefs)
+        default_accent = "#4f46e5"
+        try:
+            from app.services.branding_service import is_branding_customized, load_branding_config
+
+            if is_branding_customized():
+                brand_primary = load_branding_config().primary_color
+                if HEX_COLOR_RE.fullmatch(brand_primary):
+                    default_accent = brand_primary.lower()
+        except Exception:
+            pass
+
+        br, bg, bb = _hex_to_rgb(default_accent)
+        default_contrast = compute_accent_contrast(default_accent)
+        default_hover = "#4338ca" if default_accent == "#4f46e5" else mix_hex_colors(default_accent, "#000000", 0.14)
         default_accent_vars = {
-            "--accent": "#4f46e5",
-            "--accent-hover": "#4338ca",
-            "--accent-soft": "rgba(79, 70, 229, 0.12)",
-            "--accent-contrast": "#ffffff",
-            "--accent-ring": "rgba(79, 70, 229, 0.24)",
+            "--accent": default_accent,
+            "--accent-hover": default_hover,
+            "--accent-soft": f"rgba({br}, {bg}, {bb}, 0.12)",
+            "--accent-border": f"rgba({br}, {bg}, {bb}, 0.28)",
+            "--accent-contrast": default_contrast,
+            "--accent-text": default_accent,
+            "--accent-ring": f"rgba({br}, {bg}, {bb}, 0.24)",
         }
         lines = [f"  {k}: {v};" for k, v in default_accent_vars.items()]
         for k, v in css_vars.items():
@@ -740,7 +1174,7 @@ def save_user_appearance(
     db.commit()
     db.refresh(user)
     css_vars = resolve_theme_css_from_prefs(stored, mode_override=effective_mode)
-    accent = stored.accent_color
+    effective_accent = css_vars["--accent"]
     contrast_color = css_vars["--accent-contrast"]
     return {
         "saved": True,
@@ -749,7 +1183,7 @@ def save_user_appearance(
         "preferences": stored.model_dump(),
         "css_vars": css_vars,
         "accent_contrast": contrast_color,
-        "contrast_ratio": round(contrast_ratio(accent, contrast_color), 2),
+        "contrast_ratio": round(contrast_ratio(effective_accent, contrast_color), 2),
     }
 
 
@@ -767,12 +1201,14 @@ def reset_user_appearance(db: Session, user: User) -> Dict[str, Any]:
         "preferences": {**defaults.model_dump(), "mode": get_effective_mode(defaults)},
         "css_vars": css_vars,
         "accent_contrast": css_vars["--accent-contrast"],
-        "contrast_ratio": round(contrast_ratio(defaults.accent_color, css_vars["--accent-contrast"]), 2),
+        "contrast_ratio": round(
+            contrast_ratio(css_vars["--accent"], css_vars["--accent-contrast"]), 2
+        ),
     }
 
 
 def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
-    """Build full template & JSON bootstrap context for the interactive Appearance customizer."""
+    """Build full template & JSON bootstrap context for the interactive Appearance gallery."""
     prefs = parse_user_preferences(user)
     has_custom = has_saved_appearance_preferences(user)
     effective_mode = get_effective_mode(prefs)
@@ -790,8 +1226,8 @@ def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
             "label_fa": val["label_fa"],
             "desc_en": val["desc_en"],
             "desc_fa": val["desc_fa"],
-            "light": dict(val["light"]),
-            "dark": dict(val["dark"]),
+            "light": {**val["light"], "chart": list(val["light"]["chart"])},
+            "dark": {**val["dark"], "chart": list(val["dark"]["chart"])},
         }
         for key, val in PRESET_DEFINITIONS.items()
     }
@@ -806,6 +1242,6 @@ def get_appearance_customizer_context(user: User) -> Dict[str, Any]:
         "appearance_radii": RADIUS_MAP,
         "appearance_densities": DENSITY_MAP,
         "appearance_contrast_ratio": round(
-            contrast_ratio(prefs.accent_color, css_vars["--accent-contrast"]), 2
+            contrast_ratio(css_vars["--accent"], css_vars["--accent-contrast"]), 2
         ),
     }
