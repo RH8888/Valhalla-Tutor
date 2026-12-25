@@ -28,10 +28,7 @@
         (function () {
             try {
                 var locked = document.documentElement.getAttribute('data-vt-locked-theme');
-                var saved;
-                if (!locked) {
-                    try { saved = localStorage.getItem('valhalla_theme'); } catch (_) {}
-                }
+                var saved = localStorage.getItem('valhalla_theme');
                 var dark = locked ? (locked === 'dark') : (saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
                 var theme = dark ? 'dark' : 'light';
                 document.documentElement.setAttribute('data-theme', theme);
@@ -47,7 +44,6 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/persian-ui.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/glisse-theme.css') }}">
-    <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
     <link rel="stylesheet" href="{{ static_url('/static/css/support_chat.css') }}">
     {% if current_user %}
     <link rel="stylesheet" href="{{ static_url('/static/css/bug-center.css') }}">
@@ -470,13 +466,13 @@
 {% set _vs_shell = _vs_tutor or _vs_student %}
 {% set _is_exam_runner = _vs_student and ('/student/practice-exams/attempts/' in current_path) and ('/results' not in current_path) %}
 {% set _is_chat_page = _head_is_chat %}
-<body class="{% if _is_chat_page %}vt-chat-page {% if _head_is_student_chat %}vt-chat-student {% else %}vt-chat-tutor {% endif %}{% if _head_chat_immersed %}vt-chat-immersed {% endif %}{% else %}min-h-screen {% endif %}flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_shell %} vs-shell-active{% endif %}{% if _vs_student %} st-shell-active{% if not _is_exam_runner %} st-has-bottom-nav{% endif %}{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
+<body class="{% if _is_chat_page %}vt-chat-page {% if _head_is_student_chat %}vt-chat-student {% else %}vt-chat-tutor {% endif %}{% if _head_chat_immersed %}vt-chat-immersed {% endif %}{% else %}min-h-screen {% endif %}flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_shell %} vs-shell-active{% endif %}{% if _vs_student %} st-shell-active{% if not _is_exam_runner and not _is_chat_page %} st-has-bottom-nav{% endif %}{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
     {% if _pv_ctx and not _pv_ctx.embed %}
     {% include "partials/student_preview_banner.html" %}
     {% endif %}
     <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
     <div id="vt-htmx-progress" aria-hidden="true"></div>
-    {% include "partials/glisse_backdrop.html" %}
+    <canvas id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></canvas>
     {% if _vs_shell %}
     <div class="vs-poll-host" aria-hidden="true">
         {% if _vs_tutor %}
@@ -801,7 +797,7 @@
     {% if _vs_shell %}
     </div>
     {% endif %}
-    {% if _vs_student and not _is_exam_runner %}
+    {% if _vs_student and not _is_exam_runner and not _is_chat_page %}
     {% include "partials/student_bottom_nav.html" %}
     {% endif %}
     {% include "partials/pwa_install_prompt.html" %}
@@ -817,6 +813,7 @@
     <script src="{{ static_url('/static/js/bug-reporter.js') }}" defer></script>
     {% endif %}
     <script src="{{ static_url('/static/js/drag-scroll.js') }}" defer></script>
+    <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
     {% if _vs_shell %}
     <script src="{{ static_url('/static/js/tutor-sidebar.js') }}" defer></script>

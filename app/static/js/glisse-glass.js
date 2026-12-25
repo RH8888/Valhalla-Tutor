@@ -15,14 +15,6 @@
 (function () {
   "use strict";
 
-  // The parser-time painter is also used for live theme changes and resizes.
-  var backdrop = window.ValhallaGlisseBackdrop;
-  var paintBackdropCanvas = backdrop.paint;
-  var parseColour = backdrop.parseColour;
-  var isMobileViewport = backdrop.isMobileViewport;
-  var isGlobalGlassOn = backdrop.isGlobalGlassOn;
-  var prefersReducedTransparency = backdrop.prefersReducedTransparency;
-
   var SVG_NS = "http://www.w3.org/2000/svg";
   var MARK_ATTR = "data-glisse-backdrop";
   var REFRACT_ATTR = "data-glisse-refraction";
@@ -92,6 +84,32 @@
     }
   }
 
+  function prefersReducedTransparency() {
+    try {
+      return Boolean(
+        window.matchMedia &&
+          window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)").matches
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isMobileViewport() {
+    try {
+      return (
+        window.innerWidth < 768 ||
+        Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
+      );
+    } catch (_) {
+      return window.innerWidth < 768;
+    }
+  }
+
+  function isGlobalGlassOn() {
+    return document.documentElement.getAttribute("data-vt-liquid-glass") === "on";
+  }
+
   function isRefractionFlat(el) {
     var hit = el && el.closest ? el.closest("[" + REFRACT_ATTR + "]") : null;
     return hit ? hit.getAttribute(REFRACT_ATTR) === "off" : false;
@@ -103,6 +121,15 @@
 
   function hasActiveSurface() {
     return isGlobalGlassOn() || Boolean(document.querySelector('.vt-lg-preview-shell[data-lg-preview="on"]'));
+  }
+
+  function getCssVar(el, name, fallback) {
+    try {
+      var val = getComputedStyle(el || document.documentElement).getPropertyValue(name).trim();
+      return val || fallback;
+    } catch (_) {
+      return fallback;
+    }
   }
 
   // ------------------------------------------------------------------
@@ -242,10 +269,241 @@
     return opts.maxDepth !== undefined ? Math.min(d, opts.maxDepth) : d;
   }
 
+  // ------------------------------------------------------------------
+  // Colour parsing helper
+  // ------------------------------------------------------------------
+  var paletteCtx = null;
+
+  function getPaletteCtx() {
+    if (!paletteCtx) {
+      var c = document.createElement("canvas");
+      c.width = c.height = 1;
+      paletteCtx = c.getContext("2d", { willReadFrequently: true });
+    }
+    return paletteCtx;
+  }
+
+  function parseColour(colour) {
+    var ctx = getPaletteCtx();
+    if (!ctx) return [0, 0, 0, 0];
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = "#0000";
+    ctx.fillStyle = colour || "transparent";
+    ctx.fillRect(0, 0, 1, 1);
+    var d = ctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  }
+
+  function hexToRgb(colour) {
+    var rgba = parseColour(colour);
+    return [rgba[0], rgba[1], rgba[2]];
+  }
+
+  function rgbaStr(rgb, a) {
+    return "rgba(" + Math.round(rgb[0]) + "," + Math.round(rgb[1]) + "," + Math.round(rgb[2]) + "," + a + ")";
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+    ];
+  }
+
+  // ------------------------------------------------------------------
+  // Ambient Refractive Backdrop Painter (stationary, zero scroll thrash)
+  // ------------------------------------------------------------------
+  var lastBackdropKey = "";
   var isScrolling = false;
   var scrollCalmTimer = 0;
   var pendingRefractEls = new Set();
   var scanRaf = 0;
+
+  function isAchromaticRgb(rgb) {
+    return Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2]) < 20;
+  }
+
+  function paintBackdropCanvas() {
+    var canvas = document.getElementById("vt-glisse-backdrop");
+    if (!canvas || canvas.tagName !== "CANVAS") return;
+    if (!isGlobalGlassOn() || prefersReducedTransparency()) {
+      lastBackdropKey = "";
+      return;
+    }
+
+    var w = Math.max(1, window.innerWidth);
+    var h = Math.max(1, window.innerHeight);
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    var accentHex = getCssVar(document.documentElement, "--accent", isDark ? "#3b82f6" : "#4f46e5");
+    var canvasHex = getCssVar(document.documentElement, "--bg-canvas", isDark ? "#09090b" : "#f5f5f7");
+    var c2Hex = getCssVar(document.documentElement, "--chart-2", isDark ? "#34d399" : "#0f766e");
+    var c3Hex = getCssVar(document.documentElement, "--chart-3", isDark ? "#38bdf8" : "#0284c7");
+    var c4Hex = getCssVar(document.documentElement, "--chart-4", isDark ? "#fbbf24" : "#d97706");
+
+    var dpr = isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    var key = [w, h, dpr, isDark, canvasHex, accentHex, c2Hex, c3Hex, c4Hex].join("|");
+    if (key === lastBackdropKey) return;
+    lastBackdropKey = key;
+
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var base = hexToRgb(canvasHex);
+    var acc = hexToRgb(accentHex);
+    var c2 = hexToRgb(c2Hex);
+    var c3 = hexToRgb(c3Hex);
+    var c4 = hexToRgb(c4Hex);
+    var mono = isAchromaticRgb(acc) && isAchromaticRgb(c2);
+
+    if (mono) {
+      // Architectural monochrome silver/graphite light planes for Pure B&W / Clean Mono
+      var mGrad = ctx.createLinearGradient(0, 0, w, h);
+      if (isDark) {
+        mGrad.addColorStop(0, "rgb(18,18,20)");
+        mGrad.addColorStop(0.5, "rgb(8,8,10)");
+        mGrad.addColorStop(1, "rgb(22,22,26)");
+      } else {
+        mGrad.addColorStop(0, "rgb(242,242,245)");
+        mGrad.addColorStop(0.48, "rgb(252,252,254)");
+        mGrad.addColorStop(1, "rgb(232,232,236)");
+      }
+      ctx.fillStyle = mGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      var cones = isDark
+        ? [
+            { x: w * 0.18, y: h * 0.16, r: Math.max(w, h) * 0.45, c: [220, 220, 228], a: 0.16 },
+            { x: w * 0.84, y: h * 0.28, r: Math.max(w, h) * 0.42, c: [180, 180, 190], a: 0.14 },
+            { x: w * 0.52, y: h * 0.82, r: Math.max(w, h) * 0.46, c: [240, 240, 245], a: 0.10 },
+          ]
+        : [
+            { x: w * 0.16, y: h * 0.14, r: Math.max(w, h) * 0.46, c: [90, 90, 98], a: 0.12 },
+            { x: w * 0.86, y: h * 0.26, r: Math.max(w, h) * 0.40, c: [110, 110, 118], a: 0.10 },
+            { x: w * 0.54, y: h * 0.82, r: Math.max(w, h) * 0.44, c: [70, 70, 76], a: 0.09 },
+          ];
+      for (var mi = 0; mi < cones.length; mi++) {
+        var mc = cones[mi];
+        var mrg = ctx.createRadialGradient(mc.x, mc.y, 0, mc.x, mc.y, mc.r);
+        mrg.addColorStop(0, rgbaStr(mc.c, mc.a));
+        mrg.addColorStop(0.55, rgbaStr(mc.c, mc.a * 0.3));
+        mrg.addColorStop(1, rgbaStr(mc.c, 0));
+        ctx.fillStyle = mrg;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Sculpted folded monochrome ribbon arcs for crisp bevel refraction
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.1, h * 0.34);
+      ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+      ctx.lineTo(w * 1.12, h * 0.46);
+      ctx.bezierCurveTo(w * 0.58, h * 0.78, w * 0.22, h * 0.26, -w * 0.1, h * 0.56);
+      ctx.closePath();
+      var mrGrad = ctx.createLinearGradient(0, h * 0.1, w, h * 0.6);
+      if (isDark) {
+        mrGrad.addColorStop(0, "rgba(255,255,255,0.16)");
+        mrGrad.addColorStop(0.5, "rgba(180,180,190,0.08)");
+        mrGrad.addColorStop(1, "rgba(255,255,255,0.12)");
+      } else {
+        mrGrad.addColorStop(0, "rgba(24,24,28,0.14)");
+        mrGrad.addColorStop(0.5, "rgba(90,90,98,0.06)");
+        mrGrad.addColorStop(1, "rgba(24,24,28,0.12)");
+      }
+      ctx.fillStyle = mrGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.1, h * 0.34);
+      ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // 1. Base field
+    var bgGrad = ctx.createLinearGradient(0, 0, w, h);
+    if (isDark) {
+      bgGrad.addColorStop(0, rgbaStr(mixRgb(base, acc, 0.14), 1));
+      bgGrad.addColorStop(0.5, rgbaStr(base, 1));
+      bgGrad.addColorStop(1, rgbaStr(mixRgb(base, c3, 0.12), 1));
+    } else {
+      bgGrad.addColorStop(0, rgbaStr(mixRgb(base, c3, 0.16), 1));
+      bgGrad.addColorStop(0.45, rgbaStr(mixRgb(base, [255, 255, 255], 0.45), 1));
+      bgGrad.addColorStop(1, rgbaStr(mixRgb(base, acc, 0.14), 1));
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Soft Sonoma/Tahoe-inspired luminous colour fields
+    var orbs = isDark
+      ? [
+          { x: w * 0.16, y: h * 0.12, r: Math.max(w, h) * 0.46, col: acc, a: 0.48 },
+          { x: w * 0.85, y: h * 0.22, r: Math.max(w, h) * 0.44, col: c3, a: 0.38 },
+          { x: w * 0.72, y: h * 0.88, r: Math.max(w, h) * 0.48, col: c2, a: 0.28 },
+          { x: w * 0.22, y: h * 0.84, r: Math.max(w, h) * 0.36, col: c4, a: 0.20 },
+        ]
+      : [
+          { x: w * 0.14, y: h * 0.10, r: Math.max(w, h) * 0.48, col: acc, a: 0.42 },
+          { x: w * 0.86, y: h * 0.18, r: Math.max(w, h) * 0.44, col: c3, a: 0.40 },
+          { x: w * 0.68, y: h * 0.90, r: Math.max(w, h) * 0.46, col: c2, a: 0.30 },
+          { x: w * 0.24, y: h * 0.86, r: Math.max(w, h) * 0.38, col: c4, a: 0.22 },
+        ];
+
+    for (var i = 0; i < orbs.length; i++) {
+      var o = orbs[i];
+      var rg = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+      rg.addColorStop(0, rgbaStr(o.col, o.a));
+      rg.addColorStop(0.55, rgbaStr(o.col, o.a * 0.32));
+      rg.addColorStop(1, rgbaStr(o.col, 0));
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 3. Sculpted optical ribbon arcs (gives curved glass rims crisp edges to refract!)
+    ctx.save();
+    var ribbonA = isDark ? 0.28 : 0.34;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.1, h * 0.34);
+    ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+    ctx.lineTo(w * 1.12, h * 0.46);
+    ctx.bezierCurveTo(w * 0.58, h * 0.78, w * 0.22, h * 0.26, -w * 0.1, h * 0.56);
+    ctx.closePath();
+    var rGrad1 = ctx.createLinearGradient(0, h * 0.1, w, h * 0.6);
+    rGrad1.addColorStop(0, rgbaStr(acc, ribbonA * 1.25));
+    rGrad1.addColorStop(0.5, rgbaStr(c3, ribbonA));
+    rGrad1.addColorStop(1, rgbaStr(c2, ribbonA * 0.9));
+    ctx.fillStyle = rGrad1;
+    ctx.fill();
+
+    // Subtle crisp crest edge along top of ribbon for unmistakable prism bending
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.1, h * 0.34);
+    ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
+    ctx.strokeStyle = isDark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.56)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Secondary lower translucent caustic wave
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.08, h * 0.88);
+    ctx.bezierCurveTo(w * 0.32, h * 0.64, w * 0.64, h * 1.04, w * 1.1, h * 0.72);
+    ctx.lineTo(w * 1.1, h * 1.08);
+    ctx.lineTo(-w * 0.08, h * 1.08);
+    ctx.closePath();
+    var rGrad2 = ctx.createLinearGradient(0, h * 0.68, w, h);
+    rGrad2.addColorStop(0, rgbaStr(c4, isDark ? 0.14 : 0.16));
+    rGrad2.addColorStop(0.5, rgbaStr(c2, isDark ? 0.16 : 0.18));
+    rGrad2.addColorStop(1, rgbaStr(acc, isDark ? 0.22 : 0.20));
+    ctx.fillStyle = rGrad2;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // ------------------------------------------------------------------
   // Displacement Maps + Chromatic Dispersion SVG Filter (from lens.ts)
@@ -824,7 +1082,7 @@
         dst.width = pw;
         dst.height = ph;
       }
-      var srcKey = backdrop.key;
+      var srcKey = lastBackdropKey;
       if (!texture || lastCanvasVer !== srcKey) {
         if (!texture) {
           texture = gl.createTexture();
@@ -1348,7 +1606,7 @@
     var liftSp = createSpring(0, 900, 44, function (v) { state.lift = clamp(v, 0, 1); paint(); });
 
     function getItems() {
-      return Array.prototype.slice.call(bar.querySelectorAll(":scope > :is(" + ITEM_SELECTOR + ")"));
+      return Array.prototype.slice.call(bar.querySelectorAll(":scope > " + ITEM_SELECTOR));
     }
 
     function getActiveItem() {
@@ -1395,49 +1653,15 @@
       return best;
     }
 
-    var drag = null;
-    var planTabs = bar.hasAttribute("data-plan-tabs");
-    var destination = null;
-    var activation = null;
-    var selectionFrame = 0;
-
-    // During a document navigation the outgoing page's aria-current stays
-    // unchanged. Keep following the clicked link until the page is replaced.
-    function syncSelection() {
-      if (selectionFrame) return;
-      selectionFrame = requestAnimationFrame(function () {
-        selectionFrame = 0;
-        // Check after all click listeners, including delegated document handlers.
-        if (activation && activation.defaultPrevented) destination = null;
-        activation = null;
-        if (!drag) moveToItem(destination || getActiveItem(), false);
-      });
-    }
-
-    function onPlanClick(evt) {
-      var link = evt.target.closest("a[href]");
-      if (!link || link.parentElement !== bar || evt.button !== 0 ||
-          evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) return;
-      destination = link;
-      activation = evt;
-      syncSelection();
-    }
-
-    function restoreSelection(evt) {
-      if (!evt.persisted) return;
-      destination = activation = null;
-      moveToItem(getActiveItem(), true);
-    }
-
     moveToItem(getActiveItem(), true);
+
+    var drag = null;
 
     function onDown(evt) {
       if (!isGlobalGlassOn() && !isInPreview(bar)) return;
       if (!evt.isPrimary || evt.button !== 0) return;
       var hit = evt.target && evt.target.closest ? evt.target.closest(ITEM_SELECTOR) : null;
-      if (!hit || hit.parentElement !== bar) return;
-      if (planTabs && (evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey)) return;
-      destination = activation = null;
+      if (!hit || !bar.contains(hit)) return;
       drag = {
         id: evt.pointerId,
         startX: evt.clientX,
@@ -1486,26 +1710,21 @@
       window.removeEventListener("pointercancel", onUp);
       bar.removeAttribute("data-lifted");
       liftSp.set(0);
-      if (!evt) return;
-      if (!cancelled && evt.type !== "pointercancel") {
-        if (d.moved && d.target && d.target !== d.startItem) {
-          d.target.click();
-        } else if (planTabs && d.startItem.contains(evt.target)) {
-          // Touch browsers can deliver click a frame after pointerup.
-          destination = d.startItem;
-        }
+      if (!cancelled && d.moved && d.target && d.target !== d.startItem) {
+        d.target.click();
+      } else {
+        setTimeout(function () {
+          moveToItem(getActiveItem(), false);
+        }, 0);
       }
-      // Let the click and any synchronous active-state changes settle first.
-      syncSelection();
     }
 
     bar.addEventListener("pointerdown", onDown);
-    if (planTabs) {
-      bar.addEventListener("click", onPlanClick);
-      window.addEventListener("pageshow", restoreSelection);
-    }
 
-    var mo = new MutationObserver(syncSelection);
+    var mo = new MutationObserver(function () {
+      if (drag) return;
+      requestAnimationFrame(function () { moveToItem(getActiveItem(), false); });
+    });
     mo.observe(bar, {
       attributes: true,
       subtree: true,
@@ -1515,17 +1734,13 @@
     var ro = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(function () {
-        if (drag || destination) syncSelection();
-        else moveToItem(getActiveItem(), true);
+        moveToItem(getActiveItem(), true);
       });
       ro.observe(bar);
     }
 
     boundSegmented.set(bar, function cleanup() {
       onUp(null, true);
-      cancelAnimationFrame(selectionFrame);
-      bar.removeEventListener("click", onPlanClick);
-      window.removeEventListener("pageshow", restoreSelection);
       mo.disconnect();
       if (ro) ro.disconnect();
       xSp.stop();
@@ -2106,7 +2321,7 @@
       var ctx = canvas.getContext("2d");
       if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
-    backdrop.invalidate();
+    lastBackdropKey = "";
   }
 
   function updateScrollBars() {
@@ -2149,7 +2364,7 @@
       if (!changed) return;
       if (hasActiveSurface() && !prefersReducedTransparency()) {
         rimCache.clear();
-        backdrop.invalidate();
+        lastBackdropKey = "";
         scanSurfaces(document);
         refreshAllSurfaces(false);
       } else {
@@ -2219,12 +2434,12 @@
     window.addEventListener("vt:theme-mode-changed", function () {
       if (!hasActiveSurface()) return;
       rimCache.clear();
-      backdrop.invalidate();
+      lastBackdropKey = "";
       refreshAllSurfaces(false);
     });
     window.addEventListener("vt:liquid-glass-changed", function () {
       rimCache.clear();
-      backdrop.invalidate();
+      lastBackdropKey = "";
       if (hasActiveSurface() && !prefersReducedTransparency()) {
         scanSurfaces(document);
         refreshAllSurfaces(false);

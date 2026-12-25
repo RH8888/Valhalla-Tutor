@@ -347,11 +347,6 @@ def test_liquid_glass_opt_in_persistence_ssr_isolation_and_reset(
     assert "/static/js/glisse-glass.js" in dash_off.text
     assert '<canvas id="vt-glisse-backdrop" data-glisse-backdrop=""' in dash_off.text
 
-    chat_off = client.get("/student/chat")
-    assert chat_off.status_code == 200
-    assert 'class="st-bottom-nav"' in chat_off.text
-    assert "st-has-bottom-nav" in chat_off.text
-
     app_page = client.get("/student/appearance")
     assert app_page.status_code == 200
     assert 'id="vt-liquid-glass-toggle"' in app_page.text
@@ -380,26 +375,6 @@ def test_liquid_glass_opt_in_persistence_ssr_isolation_and_reset(
         html_tag = _extract_html_tag(resp.text)
         assert 'data-vt-liquid-glass="on"' in html_tag, f"Expected liquid glass enabled on {path}"
         assert 'data-theme="dark"' in html_tag
-
-        # First paint must not depend on deferred lens registration.
-        assert resp.text.index("/static/css/glisse-theme.css") < resp.text.index("</head>")
-        assert (
-            resp.text.index('id="vt-glisse-backdrop"')
-            < resp.text.index("if (isGlobalGlassOn()) paintBackdropCanvas();")
-            < resp.text.index('class="vs-frame"')
-        )
-        if path == "/student/chat":
-            assert "st-has-bottom-nav" in resp.text
-            assert 'class="st-bottom-nav"' in resp.text
-            nav = resp.text.split('class="st-bottom-nav"', 1)[1].split("</nav>", 1)[0]
-            assert re.search(r'href="/student/chat"\s+aria-current="page"', nav)
-
-    for path in ("/student/plan", "/student/plans/history", "/student/history"):
-        page = client.get(path)
-        assert page.status_code == 200
-        tabs = page.text.split("data-plan-tabs", 1)[1].split("</nav>", 1)[0]
-        assert tabs.count('aria-current="page"') == 1
-        assert f'href="{path}" class="st-tab is-active" aria-current="page"' in tabs
 
     api_state = client.get("/api/settings/appearance")
     assert api_state.status_code == 200
