@@ -314,6 +314,10 @@
                 return;
             }
 
+            if (t.closest('#vs-notif-popover [hx-target="#modal-container"]')) {
+                closeNotif();
+                return;
+            }
             if (notifEl && notifEl.classList.contains("is-open") && !t.closest("#vs-notif-popover")) {
                 closeNotif();
             }
@@ -361,6 +365,15 @@
             var tgt = evt.target;
             if (tgt && ["tutor-unread-badge", "teacher-qa-unread-badge", "vt-notif-badge"].indexOf(tgt.id) !== -1) {
                 syncUnreadIndicator(tgt.id);
+            }
+            if (tgt && tgt.id === "vs-notif-popover-body") {
+                var verb = evt.detail && evt.detail.requestConfig ? String(evt.detail.requestConfig.verb || "").toLowerCase() : "";
+                if (verb === "post" && window.htmx && typeof window.htmx.ajax === "function" && document.getElementById("vt-notif-badge")) {
+                    window.htmx.ajax("GET", "/notifications/unread-badge", {
+                        target: "#vt-notif-badge",
+                        swap: "outerHTML"
+                    });
+                }
             }
         });
         document.body.addEventListener("htmx:afterSettle", expandActiveGroups);
