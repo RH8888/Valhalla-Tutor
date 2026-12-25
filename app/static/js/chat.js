@@ -204,21 +204,24 @@
     function updateViewportMetrics() {
         var shell = getShell();
         if (!shell) return;
+        // Student chat and its sibling navigation share the visible height.
+        var studentMobile = shell.classList.contains("vt-chat-shell-student") && window.innerWidth < 1024;
+        var viewport = studentMobile ? document.body : shell;
         var vv = window.visualViewport;
         var wasNearBottom = isNearBottom();
         if (vv) {
-            shell.style.setProperty("--chat-vv-height", Math.round(vv.height) + "px");
-            shell.style.setProperty("--chat-vv-top", Math.round(vv.offsetTop) + "px");
+            viewport.style.setProperty("--chat-vv-height", Math.round(vv.height) + "px");
+            viewport.style.setProperty("--chat-vv-top", Math.round(vv.offsetTop) + "px");
             var kbOpen = (window.innerHeight - vv.height) > 120;
             shell.classList.toggle("is-keyboard-open", kbOpen);
-            if (kbOpen && wasNearBottom) {
+            if ((kbOpen || studentMobile) && wasNearBottom) {
                 window.requestAnimationFrame(function () {
                     window.scrollToBottom();
                 });
             }
         } else {
-            shell.style.removeProperty("--chat-vv-height");
-            shell.style.removeProperty("--chat-vv-top");
+            viewport.style.removeProperty("--chat-vv-height");
+            viewport.style.removeProperty("--chat-vv-top");
             shell.classList.remove("is-keyboard-open");
         }
     }

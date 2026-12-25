@@ -192,19 +192,34 @@ body.vt-chat-page .vs-main {
     overflow: hidden;
 }
 
-/* Mobile active conversation takes the full visual viewport */
+/* Let the nav take its measured height, with the remaining space shared by
+   the scrollable thread and composer. The visual viewport follows the IME. */
 @media (max-width: 1023px) {
-    body.vt-chat-student .vs-topbar,
-    body.vt-chat-student .st-bottom-nav {
+    body.vt-chat-student .vs-topbar {
         display: none !important;
     }
 
-    body.vt-chat-student:not([data-preview-token]) .vt-chat-shell {
-        position: fixed;
-        inset-inline: 0;
-        top: var(--chat-vv-top, 0px);
-        height: var(--chat-vv-height, 100dvh);
-        z-index: 30;
+    body.vt-chat-student.st-has-bottom-nav {
+        box-sizing: border-box;
+        min-height: 0;
+        height: calc(var(--chat-vv-height, 100dvh) + var(--chat-vv-top, 0px));
+        padding-top: var(--chat-vv-top, 0px);
+    }
+
+    body.vt-chat-student.st-has-bottom-nav .st-bottom-nav {
+        position: relative;
+        inset: auto;
+        flex: none;
+    }
+
+    html[data-vt-liquid-glass="on"] body.vt-chat-student .st-bottom-nav {
+        margin-inline: 12px;
+        margin-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    }
+
+    /* The nav already includes the device safe area. */
+    body.vt-chat-student.st-has-bottom-nav .chat-composer-shell {
+        padding-bottom: 8px;
     }
 }
 

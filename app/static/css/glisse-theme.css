@@ -114,6 +114,8 @@ html[data-vt-liquid-glass="on"][data-vt-locked-theme="dark"] {
 
 /* Progressive Squircle Corners (Chrome 139+ / Safari 27.3+) & Floating Shell Tokens */
 html[data-vt-liquid-glass="on"] {
+    /* The first paint precedes lens registration. */
+    --lg-finish: brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5));
     --lg-corner-shape: squircle;
     --lg-shell-inset: 10px;
     --lg-shell-gap: 10px;
@@ -162,10 +164,12 @@ html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
     transform: translateZ(0);
 }
 
-html[data-vt-liquid-glass="on"],
+html[data-vt-liquid-glass="on"][data-theme] {
+    background: var(--bg-canvas, #f5f5f7) !important;
+}
+
 html[data-vt-liquid-glass="on"] body,
 html[data-vt-liquid-glass="on"] .vt-shell-bg,
-html[data-vt-liquid-glass="on"][data-theme],
 html[data-vt-liquid-glass="on"][data-theme] body,
 html[data-vt-liquid-glass="on"][data-theme] .vt-shell-bg,
 html[data-vt-liquid-glass="on"] body:has(.vd-workspace) {
@@ -513,7 +517,7 @@ html[data-vt-liquid-glass="on"] .st-bnav-item.is-active {
 }
 
 @media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
+    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav:not(.vt-chat-page) main {
         padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
@@ -976,7 +980,6 @@ html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
 }
 
 html[data-vt-liquid-glass="on"] .st-bottom-nav[data-lg-segmented="1"] {
-    position: fixed !important;
     isolation: isolate;
 }
 
@@ -1019,6 +1022,16 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav .lg-fluid-indicator {
         inset 0 0 0 1px rgba(255, 255, 255, 0.52),
         inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
         inset -1px -2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* The server-selected plan tab occupies the same pill before the spring
+   binds. Avoid leaving an underline at the departure tab during navigation. */
+html[data-vt-liquid-glass="on"] [data-plan-tabs] > .st-tab.is-active {
+    border-bottom-color: transparent;
+}
+
+html[data-vt-liquid-glass="on"] [data-plan-tabs]:not([data-lg-segmented]) > .st-tab.is-active {
+    background-color: var(--lg-segment-thumb);
 }
 
 /* Suppress duplicate static pill background when fluid indicator is active */
@@ -1367,7 +1380,7 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
 }
 
 @media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
+    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav:not(.vt-chat-page) main {
         padding-bottom: 0.5rem !important;
     }
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
