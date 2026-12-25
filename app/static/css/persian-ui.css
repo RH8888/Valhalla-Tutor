@@ -866,8 +866,46 @@ html[data-vt-locked-theme] .vt-drawer-active {
     display: block !important;
 }
 
-[data-nav-dropdown].is-open > [data-nav-dropdown-btn] svg {
+[data-nav-dropdown].is-open > [data-nav-dropdown-btn]:not([data-no-svg-flip]) svg {
     transform: rotate(180deg);
+}
+
+/* Unified Header Unread Badges (Messages & Notifications) */
+#tutor-unread-badge [data-unread-pill],
+#student-unread-badge [data-unread-pill],
+#teacher-qa-unread-badge [data-unread-pill],
+#student-qa-unread-badge [data-unread-pill] {
+    margin: 0 !important;
+}
+
+#tutor-unread-badge-mobile,
+#student-unread-badge-mobile {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+    pointer-events: none;
+    line-height: 1;
+}
+
+#tutor-unread-badge-mobile [data-unread-pill],
+#student-unread-badge-mobile [data-unread-pill] {
+    margin: 0 !important;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 700;
+    justify-content: center;
+    background-color: #e11d48;
+    font-variant-numeric: tabular-nums;
+}
+
+#vt-notif-badge-mobile {
+    top: auto !important;
+    inset-block-start: 2px !important;
+    inset-inline-end: 2px !important;
+    pointer-events: none;
 }
 
 /* Sticky Start Column for 14-Day Study Plan Tables */

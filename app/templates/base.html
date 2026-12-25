@@ -915,7 +915,7 @@
                 <!-- Theme Toggle (Bright / Dark) -->
                 <button type="button" data-action="theme"
                     title="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                    class="vt-theme-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                    class="vt-theme-btn inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0">
                     <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                         stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round"
@@ -929,10 +929,10 @@
                     </svg>
                 </button>
                 <!-- Language Selector -->
-                <div class="relative group inline-block text-start" data-nav-dropdown>
+                <div class="relative group inline-flex items-center text-start" data-nav-dropdown>
                     <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('language') }}"
-                        class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-200 transition">
+                        class="inline-flex items-center h-9 gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 rounded-lg border border-slate-200 transition whitespace-nowrap">
                         {% if get_locale() == 'fa' %}
                         <span>🇮🇷</span>
                         <span>فارسی</span>
@@ -974,11 +974,11 @@
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                     <span>{{ _('bc_report_issue') }}</span>
                 </button>
-                <div class="relative inline-block text-start" data-nav-dropdown>
-                    <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                <div class="relative inline-flex items-center text-start" data-nav-dropdown>
+                    <button type="button" data-nav-dropdown-btn data-no-svg-flip="1" aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
                         hx-get="/notifications/dropdown" hx-target="#vt-notif-panel" hx-trigger="click" hx-swap="innerHTML"
-                        class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                        class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
                         <span id="vt-notif-badge" hx-get="/notifications/unread-badge" hx-trigger="load, every 30s" hx-swap="outerHTML" class="hidden"></span>
                     </button>
@@ -1007,7 +1007,7 @@
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit"
-                        class="text-sm text-red-600 hover:text-red-700 font-medium px-3 py-1 rounded border border-red-200 hover:bg-red-50 transition">
+                        class="inline-flex items-center h-9 text-sm text-red-600 hover:text-red-700 font-medium px-3 rounded-lg border border-red-200 hover:bg-red-50 transition whitespace-nowrap">
                         {{ _('sign_out') }}
                     </button>
                 </form>
@@ -1051,8 +1051,8 @@
                 {% endif %}
                 {% if current_user %}
                 {% if not is_student_preview() %}
-                <div class="relative inline-block text-start" data-nav-dropdown>
-                    <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
+                <div class="relative inline-flex items-center text-start" data-nav-dropdown>
+                    <button type="button" data-nav-dropdown-btn data-no-svg-flip="1" aria-haspopup="true" aria-expanded="false"
                         aria-label="{{ _('Notifications') }}" title="{{ _('Notifications') }}"
                         hx-get="/notifications/dropdown" hx-target="#vt-notif-panel-mobile" hx-trigger="click" hx-swap="innerHTML"
                         class="relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition cursor-pointer">
