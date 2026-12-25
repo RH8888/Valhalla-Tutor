@@ -76,34 +76,29 @@
     return /Chrom(?:e|ium)\//.test(navigator.userAgent || "");
   }
 
-  function prefersReducedMotion() {
+  // MediaQueryList.matches stays live across preference and device changes.
+  function mediaQuery(query) {
     try {
-      return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      return window.matchMedia && window.matchMedia(query);
     } catch (_) {
-      return false;
+      return null;
     }
+  }
+
+  var reducedMotion = mediaQuery("(prefers-reduced-motion: reduce)");
+  var reducedTransparency = mediaQuery("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
+  var coarsePointer = mediaQuery("(pointer: coarse)");
+
+  function prefersReducedMotion() {
+    return Boolean(reducedMotion && reducedMotion.matches);
   }
 
   function prefersReducedTransparency() {
-    try {
-      return Boolean(
-        window.matchMedia &&
-          window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)").matches
-      );
-    } catch (_) {
-      return false;
-    }
+    return Boolean(reducedTransparency && reducedTransparency.matches);
   }
 
   function isMobileViewport() {
-    try {
-      return (
-        window.innerWidth < 768 ||
-        Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
-      );
-    } catch (_) {
-      return window.innerWidth < 768;
-    }
+    return window.innerWidth < 768 || Boolean(coarsePointer && coarsePointer.matches);
   }
 
   function isGlobalGlassOn() {
@@ -273,6 +268,7 @@
   // Colour parsing helper
   // ------------------------------------------------------------------
   var paletteCtx = null;
+  var paletteColours = new Map();
 
   function getPaletteCtx() {
     if (!paletteCtx) {
@@ -284,6 +280,8 @@
   }
 
   function parseColour(colour) {
+    var cached = paletteColours.get(colour);
+    if (cached) return cached;
     var ctx = getPaletteCtx();
     if (!ctx) return [0, 0, 0, 0];
     ctx.clearRect(0, 0, 1, 1);
@@ -291,7 +289,10 @@
     ctx.fillStyle = colour || "transparent";
     ctx.fillRect(0, 0, 1, 1);
     var d = ctx.getImageData(0, 0, 1, 1).data;
-    return [d[0], d[1], d[2], d[3] / 255];
+    var rgba = [d[0], d[1], d[2], d[3] / 255];
+    if (paletteColours.size >= 64) paletteColours.clear();
+    paletteColours.set(colour, rgba);
+    return rgba;
   }
 
   function hexToRgb(colour) {
@@ -524,9 +525,25 @@
 
     var cols = Math.max(1, Math.round(width * density));
     var rows = Math.max(1, Math.round(height * density));
-    var acrossData = new Uint8ClampedArray(cols * rows * 4);
-    var downData = new Uint8ClampedArray(cols * rows * 4);
-    var maskData = new Uint8ClampedArray(cols * rows * 4);
+    var canvas = document.createElement("canvas");
+    canvas.width = cols;
+    canvas.height = rows;
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    var across = ctx.createImageData(cols, rows);
+    var down = ctx.createImageData(cols, rows);
+    var mask = ctx.createImageData(cols, rows);
+    var acrossData = across.data;
+    var downData = down.data;
+    var maskData = mask.data;
+
+    // Between the rounded ends, each row has a constant vertical pull
+    // and no horizontal pull. Copy the first full RGBA pixel across it.
+    var start = Math.ceil(round * cols / width);
+    var end = cols - start;
+    var planes = [acrossData, downData, maskData].map(function (data) {
+      return new Uint32Array(data.buffer, data.byteOffset, cols * rows);
+    });
     var edge = { distance: 0, x: 0, y: 0 };
 
     for (var row = 0; row < rows; row++) {
@@ -574,25 +591,21 @@
         var bendsAlpha = Math.round(255 * Math.min(1, amount * 20, dIn));
         maskData[idx] = maskData[idx + 1] = maskData[idx + 2] = 128;
         maskData[idx + 3] = bendsAlpha;
+        if (col === start && end > start + 1) {
+          var first = row * cols + start;
+          for (var p = 0; p < planes.length; p++) {
+            planes[p].fill(planes[p][first], first + 1, row * cols + end);
+          }
+          col = end - 1;
+        }
       }
     }
 
-    var canvas = document.createElement("canvas");
-    canvas.width = cols;
-    canvas.height = rows;
-    var ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    var img = ctx.createImageData(cols, rows);
-    function toPng(arr) {
-      img.data.set(arr);
+    function toPng(img) {
       ctx.putImageData(img, 0, 0);
       return canvas.toDataURL();
     }
-    return {
-      across: toPng(acrossData),
-      down: toPng(downData),
-      mask: toPng(maskData),
-    };
+    return { across: toPng(across), down: toPng(down), mask: toPng(mask) };
   }
 
   function getOrCreateBackdropFilter(shape, reach, dispersion, density) {
@@ -617,7 +630,7 @@
     if (!maps) {
       maps = buildLensMaps(qShape, GLASS_OPTS, density);
       if (!maps) return null;
-      if (lensMapCache.size > 48) lensMapCache.clear();
+      if (lensMapCache.size >= 48) lensMapCache.delete(lensMapCache.keys().next().value);
       lensMapCache.set(mapKey, maps);
     }
 
@@ -768,12 +781,18 @@
       makeSvgEl("feComposite", { in: "inside", in2: "outside", operator: "arithmetic", k2: 1, k3: 1 })
     );
 
-    if (filterCache.size > 48) {
-      var oldestKey = filterCache.keys().next().value;
-      var oldId = filterCache.get(oldestKey);
-      var oldNode = document.getElementById(oldId);
-      if (oldNode) oldNode.remove();
-      filterCache.delete(oldestKey);
+    if (filterCache.size >= 48) {
+      // A frequently reused filter can be the oldest entry in the cache.
+      // Evict only unused definitions so visible lenses keep their URLs.
+      var used = new Set();
+      visibleEls.forEach(function (el) { used.add(appliedFilters.get(el)); });
+      for (var entry of filterCache) {
+        if (used.has(entry[1])) continue;
+        var oldNode = document.getElementById(entry[1]);
+        if (oldNode) oldNode.remove();
+        filterCache.delete(entry[0]);
+        break;
+      }
     }
     getDefs().appendChild(filter);
     filterCache.set(filterKey, id);
@@ -806,7 +825,13 @@
     var exponent = shape.exponent || 2;
     var cols = Math.max(1, Math.round(w * density));
     var rows = Math.max(1, Math.round(h * density));
-    var data = new Uint8ClampedArray(cols * rows * 4);
+    var canvas = document.createElement("canvas");
+    canvas.width = cols;
+    canvas.height = rows;
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    var img = ctx.createImageData(cols, rows);
+    var data = img.data;
     var half = 0.5 / density;
     var at = { distance: 0, x: 0, y: 0 };
 
@@ -866,13 +891,6 @@
       }
     }
 
-    var canvas = document.createElement("canvas");
-    canvas.width = cols;
-    canvas.height = rows;
-    var ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    var img = ctx.createImageData(cols, rows);
-    img.data.set(data);
     ctx.putImageData(img, 0, 0);
     var url = canvas.toDataURL();
     if (rimCache.size > 96) rimCache.delete(rimCache.keys().next().value);
@@ -925,22 +943,23 @@
     );
   }
 
-  function paintRim(el, moving) {
-    var style = getComputedStyle(el);
-    var shape = shapeOf(el, style);
-    if (!shape) return;
+  var paintedRims = new WeakMap();
+
+  function paintRim(el, moving, shape, style, density) {
     var tuned = parseFloat(style.getPropertyValue("--lg-rim-shine"));
     var shine = isFinite(tuned) ? clamp(tuned, 0, 1) : 0.13;
     var isAlong = style.getPropertyValue("--lg-rim-lit").trim() === "along";
     var edgeColour = isAlong ? null : parseColour(style.getPropertyValue("--lg-edge").trim() || "transparent");
-    var density = isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     var useSlice = moving || shape.width > 96 || shape.height > 96;
+    var key = [shape.width, shape.height, shape.radius, shape.exponent, shine, edgeColour, density, useSlice].join("|");
+    if (paintedRims.get(el) === key && el.hasAttribute("data-rim")) return;
     var url = useSlice
       ? slicedRimUrl(shape, shine, edgeColour, density)
       : buildRimDataUrl(shape, shine, edgeColour, density);
     if (!url) return;
     el.style.setProperty("--lg-rim", 'url("' + url + '")');
-    el.setAttribute("data-rim", "");
+    paintedRims.set(el, key);
+    if (!el.hasAttribute("data-rim")) el.setAttribute("data-rim", "");
   }
 
   // ------------------------------------------------------------------
@@ -1052,11 +1071,16 @@
         if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
         gl.useProgram(prog);
         gl.uniform1i(gl.getUniformLocation(prog, "under"), 0);
-        glStage = { canvas: c, gl: gl, prog: prog };
+        var uniforms = {};
+        ["size", "origin", "span", "radius", "curve", "depth", "bend", "split", "saturation", "gain", "soft", "tint", "light"].forEach(function (name) {
+          uniforms[name] = gl.getUniformLocation(prog, name);
+        });
+        glStage = { canvas: c, gl: gl, uniforms: uniforms };
       } catch (_) {}
       return glStage;
     }
 
+    var drawn = new WeakMap();
     function drawEl(el, shape, reach, dispersion) {
       var st = ensureStage();
       var src = document.getElementById("vt-glisse-backdrop");
@@ -1073,6 +1097,22 @@
       var dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1 : 2);
       var pw = Math.max(1, Math.round(shape.width * dpr));
       var ph = Math.max(1, Math.round(shape.height * dpr));
+      var rect = el.getBoundingClientRect();
+      var srcRect = src.getBoundingClientRect();
+      var style = getComputedStyle(el);
+      var tint = parseColour(style.backgroundColor);
+      var sat = parseFloat(style.getPropertyValue("--lg-saturate")) || 1.5;
+      var gain = parseFloat(style.getPropertyValue("--lg-gain")) || 1.0;
+      var shine = parseFloat(style.getPropertyValue("--lg-rim-shine")) || 0.2;
+      var blurPx = parseFloat(style.getPropertyValue("--lg-blur")) || 3;
+      var depth = depthOf(shape, GLASS_OPTS, style) * dpr;
+
+      // Preserve the existing texture and canvas when an observer reports
+      // the same geometry, backdrop and material as the previous draw.
+      var key = [lastBackdropKey, rect.left - srcRect.left, rect.top - srcRect.top,
+        srcRect.width, srcRect.height, pw, ph, dpr, shape.radius, shape.exponent,
+        reach, dispersion, tint, sat, gain, shine, blurPx, depth].join("|");
+      if (drawn.get(dst) === key) return true;
       var gl = st.gl;
       if (st.canvas.width !== pw || st.canvas.height !== ph) {
         st.canvas.width = pw;
@@ -1098,37 +1138,28 @@
         gl.generateMipmap(gl.TEXTURE_2D);
         lastCanvasVer = srcKey;
       }
-      var rect = el.getBoundingClientRect();
-      var srcRect = src.getBoundingClientRect();
-      var style = getComputedStyle(el);
-      var tint = parseColour(style.backgroundColor);
-      var sat = parseFloat(style.getPropertyValue("--lg-saturate")) || 1.5;
-      var gain = parseFloat(style.getPropertyValue("--lg-gain")) || 1.0;
-      var shine = parseFloat(style.getPropertyValue("--lg-rim-shine")) || 0.2;
-      var blurPx = parseFloat(style.getPropertyValue("--lg-blur")) || 3;
-      var depth = depthOf(shape, GLASS_OPTS, style) * dpr;
-
       gl.viewport(0, 0, pw, ph);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(gl.getUniformLocation(st.prog, "size"), pw, ph);
-      gl.uniform2f(gl.getUniformLocation(st.prog, "origin"), (rect.left - srcRect.left) * dpr, (rect.top - srcRect.top) * dpr);
-      gl.uniform2f(gl.getUniformLocation(st.prog, "span"), Math.max(1, srcRect.width) * dpr, Math.max(1, srcRect.height) * dpr);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "radius"), shape.radius * dpr);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "curve"), shape.exponent || 2.0);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "depth"), depth);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "bend"), reach * dpr * 0.5);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "split"), dispersion * 0.16);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "saturation"), sat);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "gain"), gain);
-      gl.uniform1f(gl.getUniformLocation(st.prog, "soft"), Math.min(3.5, Math.log2(Math.max(1, blurPx * 0.45))));
-      gl.uniform4f(gl.getUniformLocation(st.prog, "tint"), tint[0] / 255, tint[1] / 255, tint[2] / 255, Math.min(0.65, tint[3]));
-      gl.uniform3f(gl.getUniformLocation(st.prog, "light"), 1.25 * dpr, shine, 5.5 * dpr);
+      gl.uniform2f(st.uniforms.size, pw, ph);
+      gl.uniform2f(st.uniforms.origin, (rect.left - srcRect.left) * dpr, (rect.top - srcRect.top) * dpr);
+      gl.uniform2f(st.uniforms.span, Math.max(1, srcRect.width) * dpr, Math.max(1, srcRect.height) * dpr);
+      gl.uniform1f(st.uniforms.radius, shape.radius * dpr);
+      gl.uniform1f(st.uniforms.curve, shape.exponent || 2.0);
+      gl.uniform1f(st.uniforms.depth, depth);
+      gl.uniform1f(st.uniforms.bend, reach * dpr * 0.5);
+      gl.uniform1f(st.uniforms.split, dispersion * 0.16);
+      gl.uniform1f(st.uniforms.saturation, sat);
+      gl.uniform1f(st.uniforms.gain, gain);
+      gl.uniform1f(st.uniforms.soft, Math.min(3.5, Math.log2(Math.max(1, blurPx * 0.45))));
+      gl.uniform4f(st.uniforms.tint, tint[0] / 255, tint[1] / 255, tint[2] / 255, Math.min(0.65, tint[3]));
+      gl.uniform3f(st.uniforms.light, 1.25 * dpr, shine, 5.5 * dpr);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       var outCtx = dst.getContext("2d");
       if (outCtx) {
         outCtx.clearRect(0, 0, pw, ph);
         outCtx.drawImage(st.canvas, 0, 0);
+        drawn.set(dst, key);
       }
       el.setAttribute("data-drawn", "whole");
       return true;
@@ -1179,10 +1210,20 @@
     }
   }
 
+  // A control can have several springs, but only its final state for
+  // this frame needs to reach the DOM. Instant updates stay synchronous.
+  var springPaints = new Set();
+  var stepping = false;
+  function paintOnce(paint) {
+    if (stepping) springPaints.add(paint);
+    else paint();
+  }
+
   function stepSprings(now) {
     springRaf = 0;
     var dt = Math.min(0.1, Math.max(0, (now - springLastTime) / 1000));
     springLastTime = now;
+    stepping = true;
     movingSprings.forEach(function (s) {
       advanceSpring(s, dt);
       if (Math.abs(s.value - s.target) < 1e-4 && Math.abs(s.velocity) < 1e-3) {
@@ -1192,6 +1233,9 @@
       }
       s.paint(s.value);
     });
+    stepping = false;
+    springPaints.forEach(function (paint) { paint(); });
+    springPaints.clear();
     if (movingSprings.size > 0) {
       springRaf = requestAnimationFrame(stepSprings);
     }
@@ -1201,6 +1245,7 @@
     var s = { value: initial, target: initial, velocity: 0, stiffness: stiffness, damping: damping, paint: paint };
     return {
       set: function (target, instant) {
+        if (!instant && target === s.target && !movingSprings.has(s)) return;
         s.target = target;
         if (instant || document.hidden || prefersReducedMotion()) {
           s.value = target;
@@ -1236,21 +1281,25 @@
     var springs = vals.map(function (v, idx) {
       return createSpring(v, FEEL_POINTER.release[0], FEEL_POINTER.release[1], function (next) {
         vals[idx] = next;
-        if (
-          Math.abs(vals[0] - 1) < 1e-3 &&
-          Math.abs(vals[1] - 1) < 1e-3 &&
-          Math.abs(vals[2]) < 0.05 &&
-          Math.abs(vals[3]) < 0.05 &&
-          !pointerState
-        ) {
-          el.style.removeProperty("scale");
-          el.style.removeProperty("translate");
-        } else {
-          el.style.scale = vals[0].toFixed(4) + " " + vals[1].toFixed(4);
-          el.style.translate = vals[2].toFixed(2) + "px " + vals[3].toFixed(2) + "px";
-        }
+        paintOnce(paintPress);
       });
     });
+
+    function paintPress() {
+      if (
+        Math.abs(vals[0] - 1) < 1e-3 &&
+        Math.abs(vals[1] - 1) < 1e-3 &&
+        Math.abs(vals[2]) < 0.05 &&
+        Math.abs(vals[3]) < 0.05 &&
+        !pointerState
+      ) {
+        el.style.removeProperty("scale");
+        el.style.removeProperty("translate");
+      } else {
+        el.style.scale = vals[0].toFixed(4) + " " + vals[1].toFixed(4);
+        el.style.translate = vals[2].toFixed(2) + "px " + vals[3].toFixed(2) + "px";
+      }
+    }
 
     var pointerState = null;
 
@@ -1267,11 +1316,19 @@
       el.style.setProperty("--lg-y", (((evt.clientY - box.top) / box.height) * 100).toFixed(1) + "%");
     }
 
+    var hoverFrame = 0;
+    var hoverEvent;
+    function paintHover() {
+      hoverFrame = 0;
+      if (!pointerState && el.isConnected) updateSheen(hoverEvent, el.getBoundingClientRect());
+      hoverEvent = null;
+    }
+
     function onPointerMoveHover(evt) {
       if (!isGlobalGlassOn() && !isInPreview(el)) return;
-      if (evt.pointerType === "touch") return;
-      var box = el.getBoundingClientRect();
-      updateSheen(evt, box);
+      if (pointerState || evt.pointerType === "touch") return;
+      hoverEvent = evt;
+      if (!hoverFrame) hoverFrame = requestAnimationFrame(paintHover);
     }
 
     function trackDrag(evt) {
@@ -1316,6 +1373,7 @@
       var rel = pointerState.feel.release;
       pointerState = null;
       el.removeAttribute("data-pressed");
+      if (!keyState) window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("pointermove", onWindowMove);
       window.removeEventListener("pointerup", onWindowUp);
       window.removeEventListener("pointercancel", onWindowUp);
@@ -1336,6 +1394,7 @@
         stretches: stretches,
       };
       el.setAttribute("data-pressed", "");
+      window.addEventListener("blur", onWindowBlur);
       window.addEventListener("pointermove", onWindowMove);
       window.addEventListener("pointerup", onWindowUp);
       window.addEventListener("pointercancel", onWindowUp);
@@ -1349,6 +1408,7 @@
       clearTimeout(keyState.timer);
       keyState = null;
       window.removeEventListener("keyup", onKeyUp);
+      if (!pointerState) window.removeEventListener("blur", onWindowBlur);
       if (pointerState) return;
       el.removeAttribute("data-pressed");
       drive([1, 1, 0, 0], FEEL_POINTER.release);
@@ -1371,6 +1431,7 @@
       var grown = 1 + FEEL_POINTER.grow / Math.max(box.width, box.height, 1);
       drive([grown, grown, 0, 0], FEEL_POINTER.press);
       keyState = { key: evt.key, since: performance.now(), timer: 0 };
+      window.addEventListener("blur", onWindowBlur);
       window.addEventListener("keyup", onKeyUp);
     }
 
@@ -1382,9 +1443,9 @@
     el.addEventListener("pointermove", onPointerMoveHover, { passive: true });
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", onWindowBlur);
 
     boundInteractive.set(el, function cleanup() {
+      cancelAnimationFrame(hoverFrame);
       onWindowBlur();
       springs.forEach(function (sp) { sp.stop(); });
       el.removeEventListener("pointermove", onPointerMoveHover);
@@ -1429,7 +1490,7 @@
 
     var posSpring = createSpring(xVal, 1000, 80, function (v) {
       xVal = v;
-      paintThumb();
+      paintOnce(paintThumb);
     });
     var colorSpring = createSpring(xVal, 1000, 80, function (v) {
       if (fill) fill.style.opacity = clamp(v, 0, 1).toFixed(3);
@@ -1438,7 +1499,7 @@
       liftVal = clamp(v, 0, 1);
       sw.style.setProperty("--lg-lift", liftVal.toFixed(3));
       if (face) face.style.opacity = (1 - 0.76 * liftVal).toFixed(3);
-      paintThumb();
+      paintOnce(paintThumb);
     });
 
     paintThumb();
@@ -1596,14 +1657,13 @@
       indicator.style.transform =
         "translate3d(" + state.x.toFixed(2) + "px, " + state.y.toFixed(2) + "px, 0) scale(" +
         sx.toFixed(4) + ", " + sy.toFixed(4) + ")";
-      indicator.style.setProperty("--lg-lift", state.lift.toFixed(3));
     }
 
-    var xSp = createSpring(0, 460, 34, function (v) { state.x = v; paint(); });
-    var ySp = createSpring(0, 460, 34, function (v) { state.y = v; paint(); });
-    var wSp = createSpring(0, 460, 34, function (v) { state.w = v; paint(); });
-    var hSp = createSpring(0, 460, 34, function (v) { state.h = v; paint(); });
-    var liftSp = createSpring(0, 900, 44, function (v) { state.lift = clamp(v, 0, 1); paint(); });
+    var xSp = createSpring(0, 460, 34, function (v) { state.x = v; paintOnce(paint); });
+    var ySp = createSpring(0, 460, 34, function (v) { state.y = v; paintOnce(paint); });
+    var wSp = createSpring(0, 460, 34, function (v) { state.w = v; paintOnce(paint); });
+    var hSp = createSpring(0, 460, 34, function (v) { state.h = v; paintOnce(paint); });
+    var liftSp = createSpring(0, 900, 44, function (v) { state.lift = clamp(v, 0, 1); paintOnce(paint); });
 
     function getItems() {
       return Array.prototype.slice.call(bar.querySelectorAll(":scope > " + ITEM_SELECTOR));
@@ -1671,10 +1731,6 @@
         moved: false,
       };
       bar.setAttribute("data-lifted", "1");
-      var br = bar.getBoundingClientRect();
-      if (br.width > 0) {
-        bar.style.setProperty("--lg-x", (((evt.clientX - br.left) / br.width) * 100).toFixed(1) + "%");
-      }
       moveToItem(hit, false);
       liftSp.set(1);
       window.addEventListener("pointermove", onMove);
@@ -1690,10 +1746,6 @@
         return onUp(evt, true);
       }
       if (dx > 5) drag.moved = true;
-      var br = bar.getBoundingClientRect();
-      if (br.width > 0) {
-        bar.style.setProperty("--lg-x", (((evt.clientX - br.left) / br.width) * 100).toFixed(1) + "%");
-      }
       var over = itemAtPoint(evt.clientX);
       if (over && over !== drag.target) {
         drag.target = over;
@@ -1710,21 +1762,25 @@
       window.removeEventListener("pointercancel", onUp);
       bar.removeAttribute("data-lifted");
       liftSp.set(0);
+      if (!evt) return;
       if (!cancelled && d.moved && d.target && d.target !== d.startItem) {
         d.target.click();
       } else {
-        setTimeout(function () {
-          moveToItem(getActiveItem(), false);
-        }, 0);
+        syncActive();
       }
     }
 
     bar.addEventListener("pointerdown", onDown);
 
-    var mo = new MutationObserver(function () {
-      if (drag) return;
-      requestAnimationFrame(function () { moveToItem(getActiveItem(), false); });
-    });
+    var activeFrame = 0;
+    function syncActive() {
+      if (drag || activeFrame) return;
+      activeFrame = requestAnimationFrame(function () {
+        activeFrame = 0;
+        if (!drag) moveToItem(getActiveItem(), false);
+      });
+    }
+    var mo = new MutationObserver(syncActive);
     mo.observe(bar, {
       attributes: true,
       subtree: true,
@@ -1741,6 +1797,7 @@
 
     boundSegmented.set(bar, function cleanup() {
       onUp(null, true);
+      cancelAnimationFrame(activeFrame);
       mo.disconnect();
       if (ro) ro.disconnect();
       xSp.stop();
@@ -1772,23 +1829,27 @@
       var pct = clamp((val - min) / (max - min), 0, 1);
       input.style.setProperty("--lg-progress", pct.toFixed(4));
     }
-    function onDown() { input.setAttribute("data-lg-slider-active", "1"); }
-    function onUp() { input.removeAttribute("data-lg-slider-active"); }
+    function onDown() {
+      input.setAttribute("data-lg-slider-active", "1");
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }
+    function onUp() {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      input.removeAttribute("data-lg-slider-active");
+    }
 
     syncProgress();
     input.addEventListener("input", syncProgress);
     input.addEventListener("change", syncProgress);
     input.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
 
     boundSliders.set(input, function cleanup() {
       input.removeEventListener("input", syncProgress);
       input.removeEventListener("change", syncProgress);
       input.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      input.removeAttribute("data-lg-slider-active");
+      onUp();
       input.style.removeProperty("--lg-progress");
     });
   }
@@ -1824,21 +1885,36 @@
       plate.style.opacity = "1";
     }
 
+    var plateFrame = 0;
+    var hoveredItem;
+    function paintPlate() {
+      plateFrame = 0;
+      showPlate(hoveredItem);
+      hoveredItem = null;
+    }
+
     function hidePlate() {
+      cancelAnimationFrame(plateFrame);
+      plateFrame = 0;
+      hoveredItem = null;
       plate.style.opacity = "0";
     }
 
     function onPointerMove(evt) {
       if (!isGlobalGlassOn()) return;
       var item = evt.target && evt.target.closest ? evt.target.closest("a, button, [role='menuitem']") : null;
-      if (item && menu.contains(item) && !item.matches(":disabled, .hidden")) showPlate(item);
-      else hidePlate();
+      if (!item || !menu.contains(item) || item.matches(":disabled, .hidden")) return hidePlate();
+      hoveredItem = item;
+      if (!plateFrame) plateFrame = requestAnimationFrame(paintPlate);
     }
 
     function onFocusIn(evt) {
       if (!isGlobalGlassOn()) return;
       var item = evt.target && evt.target.closest ? evt.target.closest("a, button, [role='menuitem']") : null;
-      if (item && menu.contains(item)) showPlate(item);
+      if (item && menu.contains(item)) {
+        hidePlate();
+        showPlate(item);
+      }
     }
 
     menu.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -1847,6 +1923,7 @@
     menu.addEventListener("focusout", hidePlate);
 
     boundMenus.set(menu, function cleanup() {
+      cancelAnimationFrame(plateFrame);
       menu.removeEventListener("pointermove", onPointerMove);
       menu.removeEventListener("pointerleave", hidePlate);
       menu.removeEventListener("focusin", onFocusIn);
@@ -1936,6 +2013,7 @@
       window.removeEventListener("pointercancel", onUp);
       sheet.removeAttribute("data-dragging");
       if (!d.held) return;
+      if (!evt) return ySpring.set(0, true);
 
       var recent = d.trail.filter(function (pt) { return (evt ? evt.timeStamp : pt[0]) - pt[0] <= 100; });
       var speed = 0;
@@ -2084,7 +2162,10 @@
   var visibleEls = new Set();
   var glassIO = null;
   var glassRO = null;
-  var resizeTimers = new WeakMap();
+  var fittedSizes = new WeakMap();
+  var resized = new Set();
+  var scanRoots = new Set();
+  var appliedFilters = new WeakMap();
   var docObserversStarted = false;
   var mutObserver = null;
   var htmlObserver = null;
@@ -2102,27 +2183,36 @@
     return false;
   }
 
+  function clearRefraction(el) {
+    pendingRefractEls.delete(el);
+    if (appliedFilters.delete(el)) el.style.removeProperty("--lg-filter");
+    if (el.hasAttribute("data-drawn")) webglFallback.clearEl(el);
+  }
+
   function applyGlassToEl(el, moving, refractedCount) {
     if (!el || !el.isConnected) return false;
-    var active = isGlobalGlassOn() || isInPreview(el);
-    if (!active || prefersReducedTransparency()) {
+    if ((!isGlobalGlassOn() && !isInPreview(el)) || prefersReducedTransparency()) {
       removeGlassFromEl(el);
       return false;
     }
 
-    var shape = shapeOf(el);
-    if (!shape) return false;
-
-    el.setAttribute("data-lg-surface", "1");
+    if (!el.hasAttribute("data-lg-surface")) {
+      if (!el.offsetWidth || !el.offsetHeight) return false;
+      el.setAttribute("data-lg-surface", "1");
+    }
     var within = hasGlassAncestor(el);
-    if (within) el.setAttribute("data-within", "");
-    else el.removeAttribute("data-within");
+    if (within !== el.hasAttribute("data-within")) el.toggleAttribute("data-within", within);
 
-    // Always paint authentic procedural SDF specular rim lighting
-    paintRim(el, moving);
+    var style = getComputedStyle(el);
+    var shape = shapeOf(el, style);
+    if (!shape) return false;
+    var mobile = isMobileViewport();
+    var density = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    fittedSizes.set(el, shape);
+    resized.delete(el);
+    paintRim(el, moving, shape, style, density);
 
     // Determine whether this surface receives live optical refraction (strict hero budget for high FPS)
-    var mobile = isMobileViewport();
     var refractCap = mobile ? MAX_REFRACT_MOBILE : MAX_REFRACT_DESKTOP;
     var canRefract =
       !within &&
@@ -2132,12 +2222,10 @@
       refractedCount < refractCap;
 
     if (!canRefract) {
-      el.style.removeProperty("--lg-filter");
-      webglFallback.clearEl(el);
+      clearRefraction(el);
       return false;
     }
 
-    var style = getComputedStyle(el);
     var bendRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.strengthProperty));
     var bendStrength = isFinite(bendRaw) ? bendRaw : GLASS_OPTS.strength;
     var dispRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.dispersionProperty));
@@ -2146,11 +2234,11 @@
     var reach = bendStrength * depth;
 
     if (isChromium()) {
-      webglFallback.clearEl(el);
-      var density = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       var filterId = getOrCreateBackdropFilter(shape, reach, dispersion, density);
       if (filterId) {
         pendingRefractEls.delete(el);
+        if (appliedFilters.get(el) === filterId) return true;
+        appliedFilters.set(el, filterId);
         el.style.setProperty("--lg-filter", 'url("#' + filterId + '") var(--lg-finish, brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5)))');
         return true;
       }
@@ -2168,8 +2256,10 @@
     el.removeAttribute("data-within");
     el.removeAttribute("data-rim");
     el.style.removeProperty("--lg-rim");
-    el.style.removeProperty("--lg-filter");
-    webglFallback.clearEl(el);
+    clearRefraction(el);
+    paintedRims.delete(el);
+    fittedSizes.delete(el);
+    resized.delete(el);
     var cleanup = boundInteractive.get(el);
     if (cleanup) {
       cleanup();
@@ -2183,66 +2273,74 @@
       return;
     }
     paintBackdropCanvas();
-    var refractedCount = 0;
-    trackedEls.forEach(function (el) {
-      if (!el.isConnected) {
-        trackedEls.delete(el);
-        visibleEls.delete(el);
-        return;
-      }
-      if (glassIO && !visibleEls.has(el) && !isInPreview(el)) {
-        el.style.removeProperty("--lg-filter");
-        return;
-      }
-      if (applyGlassToEl(el, Boolean(moving), refractedCount)) refractedCount++;
+    var count = 0;
+    visibleEls.forEach(function (el) {
+      if (!el.isConnected) return untrack(el);
+      if (applyGlassToEl(el, Boolean(moving), count)) count++;
     });
+  }
+
+  function untrack(el) {
+    if (glassIO) glassIO.unobserve(el);
+    if (glassRO) glassRO.unobserve(el);
+    trackedEls.delete(el);
+    visibleEls.delete(el);
+    removeGlassFromEl(el);
   }
 
   function ensureObservers() {
     if (!glassIO && typeof IntersectionObserver !== "undefined") {
-      glassIO = new IntersectionObserver(
-        function (entries) {
-          var count = 0;
-          for (var i = 0; i < entries.length; i++) {
-            var entry = entries[i];
-            var target = entry.target;
-            if (entry.isIntersecting) {
-              visibleEls.add(target);
-              if (applyGlassToEl(target, false, count)) count++;
-            } else {
-              visibleEls.delete(target);
-              target.style.removeProperty("--lg-filter");
-              webglFallback.clearEl(target);
-            }
+      glassIO = new IntersectionObserver(function (entries) {
+        var count = 0;
+        entries.forEach(function (entry) {
+          var el = entry.target;
+          if (!trackedEls.has(el)) return;
+          if (!el.isConnected) return untrack(el);
+          if (!entry.isIntersecting) {
+            visibleEls.delete(el);
+            resized.delete(el);
+            clearRefraction(el);
+            if (glassRO) glassRO.unobserve(el);
+          } else if (!visibleEls.has(el)) {
+            visibleEls.add(el);
+            if (glassRO) glassRO.observe(el);
+            if (applyGlassToEl(el, false, count)) count++;
           }
-        },
-        { rootMargin: "80px 0px" }
-      );
+        });
+      }, { rootMargin: "80px 0px" });
     }
     if (!glassRO && typeof ResizeObserver !== "undefined") {
       glassRO = new ResizeObserver(function (entries) {
-        for (var i = 0; i < entries.length; i++) {
-          (function (target) {
-            if (!isGlobalGlassOn() && !isInPreview(target)) return;
-            paintRim(target, true);
-            var prev = resizeTimers.get(target);
-            if (prev) clearTimeout(prev);
-            resizeTimers.set(
-              target,
-              setTimeout(function () {
-                resizeTimers.delete(target);
-                applyGlassToEl(target, false, 0);
-              }, 140)
-            );
-          })(entries[i].target);
-        }
+        var changed = false;
+        entries.forEach(function (entry) {
+          var el = entry.target;
+          if (!visibleEls.has(el) || !el.isConnected) return;
+          // The observer also reports the initial size. Do not fit the same
+          // pane a second time, or compile filters at intermediate sizes.
+          var previous = fittedSizes.get(el);
+          if (previous && previous.width === el.offsetWidth && previous.height === el.offsetHeight) return;
+          var style = getComputedStyle(el);
+          var shape = shapeOf(el, style);
+          if (!shape) return;
+          fittedSizes.set(el, shape);
+          paintRim(el, true, shape, style, isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+          resized.add(el);
+          changed = true;
+        });
+        if (changed) scheduleRefit();
       });
     }
   }
 
   function scanSurfaces(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    function each(selector, bind) {
+      if (scope.matches && scope.matches(selector)) bind(scope);
+      scope.querySelectorAll(selector).forEach(bind);
+    }
+
     // Authentic switch lifting-lens always binds on .lg-switch (used on Appearance page too)
-    (root || document).querySelectorAll(".lg-switch").forEach(bindSwitch);
+    each(".lg-switch", bindSwitch);
 
     if (!hasActiveSurface() || prefersReducedTransparency()) {
       return;
@@ -2251,46 +2349,53 @@
     ensureObservers();
     paintBackdropCanvas();
 
-    var scope = root && root.querySelectorAll ? root : document;
-    var candidates = [];
-    if (isGlobalGlassOn()) {
-      scope.querySelectorAll(CHROME_SELECTORS).forEach(function (el) { candidates.push(el); });
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)').forEach(function (el) {
-        if (candidates.indexOf(el) === -1) candidates.push(el);
-      });
-    } else {
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)').forEach(function (el) {
-        candidates.push(el);
-      });
-    }
-
-    var refractedCount = 0;
-    for (var i = 0; i < candidates.length; i++) {
-      var el = candidates[i];
-      if (el.closest("table")) continue;
-      if (el.matches("input, select, textarea")) continue;
+    var selector = isGlobalGlassOn() ? CHROME_SELECTORS :
+      '.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)';
+    var ready = [];
+    // Read initial bounds together before any style writes. Fit the first
+    // viewport synchronously and let intersection events bring in the rest.
+    each(selector, function (el) {
+      if (el.closest("table") || el.matches("input, select, textarea")) return;
       if (!trackedEls.has(el)) {
         trackedEls.add(el);
+        if (glassIO) {
+          glassIO.observe(el);
+          var rect = el.getBoundingClientRect();
+          if (!rect.width || !rect.height || rect.bottom < -80 || rect.top > window.innerHeight + 80 ||
+              rect.right < 0 || rect.left > window.innerWidth) return;
+        }
         visibleEls.add(el);
-        if (glassIO) glassIO.observe(el);
         if (glassRO) glassRO.observe(el);
       }
-      if (applyGlassToEl(el, false, refractedCount)) refractedCount++;
-    }
+      if (visibleEls.has(el)) ready.push(el);
+    });
+    var count = 0;
+    ready.forEach(function (el) {
+      if (applyGlassToEl(el, false, count)) count++;
+    });
 
     if (isGlobalGlassOn()) {
-      scope.querySelectorAll(INTERACTIVE_SELECTORS).forEach(bindPress);
-      scope.querySelectorAll(SEGMENTED_SELECTORS).forEach(bindSegmentedBar);
-      scope.querySelectorAll('input[type="range"]').forEach(bindSlider);
-      scope.querySelectorAll(MENU_SELECTORS).forEach(bindMenuSurface);
-      scope.querySelectorAll(SHEET_SELECTORS).forEach(bindSheet);
+      each(INTERACTIVE_SELECTORS, bindPress);
+      each(SEGMENTED_SELECTORS, bindSegmentedBar);
+      each('input[type="range"]', bindSlider);
+      each(MENU_SELECTORS, bindMenuSurface);
+      each(SHEET_SELECTORS, bindSheet);
     } else {
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-pill, .vt-ag-sim-rail-item, .vt-ag-sim-btn)').forEach(bindPress);
-      scope.querySelectorAll('.vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-range-group').forEach(bindSegmentedBar);
+      each('.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-pill, .vt-ag-sim-rail-item, .vt-ag-sim-btn)', bindPress);
+      each('.vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-range-group', bindSegmentedBar);
     }
   }
 
   function teardownAll() {
+    clearTimeout(resizeDebounce);
+    clearTimeout(scrollCalmTimer);
+    cancelAnimationFrame(scanRaf);
+    cancelAnimationFrame(scrollRaf);
+    scanRaf = scrollRaf = 0;
+    isScrolling = viewportChanged = false;
+    scanRoots.clear();
+    resized.clear();
+    pendingRefractEls.clear();
     trackedEls.forEach(function (el) { removeGlassFromEl(el); });
     trackedEls.clear();
     visibleEls.clear();
@@ -2309,7 +2414,7 @@
     });
     if (glassIO) { glassIO.disconnect(); glassIO = null; }
     if (glassRO) { glassRO.disconnect(); glassRO = null; }
-    if (svgRoot && svgRoot.isConnected) {
+    if (svgRoot) {
       svgRoot.remove();
       svgRoot = null;
       svgDefs = null;
@@ -2324,9 +2429,11 @@
     lastBackdropKey = "";
   }
 
+  var lastScrolled;
   function updateScrollBars() {
     scrollRaf = 0;
-    var scrolled = window.scrollY > 8 ? "true" : "false";
+    lastScrolled = window.scrollY > 8;
+    var scrolled = lastScrolled ? "true" : "false";
     var topNav = document.querySelector("body > nav:not(.st-bottom-nav), .vs-topbar");
     if (topNav && topNav.getAttribute("data-lg-scrolled") !== scrolled) {
       topNav.setAttribute("data-lg-scrolled", scrolled);
@@ -2339,50 +2446,64 @@
   }
 
   var resizeDebounce = 0;
-  function onResize() {
+  var viewportChanged = false;
+
+  function scheduleRefit() {
     clearTimeout(resizeDebounce);
     resizeDebounce = setTimeout(function () {
-      if (!hasActiveSurface()) return;
-      paintBackdropCanvas();
-      refreshAllSurfaces(false);
-    }, 120);
+      if (viewportChanged) {
+        viewportChanged = false;
+        refreshAllSurfaces(false);
+      } else {
+        var count = 0;
+        resized.forEach(function (el) {
+          if (visibleEls.has(el) && applyGlassToEl(el, false, count)) count++;
+        });
+      }
+      resized.clear();
+    }, 140);
+  }
+
+  function onResize() {
+    if (!hasActiveSurface()) return;
+    viewportChanged = true;
+    scheduleRefit();
   }
 
   function startDocObservers() {
     if (docObserversStarted) return;
     docObserversStarted = true;
 
-    htmlObserver = new MutationObserver(function (muts) {
-      var changed = false;
-      for (var i = 0; i < muts.length; i++) {
-        var name = muts[i].attributeName;
-        if (name === "data-vt-liquid-glass" || name === "data-theme" || name === REFRACT_ATTR) {
-          changed = true;
-          break;
+    function scheduleScan(target) {
+      scanRoots.add(target || document);
+      if (scanRaf) return;
+      scanRaf = requestAnimationFrame(function () {
+        scanRaf = 0;
+        if (hasActiveSurface()) {
+          if (scanRoots.has(document)) scanSurfaces(document);
+          else scanRoots.forEach(function (root) {
+            if (root.isConnected) scanSurfaces(root);
+          });
         }
-      }
-      if (!changed) return;
+        scanRoots.clear();
+      });
+    }
+
+    // The theme controls dispatch events and update HTML attributes together.
+    // Reuse the same palette/geometry caches and run a single scan per frame.
+    function themeChanged() {
       if (hasActiveSurface() && !prefersReducedTransparency()) {
-        rimCache.clear();
-        lastBackdropKey = "";
-        scanSurfaces(document);
-        refreshAllSurfaces(false);
-      } else {
+        if (isGlobalGlassOn()) updateScrollBars();
+        scheduleScan(document);
+      } else if (trackedEls.size || lastBackdropKey || scanRaf) {
         teardownAll();
       }
-    });
+    }
+    htmlObserver = new MutationObserver(themeChanged);
     htmlObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-vt-liquid-glass", "data-theme", REFRACT_ATTR],
     });
-
-    function scheduleScan(target) {
-      if (scanRaf) return;
-      scanRaf = requestAnimationFrame(function () {
-        scanRaf = 0;
-        if (hasActiveSurface()) scanSurfaces(target || document);
-      });
-    }
 
     // Re-fit overlays/modals/command-palette when toggled open
     mutObserver = new MutationObserver(function (muts) {
@@ -2399,9 +2520,8 @@
               var menuEl = t.querySelector("#chat-action-menu");
               if (menuEl) triggerMenuOpenAnim(menuEl);
             }
-            scheduleScan(document);
+            scheduleScan(t);
           }
-          break;
         }
       }
     });
@@ -2412,6 +2532,7 @@
     });
 
     window.addEventListener("scroll", function () {
+      if (!isGlobalGlassOn()) return;
       isScrolling = true;
       clearTimeout(scrollCalmTimer);
       scrollCalmTimer = setTimeout(function () {
@@ -2426,26 +2547,25 @@
           }
         }
       }, 120);
-      if (!scrollRaf) {
+      if (!scrollRaf && (window.scrollY > 8) !== lastScrolled) {
         scrollRaf = requestAnimationFrame(updateScrollBars);
       }
     }, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
-    window.addEventListener("vt:theme-mode-changed", function () {
-      if (!hasActiveSurface()) return;
-      rimCache.clear();
-      lastBackdropKey = "";
-      refreshAllSurfaces(false);
-    });
-    window.addEventListener("vt:liquid-glass-changed", function () {
-      rimCache.clear();
-      lastBackdropKey = "";
-      if (hasActiveSurface() && !prefersReducedTransparency()) {
-        scanSurfaces(document);
-        refreshAllSurfaces(false);
-      } else {
-        teardownAll();
-      }
+    window.addEventListener("vt:theme-mode-changed", themeChanged);
+    window.addEventListener("vt:liquid-glass-changed", themeChanged);
+    var bindings = [boundInteractive, boundSegmented, boundMenus, boundSheets, boundSliders];
+    // HTMX fires this event for each outgoing node, including descendants.
+    document.addEventListener("htmx:beforeCleanupElement", function (evt) {
+      var el = (evt.detail && evt.detail.elt) || evt.target;
+      if (trackedEls.has(el)) untrack(el);
+      scanRoots.delete(el);
+      bindings.forEach(function (map) {
+        var dispose = map.get(el);
+        if (!dispose) return;
+        dispose();
+        map.delete(el);
+      });
     });
     document.addEventListener("htmx:afterSwap", function (evt) {
       if (!hasActiveSurface()) return;
