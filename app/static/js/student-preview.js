@@ -105,6 +105,37 @@
             evt.detail.headers["X-Student-Preview-Token"] = token;
         });
 
+        // Wrap same-origin fetch() calls in preview mode so AJAX filters (e.g. progress analytics)
+        // keep the previewed student context and block accidental mutations.
+        if (typeof window.fetch === "function") {
+            var origFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+                try {
+                    var rawUrl = typeof input === "string" ? input : (input && input.url ? input.url : "");
+                    var u = new URL(rawUrl, window.location.origin);
+                    if (u.origin === window.location.origin) {
+                        var isPreviewScoped = u.pathname.startsWith("/student/") || u.pathname.startsWith("/api/analytics/my-progress");
+                        var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+                        if (method !== "GET" && method !== "HEAD" && !u.pathname.startsWith("/tutor/preview/")) {
+                            showReadonlyToast();
+                            return Promise.reject(new Error(readonlyMsg));
+                        }
+                        if (isPreviewScoped) {
+                            var nextInit = Object.assign({}, init || {});
+                            var hdrs = new Headers((init && init.headers) || (input && input.headers) || undefined);
+                            if (!hdrs.has("X-Student-Preview-Token")) {
+                                hdrs.set("X-Student-Preview-Token", token);
+                            }
+                            nextInit.headers = hdrs;
+                            if (!nextInit.credentials) nextInit.credentials = "same-origin";
+                            return origFetch(input, nextInit);
+                        }
+                    }
+                } catch (_) {}
+                return origFetch(input, init);
+            };
+        }
+
         // Countdown timer in banner
         var timerEl = document.getElementById("vp-countdown");
         if (timerEl) {

@@ -457,3 +457,74 @@ def test_workspace_ux_alembic_upgrade_downgrade(tmp_path: Path):
             assert expected.issubset(set(inspect(conn).get_table_names()))
     finally:
         eng.dispose()
+
+
+def test_student_progress_filter_preserves_preview_context(
+    client: TestClient,
+    db_session: Session,
+    tutor_user: User,
+    student_user: User,
+):
+    from datetime import date
+    from app.models.exam import HistoricalExamResult, HistoricalExamSubjectResult
+
+    hr1 = HistoricalExamResult(
+        student_id=student_user.id,
+        exam_name="Mock Phys 1",
+        exam_date=date(2026, 1, 10),
+    )
+    hr2 = HistoricalExamResult(
+        student_id=student_user.id,
+        exam_name="Mock Phys 2",
+        exam_date=date(2026, 1, 24),
+    )
+    db_session.add_all([hr1, hr2])
+    db_session.flush()
+    db_session.add_all([
+        HistoricalExamSubjectResult(historical_exam_result_id=hr1.id, subject_name="Physics", percentage=55.0),
+        HistoricalExamSubjectResult(historical_exam_result_id=hr1.id, subject_name="Math", percentage=70.0),
+        HistoricalExamSubjectResult(historical_exam_result_id=hr2.id, subject_name="Physics", percentage=68.0),
+    ])
+    db_session.commit()
+
+    owner_ck, owner_hdr, _ = _auth(db_session, tutor_user, "en")
+    start_resp = client.post(
+        "/tutor/preview/start",
+        cookies=owner_ck,
+        headers=owner_hdr,
+        data={"student_id": str(student_user.id)},
+        follow_redirects=False,
+    )
+    assert start_resp.status_code == 303
+    pv_token = _extract_pv_token(start_resp.headers["location"])
+
+    # Without preview token, tutor has no student analytics
+    r_no_pv = client.get("/api/analytics/my-progress?subject=Physics", cookies=owner_ck)
+    assert r_no_pv.status_code == 200
+    assert r_no_pv.json()["available_subjects"] == []
+    assert r_no_pv.json()["timeline"] == []
+
+    # With X-Student-Preview-Token header, previewed student's filtered analytics & subject pills return
+    r_hdr = client.get(
+        "/api/analytics/my-progress?subject=Physics",
+        cookies=owner_ck,
+        headers={"X-Student-Preview-Token": pv_token},
+    )
+    assert r_hdr.status_code == 200
+    data_hdr = r_hdr.json()
+    assert sorted(data_hdr["available_subjects"]) == ["Math", "Physics"]
+    assert len(data_hdr["timeline"]) == 2
+    assert data_hdr["selected_subject"] == "Physics"
+
+    # With _pv query param, same result
+    r_qs = client.get(f"/api/analytics/my-progress?subject=Physics&_pv={pv_token}", cookies=owner_ck)
+    assert r_qs.status_code == 200
+    assert len(r_qs.json()["timeline"]) == 2
+
+    # Widget template forwards X-Student-Preview-Token and preserves knownSubjects
+    widget_html = Path("app/templates/partials/progress_analytics_widget.html").read_text(encoding="utf-8")
+    assert "X-Student-Preview-Token" in widget_html
+    assert "knownSubjects" in widget_html
+    preview_js = Path("app/static/js/student-preview.js").read_text(encoding="utf-8")
+    assert "window.fetch" in preview_js
+    assert "/api/analytics/my-progress" in preview_js

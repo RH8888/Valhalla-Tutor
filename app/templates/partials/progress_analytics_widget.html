@@ -217,6 +217,8 @@
     const L = BOOT.labels || {};
     const IS_FA = Boolean(BOOT.is_fa);
     let currentData = BOOT.initial || {};
+    let knownSubjects = Array.isArray(currentData.available_subjects) ? currentData.available_subjects.slice() : [];
+    let activeEndpoint = root.dataset.apiEndpoint || '';
 
     function toDigits(val) {
         const s = String(val);
@@ -244,7 +246,12 @@
         const holder = document.getElementById('vt-subject-pills');
         if (!holder) return;
         const selected = data.selected_subject || 'all';
-        const subjects = data.available_subjects || [];
+        if (Array.isArray(data.available_subjects) && data.available_subjects.length > 0) {
+            knownSubjects = data.available_subjects.slice();
+        }
+        const subjects = (Array.isArray(data.available_subjects) && data.available_subjects.length > 0)
+            ? data.available_subjects
+            : knownSubjects;
 
         holder.textContent = '';
 
@@ -644,14 +651,31 @@
     }
 
     async function loadProgress(subject, overrideEndpoint) {
-        if (overrideEndpoint) {
+        if (overrideEndpoint && overrideEndpoint !== activeEndpoint) {
+            root.dataset.apiEndpoint = overrideEndpoint;
+            activeEndpoint = overrideEndpoint;
+            knownSubjects = [];
+        } else if (overrideEndpoint) {
             root.dataset.apiEndpoint = overrideEndpoint;
         }
         const endpoint = root.dataset.apiEndpoint;
         if (!endpoint) return;
-        const url = endpoint + (subject && subject !== 'all' ? ('?subject=' + encodeURIComponent(subject)) : '');
+        const pvToken = document.body ? document.body.getAttribute('data-preview-token') : null;
+        const params = new URLSearchParams();
+        if (subject && subject !== 'all') {
+            params.set('subject', subject);
+        }
+        if (pvToken && (endpoint.indexOf('/api/analytics/my-progress') === 0 || endpoint.indexOf('/student/') === 0)) {
+            params.set('_pv', pvToken);
+        }
+        const qs = params.toString();
+        const url = endpoint + (qs ? (endpoint.indexOf('?') === -1 ? '?' : '&') + qs : '');
+        const fetchOpts = {
+            credentials: 'same-origin',
+            headers: pvToken ? { 'X-Student-Preview-Token': pvToken } : {}
+        };
         try {
-            const resp = await fetch(url);
+            const resp = await fetch(url, fetchOpts);
             if (!resp.ok) return;
             const payload = await resp.json();
             renderAll(payload);
