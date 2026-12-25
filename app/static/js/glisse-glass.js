@@ -2062,6 +2062,7 @@
   var REFRACT_HERO_SELECTORS = [
     ".vs-topbar",
     "body > nav:not(.st-bottom-nav)",
+    ".st-bottom-nav",
     ".chat-header",
     ".chat-composer-bar",
     ".chat-date-sep > span",

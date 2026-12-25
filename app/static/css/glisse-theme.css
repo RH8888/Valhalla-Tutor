@@ -341,12 +341,12 @@ html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[
 }
 
 html[data-vt-liquid-glass="on"] .vs-main {
-    padding-bottom: 0.25rem !important;
+    padding-bottom: 0.25rem;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vd-workspace, .s360-shell, .sc-shell, .bc-shell, .bc-shell-narrow, .st-page),
-html[data-vt-liquid-glass="on"] .vs-main > :is(.pb-12, .pb-10, .pb-8, .pb-6) {
-    padding-bottom: 0.25rem !important;
+html[data-vt-liquid-glass="on"] .vs-main > :is(.pb-12, .pb-10, .pb-8, .st-page),
+html[data-vt-liquid-glass="on"] .st-page {
+    padding-bottom: 0.5rem !important;
 }
 
 @media (min-width: 1024px) {
@@ -468,20 +468,16 @@ html[data-vt-liquid-glass="on"] .vs-nav-link.is-active {
 
 /* 4.3 iOS 26 Floating Mobile Bottom TabBar (.st-bottom-nav) */
 html[data-vt-liquid-glass="on"] .st-bottom-nav {
-    --lg-blur: 12px;
+    --lg-blur: 8px;
     --lg-glass: rgba(250, 250, 254, 0.68);
     --lg-saturate: var(--lg-field-saturate);
     --lg-gain: var(--lg-field-gain);
     --lg-rim-shine: var(--lg-field-shine);
     --lg-rim-lit: along;
-    position: fixed !important;
-    left: 12px;
-    right: 12px;
     inset-inline: 12px;
     top: auto !important;
     margin-top: 0 !important;
     bottom: max(10px, env(safe-area-inset-bottom, 0px));
-    z-index: 42;
     min-height: 58px;
     padding: 4px 6px;
     border-radius: 9999px;
@@ -489,18 +485,14 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav {
     background-color: rgba(250, 250, 254, 0.68) !important;
     background-image: var(--lg-rim, none) !important;
     background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain, 1.02)) saturate(var(--lg-saturate, 1.85)) !important;
-    backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain, 1.02)) saturate(var(--lg-saturate, 1.85)) !important;
+    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow:
         inset 0 4px 10px var(--lg-field-inner),
         0 0 0 0.5px var(--lg-field-outline),
         1.5px 0 0 -0.5px var(--lg-field-shade),
         -1.5px 0 0 -0.5px var(--lg-field-shade),
         0 10px 28px -6px var(--lg-shadow) !important;
-    transform: translate3d(0, 0, 0);
-    -webkit-transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
 }
 
 html[data-vt-liquid-glass="on"][data-theme="dark"] .st-bottom-nav {
@@ -519,6 +511,12 @@ html[data-vt-liquid-glass="on"] .st-bnav-item.is-active {
     background-color: var(--lg-selection) !important;
     color: var(--accent-text, var(--lg-fill)) !important;
     box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
+        padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    }
 }
 
 /* 4.4 Field-Glass Buttons & Authentic Lifting-Lens Switch */
@@ -1326,7 +1324,7 @@ html[data-vt-liquid-glass="on"] .vt-footer {
     --vt-dev-ink-hover: var(--lg-foreground);
     --vt-dev-bg-hover: var(--lg-hover);
     margin-top: 0.25rem;
-    margin-bottom: var(--lg-shell-inset);
+    margin-bottom: 18px;
     margin-inline: var(--lg-shell-inset);
     width: auto;
     padding: 0.5rem 1.15rem !important;
@@ -1374,16 +1372,16 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
         padding-bottom: 0.25rem !important;
     }
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
-        padding: 0.55rem 0.85rem !important;
-        margin-bottom: calc(68px + 10px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 0.6rem 0.9rem !important;
+        margin-bottom: calc(var(--st-bnav-h, 64px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
     }
     html[data-vt-liquid-glass="on"] body.vs-shell-active:not(.st-has-bottom-nav) .vt-footer {
-        padding: 0.55rem 0.85rem !important;
-        margin-bottom: calc(var(--lg-shell-inset) + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 0.6rem 0.9rem !important;
+        margin-bottom: calc(var(--cp-support-height, 0px) + 20px + env(safe-area-inset-bottom, 0px)) !important;
     }
     html[data-vt-liquid-glass="on"] body:not(.vs-shell-active):not(.st-has-bottom-nav) .vt-footer {
-        padding: 0.55rem 0.85rem !important;
-        margin-bottom: calc(var(--lg-shell-inset) + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 0.6rem 0.9rem !important;
+        margin-bottom: calc(var(--cp-base-bottom, 1rem) + var(--cp-support-height, 3.25rem) + 3.25rem) !important;
     }
 }
 
