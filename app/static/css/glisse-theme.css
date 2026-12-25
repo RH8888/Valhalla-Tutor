@@ -154,14 +154,12 @@ html[data-vt-liquid-glass="on"] :where([data-lg-surface="1"], .lg-glass, .lg-flu
 html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
     display: block;
     position: fixed;
-    inset-inline: 0;
-    top: -6dvh;
+    inset: 0;
     width: 100vw;
-    height: 112dvh;
+    height: 100dvh;
     z-index: -1;
     pointer-events: none;
-    transform: translate3d(0, 0, 0);
-    will-change: transform;
+    transform: translateZ(0);
 }
 
 html[data-vt-liquid-glass="on"],
@@ -255,11 +253,10 @@ html[data-vt-liquid-glass="on"] [data-over] {
     --lg-glass: var(--lg-surface-crisp);
 }
 
-/* Pointer specular glow layer on interactive glass */
+/* Pointer specular glow layer on interactive glass (avoid blanket will-change GPU bloat & never override fixed/absolute) */
 [data-lg-interactive],
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn) {
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, .vt-ai-trigger-btn) {
     position: relative;
-    will-change: scale, translate;
 }
 
 [data-lg-interactive]::after,
@@ -306,7 +303,7 @@ html[data-vt-liquid-glass="on"] [data-within],
 /* 4.1 Floating Liquid Glass Header & Topbar */
 html[data-vt-liquid-glass="on"] .vs-topbar,
 html[data-vt-liquid-glass="on"] body > nav:not(.st-bottom-nav) {
-    --lg-blur: 14px;
+    --lg-blur: 12px;
     --lg-glass: var(--lg-glass-regular);
     position: sticky;
     top: var(--lg-shell-inset);
@@ -332,7 +329,7 @@ html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[
 }
 
 html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-lg-scrolled="true"] {
-    --lg-blur: 18px;
+    --lg-blur: 14px;
     background-color: var(--lg-surface) !important;
     box-shadow:
         0 12px 34px -10px var(--lg-shadow),
@@ -341,6 +338,14 @@ html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[
 
 html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim][data-lg-scrolled="true"] {
     box-shadow: 0 12px 34px -10px var(--lg-shadow) !important;
+}
+
+html[data-vt-liquid-glass="on"] .vs-main {
+    padding-bottom: 0.5rem;
+}
+
+html[data-vt-liquid-glass="on"] .st-page {
+    padding-bottom: 0.5rem !important;
 }
 
 @media (min-width: 1024px) {
@@ -352,9 +357,33 @@ html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[
     }
 }
 
+/* Mobile Quick Search icon integrated into floating topbar (replaces floating bottom corner bubble) */
+@media (max-width: 767px) {
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search {
+        display: inline-flex !important;
+        min-width: 36px !important;
+        width: 36px;
+        height: 36px;
+        padding: 0 !important;
+        justify-content: center;
+        align-items: center;
+        border-radius: 9999px;
+    }
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-header-search-start > span,
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-kbd {
+        display: none !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] body.vs-shell-active #cp-floating-trigger {
+        display: none !important;
+    }
+}
+
 /* 4.2 Floating macOS-Style Glass Sidebar (Desktop + Mobile Drawer) */
 html[data-vt-liquid-glass="on"] .vs-sidebar {
-    --lg-blur: 14px;
+    --lg-blur: 12px;
     background-color: var(--lg-sidebar-glass) !important;
     background-image: var(--lg-rim, none) !important;
     background-size: 100% 100% !important;
@@ -696,6 +725,7 @@ html[data-vt-liquid-glass="on"] .vd-search input {
 
 /* 4.8 Command Palette (Spotlight Panel + Floating Capsule Trigger) */
 html[data-vt-liquid-glass="on"] #cp-floating-trigger {
+    position: fixed !important;
     --lg-blur: 2px;
     --lg-glass: var(--lg-field-glass);
     --lg-saturate: var(--lg-field-saturate);
@@ -775,7 +805,7 @@ html[data-vt-liquid-glass="on"] #vt-appearance-root .xl\:sticky > div.bg-white,
 html[data-vt-liquid-glass="on"][data-vt-locked-theme] #vt-appearance-root > div.bg-white,
 html[data-vt-liquid-glass="on"][data-vt-locked-theme] #vt-appearance-root section.bg-white,
 html[data-vt-liquid-glass="on"][data-vt-locked-theme] #vt-appearance-root .xl\:sticky > div.bg-white {
-    --lg-blur: 12px;
+    --lg-blur: 10px;
     background-color: var(--lg-glass-regular) !important;
     background-image: var(--lg-rim, none) !important;
     background-size: 100% 100% !important;
@@ -1257,7 +1287,7 @@ html[data-vt-liquid-glass="on"] #calendar-root div.inline-flex {
 }
 
 html[data-vt-liquid-glass="on"] :is(.st-panel, .st-banner, .st-cadence-panel, .vd-kpi, .s360-card, #mobile-menu) {
-    --lg-blur: 12px;
+    --lg-blur: 10px;
     background-color: var(--lg-glass-regular) !important;
     background-image: var(--lg-rim, none) !important;
     background-size: 100% 100% !important;
@@ -1287,16 +1317,16 @@ html[data-vt-liquid-glass="on"] .vs-sidebar-nav {
 
 /* 4.19 Floating Liquid Glass Footer */
 html[data-vt-liquid-glass="on"] .vt-footer {
-    --lg-blur: 14px;
+    --lg-blur: 10px;
     --vt-dev-muted: var(--lg-muted);
     --vt-dev-ink: var(--lg-foreground);
     --vt-dev-ink-hover: var(--lg-foreground);
     --vt-dev-bg-hover: var(--lg-hover);
-    margin-top: 1.5rem;
+    margin-top: 0.5rem;
     margin-bottom: var(--lg-shell-inset);
     margin-inline: var(--lg-shell-inset);
     width: auto;
-    padding: 0.625rem 1.25rem !important;
+    padding: 0.5rem 1.15rem !important;
     border-radius: var(--lg-shell-radius);
     border: 0 !important;
     background-color: var(--lg-glass-regular) !important;
@@ -1338,14 +1368,18 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
 
 @media (max-width: 1023px) {
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
-        padding-bottom: 1rem !important;
+        padding-bottom: 0.5rem !important;
     }
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
-        padding: 0.75rem 1rem !important;
-        margin-bottom: calc(var(--st-bnav-h, 64px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 0.6rem 0.9rem !important;
+        margin-bottom: calc(var(--st-bnav-h, 64px) + 14px + env(safe-area-inset-bottom, 0px)) !important;
     }
-    html[data-vt-liquid-glass="on"] body:not(.st-has-bottom-nav) .vt-footer {
-        padding: 0.75rem 1rem !important;
+    html[data-vt-liquid-glass="on"] body.vs-shell-active:not(.st-has-bottom-nav) .vt-footer {
+        padding: 0.6rem 0.9rem !important;
+        margin-bottom: calc(var(--cp-support-height, 0px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    html[data-vt-liquid-glass="on"] body:not(.vs-shell-active):not(.st-has-bottom-nav) .vt-footer {
+        padding: 0.6rem 0.9rem !important;
         margin-bottom: calc(var(--cp-base-bottom, 1rem) + var(--cp-support-height, 3.25rem) + 3.25rem) !important;
     }
 }

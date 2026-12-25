@@ -26,7 +26,8 @@
   var GLOW_REACH = 7;
   var SLICED_PAST = 3;
   var SLICED_BETWEEN = 2;
-  var MOBILE_REFRACT_CAP = 16;
+  var MAX_REFRACT_DESKTOP = 8;
+  var MAX_REFRACT_MOBILE = 5;
 
   // Authentic Glisse GLASS optics preset (from src/internal/refraction.ts)
   var GLASS_OPTS = {
@@ -311,28 +312,16 @@
   }
 
   // ------------------------------------------------------------------
-  // Ambient Refractive Backdrop Painter (zero continuous animation cost)
+  // Ambient Refractive Backdrop Painter (stationary, zero scroll thrash)
   // ------------------------------------------------------------------
   var lastBackdropKey = "";
-  var backdropParallaxRatio = 0.06; // 12% extra height (6% above & below)
   var isScrolling = false;
   var scrollCalmTimer = 0;
+  var pendingRefractEls = new Set();
+  var scanRaf = 0;
 
   function isAchromaticRgb(rgb) {
     return Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2]) < 20;
-  }
-
-  function updateScrollParallax() {
-    var canvas = document.getElementById("vt-glisse-backdrop");
-    if (!canvas || canvas.tagName !== "CANVAS") return;
-    if (!isGlobalGlassOn() || prefersReducedTransparency() || prefersReducedMotion()) {
-      canvas.style.removeProperty("transform");
-      return;
-    }
-    var maxScroll = Math.max(1, (document.documentElement.scrollHeight || 0) - window.innerHeight);
-    var progress = clamp(window.scrollY / maxScroll, 0, 1);
-    var offset = ((progress - 0.5) * -52).toFixed(2);
-    canvas.style.transform = "translate3d(0, " + offset + "px, 0)";
   }
 
   function paintBackdropCanvas() {
@@ -340,13 +329,11 @@
     if (!canvas || canvas.tagName !== "CANVAS") return;
     if (!isGlobalGlassOn() || prefersReducedTransparency()) {
       lastBackdropKey = "";
-      canvas.style.removeProperty("transform");
       return;
     }
 
     var w = Math.max(1, window.innerWidth);
-    var vh = Math.max(1, window.innerHeight);
-    var h = Math.round(vh * (1 + backdropParallaxRatio * 2));
+    var h = Math.max(1, window.innerHeight);
     var isDark = document.documentElement.getAttribute("data-theme") === "dark";
     var accentHex = getCssVar(document.documentElement, "--accent", isDark ? "#3b82f6" : "#4f46e5");
     var canvasHex = getCssVar(document.documentElement, "--bg-canvas", isDark ? "#09090b" : "#f5f5f7");
@@ -356,10 +343,7 @@
 
     var dpr = isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     var key = [w, h, dpr, isDark, canvasHex, accentHex, c2Hex, c3Hex, c4Hex].join("|");
-    if (key === lastBackdropKey) {
-      updateScrollParallax();
-      return;
-    }
+    if (key === lastBackdropKey) return;
     lastBackdropKey = key;
 
     canvas.width = Math.round(w * dpr);
@@ -439,7 +423,6 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
-      updateScrollParallax();
       return;
     }
 
@@ -520,7 +503,6 @@
     ctx.fillStyle = rGrad2;
     ctx.fill();
     ctx.restore();
-    updateScrollParallax();
   }
 
   // ------------------------------------------------------------------
@@ -686,71 +668,100 @@
       filter.appendChild(ct);
     }
 
-    var spectrum = [1 + 0.2 * dispersion, 1 + 0.1 * dispersion, 1.0];
-    for (var i = 0; i < 3; i++) {
-      var sc = (reach * spectrum[i]).toFixed(3);
+    if (dispersion <= 0.05) {
+      // Fast 2-pass single-ray Snell's Law refraction (3x cheaper on mobile GPUs)
+      var scFast = reach.toFixed(3);
       filter.appendChild(
         makeSvgEl("feDisplacementMap", {
           in: "SourceGraphic",
           in2: "across-pull",
           xChannelSelector: "R",
           yChannelSelector: "A",
-          scale: sc,
+          scale: scFast,
           x: 0,
           y: 0,
           width: w,
           height: h,
-          result: "across-" + i,
+          result: "across-fast",
         })
       );
       filter.appendChild(
         makeSvgEl("feDisplacementMap", {
-          in: "across-" + i,
+          in: "across-fast",
           in2: "down-pull",
           xChannelSelector: "A",
           yChannelSelector: "R",
-          scale: sc,
-          result: "ray-" + i,
+          scale: scFast,
+          result: "bent",
+        })
+      );
+    } else {
+      var spectrum = [1 + 0.2 * dispersion, 1 + 0.1 * dispersion, 1.0];
+      for (var i = 0; i < 3; i++) {
+        var sc = (reach * spectrum[i]).toFixed(3);
+        filter.appendChild(
+          makeSvgEl("feDisplacementMap", {
+            in: "SourceGraphic",
+            in2: "across-pull",
+            xChannelSelector: "R",
+            yChannelSelector: "A",
+            scale: sc,
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+            result: "across-" + i,
+          })
+        );
+        filter.appendChild(
+          makeSvgEl("feDisplacementMap", {
+            in: "across-" + i,
+            in2: "down-pull",
+            xChannelSelector: "A",
+            yChannelSelector: "R",
+            scale: sc,
+            result: "ray-" + i,
+          })
+        );
+        filter.appendChild(
+          makeSvgEl("feColorMatrix", {
+            in: "ray-" + i,
+            type: "matrix",
+            values: CHANNELS[i] + "  0 0 0 0.3333 0",
+            result: "light-" + i,
+          })
+        );
+      }
+
+      filter.appendChild(
+        makeSvgEl("feComposite", {
+          in: "light-0",
+          in2: "light-1",
+          operator: "arithmetic",
+          k2: 1,
+          k3: 1,
+          result: "light-01",
+        })
+      );
+      filter.appendChild(
+        makeSvgEl("feComposite", {
+          in: "light-01",
+          in2: "light-2",
+          operator: "arithmetic",
+          k2: 1,
+          k3: 1,
+          result: "spread",
         })
       );
       filter.appendChild(
         makeSvgEl("feColorMatrix", {
-          in: "ray-" + i,
+          in: "spread",
           type: "matrix",
-          values: CHANNELS[i] + "  0 0 0 0.3333 0",
-          result: "light-" + i,
+          values: "3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 1 0",
+          result: "bent",
         })
       );
     }
-
-    filter.appendChild(
-      makeSvgEl("feComposite", {
-        in: "light-0",
-        in2: "light-1",
-        operator: "arithmetic",
-        k2: 1,
-        k3: 1,
-        result: "light-01",
-      })
-    );
-    filter.appendChild(
-      makeSvgEl("feComposite", {
-        in: "light-01",
-        in2: "light-2",
-        operator: "arithmetic",
-        k2: 1,
-        k3: 1,
-        result: "spread",
-      })
-    );
-    filter.appendChild(
-      makeSvgEl("feColorMatrix", {
-        in: "spread",
-        type: "matrix",
-        values: "3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 1 0",
-        result: "bent",
-      })
-    );
     filter.appendChild(makeSvgEl("feComposite", { in: "bent", in2: "raw", operator: "in", result: "inside" }));
     filter.appendChild(makeSvgEl("feComposite", { in: "SourceGraphic", in2: "raw", operator: "out", result: "outside" }));
     filter.appendChild(
@@ -922,8 +933,8 @@
     var shine = isFinite(tuned) ? clamp(tuned, 0, 1) : 0.13;
     var isAlong = style.getPropertyValue("--lg-rim-lit").trim() === "along";
     var edgeColour = isAlong ? null : parseColour(style.getPropertyValue("--lg-edge").trim() || "transparent");
-    var density = isMobileViewport() ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 2);
-    var useSlice = moving || shape.width > 160 || shape.height > 160;
+    var density = isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    var useSlice = moving || shape.width > 96 || shape.height > 96;
     var url = useSlice
       ? slicedRimUrl(shape, shine, edgeColour, density)
       : buildRimDataUrl(shape, shine, edgeColour, density);
@@ -2012,14 +2023,11 @@
     ".st-focus-panel",
     ".st-cadence-panel",
     ".st-next-spotlight",
-    ".st-card-task",
     "#calendar-root > div.bg-white",
     "#calendar-root div.inline-flex",
     "#vt-appearance-root > div.bg-white",
     "#vt-appearance-root section.bg-white",
     "#vt-appearance-root .xl\\:sticky > div.bg-white",
-    ".vt-ag-card",
-    ".vt-ag-opt-card",
     ".lg-glass",
   ].join(",");
 
@@ -2050,29 +2058,25 @@
     ".lg-interactive",
   ].join(",");
 
-  // Priority selectors eligible for active Snell's Law backdrop refraction on mobile
-  var REFRACT_PRIORITY_SELECTORS = [
-    ".st-bottom-nav",
+  // Hero floating chrome eligible for active Snell's Law SVG refraction (capped for high FPS)
+  var REFRACT_HERO_SELECTORS = [
     ".vs-topbar",
     "body > nav:not(.st-bottom-nav)",
+    ".st-bottom-nav",
+    ".chat-header",
     ".chat-composer-bar",
     ".chat-date-sep > span",
     ".chat-jump-latest",
-    ".chat-header",
-    "#chat-action-menu",
     ".chat-lightbox-btn",
-    ".chat-toast",
     "#cp-floating-trigger",
-    "#cp-modal",
     ".vt-ai-trigger-btn",
+    ".vt-ag-mode-switch",
+    ".vd-tabs",
+    ".vs-header-search",
     ".vt-lg-preview-bar",
     ".vt-lg-preview-card",
     ".vt-lg-preview-pill",
     ".vt-ag-sim-composer",
-    ".vt-ag-mode-switch",
-    ".vd-tabs",
-    ".vs-header-btn",
-    ".vs-header-search",
     ".lg-glass",
   ].join(",");
 
@@ -2117,14 +2121,15 @@
     // Always paint authentic procedural SDF specular rim lighting
     paintRim(el, moving);
 
-    // Determine whether this surface receives live optical refraction
+    // Determine whether this surface receives live optical refraction (strict hero budget for high FPS)
     var mobile = isMobileViewport();
+    var refractCap = mobile ? MAX_REFRACT_MOBILE : MAX_REFRACT_DESKTOP;
     var canRefract =
       !within &&
       !isRefractionFlat(el) &&
       shape.width * shape.height <= VAST_AREA &&
-      (!mobile || el.matches(REFRACT_PRIORITY_SELECTORS)) &&
-      (!mobile || refractedCount < MOBILE_REFRACT_CAP);
+      el.matches(REFRACT_HERO_SELECTORS) &&
+      refractedCount < refractCap;
 
     if (!canRefract) {
       el.style.removeProperty("--lg-filter");
@@ -2136,7 +2141,7 @@
     var bendRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.strengthProperty));
     var bendStrength = isFinite(bendRaw) ? bendRaw : GLASS_OPTS.strength;
     var dispRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.dispersionProperty));
-    var dispersion = isFinite(dispRaw) ? Math.max(0, dispRaw) : GLASS_OPTS.dispersion;
+    var dispersion = mobile ? 0 : (isFinite(dispRaw) ? Math.max(0, dispRaw) : GLASS_OPTS.dispersion);
     var depth = depthOf(shape, GLASS_OPTS, style);
     var reach = bendStrength * depth;
 
@@ -2145,9 +2150,11 @@
       var density = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       var filterId = getOrCreateBackdropFilter(shape, reach, dispersion, density);
       if (filterId) {
+        pendingRefractEls.delete(el);
         el.style.setProperty("--lg-filter", 'url("#' + filterId + '") var(--lg-finish, brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5)))');
         return true;
       }
+      if (isScrolling) pendingRefractEls.add(el);
     } else if (!moving && !isInPreview(el)) {
       // Non-Chromium WebGL2 fallback over <canvas data-glisse-backdrop>
       return webglFallback.drawEl(el, shape, reach, dispersion);
@@ -2369,6 +2376,14 @@
       attributeFilter: ["data-vt-liquid-glass", "data-theme", REFRACT_ATTR],
     });
 
+    function scheduleScan(target) {
+      if (scanRaf) return;
+      scanRaf = requestAnimationFrame(function () {
+        scanRaf = 0;
+        if (hasActiveSurface()) scanSurfaces(target || document);
+      });
+    }
+
     // Re-fit overlays/modals/command-palette when toggled open
     mutObserver = new MutationObserver(function (muts) {
       if (!isGlobalGlassOn()) return;
@@ -2376,7 +2391,7 @@
         var t = muts[i].target;
         if (t && t.matches && t.matches("#cp-backdrop, #chat-action-backdrop, #chat-action-menu, .chat-sheet, [data-nav-dropdown-panel], .vs-pop, .vd-menu-pop, .chat-ctx-menu, #mobile-menu, #vt-error-modal, #new-chat-modal, #add-task-modal, #edit-task-modal, #modal-container, .vt-ai-panel, .vt-lg-preview-shell")) {
           if (t.matches(".vt-lg-preview-shell")) {
-            scanSurfaces(t);
+            scheduleScan(t);
           } else {
             if (t.matches(MENU_SELECTORS) && !t.classList.contains("hidden")) {
               triggerMenuOpenAnim(t);
@@ -2384,7 +2399,7 @@
               var menuEl = t.querySelector("#chat-action-menu");
               if (menuEl) triggerMenuOpenAnim(menuEl);
             }
-            requestAnimationFrame(function () { scanSurfaces(document); });
+            scheduleScan(document);
           }
           break;
         }
@@ -2401,13 +2416,18 @@
       clearTimeout(scrollCalmTimer);
       scrollCalmTimer = setTimeout(function () {
         isScrolling = false;
-        if (hasActiveSurface()) refreshAllSurfaces(false);
-      }, 90);
+        if (!hasActiveSurface() || pendingRefractEls.size === 0) return;
+        var count = 0;
+        var items = Array.from(pendingRefractEls);
+        pendingRefractEls.clear();
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].isConnected && visibleEls.has(items[i])) {
+            if (applyGlassToEl(items[i], false, count)) count++;
+          }
+        }
+      }, 120);
       if (!scrollRaf) {
-        scrollRaf = requestAnimationFrame(function () {
-          updateScrollBars();
-          updateScrollParallax();
-        });
+        scrollRaf = requestAnimationFrame(updateScrollBars);
       }
     }, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
@@ -2429,11 +2449,11 @@
     });
     document.addEventListener("htmx:afterSwap", function (evt) {
       if (!hasActiveSurface()) return;
-      scanSurfaces(evt && evt.target ? evt.target : document);
+      scheduleScan(evt && evt.target ? evt.target : document);
     });
     document.addEventListener("htmx:afterSettle", function (evt) {
       if (!hasActiveSurface()) return;
-      scanSurfaces(evt && evt.target ? evt.target : document);
+      scheduleScan(evt && evt.target ? evt.target : document);
     });
   }
 
