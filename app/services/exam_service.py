@@ -2984,32 +2984,35 @@ def get_student_external_exams_in_date_range(
     if not student.academic_track_id:
         return {}
 
-    query = (
+    sessions = (
         db.query(ExamSession)
-        .options(
-            joinedload(ExamSession.exam).joinedload(Exam.series_assignments),
-            joinedload(ExamSession.track_configs),
-            joinedload(ExamSession.assignments),
-        )
+        .options(joinedload(ExamSession.exam))
         .filter(
             ExamSession.date >= start_date,
             ExamSession.date <= end_date,
             ExamSession.status == "SCHEDULED",
+            or_(
+                ~ExamSession.track_configs.any(),
+                ExamSession.track_configs.any(
+                    ExamTrackConfiguration.track_id == student.academic_track_id
+                ),
+                ExamSession.assignments.any(
+                    ExternalExamAssignment.student_id == student.id
+                ),
+                ExamSession.exam.has(
+                    Exam.series_assignments.any(
+                        ExamSeriesAssignment.student_id == student.id
+                    )
+                ),
+            ),
         )
+        .order_by(ExamSession.date.asc())
+        .all()
     )
-    sessions = query.all()
     exams_by_date: Dict[date, List[ExamSession]] = {}
 
     for s in sessions:
-        # Check direct assignment or series assignment
-        has_direct_assignment = any(a.student_id == student.id for a in s.assignments)
-        has_series_assignment = any(sa.student_id == student.id for sa in s.exam.series_assignments)
-        is_in_track = any(tc.track_id == student.academic_track_id for tc in s.track_configs) if s.track_configs else True
-
-        if is_in_track or has_direct_assignment or has_series_assignment:
-            if s.date not in exams_by_date:
-                exams_by_date[s.date] = []
-            exams_by_date[s.date].append(s)
+        exams_by_date.setdefault(s.date, []).append(s)
 
     return exams_by_date
 

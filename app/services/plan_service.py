@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 from sqlalchemy import desc, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.timezone import now_utc, today_local
 from app.models.book import Book, BookChapter
@@ -323,9 +323,13 @@ def get_active_student_plan(
     tutor_id: Optional[uuid.UUID] = None,
 ) -> Optional[StudyPlan]:
     """Retrieve the single active published plan for a student, if any."""
-    query = db.query(StudyPlan).filter(
-        StudyPlan.student_id == student_id,
-        StudyPlan.status == PlanStatus.PUBLISHED,
+    query = (
+        db.query(StudyPlan)
+        .options(selectinload(StudyPlan.assignments).joinedload(PlanAssignment.subject))
+        .filter(
+            StudyPlan.student_id == student_id,
+            StudyPlan.status == PlanStatus.PUBLISHED,
+        )
     )
     if tutor_id is not None:
         query = query.filter(StudyPlan.tutor_id == tutor_id)
@@ -1026,7 +1030,7 @@ def get_student_dashboard_data(db: Session, student: User) -> dict:
     subject_order = list(effective_subjects)
     seen_sub_ids = {s.id for s in subject_order}
     for a in assignments:
-        if a.subject and a.subject_id not in seen_sub_ids:
+        if a.subject_id not in seen_sub_ids and a.subject:
             subject_order.append(a.subject)
             seen_sub_ids.add(a.subject_id)
 

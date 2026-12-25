@@ -116,8 +116,6 @@ def get_student_dashboard(
         if len(upcoming_exams) >= 4:
             break
 
-    recent_completed = get_student_completion_history(db, current_user.id, limit=4)
-
     return templates.TemplateResponse(
         request=request,
         name="student/dashboard.html",
@@ -126,7 +124,6 @@ def get_student_dashboard(
             "due_invoice_banner": due_invoice_banner,
             "upcoming_meetings": upcoming_meetings,
             "upcoming_exams": upcoming_exams,
-            "recent_completed": recent_completed,
             "today": today,
             "student": current_user,
             "current_user": current_user,
