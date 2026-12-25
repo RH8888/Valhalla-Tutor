@@ -112,12 +112,23 @@ html[data-vt-liquid-glass="on"][data-vt-locked-theme="dark"] {
     --lg-field-glass: color-mix(in srgb, var(--bg-surface-elevated, #32323a) 44%, transparent);
 }
 
-/* Progressive Squircle Corners (Chrome 139+ / Safari 27.3+) */
+/* Progressive Squircle Corners (Chrome 139+ / Safari 27.3+) & Floating Shell Tokens */
 html[data-vt-liquid-glass="on"] {
     --lg-corner-shape: squircle;
+    --lg-shell-inset: 10px;
+    --lg-shell-gap: 10px;
+    --lg-sidebar-edge: 6px;
+    --lg-shell-radius: 20px;
 }
 
-html[data-vt-liquid-glass="on"] :where([data-lg-surface="1"], .lg-glass, .lg-fluid-indicator, .lg-menu-plate, .lg-switch, .lg-switch-track, .lg-switch-thumb, .vs-sidebar, .st-panel, .s360-card, .vd-kpi, #cp-modal, .chat-action-menu, .chat-sheet) {
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] {
+        --lg-shell-inset: 8px;
+        --lg-shell-radius: 18px;
+    }
+}
+
+html[data-vt-liquid-glass="on"] :where([data-lg-surface="1"], .lg-glass, .lg-fluid-indicator, .lg-menu-plate, .lg-switch, .lg-switch-track, .lg-switch-thumb, .vs-topbar, body > nav:not(.st-bottom-nav), .vs-sidebar, .vt-footer, .st-panel, .s360-card, .vd-kpi, #cp-modal, .chat-action-menu, .chat-sheet) {
     corner-shape: var(--lg-corner-shape, round);
 }
 
@@ -288,33 +299,56 @@ html[data-vt-liquid-glass="on"] [data-within],
 
 /* 4. Component Reconstructions (12 Targeted Component Families) */
 
-/* 4.1 Header & Topbar */
+/* 4.1 Floating Liquid Glass Header & Topbar */
 html[data-vt-liquid-glass="on"] .vs-topbar,
-html[data-vt-liquid-glass="on"] body > nav {
-    --lg-blur: 10px;
+html[data-vt-liquid-glass="on"] body > nav:not(.st-bottom-nav) {
+    --lg-blur: 14px;
     --lg-glass: var(--lg-glass-regular);
+    position: sticky;
+    top: var(--lg-shell-inset);
+    margin-top: var(--lg-shell-inset);
+    margin-inline: var(--lg-shell-inset);
+    width: auto;
+    border-radius: var(--lg-shell-radius);
+    border: 0 !important;
+    overflow: visible !important;
     background-color: var(--lg-glass) !important;
     background-image: var(--lg-rim, none) !important;
     background-size: 100% 100% !important;
-    border-bottom: 1px solid var(--lg-edge) !important;
     -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 2px 14px var(--lg-drop) !important;
+    box-shadow:
+        0 8px 26px -10px var(--lg-shadow),
+        inset 0 0 0 0.5px var(--lg-edge) !important;
     transition: background-color 240ms ease, box-shadow 240ms ease;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav)[data-lg-scrolled="true"] {
-    --lg-blur: 14px;
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim] {
+    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-lg-scrolled="true"] {
+    --lg-blur: 18px;
     background-color: var(--lg-surface) !important;
-    box-shadow: 0 6px 24px var(--lg-drop) !important;
+    box-shadow:
+        0 12px 34px -10px var(--lg-shadow),
+        inset 0 0 0 0.5px var(--lg-edge) !important;
 }
 
-html[data-vt-liquid-glass="on"] .vs-topbar[data-rim],
-html[data-vt-liquid-glass="on"] body > nav[data-rim] {
-    border-bottom-color: transparent !important;
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim][data-lg-scrolled="true"] {
+    box-shadow: 0 12px 34px -10px var(--lg-shadow) !important;
 }
 
-/* 4.2 Floating macOS-Style Glass Sidebar (Desktop >= 1024px) */
+@media (min-width: 1024px) {
+    html[data-vt-liquid-glass="on"] .vs-main {
+        padding-top: 1rem;
+    }
+    html[data-vt-liquid-glass="on"] body.vt-chat-page .vs-topbar {
+        margin-bottom: var(--lg-shell-gap);
+    }
+}
+
+/* 4.2 Floating macOS-Style Glass Sidebar (Desktop + Mobile Drawer) */
 html[data-vt-liquid-glass="on"] .vs-sidebar {
     --lg-blur: 14px;
     background-color: var(--lg-sidebar-glass) !important;
@@ -323,38 +357,72 @@ html[data-vt-liquid-glass="on"] .vs-sidebar {
     border-color: var(--lg-edge) !important;
     -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 10px 34px -8px var(--lg-shadow) !important;
+    box-shadow: 0 10px 34px -10px var(--lg-shadow) !important;
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] .vs-sidebar {
+        top: var(--lg-shell-inset);
+        bottom: var(--lg-shell-inset);
+        height: calc(100dvh - 2 * var(--lg-shell-inset));
+        border-radius: 22px;
+        border: 0 !important;
+        overflow: hidden;
+    }
+    html[data-vt-liquid-glass="on"][data-vs-side="right"] .vs-sidebar {
+        right: var(--lg-shell-inset);
+        left: auto;
+        transform: translateX(calc(100% + 16px));
+    }
+    html[data-vt-liquid-glass="on"][data-vs-side="left"] .vs-sidebar {
+        left: var(--lg-shell-inset);
+        right: auto;
+        transform: translateX(calc(-100% - 16px));
+    }
+    html[data-vt-liquid-glass="on"].vs-drawer-open .vs-sidebar {
+        transform: translateX(0);
+    }
 }
 
 @media (min-width: 1024px) {
     html[data-vt-liquid-glass="on"][data-vs-side="right"] .vs-sidebar {
-        top: 8px;
-        bottom: 8px;
-        right: 8px;
+        top: var(--lg-shell-inset);
+        bottom: var(--lg-shell-inset);
+        right: var(--lg-sidebar-edge);
         left: auto;
-        height: calc(100dvh - 16px);
-        border-radius: 20px;
+        height: calc(100dvh - 2 * var(--lg-shell-inset));
+        border-radius: var(--lg-shell-radius);
         border: 0 !important;
         overflow: hidden;
     }
     html[data-vt-liquid-glass="on"][data-vs-side="left"] .vs-sidebar {
-        top: 8px;
-        bottom: 8px;
-        left: 8px;
+        top: var(--lg-shell-inset);
+        bottom: var(--lg-shell-inset);
+        left: var(--lg-sidebar-edge);
         right: auto;
-        height: calc(100dvh - 16px);
-        border-radius: 20px;
+        height: calc(100dvh - 2 * var(--lg-shell-inset));
+        border-radius: var(--lg-shell-radius);
         border: 0 !important;
         overflow: hidden;
     }
     html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="right"] .vs-sidebar {
-        transform: translateX(calc(100% + 16px));
+        transform: translateX(calc(100% + var(--lg-sidebar-edge) + 8px));
     }
     html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="left"] .vs-sidebar {
-        transform: translateX(calc(-100% - 16px));
+        transform: translateX(calc(-100% - var(--lg-sidebar-edge) - 8px));
     }
-    html[data-vt-liquid-glass="on"][data-vs-state="expanded"] .vs-frame {
-        padding-inline-start: 8px;
+    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="right"] .vs-frame {
+        margin-right: calc(var(--vs-w) + var(--lg-sidebar-edge));
+        padding-inline-start: 0;
+    }
+    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="left"] .vs-frame {
+        margin-left: calc(var(--vs-w) + var(--lg-sidebar-edge));
+        padding-inline-start: 0;
+    }
+    html[data-vt-liquid-glass="on"][data-vs-state="closed"] .vs-frame {
+        margin-right: 0;
+        margin-left: 0;
+        padding-inline-start: 0;
     }
 }
 
@@ -373,6 +441,8 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav {
     --lg-rim-shine: var(--lg-field-shine);
     --lg-rim-lit: along;
     inset-inline: 12px;
+    top: auto !important;
+    margin-top: 0 !important;
     bottom: max(10px, env(safe-area-inset-bottom, 0px));
     min-height: 58px;
     padding: 4px 6px;
@@ -1209,6 +1279,71 @@ html[data-vt-liquid-glass="on"] :is(.vt-ag-card, .vt-ag-opt-card) {
 html[data-vt-liquid-glass="on"] .vs-sidebar-nav {
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+
+/* 4.19 Floating Liquid Glass Footer */
+html[data-vt-liquid-glass="on"] .vt-footer {
+    --lg-blur: 14px;
+    --vt-dev-muted: var(--lg-muted);
+    --vt-dev-ink: var(--lg-foreground);
+    --vt-dev-ink-hover: var(--lg-foreground);
+    --vt-dev-bg-hover: var(--lg-hover);
+    margin-top: 1.5rem;
+    margin-bottom: var(--lg-shell-inset);
+    margin-inline: var(--lg-shell-inset);
+    width: auto;
+    padding: 0.625rem 1.25rem !important;
+    border-radius: var(--lg-shell-radius);
+    border: 0 !important;
+    background-color: var(--lg-glass-regular) !important;
+    background-image: var(--lg-rim, none) !important;
+    background-size: 100% 100% !important;
+    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    box-shadow:
+        0 8px 26px -10px var(--lg-shadow),
+        inset 0 0 0 0.5px var(--lg-edge) !important;
+    color: var(--lg-muted) !important;
+    gap: 0.4rem 0.65rem;
+    line-height: 1.5;
+}
+
+html[data-vt-liquid-glass="on"] .vt-footer[data-rim] {
+    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
+}
+
+html[data-vt-liquid-glass="on"] .vt-footer > span[aria-hidden] {
+    opacity: 0.45;
+}
+
+html[data-vt-liquid-glass="on"] .vt-footer a:not(.vt-dev-link),
+html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
+    padding: 0.18rem 0.5rem;
+    border-radius: 9999px;
+    transition: background-color 160ms ease, color 160ms ease;
+}
+
+html[data-vt-liquid-glass="on"] .vt-footer a:not(.vt-dev-link):hover,
+html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open]:hover {
+    background-color: var(--lg-hover);
+}
+
+html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
+    color: var(--accent-text, var(--lg-fill)) !important;
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
+        padding-bottom: 1rem !important;
+    }
+    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
+        padding: 0.75rem 1rem !important;
+        margin-bottom: calc(var(--st-bnav-h, 64px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    html[data-vt-liquid-glass="on"] body:not(.st-has-bottom-nav) .vt-footer {
+        padding: 0.75rem 1rem !important;
+        margin-bottom: calc(var(--cp-base-bottom, 1rem) + var(--cp-support-height, 3.25rem) + 3.25rem) !important;
+    }
 }
 
 /* 5. Accessibility Fallbacks (Glisse Spec) */

@@ -1960,8 +1960,9 @@
   // ------------------------------------------------------------------
   var CHROME_SELECTORS = [
     ".vs-topbar",
-    "body > nav",
+    "body > nav:not(.st-bottom-nav)",
     ".vs-sidebar",
+    ".vt-footer",
     ".st-bottom-nav",
     ".chat-header",
     ".chat-composer-bar",
@@ -2053,7 +2054,7 @@
   var REFRACT_PRIORITY_SELECTORS = [
     ".st-bottom-nav",
     ".vs-topbar",
-    "body > nav",
+    "body > nav:not(.st-bottom-nav)",
     ".chat-composer-bar",
     ".chat-date-sep > span",
     ".chat-jump-latest",
@@ -2319,7 +2320,7 @@
   function updateScrollBars() {
     scrollRaf = 0;
     var scrolled = window.scrollY > 8 ? "true" : "false";
-    var topNav = document.querySelector("body > nav, .vs-topbar");
+    var topNav = document.querySelector("body > nav:not(.st-bottom-nav), .vs-topbar");
     if (topNav && topNav.getAttribute("data-lg-scrolled") !== scrolled) {
       topNav.setAttribute("data-lg-scrolled", scrolled);
     }
