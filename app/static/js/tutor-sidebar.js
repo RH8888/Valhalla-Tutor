@@ -15,6 +15,8 @@
     var flyoutTrigger = null;
     var notifEl = null;
     var notifTrigger = null;
+    var langMenu = null;
+    var langTrigger = null;
     var profileMenu = null;
     var profileTrigger = null;
     var lastDrawerOpener = null;
@@ -218,6 +220,7 @@
 
     function openNotif(trigger) {
         if (!notifEl) return;
+        closeLang();
         closeProfile();
         closeFlyout();
         hideTooltip();
@@ -245,6 +248,11 @@
         }
     }
 
+    function closeLang() {
+        if (langMenu) langMenu.classList.remove("is-open");
+        if (langTrigger) langTrigger.setAttribute("aria-expanded", "false");
+    }
+
     function closeProfile() {
         if (profileMenu) profileMenu.classList.remove("is-open");
         if (profileTrigger) profileTrigger.setAttribute("aria-expanded", "false");
@@ -260,6 +268,7 @@
         document.body.classList.toggle("overflow-hidden", nextOpen);
         syncControlLabels();
         closeNotif();
+        closeLang();
         closeProfile();
         if (nextOpen) {
             lastDrawerOpener = document.activeElement;
@@ -311,6 +320,8 @@
         tooltipEl = document.getElementById("vs-tooltip");
         flyoutEl = document.getElementById("vs-flyout");
         notifEl = document.getElementById("vs-notif-popover");
+        langMenu = document.getElementById("vs-lang-menu");
+        langTrigger = document.querySelector("[data-vs-lang-trigger]");
         profileMenu = document.getElementById("vs-profile-menu");
         profileTrigger = document.querySelector("[data-vs-profile-trigger]");
 
@@ -381,10 +392,44 @@
                 return;
             }
 
+            if (t.closest("[data-vs-lang-trigger]")) {
+                evt.preventDefault();
+                evt.stopPropagation();
+                closeNotif();
+                closeProfile();
+                closeFlyout();
+                if (langMenu) {
+                    var openLang = !langMenu.classList.contains("is-open");
+                    langMenu.classList.toggle("is-open", openLang);
+                    if (langTrigger) langTrigger.setAttribute("aria-expanded", openLang ? "true" : "false");
+                }
+                return;
+            }
+
+            var langItem = t.closest("#vs-lang-menu [data-lang-switch]");
+            if (langItem) {
+                var targetLang = (langItem.getAttribute("data-lang-switch") || "").trim();
+                closeLang();
+                if (targetLang && targetLang === root.lang) {
+                    evt.preventDefault();
+                    evt.stopImmediatePropagation();
+                    return;
+                }
+                if (targetLang === "fa" || targetLang === "en") {
+                    root.setAttribute("dir", targetLang === "fa" ? "rtl" : "ltr");
+                    root.setAttribute("lang", targetLang);
+                    if (getPosPref() === "auto") {
+                        applyPosition("auto", false);
+                    }
+                }
+                return;
+            }
+
             if (t.closest("[data-vs-profile-trigger]")) {
                 evt.preventDefault();
                 evt.stopPropagation();
                 closeNotif();
+                closeLang();
                 closeFlyout();
                 if (profileMenu) {
                     var openNext = !profileMenu.classList.contains("is-open");
@@ -431,6 +476,9 @@
             if (notifEl && notifEl.classList.contains("is-open") && !t.closest("#vs-notif-popover")) {
                 closeNotif();
             }
+            if (langMenu && langMenu.classList.contains("is-open") && !t.closest(".vs-lang-wrap")) {
+                closeLang();
+            }
             if (profileMenu && profileMenu.classList.contains("is-open") && !t.closest(".vs-profile-wrap")) {
                 closeProfile();
             }
@@ -456,7 +504,10 @@
         // Keyboard shortcuts
         document.addEventListener("keydown", function (evt) {
             if (evt.key === "Escape") {
-                if (profileMenu && profileMenu.classList.contains("is-open")) {
+                if (langMenu && langMenu.classList.contains("is-open")) {
+                    closeLang();
+                    if (langTrigger) langTrigger.focus();
+                } else if (profileMenu && profileMenu.classList.contains("is-open")) {
                     closeProfile();
                     if (profileTrigger) profileTrigger.focus();
                 } else if (flyoutEl && flyoutEl.classList.contains("is-open")) {
@@ -488,6 +539,7 @@
             }
             closeFlyout();
             closeNotif();
+            closeLang();
             closeProfile();
             hideTooltip();
             syncControlLabels();

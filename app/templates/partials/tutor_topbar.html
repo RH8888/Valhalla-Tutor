@@ -170,19 +170,66 @@
             </svg>
         </button>
 
-        {% if get_locale() == 'fa' %}
-        <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
-           data-lang-switch="en"
-           aria-label="{{ _('switch_to_english') }}"
-           title="{{ _('switch_to_english') }}"
-           class="vs-header-btn">EN</a>
-        {% else %}
-        <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
-           data-lang-switch="fa"
-           aria-label="{{ _('switch_to_persian') }}"
-           title="{{ _('switch_to_persian') }}"
-           class="vs-header-btn">FA</a>
-        {% endif %}
+        <!-- SVG Flag Language Selector -->
+        {% set _cur_lang = get_locale() %}
+        <div class="vs-lang-wrap">
+            <button type="button"
+                    data-vs-lang-trigger
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="vs-lang-menu"
+                    aria-label="{{ _('language') }}"
+                    title="{{ _('language') }}"
+                    class="vs-header-btn vs-lang-trigger">
+                {% if _cur_lang == 'fa' %}
+                <img src="{{ static_url('/static/icons/flags/ir.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                <span class="vs-lang-label">فارسی</span>
+                {% else %}
+                <img src="{{ static_url('/static/icons/flags/gb.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                <span class="vs-lang-label">English</span>
+                {% endif %}
+                <svg class="vs-lang-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+
+            <div id="vs-lang-menu" class="vs-lang-menu" role="menu" aria-label="{{ _('language') }}">
+                <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
+                   data-lang-switch="fa"
+                   lang="fa"
+                   hreflang="fa"
+                   role="menuitemradio"
+                   aria-checked="{{ 'true' if _cur_lang == 'fa' else 'false' }}"
+                   class="vs-lang-item{% if _cur_lang == 'fa' %} is-selected{% endif %}">
+                    <span class="vs-lang-item-start">
+                        <img src="{{ static_url('/static/icons/flags/ir.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                        <span>فارسی</span>
+                    </span>
+                    {% if _cur_lang == 'fa' %}
+                    <svg class="vs-lang-check" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                    {% endif %}
+                </a>
+                <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
+                   data-lang-switch="en"
+                   lang="en"
+                   hreflang="en"
+                   role="menuitemradio"
+                   aria-checked="{{ 'true' if _cur_lang == 'en' else 'false' }}"
+                   class="vs-lang-item{% if _cur_lang == 'en' %} is-selected{% endif %}">
+                    <span class="vs-lang-item-start">
+                        <img src="{{ static_url('/static/icons/flags/gb.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                        <span>English</span>
+                    </span>
+                    {% if _cur_lang == 'en' %}
+                    <svg class="vs-lang-check" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                    {% endif %}
+                </a>
+            </div>
+        </div>
 
         <!-- Profile & Sidebar Preferences Dropdown -->
         <div class="vs-profile-wrap">
