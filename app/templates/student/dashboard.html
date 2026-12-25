@@ -3,103 +3,61 @@
 {% block title %}{{ _('dashboard') }} &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto space-y-6 sm:space-y-8 pb-16">
-    <!-- Header Greeting & Date -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-            <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{{ _('welcome_back') }}{{ '،' if is_rtl() else ',' }} {{ student.full_name }}! 👋</h1>
-            {% if data.has_plan %}
-            <p class="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                <span>{{ data.today | smart_weekday }}</span> &bull; 
-                <span>{{ data.today | smart_date }}</span>
-            </p>
-            {% endif %}
-        </div>
-        {% if data.has_plan %}
-        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <a href="/student/plan" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
-                <span>📅 {{ _('open_full_timetable') }}</span>
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-            </a>
-            <a href="/student/qa" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 py-2 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold shadow-xs transition">
-                <span>❓ {{ _('Academic Q&A') }}</span>
-            </a>
-            <a href="/student/plans/history" class="inline-flex items-center justify-center min-h-[44px] text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition">
-                {{ _('plan_archives') }}
-            </a>
-        </div>
-        {% endif %}
-    </div>
+{% set _fa = is_rtl() %}
+{% set _ring_c = 289.03 %}
 
+<div class="st-page">
     {% if due_invoice_banner %}
     {% set due_inv = due_invoice_banner.invoice %}
-    <div class="border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
-         style="background-color: {% if due_inv.status == 'overdue' %}rgba(244, 63, 94, 0.08){% else %}var(--accent-soft, rgba(79, 70, 229, 0.08)){% endif %}; border-color: {% if due_inv.status == 'overdue' %}rgba(244, 63, 94, 0.35){% else %}var(--accent, #4f46e5){% endif %}; border-radius: var(--radius-card, 16px);">
-        <div class="space-y-1">
+    <div class="st-banner {% if due_inv.status == 'overdue' %}st-banner-danger{% else %}st-banner-accent{% endif %}">
+        <div class="flex flex-col gap-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="text-base">💳</span>
-                <span class="text-sm sm:text-base font-black" style="color: var(--text-primary, #0f172a);">
-                    {{ due_inv.title }}
-                </span>
+                <strong class="text-sm">{{ due_inv.title }}</strong>
                 {% if due_inv.status == 'overdue' %}
-                <span class="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800" style="border-radius: var(--radius-badge, 9999px);">
-                    {% if is_rtl() %}سررسید گذشته ({{ due_invoice_banner.abs_days_overdue | fa_digits }} روز تاخیر){% else %}Overdue ({{ due_invoice_banner.abs_days_overdue }}d late){% endif %}
+                <span class="st-pill st-pill-danger tnum">
+                    {% if _fa %}سررسید گذشته ({{ due_invoice_banner.abs_days_overdue | fa_digits }} روز){% else %}Overdue ({{ due_invoice_banner.abs_days_overdue }}d){% endif %}
                 </span>
                 {% else %}
-                <span class="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800" style="border-radius: var(--radius-badge, 9999px);">
-                    {% if is_rtl() %}مهلت پرداخت: {{ due_invoice_banner.days_remaining | fa_digits }} روز باقی‌مانده{% else %}{{ due_invoice_banner.days_remaining }} days left to pay{% endif %}
+                <span class="st-pill st-pill-warn tnum">
+                    {% if _fa %}مهلت: {{ due_invoice_banner.days_remaining | fa_digits }} روز{% else %}{{ due_invoice_banner.days_remaining }}d left{% endif %}
                 </span>
                 {% endif %}
             </div>
-            <p class="text-xs sm:text-sm" style="color: var(--text-secondary, #334155);">
-                {% if is_rtl() %}
-                مبلغ دقیق قابل پرداخت:
-                <strong class="tnum font-black" style="color: var(--text-primary, #0f172a);">
-                    {{ due_invoice_banner.amount_prefix | fa_digits }}<span class="px-1.5 py-0.5 mx-0.5 font-black" style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: 6px;">{{ due_invoice_banner.amount_suffix | fa_digits }}</span>
-                    تومان
-                </strong>
-                &bull; سررسید: {{ due_invoice_banner.due_date_jalali }}
+            <div class="st-meta tnum">
+                {% if _fa %}
+                مبلغ دقیق: <strong>{{ due_invoice_banner.amount_prefix | fa_digits }}{{ due_invoice_banner.amount_suffix | fa_digits }}</strong> تومان &bull; سررسید: {{ due_invoice_banner.due_date_jalali }}
                 {% else %}
-                Exact payable amount:
-                <strong class="tnum font-black bidi-ltr" dir="ltr" style="color: var(--text-primary, #0f172a);">
-                    {{ due_invoice_banner.amount_prefix }}<span class="px-1.5 py-0.5 mx-0.5 font-black" style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: 6px;">{{ due_invoice_banner.amount_suffix }}</span>
-                </strong>
-                Toman &bull; Due: <span class="tnum">{{ due_inv.due_date }}</span>
+                Payable: <strong class="bidi-ltr" dir="ltr">{{ due_invoice_banner.amount_prefix }}{{ due_invoice_banner.amount_suffix }}</strong> Toman &bull; Due: {{ due_inv.due_date }}
                 {% endif %}
-            </p>
+            </div>
         </div>
-        <a href="/student/billing"
-           class="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-bold shadow-xs transition shrink-0 hover:opacity-95"
-           style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 12px);">
-            <span>{{ 'مشاهده کارت و پرداخت' if is_rtl() else 'View Invoice & Pay' }}</span>
-            <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+        <a href="/student/billing" class="st-btn st-btn-primary st-btn-sm">
+            <span>{{ 'مشاهده و پرداخت' if _fa else 'View Invoice & Pay' }}</span>
+            <svg class="st-btn-ico rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
         </a>
     </div>
     {% endif %}
 
     {% if not student.telegram_chat_id %}
-    <div id="vt-tg-connect-banner"
-         class="border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs"
-         style="background-color: var(--bg-surface, #ffffff); border-color: var(--border-subtle, #e2e8f0); border-radius: var(--radius-card, 14px);">
-        <div class="flex items-center gap-2.5 text-xs sm:text-sm" style="color: var(--text-secondary, #334155);">
-            <span>✈️</span>
+    <div id="vt-tg-connect-banner" class="st-banner">
+        <div class="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+            <svg class="w-4 h-4 shrink-0" style="color: var(--st-accent);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13" />
+                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
             <span>
-                <strong style="color: var(--text-primary, #0f172a);">{{ _('Get instant Telegram alerts:') }}</strong>
+                <strong>{{ _('Get instant Telegram alerts:') }}</strong>
                 {{ _('Link your Telegram account to receive tuition invoices, study plans, and exam results.') }}
             </span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-            <a href="/student/sessions#telegram"
-               class="px-3 py-1.5 text-xs font-bold shadow-xs transition hover:opacity-95"
-               style="background-color: var(--accent, #4f46e5); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
-                {{ _('Quick Connect to Telegram') }}
-            </a>
-            <button type="button"
-                    data-dismiss-tg-banner="1"
-                    aria-label="{{ _('Dismiss notification') }}"
-                    class="px-2 py-1 text-xs font-bold border transition cursor-pointer"
-                    style="background-color: var(--bg-surface-elevated, #f8fafc); border-color: var(--border-subtle, #e2e8f0); color: var(--text-muted, #64748b); border-radius: 8px;">
-                ✕
+            <a href="/student/sessions#telegram" class="st-btn st-btn-soft st-btn-sm">{{ _('Quick Connect to Telegram') }}</a>
+            <button type="button" data-dismiss-tg-banner="1" aria-label="{{ _('Dismiss notification') }}" class="st-btn st-btn-ghost st-btn-sm">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
             </button>
         </div>
     </div>
@@ -107,197 +65,314 @@
     {% endif %}
 
     {% if data.has_plan %}
-    <!-- Active Plan Banner & KPI Tiles -->
-    <div class="space-y-4">
-        <!-- Metrics Row -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-            <!-- Overall Plan Progress -->
-            <div class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 sm:space-y-2">
-                <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider block">{{ _('Plan Completion') }}</span>
-                <span class="text-2xl sm:text-3xl font-black text-slate-900 block tnum">{{ data.completion_percentage | fa_percent }}</span>
-                <div class="w-full bg-slate-100 rounded-full h-2">
-                    <div class="bg-indigo-600 h-2 rounded-full transition-all" style="width: {{ data.completion_percentage }}%"></div>
-                </div>
-                <span class="text-[10px] sm:text-[11px] text-slate-500 block pt-0.5">{{ _('of_tasks_completed', completed=(data.completed_tasks | fa_digits), total=(data.total_tasks | fa_digits)) }}</span>
-            </div>
+    {% set _ring_offset = (_ring_c * (1 - (data.today_completion_pct / 100))) | round(2) %}
+    {% set _today_other_done = data.completed_tasks - data.today_completed_count %}
 
-            <!-- Today's Study Time -->
-            <div class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 sm:space-y-2">
-                <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider block">{% if is_rtl() %}{{ _("Today's Study Load") }}{% else %}Today's Study Load{% endif %}</span>
-                <span class="text-lg sm:text-xl font-black text-indigo-950 block mt-1 tnum">⏱️ {{ (data.today_total_minutes | fa_duration) if is_rtl() else data.today_total_formatted }}</span>
-                <span class="text-[10px] sm:text-[11px] text-slate-500 block">{{ _('Recommended effort') }}</span>
-            </div>
-
-            <!-- Tasks Remaining Today -->
-            <div class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 sm:space-y-2">
-                <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider block">{{ _('Remaining Today') }}</span>
-                <span class="text-2xl sm:text-3xl font-black text-amber-600 block tnum">{{ data.today_remaining_count | fa_digits }}</span>
-                <span class="text-[10px] sm:text-[11px] text-slate-500 block">{{ _('tasks_to_finish', count=(data.today_remaining_count | fa_digits)) }}</span>
-            </div>
-
-            <!-- Tasks Completed Today -->
-            <div class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 sm:space-y-2">
-                <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider block">{{ _('Finished Today') }}</span>
-                <span class="text-2xl sm:text-3xl font-black text-emerald-600 block tnum">{{ data.today_completed_count | fa_digits }}</span>
-                <span class="text-[10px] sm:text-[11px] text-slate-500 block">{{ _('tasks_marked_complete', count=(data.today_completed_count | fa_digits)) }}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Today's Tasks Section (Grouped by Subject) -->
-    <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-4 sm:p-6 md:p-8 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2">
-            <div>
-                <h2 class="text-xl font-black text-slate-900 tracking-tight">{% if is_rtl() %}{{ _("Today's Study Checklist") }}{% else %}Today's Study Checklist{% endif %}</h2>
-                <p class="text-xs text-slate-500 mt-0.5">{{ _('tasks_for_date', date=(data.today | smart_weekday ~ ' ' ~ (data.today | smart_date_short))) }} &bull; {{ _('grouped_by_subject') }}</p>
-            </div>
-            <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold self-start sm:self-auto">
-                {{ _('tasks_total_count', count=(data.today_tasks|length | fa_digits)) }}
-            </span>
-        </div>
-
-        {% if data.today_tasks %}
-            {% for subj in data.effective_subjects %}
-                {% set subj_tasks = data.today_tasks_by_subject.get(subj.id, []) %}
-                {% if subj_tasks %}
-                <div class="space-y-3">
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200">
-                            {{ subj.name }}
-                        </span>
-                        <span class="text-xs text-slate-400 font-semibold">({{ _('tasks_total_count', count=(subj_tasks|length | fa_digits)) }})</span>
-                    </div>
-                    <div class="space-y-2.5 ps-1">
-                        {% for task in subj_tasks %}
-                            {% set assignment = task %}
-                            {% include "student/partials/dashboard_task_item.html" %}
-                        {% endfor %}
-                    </div>
-                </div>
+    <!-- Asymmetric Editorial Header + Focal Study Panel -->
+    <div class="st-page-head">
+        <div class="st-page-title-group">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="st-eyebrow">{{ data.plan.title }}</span>
+                {% if data.plan_day_number %}
+                <span class="st-pill st-pill-accent tnum">
+                    {% if _fa %}روز {{ data.plan_day_number | fa_digits }} از ۱۴{% else %}Day {{ data.plan_day_number }} / 14{% endif %}
+                </span>
                 {% endif %}
-            {% endfor %}
-        {% else %}
-            <div class="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
-                <span class="text-3xl block">🎉</span>
-                <h4 class="text-sm font-bold text-slate-900">No Tasks Scheduled for Today!</h4>
-                <p class="text-xs text-slate-500 max-w-sm mx-auto">You're completely clear for today. Review upcoming days or preview your 14-day timetable.</p>
             </div>
-        {% endif %}
+            <h1 class="st-title">{{ data.today | smart_weekday }}، {{ data.today | smart_date }}</h1>
+        </div>
+        <div class="st-head-actions">
+            <a href="/student/plan" class="st-btn st-btn-primary">
+                <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="3" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+                <span>{{ _('open_full_timetable') }}</span>
+            </a>
+            <a href="/student/qa/new" class="st-btn">
+                <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <span>{{ _('Ask a Question') }}</span>
+            </a>
+        </div>
     </div>
 
-    <!-- Upcoming Days Preview -->
-    {% include "student/partials/dashboard_upcoming.html" %}
+    <section class="st-hero-grid" aria-label="{{ 'وضعیت امروز' if _fa else 'Today overview' }}">
+        <!-- Primary Focal Card: Progress Ring + Study Load + Next Up Spotlight -->
+        <div class="st-panel st-focus-panel">
+            <div class="st-focus-top">
+                <div class="st-ring-wrap">
+                    <svg class="st-ring-svg" viewBox="0 0 112 112" aria-hidden="true">
+                        <circle class="st-ring-track" cx="56" cy="56" r="46"></circle>
+                        <circle id="st-ring-progress"
+                                class="st-ring-progress"
+                                cx="56" cy="56" r="46"
+                                stroke-dasharray="{{ _ring_c }}"
+                                stroke-dashoffset="{{ _ring_offset }}"></circle>
+                    </svg>
+                    <div class="st-ring-center">
+                        <span id="st-today-pct" class="st-ring-pct tnum">{{ data.today_completion_pct | fa_percent }}</span>
+                        <span id="st-today-ratio" class="st-ring-sub tnum">{{ data.today_completed_count | fa_digits }} / {{ data.today_tasks | length | fa_digits }}</span>
+                    </div>
+                </div>
+
+                <div class="st-focus-copy">
+                    <span class="st-eyebrow">{% if _fa %}{{ _("Today's Study Load") }}{% else %}Today's Study Load{% endif %}</span>
+                    <p class="st-focus-load tnum">{{ (data.today_total_minutes | fa_duration) if _fa else data.today_total_formatted }}</p>
+                    <div class="st-focus-stats tnum">
+                        <span id="st-today-logged-min">
+                            {% if _fa %}ثبت‌شده: {{ data.today_completed_minutes | fa_duration }}{% else %}Logged: {{ data.today_completed_minutes | fa_duration }}{% endif %}
+                        </span>
+                        <span class="st-focus-stat-dot" aria-hidden="true"></span>
+                        <span id="st-today-remaining">
+                            {% if _fa %}{{ data.today_remaining_count | fa_digits }} مورد باقی‌مانده{% else %}{{ data.today_remaining_count }} remaining{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {% if data.next_task %}
+            <div id="st-next-spotlight" class="st-next-spotlight">
+                <div class="st-next-copy">
+                    <span class="st-eyebrow">{{ 'مورد بعدی' if _fa else 'Next up' }}</span>
+                    <p id="st-next-title" class="st-next-title">{{ data.next_task.title }}</p>
+                    <span id="st-next-meta" class="st-meta tnum">
+                        {{ data.next_task.subject.name if data.next_task.subject else '' }} &bull; {{ data.next_task.recommended_duration_minutes | fa_duration }}
+                    </span>
+                </div>
+                <button id="st-next-jump-btn"
+                        type="button"
+                        data-st-jump-task="{{ data.next_task.id }}"
+                        class="st-btn st-btn-done st-btn-sm">
+                    <span>{{ 'شروع و ثبت' if _fa else 'Start & log' }}</span>
+                    <svg class="st-btn-ico rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14M12 5l7 7-7 7" />
+                    </svg>
+                </button>
+            </div>
+            {% elif data.today_tasks %}
+            <div id="st-next-spotlight" class="st-next-spotlight is-all-done">
+                <div class="st-next-copy">
+                    <span class="st-eyebrow" style="color: var(--st-done);">{{ 'تکمیل شد' if _fa else 'All done' }}</span>
+                    <p id="st-next-title" class="st-next-title">{{ 'برنامه امروز کامل شد' if _fa else "Today's checklist is complete" }}</p>
+                    <span id="st-next-meta" class="st-meta tnum">{{ data.today_completed_minutes | fa_duration }}</span>
+                </div>
+                <button id="st-next-jump-btn" type="button" data-st-jump-task="" class="st-btn st-btn-done st-btn-sm" hidden>{{ 'شروع و ثبت' if _fa else 'Start & log' }}</button>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Secondary Cadence & Attention Card -->
+        <div class="st-panel st-cadence-panel">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="st-section-title">{{ 'ریتم برنامه ۱۴ روزه' if _fa else '14-Day Rhythm' }}</h2>
+                <span class="st-pill tnum" id="st-plan-ratio-label">{{ data.completed_tasks | fa_digits }} / {{ data.total_tasks | fa_digits }}</span>
+            </div>
+
+            <div class="st-rhythm-strip" role="list" aria-label="{{ 'ریتم ۱۴ روزه' if _fa else '14-day progress' }}">
+                {% for d in data.daily_rhythm %}
+                {% set _bar_ratio = (d.pct / 100) if d.total_tasks > 0 else 0 %}
+                {% if d.is_future and d.total_tasks > 0 and _bar_ratio == 0 %}
+                    {% set _bar_ratio = 0.25 %}
+                {% endif %}
+                <a href="/student/plan?day={{ d.date.isoformat() }}"
+                   role="listitem"
+                   title="{{ d.date | smart_weekday }} {{ d.date | smart_date_short }} — {{ d.completed_tasks | fa_digits }}/{{ d.total_tasks | fa_digits }}"
+                   class="st-rhythm-col{% if d.is_today %} is-today{% elif d.has_overdue %} is-overdue{% elif d.is_future %} is-future{% endif %}">
+                    <span class="st-rhythm-bar-slot">
+                        <span class="st-rhythm-bar-fill" style="transform: scaleY({{ _bar_ratio | round(2) }});"></span>
+                    </span>
+                    <span class="st-rhythm-num tnum">{{ d.day_num | fa_digits }}</span>
+                </a>
+                {% endfor %}
+            </div>
+
+            <div class="st-cadence-foot">
+                <div class="st-cadence-row">
+                    <span>{{ _('Plan Completion') }}</span>
+                    <strong id="st-plan-pct-label" class="tnum">{{ data.completion_percentage | fa_percent }}</strong>
+                </div>
+                <div class="st-progress-track">
+                    <div id="st-plan-progress-bar"
+                         class="st-progress-fill{% if data.completion_percentage == 100 %} is-done{% endif %}"
+                         data-st-base-done="{{ _today_other_done }}"
+                         data-st-base-total="{{ data.total_tasks }}"
+                         style="transform: scaleX({{ (data.completion_percentage / 100) | round(3) }});"></div>
+                </div>
+                <div class="st-cadence-row st-meta tnum">
+                    <span>{{ data.plan_completed_minutes | fa_duration }} / {{ data.plan_planned_minutes | fa_duration }}</span>
+                    {% if data.overdue_count > 0 %}
+                    <a href="/student/plan?day={{ data.overdue_tasks[0].scheduled_date.isoformat() }}" class="st-pill st-pill-warn">
+                        {% if _fa %}{{ data.overdue_count | fa_digits }} مورد معوق{% else %}{{ data.overdue_count }} overdue{% endif %}
+                    </a>
+                    {% else %}
+                    <span class="st-pill st-pill-done">{{ 'روی برنامه' if _fa else 'On track' }}</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Split Workspace: Today's Checklist + Side Operational Context -->
+    <div class="st-main-grid">
+        <section class="st-panel space-y-5" data-st-dashboard-checklist>
+            <div class="st-panel-head">
+                <h2 class="st-section-title">{% if _fa %}{{ _("Today's Study Checklist") }}{% else %}Today's Study Checklist{% endif %}</h2>
+                <span class="st-pill tnum">{{ _('tasks_total_count', count=(data.today_tasks | length | fa_digits)) }}</span>
+            </div>
+
+            {% if data.today_tasks %}
+                {% for subj in data.effective_subjects %}
+                    {% set subj_tasks = data.today_tasks_by_subject.get(subj.id, []) %}
+                    {% if subj_tasks %}
+                    {% set _tone = loop.index0 % 7 %}
+                    {% set _subj_mins = subj_tasks | map(attribute='recommended_duration_minutes') | map('default', 0) | sum %}
+                    <div class="st-subj-group" data-subj-tone="{{ _tone }}">
+                        <div class="st-subj-head">
+                            <span class="st-subj-name">{{ subj.name }}</span>
+                            <span class="st-meta tnum">{{ _subj_mins | fa_duration }}</span>
+                        </div>
+                        <div class="st-task-list">
+                            {% for task in subj_tasks %}
+                                {% set assignment = task %}
+                                {% set subj_tone = _tone %}
+                                {% include "student/partials/dashboard_task_item.html" %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            {% else %}
+                <div class="st-empty">
+                    <div class="st-empty-ico">
+                        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 11l3 3L22 4" />
+                            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
+                        </svg>
+                    </div>
+                    <h3 class="st-section-title">{{ 'برای امروز تکلیفی ثبت نشده است' if _fa else 'No tasks scheduled for today' }}</h3>
+                    <a href="/student/plan" class="st-btn st-btn-soft st-btn-sm">{{ _('open_full_timetable') }}</a>
+                </div>
+            {% endif %}
+        </section>
+
+        <aside class="st-side-stack">
+            <!-- Upcoming Meetings & Exams -->
+            <section class="st-panel space-y-4">
+                <div class="st-panel-head">
+                    <h2 class="st-section-title">{{ 'جلسات و آزمون‌های پیش‌رو' if _fa else 'Upcoming Meetings & Exams' }}</h2>
+                    <a href="/student/exams" class="st-meta" style="color: var(--st-accent); text-decoration: none; font-weight: 700;">{{ _('All Exams') }}</a>
+                </div>
+
+                {% if upcoming_meetings or upcoming_exams %}
+                <div class="st-feed-list">
+                    {% for m in upcoming_meetings %}
+                    <div class="st-feed-row">
+                        <div class="st-feed-copy">
+                            <span class="st-feed-title">{{ 'جلسه مشاوره' if _fa else 'Tutor Meeting' }}</span>
+                            <span class="st-meta tnum">{{ m.start_time | local_dt(current_user.timezone) }}</span>
+                        </div>
+                        {% if m.meeting_url %}
+                        <a href="{{ m.meeting_url }}" target="_blank" rel="noopener noreferrer" class="st-btn st-btn-soft st-btn-sm">{{ 'ورود' if _fa else 'Join' }}</a>
+                        {% else %}
+                        <span class="st-pill">{{ m.duration_minutes | fa_duration }}</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+
+                    {% for ex in upcoming_exams %}
+                    <a href="/student/exams" class="st-feed-row">
+                        <div class="st-feed-copy">
+                            <span class="st-feed-title">{{ ex.session.exam.title }}</span>
+                            <span class="st-meta tnum">{{ ex.date | smart_weekday }}، {{ ex.date | smart_date_short }}</span>
+                        </div>
+                        <span class="st-pill st-pill-info">{{ 'آزمون' if _fa else 'Exam' }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="st-meta">{{ 'جلسه یا آزمون نزدیکی در روزهای آینده ثبت نشده است.' if _fa else 'No upcoming meetings or exams scheduled.' }}</p>
+                {% endif %}
+            </section>
+
+            <!-- Subject Distribution (Active Plan) -->
+            {% if data.subject_breakdown %}
+            <section class="st-panel space-y-4">
+                <div class="st-panel-head">
+                    <h2 class="st-section-title">{{ 'پیشرفت به تفکیک درس' if _fa else 'Subject Progress' }}</h2>
+                    <a href="/student/progress" class="st-meta" style="color: var(--st-accent); text-decoration: none; font-weight: 700;">{{ 'تحلیل کامل' if _fa else 'Analytics' }}</a>
+                </div>
+                <div class="st-subj-bars">
+                    {% for item in data.subject_breakdown %}
+                    <div class="st-subj-bar-item" data-subj-tone="{{ loop.index0 % 7 }}">
+                        <div class="st-subj-bar-top">
+                            <span class="font-bold truncate">{{ item.subject.name }}</span>
+                            <span class="st-meta tnum shrink-0">{{ item.completed_tasks | fa_digits }}/{{ item.total_tasks | fa_digits }} &bull; {{ item.planned_minutes | fa_duration }}</span>
+                        </div>
+                        <div class="st-progress-track">
+                            <div class="st-subj-bar-fill" style="transform: scaleX({{ (item.completion_percentage / 100) | round(3) }});"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            <!-- Upcoming Days Preview -->
+            {% include "student/partials/dashboard_upcoming.html" %}
+        </aside>
+    </div>
 
     {% else %}
     <!-- Empty State: No Published Plan Available -->
-    <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-12 text-center max-w-xl mx-auto space-y-4">
-        <div class="w-16 h-16 bg-indigo-50 border border-indigo-100 rounded-full flex items-center justify-center mx-auto text-3xl">
-            📚
+    <section class="st-panel st-empty" style="max-width: 640px; margin-inline: auto;">
+        <div class="st-empty-ico">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+            </svg>
         </div>
-        <h2 class="text-xl font-black text-slate-900">No Active Study Plan Available</h2>
-        <p class="text-sm text-slate-500 leading-relaxed">
-            Your tutor has not published an active 14-day study plan yet. Once published, your daily schedule and recommended study workload will appear right here.
+        <h1 class="st-title">No Active Study Plan Available</h1>
+        <p class="st-meta" style="max-width: 440px; line-height: 1.7;">
+            {{ _("Your tutor hasn't published an active 14-day study plan for you yet. Once published, your assignments, recommended study hours, and schedule will appear right here.") }}
         </p>
-        <div class="pt-4 flex items-center justify-center gap-4 flex-wrap">
-            <a href="/student/curriculum" class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
-                <span>{{ _('View My Curriculum') }}</span>
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-            </a>
-            <a href="/student/plans/history" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition">
-                {{ _('Past Plans') }}
-            </a>
+        <div class="st-head-actions justify-center pt-2">
+            <a href="/student/curriculum" class="st-btn st-btn-primary">{{ _('View My Curriculum') }}</a>
+            <a href="/student/exams" class="st-btn">{{ _('All Exams') }}</a>
+            <a href="/student/plans/history" class="st-btn">{{ _('Past Plans') }}</a>
         </div>
-    </div>
+    </section>
+
+    {% if upcoming_meetings or upcoming_exams %}
+    <section class="st-panel space-y-4" style="max-width: 640px; width: 100%; margin-inline: auto;">
+        <h2 class="st-section-title">{{ 'جلسات و آزمون‌های پیش‌رو' if _fa else 'Upcoming Meetings & Exams' }}</h2>
+        <div class="st-feed-list">
+            {% for m in upcoming_meetings %}
+            <div class="st-feed-row">
+                <div class="st-feed-copy">
+                    <span class="st-feed-title">{{ 'جلسه مشاوره' if _fa else 'Tutor Meeting' }}</span>
+                    <span class="st-meta tnum">{{ m.start_time | local_dt(current_user.timezone) }}</span>
+                </div>
+                {% if m.meeting_url %}
+                <a href="{{ m.meeting_url }}" target="_blank" rel="noopener noreferrer" class="st-btn st-btn-soft st-btn-sm">{{ 'ورود' if _fa else 'Join' }}</a>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% for ex in upcoming_exams %}
+            <a href="/student/exams" class="st-feed-row">
+                <div class="st-feed-copy">
+                    <span class="st-feed-title">{{ ex.session.exam.title }}</span>
+                    <span class="st-meta tnum">{{ ex.date | smart_weekday }}، {{ ex.date | smart_date_short }}</span>
+                </div>
+                <span class="st-pill st-pill-info">{{ 'آزمون' if _fa else 'Exam' }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
     {% endif %}
-
-    <!-- Academic Platform Hub Navigation -->
-    <div class="pt-6 border-t border-slate-200">
-        <div class="mb-4">
-            <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 block">{{ _('Navigation Hub') }}</span>
-            <h3 class="text-xl font-black text-slate-900 tracking-tight">{{ _('Academic Centers') }}</h3>
-            <p class="text-xs text-slate-500 mt-0.5">{{ _('Quick access to all areas of your academic platform.') }}</p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <!-- Study Planning Domain -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between hover:border-indigo-200 transition">
-                <div>
-                    <div class="flex items-center gap-2.5 mb-2">
-                        <span class="text-2xl">🎯</span>
-                        <h4 class="font-bold text-slate-900 text-base">{{ _('Study Planning') }}</h4>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-4 leading-relaxed">{{ _('View your active timetable, review historical plan iterations, and inspect completion timestamps.') }}</p>
-                </div>
-                <div class="space-y-1.5 pt-3 border-t border-slate-100 text-xs font-semibold">
-                    <a href="/student/plan" class="flex items-center justify-between text-indigo-600 hover:text-indigo-800 p-1 rounded transition">
-                        <span>{{ _('Current 14-Day Plan') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/plans/history" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('Plan Archives') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/history" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('Task Completion Log') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Assessments Domain -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between hover:border-indigo-200 transition">
-                <div>
-                    <div class="flex items-center gap-2.5 mb-2">
-                        <span class="text-2xl">✍️</span>
-                        <h4 class="font-bold text-slate-900 text-base">{{ _('Assessments & Exams') }}</h4>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-4 leading-relaxed">{{ _('Take timed or untimed practice exams, view registered test sessions, and inspect historical performance.') }}</p>
-                </div>
-                <div class="space-y-1.5 pt-3 border-t border-slate-100 text-xs font-semibold">
-                    <a href="/student/practice-exams" class="flex items-center justify-between text-indigo-600 hover:text-indigo-800 p-1 rounded transition">
-                        <span>{{ _('Practice Exams') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/exams" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('External Exams') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/historical-exams" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('Historical Results & Reports') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Curriculum & Tutor Support Domain -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between hover:border-indigo-200 transition">
-                <div>
-                    <div class="flex items-center gap-2.5 mb-2">
-                        <span class="text-2xl">📚</span>
-                        <h4 class="font-bold text-slate-900 text-base">{{ _('Curriculum & Support') }}</h4>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-4 leading-relaxed">{{ _('Explore subjects and resources in your track, track analytics, and communicate with your tutor.') }}</p>
-                </div>
-                <div class="space-y-1.5 pt-3 border-t border-slate-100 text-xs font-semibold">
-                    <a href="/student/curriculum" class="flex items-center justify-between text-indigo-600 hover:text-indigo-800 p-1 rounded transition">
-                        <span>{{ _('My Curriculum') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/progress" class="flex items-center justify-between text-indigo-600 hover:text-indigo-800 p-1 rounded transition">
-                        <span>📈 {{ _('Progress & Topic Analysis') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/exams/analytics" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('Performance Analytics') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                    <a href="/student/chat" class="flex items-center justify-between text-slate-600 hover:text-slate-900 p-1 rounded transition">
-                        <span>{{ _('Tutor Chat') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% endif %}
 </div>
 {% endblock %}
-

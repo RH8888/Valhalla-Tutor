@@ -2,159 +2,113 @@
 {% block title %}{{ _('practice_exams_title') }} - {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
+<div class="st-page">
     {% set active_tab = 'practice' %}
     {% include "partials/assessment_tabs.html" %}
 
-    <div class="border-b border-slate-200 pb-4">
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ _('practice_exams_title') }}</h1>
-        <p class="text-sm text-slate-500 mt-1">{{ _('Practice exams assigned to your grade and track. Download PDF
-            booklets, submit answers, and receive instant graded results.') }}</p>
-    </div>
+    <header class="st-page-head">
+        <div class="st-page-title-group">
+            <h1 class="st-title">{{ _('practice_exams_title') }}</h1>
+        </div>
+    </header>
 
-    {% if msg %}
-    <div class="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{{ msg }}</div>
-    {% endif %}
-    {% if err %}
-    <div class="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm">{{ err }}</div>
-    {% endif %}
+    {% if msg %}<div class="st-banner st-banner-done">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="st-banner st-banner-danger">{{ err }}</div>{% endif %}
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div class="st-grid-2">
         {% for ex in exams %}
         {% set user_attempt = ex.latest_attempt %}
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between space-y-4">
-            <div>
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5 flex-wrap">
+        <article class="st-panel flex flex-col justify-between gap-4">
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         {% if ex.is_sealed_exam %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
-                            🔒 {{ _('Real Exam') }}
-                        </span>
+                        <span class="st-pill st-pill-accent">{{ _('Real Exam') }}</span>
                         {% endif %}
-                        <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {% if ex.is_timed %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">
-                            {% if ex.is_timed %}⏱️ {{ _('timed_mode_badge') }}{% else %}{{ _('untimed_mode_badge') }}{%
-                            endif %}
+                        <span class="st-pill{% if ex.is_timed %} st-pill-warn{% endif %}">
+                            {% if ex.is_timed %}{{ _('timed_mode_badge') }}{% else %}{{ _('untimed_mode_badge') }}{% endif %}
                         </span>
                     </div>
-                    <span class="text-xs text-slate-400">{{ _('grade_n', grade=(ex.grade | fa_digits)) }} &bull; {{
-                        ex.track.name }}</span>
+                    <span class="st-meta tnum">{{ _('grade_n', grade=(ex.grade | fa_digits)) }} &bull; {{ ex.track.name }}</span>
                 </div>
-                <h2 class="text-lg font-bold text-slate-900 mt-2">{{ ex.title }}</h2>
-                {% if ex.description %}
-                <p class="text-xs text-slate-500 mt-1 line-clamp-2">{{ ex.description }}</p>
-                {% endif %}
-                <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                    <span>📖 {{ _('booklets_count_label', count=(ex.booklets|length | fa_digits)) }}</span>
-                    <span>❓ {{ _('questions_count_label', count=(ex.questions|length | fa_digits)) }}</span>
+
+                <div>
+                    <h2 class="st-section-title">{{ ex.title }}</h2>
+                    {% if ex.description %}
+                    <p class="st-meta line-clamp-2 mt-1">{{ ex.description }}</p>
+                    {% endif %}
+                </div>
+
+                <div class="st-task-meta tnum">
+                    <span>{{ _('booklets_count_label', count=(ex.booklets | length | fa_digits)) }}</span>
+                    <span>&bull;</span>
+                    <span>{{ _('questions_count_label', count=(ex.questions | length | fa_digits)) }}</span>
                     {% if ex.starts_at %}
-                    <span class="text-indigo-600 font-medium tnum">🗓️ {{ _('Starts:') }} {{ ex.starts_at | local_dt }}</span>
+                    <span class="st-pill st-pill-info">{{ _('Starts:') }} {{ ex.starts_at | local_dt }}</span>
                     {% endif %}
                     {% if ex.deadline_at %}
-                    <span class="text-rose-600 font-medium tnum">⏰ {{ _('Deadline:') }} {{ ex.deadline_at | local_dt }}</span>
+                    <span class="st-pill st-pill-danger">{{ _('Deadline:') }} {{ ex.deadline_at | local_dt }}</span>
                     {% endif %}
                 </div>
             </div>
 
-            <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="pt-3 flex flex-wrap items-center justify-between gap-3" style="border-top: 1px solid var(--st-border);">
                 {% if user_attempt and user_attempt.status == 'COMPLETED' %}
                     {% if ex.is_sealed_exam and not ex.results_released %}
-                    <div class="text-xs">
-                        <span class="text-purple-700 font-semibold block">🔒 {{ _('Submitted — Pending Processing') }}</span>
-                        <span class="text-slate-400">{{ _('Results unlock after tutor processing') }}</span>
+                    <div class="space-y-0.5">
+                        <span class="text-xs font-bold block" style="color: var(--st-accent);">{{ _('Submitted — Pending Processing') }}</span>
+                        <span class="st-meta">{{ _('Results unlock after tutor processing') }}</span>
                     </div>
-                    <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                        {{ _('Awaiting Tutor Processing') }}
-                    </span>
+                    <span class="st-pill st-pill-accent">{{ _('Awaiting Tutor Processing') }}</span>
                     {% else %}
-                    <div class="text-xs">
-                        <span class="text-slate-500 block">{{ _('Completed Score') }}</span>
-                        <span class="text-lg font-extrabold text-indigo-600 tnum">{{ user_attempt.overall_percentage |
-                            fa_percent(1) }}</span>
+                    <div>
+                        <span class="st-meta block">{{ _('Completed Score') }}</span>
+                        <span class="text-xl font-black tnum" style="color: var(--st-accent);">{{ user_attempt.overall_percentage | fa_percent(1) }}</span>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <a href="/student/practice-exams/attempts/{{ user_attempt.id }}/results"
-                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
-                            <span>{{ _('review_results_btn') }}</span>
-                            <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                            </svg>
-                        </a>
-                        <a href="/student/exam-analysis/practice_attempt/{{ user_attempt.id }}"
-                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
-                            <span>🔍 {{ _('exam_analysis_btn') }}</span>
-                        </a>
+                    <div class="st-head-actions">
+                        <a href="/student/practice-exams/attempts/{{ user_attempt.id }}/results" class="st-btn st-btn-soft st-btn-sm">{{ _('review_results_btn') }}</a>
+                        <a href="/student/exam-analysis/practice_attempt/{{ user_attempt.id }}" class="st-btn st-btn-warn st-btn-sm">{{ _('exam_analysis_btn') }}</a>
                         {% if ex.allow_retake and not ex.is_deadline_passed %}
                         <form method="POST" action="/student/practice-exams/{{ ex.id }}/start" class="inline">
-                            <input type="hidden" name="csrf_token"
-                                value="{{ current_session.csrf_token if current_session else '' }}">
-                            <button type="submit"
-                                class="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
-                                title="{{ _('Take this practice exam again') }}">
-                                🔄 {{ _('retake_exam_btn') }}
-                            </button>
+                            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                            <button type="submit" class="st-btn st-btn-primary st-btn-sm" title="{{ _('Take this practice exam again') }}">{{ _('retake_exam_btn') }}</button>
                         </form>
                         {% endif %}
                     </div>
                     {% endif %}
                 {% elif user_attempt and user_attempt.status == 'IN_PROGRESS' %}
-                <div class="text-xs">
-                    <span class="text-amber-600 font-semibold block">{{ 'IN_PROGRESS' | fa_status }}</span>
-                    <span class="text-slate-400">{{ _('started_at_prefix') }} {{ user_attempt.started_at | chat_time
-                        }}</span>
-                </div>
-                {% if ex.locked_to_other_device %}
-                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                    🔒 {{ _('Active on Another Device') }}
-                </span>
-                {% else %}
-                <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit"
-                        class="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition">
-                        <span>{{ _('resume_exam_btn') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                        </svg>
-                    </button>
-                </form>
-                {% endif %}
+                    <div>
+                        <span class="text-xs font-bold block" style="color: var(--st-warn);">{{ 'IN_PROGRESS' | fa_status }}</span>
+                        <span class="st-meta tnum">{{ _('started_at_prefix') }} {{ user_attempt.started_at | chat_time }}</span>
+                    </div>
+                    {% if ex.locked_to_other_device %}
+                    <span class="st-pill st-pill-danger">{{ _('Active on Another Device') }}</span>
+                    {% else %}
+                    <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit" class="st-btn st-btn-warn st-btn-sm">{{ _('resume_exam_btn') }}</button>
+                    </form>
+                    {% endif %}
                 {% elif ex.is_before_start %}
-                <div class="text-xs text-indigo-600 font-semibold">{{ _('Upcoming Exam') }}</div>
-                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    {{ _('Not Started Yet') }}
-                </span>
+                    <span class="st-meta">{{ _('Upcoming Exam') }}</span>
+                    <span class="st-pill st-pill-info">{{ _('Not Started Yet') }}</span>
                 {% elif ex.is_deadline_passed %}
-                <div class="text-xs text-rose-600 font-semibold">{{ _('Ended') }}</div>
-                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                    {{ _('Deadline Passed') }}
-                </span>
+                    <span class="st-meta">{{ _('Ended') }}</span>
+                    <span class="st-pill st-pill-danger">{{ _('Deadline Passed') }}</span>
                 {% else %}
-                <div class="text-xs text-slate-400">{{ _('Not started yet') }}</div>
-                <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
-                    <input type="hidden" name="csrf_token"
-                        value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit"
-                        class="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
-                        <span>{{ _('start_exam_btn') }}</span>
-                        <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                        </svg>
-                    </button>
-                </form>
+                    <span class="st-meta">{{ _('Not started yet') }}</span>
+                    <form method="POST" action="/student/practice-exams/{{ ex.id }}/start">
+                        <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                        <button type="submit" class="st-btn st-btn-primary st-btn-sm">{{ _('start_exam_btn') }}</button>
+                    </form>
                 {% endif %}
             </div>
-        </div>
+        </article>
         {% else %}
-        <div
-            class="col-span-1 md:col-span-2 bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500">
-            <p class="text-base font-semibold">{{ _('No practice exams currently available.') }}</p>
-            <p class="text-sm mt-1">{{ _('Practice exams assigned to you by your tutor will appear here.') }}</p>
-        </div>
+        <section class="st-panel st-empty" style="grid-column: 1 / -1;">
+            <p class="st-section-title">{{ _('No practice exams currently available.') }}</p>
+            <p class="st-meta">{{ _('Practice exams assigned to you by your tutor will appear here.') }}</p>
+        </section>
         {% endfor %}
     </div>
 </div>

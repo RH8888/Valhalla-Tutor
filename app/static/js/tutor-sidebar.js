@@ -168,7 +168,7 @@
             }
             var clones = Array.prototype.map.call(src.childNodes, function (n) { return n.cloneNode(true); });
             mirror.replaceChildren.apply(mirror, clones);
-            var host = mirror.closest(".vs-link, .vs-group-btn, .vs-header-btn");
+            var host = mirror.closest(".vs-link, .vs-group-btn, .vs-header-btn, .st-bnav-item");
             if (host) host.classList.toggle("has-unread", hasUnread);
         });
     }
@@ -363,7 +363,7 @@
 
         document.body.addEventListener("htmx:afterSwap", function (evt) {
             var tgt = evt.target;
-            if (tgt && ["tutor-unread-badge", "teacher-qa-unread-badge", "vt-notif-badge"].indexOf(tgt.id) !== -1) {
+            if (tgt && ["tutor-unread-badge", "teacher-qa-unread-badge", "student-unread-badge", "student-qa-unread-badge", "vt-notif-badge"].indexOf(tgt.id) !== -1) {
                 syncUnreadIndicator(tgt.id);
             }
             if (tgt && tgt.id === "vs-notif-popover-body") {
@@ -380,6 +380,8 @@
         window.requestAnimationFrame(function () {
             syncUnreadIndicator("tutor-unread-badge");
             syncUnreadIndicator("teacher-qa-unread-badge");
+            syncUnreadIndicator("student-unread-badge");
+            syncUnreadIndicator("student-qa-unread-badge");
             syncUnreadIndicator("vt-notif-badge");
         });
     }

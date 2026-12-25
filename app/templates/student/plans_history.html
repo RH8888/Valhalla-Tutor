@@ -3,71 +3,65 @@
 {% block title %}{{ _('Study Plan History') }} &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="max-w-5xl mx-auto space-y-6 pb-16">
+<div class="st-page">
     {% set active_plan_tab = 'history' %}
     {% include "partials/plan_tabs.html" %}
 
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">{{ _('Study Plan History') }}</h1>
-            <p class="text-xs text-slate-500 mt-1">{{ _('Review all your previous and archived 14-day study plans.') }}</p>
+    <header class="st-page-head">
+        <div class="st-page-title-group">
+            <h1 class="st-title">{{ _('Study Plan History') }}</h1>
         </div>
-        <a href="/student/dashboard" class="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800">
-            <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-            <span>{{ _('back_to_dashboard') }}</span>
-        </a>
-    </div>
+        <a href="/student/dashboard" class="st-btn st-btn-sm">{{ _('back_to_dashboard') }}</a>
+    </header>
 
     {% if plans_data %}
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="st-grid-2">
         {% for p in plans_data %}
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 hover:border-slate-300 transition">
+        {% set _st = p.plan.status.value if p.plan.status.value is defined else p.plan.status %}
+        <article class="st-panel space-y-4">
             <div class="flex items-start justify-between gap-3">
-                <div>
-                    <h3 class="text-base font-black text-slate-900">{{ p.plan.title }}</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">
+                <div class="min-w-0">
+                    <h2 class="st-section-title truncate">{{ p.plan.title }}</h2>
+                    <p class="st-meta tnum mt-1">
                         {{ p.plan.start_date | smart_date_short }} &mdash; {{ p.plan.end_date | smart_date }} {{ _('plan_14_days_suffix') }}
                     </p>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider
-                    {% if p.plan.status == 'PUBLISHED' or p.plan.status.value == 'PUBLISHED' %}bg-emerald-100 text-emerald-800 border border-emerald-200
-                    {% elif p.plan.status == 'ARCHIVED' or p.plan.status.value == 'ARCHIVED' %}bg-slate-100 text-slate-700 border border-slate-200
-                    {% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
-                    {{ (p.plan.status | fa_status) if is_rtl() else (p.plan.status.value if p.plan.status.value is defined else p.plan.status) }}
+                <span class="st-pill {% if _st == 'PUBLISHED' %}st-pill-done{% elif _st == 'ARCHIVED' %}{% else %}st-pill-warn{% endif %}">
+                    {{ (p.plan.status | fa_status) if is_rtl() else _st }}
                 </span>
             </div>
 
-            <!-- Metrics -->
             <div class="space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                    <span class="font-bold text-slate-700">{{ _('Completion') }}</span>
-                    <span class="font-black text-indigo-700 tnum">{{ p.completion_percentage | fa_percent }}</span>
+                <div class="flex items-center justify-between text-xs font-bold">
+                    <span>{{ _('Completion') }}</span>
+                    <span class="tnum" style="color: var(--st-accent);">{{ p.completion_percentage | fa_percent }}</span>
                 </div>
-                <div class="w-full bg-slate-100 rounded-full h-2">
-                    <div class="bg-indigo-600 h-2 rounded-full" style="width: {{ p.completion_percentage }}%"></div>
+                <div class="st-progress-track">
+                    <div class="st-progress-fill{% if p.completion_percentage == 100 %} is-done{% endif %}" style="transform: scaleX({{ (p.completion_percentage / 100) | round(3) }});"></div>
                 </div>
-                <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                <div class="flex items-center justify-between st-meta tnum">
                     <span>{{ _('tasks_finished_ratio', done=(p.completed_tasks | fa_digits), total=(p.total_tasks | fa_digits)) }}</span>
-                    <span class="tnum">⏱️ {{ p.total_minutes | fa_duration }}</span>
+                    <span>{{ p.total_minutes | fa_duration }}</span>
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-[11px] text-slate-400">{{ _('read_only_historical_review') }}</span>
-                <a href="/student/plans/{{ p.plan.id }}" class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition">
-                    <span>{{ _('open_plan') }}</span>
-                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-                </a>
+            <div class="pt-3 flex items-center justify-between gap-2" style="border-top: 1px solid var(--st-border);">
+                <span class="st-meta">{{ _('read_only_historical_review') }}</span>
+                <a href="/student/plans/{{ p.plan.id }}" class="st-btn st-btn-soft st-btn-sm">{{ _('open_plan') }}</a>
             </div>
-        </div>
+        </article>
         {% endfor %}
     </div>
     {% else %}
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center space-y-3">
-        <div class="text-3xl">📭</div>
-        <h3 class="text-base font-bold text-slate-900">No Study Plans Found</h3>
-        <p class="text-xs text-slate-500 max-w-sm mx-auto">You do not have any past or archived study plans yet.</p>
-    </div>
+    <section class="st-panel st-empty">
+        <div class="st-empty-ico">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+            </svg>
+        </div>
+        <h2 class="st-section-title">{{ 'برنامه‌ای یافت نشد' if is_rtl() else 'No Study Plans Found' }}</h2>
+        <p class="st-meta">{{ 'هنوز برنامه مطالعه‌ای برای نمایش در آرشیو وجود ندارد.' if is_rtl() else 'You do not have any past or archived study plans yet.' }}</p>
+    </section>
     {% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,279 @@
+{# Authenticated Student Navigation Sidebar (2 states: expanded / closed, auto RTL/LTR) #}
+{% set _cp = request.url.path if request else '/' %}
+{% set _fa = is_rtl() %}
+
+{% set _nav_dash = _cp.startswith('/student/dashboard') %}
+{% set _nav_plan = _cp == '/student/plan' or (_cp.startswith('/student/plans/') and not _cp.startswith('/student/plans/history')) %}
+{% set _nav_plan_hist = _cp.startswith('/student/plans/history') %}
+{% set _nav_history = _cp.startswith('/student/history') %}
+{% set _nav_curr = _cp.startswith('/student/curriculum') %}
+
+{% set _nav_progress = _cp.startswith('/student/progress') %}
+{% set _nav_practice = _cp.startswith('/student/practice-exams') %}
+{% set _nav_exams = _cp == '/student/exams' or (_cp.startswith('/student/exams/') and not _cp.startswith('/student/exams/analytics')) %}
+{% set _nav_exam_analytics = _cp.startswith('/student/exams/analytics') %}
+{% set _nav_historical = _cp.startswith('/student/historical-exams') %}
+
+{% set _nav_chat = _cp.startswith('/student/chat') %}
+{% set _nav_qa = _cp.startswith('/student/qa') %}
+{% set _nav_billing = _cp.startswith('/student/billing') %}
+
+{% set _nav_sessions = _cp.startswith('/student/sessions') %}
+{% set _nav_appearance = _cp.startswith('/student/appearance') %}
+{% set _nav_telegram = _cp.startswith('/student/telegram') %}
+
+{% set _grp_exams = _nav_progress or _nav_practice or _nav_exams or _nav_exam_analytics or _nav_historical %}
+{% set _grp_account = _nav_sessions or _nav_appearance or _nav_telegram %}
+
+<div id="vs-backdrop" class="vs-backdrop" aria-hidden="true"></div>
+
+<aside id="vs-sidebar"
+       class="vs-sidebar st-sidebar"
+       aria-label="{{ 'منوی دانش‌آموز' if _fa else 'Student navigation' }}">
+    <div id="mobile-menu" class="st-sidebar-inner">
+        <!-- Header: Mobile Brand / Desktop Title + Close (×) -->
+        <div class="vs-head">
+            <div class="vs-brand-row">
+                {% set _sb_brand = get_branding() %}
+                <a href="/student/dashboard" class="vs-brand vs-mobile-only" aria-label="{{ _sb_brand.app_name }}">
+                    {% if _sb_brand.has_custom_logo %}
+                    <img src="{{ _sb_brand.logo_light_url }}" alt="" width="30" height="30" class="vt-brand-logo-light object-contain">
+                    <img src="{{ _sb_brand.logo_dark_url }}" alt="" width="30" height="30" class="vt-brand-logo-dark object-contain">
+                    {% else %}
+                    <img src="/icons/favicon-96x96.png" alt="" width="30" height="30">
+                    {% endif %}
+                    <span class="vs-brand-name">{{ _sb_brand.app_name }}</span>
+                </a>
+
+                <span class="vs-sidebar-title vs-desktop-only">{{ 'میز مطالعه' if _fa else 'Study Desk' }}</span>
+
+                <div class="vs-head-actions">
+                    <button id="vs-mobile-close"
+                            type="button"
+                            data-vs-close-sidebar
+                            class="vs-icon-btn"
+                            aria-label="{{ 'بستن منو' if _fa else 'Close sidebar' }}"
+                            title="{{ 'بستن منو' if _fa else 'Close sidebar' }}">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
+                            <path d="M18 6L6 18M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scrollable Student Navigation -->
+        <div class="vs-scroll">
+            <button type="button" data-cp-open class="vs-mobile-search" aria-label="{{ _('cp_title') }}">
+                <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                </svg>
+                <span>{{ _('cp_title') }}</span>
+            </button>
+
+            <div class="vs-section">
+                <div class="vs-section-title">{{ 'مطالعه' if _fa else 'Study' }}</div>
+                <div class="vs-nav-list">
+                    <a href="/student/dashboard"
+                       {% if _nav_dash %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_dash %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="9" rx="1.5" />
+                                <rect x="14" y="3" width="7" height="5" rx="1.5" />
+                                <rect x="14" y="12" width="7" height="9" rx="1.5" />
+                                <rect x="3" y="16" width="7" height="5" rx="1.5" />
+                            </svg>
+                            <span class="vs-label">{{ _('dashboard') }}</span>
+                        </span>
+                    </a>
+
+                    <a href="/student/plan"
+                       {% if _nav_plan %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_plan %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="3" />
+                                <path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4" />
+                            </svg>
+                            <span class="vs-label">{{ _('current_study_plan') }}</span>
+                        </span>
+                    </a>
+
+                    <a href="/student/plans/history"
+                       {% if _nav_plan_hist %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_plan_hist %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                            </svg>
+                            <span class="vs-label">{{ _('plan_archives') }}</span>
+                        </span>
+                    </a>
+
+                    <a href="/student/history"
+                       {% if _nav_history %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_history %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 11l3 3L22 4" />
+                                <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
+                            </svg>
+                            <span class="vs-label">{{ _('task_completion_log') }}</span>
+                        </span>
+                    </a>
+
+                    <a href="/student/curriculum"
+                       {% if _nav_curr %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_curr %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+                            </svg>
+                            <span class="vs-label">{{ _('curriculum') }}</span>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="vs-section">
+                <div class="vs-section-title">{{ 'آزمون و پیشرفت' if _fa else 'Exams & Progress' }}</div>
+                <div class="vs-nav-list">
+                    <a href="/student/progress"
+                       {% if _nav_progress %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_progress %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M3 3v18h18" />
+                                <path d="M7 14l4-4 4 3 5-6" />
+                            </svg>
+                            <span class="vs-label">{{ _('Progress & Topic Analysis') }}</span>
+                        </span>
+                    </a>
+
+                    <div class="vs-group-item {% if _grp_exams and not _nav_progress %}has-active is-open{% endif %}">
+                        <button type="button"
+                                class="vs-group-btn"
+                                data-vs-group-toggle
+                                aria-expanded="{{ 'true' if (_grp_exams and not _nav_progress) else 'false' }}">
+                            <span class="vs-link-start">
+                                <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                                    <path d="M14 2v6h6M9 13h6M9 17h4" />
+                                </svg>
+                                <span class="vs-label">{{ _('assessments') }}</span>
+                            </span>
+                            <svg class="vs-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 9l6 6 6-6" />
+                            </svg>
+                        </button>
+                        <div class="vs-submenu">
+                            <div class="vs-submenu-inner">
+                                <a href="/student/practice-exams" {% if _nav_practice %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_practice %}is-active{% endif %}">{{ _('practice_exams') }}</a>
+                                <a href="/student/exams" {% if _nav_exams %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_exams %}is-active{% endif %}">{{ _('external_exams') }}</a>
+                                <a href="/student/exams/analytics" {% if _nav_exam_analytics %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_exam_analytics %}is-active{% endif %}">{{ _('Performance Analytics') }}</a>
+                                <a href="/student/historical-exams" {% if _nav_historical %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_historical %}is-active{% endif %}">{{ _('historical_results') }}</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="vs-section">
+                <div class="vs-section-title">{{ 'ارتباط و مالی' if _fa else 'Support & Account' }}</div>
+                <div class="vs-nav-list">
+                    <a href="/student/chat"
+                       {% if _nav_chat %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_chat %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+                            </svg>
+                            <span class="vs-label">{{ _('messages') }}</span>
+                        </span>
+                        <span class="vs-badge-slot" data-sync-badge="student-unread-badge"></span>
+                    </a>
+
+                    <a href="/student/qa"
+                       {% if _nav_qa %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_qa %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3" />
+                                <line x1="12" y1="17" x2="12.01" y2="17" />
+                            </svg>
+                            <span class="vs-label">{{ _('Q&A') }}</span>
+                        </span>
+                        <span class="vs-badge-slot" data-sync-badge="student-qa-unread-badge"></span>
+                    </a>
+
+                    <a href="/student/billing"
+                       {% if _nav_billing %}aria-current="page"{% endif %}
+                       class="vs-link {% if _nav_billing %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                                <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                            <span class="vs-label">{{ 'شهریه' if _fa else 'Tuition' }}</span>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="vs-section">
+                <div class="vs-section-title">{{ 'حساب کاربری' if _fa else 'Account' }}</div>
+                <div class="vs-nav-list">
+                    <div class="vs-group-item {% if _grp_account %}has-active is-open{% endif %}">
+                        <button type="button"
+                                class="vs-group-btn"
+                                data-vs-group-toggle
+                                aria-expanded="{{ 'true' if _grp_account else 'false' }}">
+                            <span class="vs-link-start">
+                                <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="8" r="4" />
+                                    <path d="M4 20a8 8 0 0116 0" />
+                                </svg>
+                                <span class="vs-label">{{ _('Account Settings') }}</span>
+                            </span>
+                            <svg class="vs-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 9l6 6 6-6" />
+                            </svg>
+                        </button>
+                        <div class="vs-submenu">
+                            <div class="vs-submenu-inner">
+                                <a href="/student/sessions" {% if _nav_sessions %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_sessions %}is-active{% endif %}">{{ _('Security & 2FA') }}</a>
+                                <a href="/student/appearance" {% if _nav_appearance %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_appearance %}is-active{% endif %}">{{ _('Appearance') }}</a>
+                                <a href="/student/telegram" {% if _nav_telegram %}aria-current="page"{% endif %} class="vs-sublink {% if _nav_telegram %}is-active{% endif %}">{{ _('Telegram') }}</a>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if not is_student_preview() %}
+                    <a href="/bugs/my-reports"
+                       {% if _cp.startswith('/bugs/my-reports') %}aria-current="page"{% endif %}
+                       class="vs-link {% if _cp.startswith('/bugs/my-reports') %}is-active{% endif %}">
+                        <span class="vs-link-start">
+                            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                                <path d="M14 2v6h6M9 13h6M9 17h6" />
+                            </svg>
+                            <span class="vs-label">{{ _('bc_my_reports') }}</span>
+                        </span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<!-- Fixed Non-Clipping Notifications Popover Host -->
+<div id="vs-notif-popover" class="vs-notif-popover" role="region" aria-label="{{ _('Notifications') }}">
+    <div id="vs-notif-popover-body" data-vt-notif-panel>
+        <div class="p-4 text-xs text-slate-500 text-center">…</div>
+    </div>
+</div>

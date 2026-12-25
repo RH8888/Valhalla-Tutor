@@ -1,112 +1,109 @@
-<div id="task-card-{{ assignment.id }}"
-     data-task-type="{{ assignment.task_type }}"
-     data-task-completed="{{ '1' if assignment.is_completed else '0' }}"
-     class="vt-plan-task-card p-2.5 rounded-2xl border transition shadow-xs select-none
-    {% if assignment.is_completed %}
-        bg-emerald-50/80 border-emerald-200
-    {% elif assignment.task_type == 'VIDEO' %}
-        bg-blue-50/70 border-blue-200 hover:border-blue-300
-    {% elif assignment.task_type == 'TEST' %}
-        bg-amber-50/70 border-amber-200 hover:border-amber-300
-    {% else %}
-        bg-purple-50/70 border-purple-200 hover:border-purple-300
-    {% endif %}">
+{% set _read_only = is_archived or (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
+<article id="task-card-{{ assignment.id }}"
+         data-st-task
+         data-task-type="{{ assignment.task_type }}"
+         data-task-completed="{{ '1' if assignment.is_completed else '0' }}"
+         {% if subj_tone is defined %}data-subj-tone="{{ subj_tone }}"{% endif %}
+         class="vt-plan-task-card st-card-task{% if assignment.is_completed %} is-completed{% endif %}">
 
-    <div class="flex items-start justify-between gap-1.5">
-        <button type="button" data-vt-expand-task class="flex items-center gap-1.5 flex-1 min-w-0 text-start cursor-pointer" title="{{ assignment.title }}">
-            <span class="text-xs shrink-0">
-                {% if assignment.task_type == 'VIDEO' %}🎥{% elif assignment.task_type == 'TEST' %}📝{% else %}📌{% endif %}
+    <div class="flex items-start justify-between gap-2">
+        <button type="button"
+                data-st-toggle-desc
+                data-vt-expand-task
+                aria-expanded="false"
+                class="flex items-start gap-2 flex-1 min-w-0 text-start cursor-pointer"
+                style="background: transparent; border: none; padding: 0;">
+            <span class="st-meta shrink-0" aria-hidden="true">
+                {% if assignment.is_completed %}
+                <svg class="w-3.5 h-3.5" style="color: var(--st-done);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+                {% elif assignment.task_type == 'VIDEO' %}
+                <svg class="w-3.5 h-3.5" style="color: var(--st-info);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+                {% elif assignment.task_type == 'TEST' %}
+                <svg class="w-3.5 h-3.5" style="color: var(--st-warn);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>
+                {% else %}
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" /></svg>
+                {% endif %}
             </span>
-            <h4 data-vt-task-title class="font-bold text-xs text-slate-900 leading-tight truncate flex-1 min-w-0 {% if assignment.is_completed %}line-through text-slate-500{% endif %}">
+            <h4 data-vt-task-title class="text-xs font-bold leading-snug truncate flex-1 min-w-0{% if assignment.is_completed %} line-through{% endif %}" style="color: {% if assignment.is_completed %}var(--st-ink-muted){% else %}var(--st-ink){% endif %};">
                 {{ assignment.title }}
             </h4>
         </button>
-        <span class="text-[10px] font-bold text-slate-700 whitespace-nowrap bg-white/70 px-1.5 py-0.5 rounded-md border border-slate-200/50 tnum shrink-0">
-            ⏱️ {{ assignment.recommended_duration_minutes | fa_duration }}
-        </span>
+        <span class="st-pill tnum shrink-0" style="font-size: 10px; padding: 2px 8px;">{{ assignment.recommended_duration_minutes | fa_duration }}</span>
     </div>
 
     {% if assignment.description %}
-    <p data-vt-task-desc class="text-[11px] text-slate-600 mt-1 line-clamp-1">{{ assignment.description }}</p>
+    <p data-st-task-desc data-vt-task-desc class="st-task-desc">{{ assignment.description }}</p>
     {% endif %}
 
-    <div class="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between gap-2">
+    <div class="pt-2 flex flex-wrap items-center justify-between gap-2" style="border-top: 1px solid var(--st-border);">
         {% if assignment.is_completed %}
-            <div class="flex flex-col">
-                <div class="flex items-center gap-1 text-xs font-bold text-emerald-700">
-                    <span>✓</span>
-                    <span>{{ _('Completed') }} {% if assignment.completed_at %}({{ assignment.completed_at | chat_time }}){% endif %}</span>
-                </div>
+            <div class="flex flex-col gap-0.5 min-w-0">
+                <span class="text-xs font-bold" style="color: var(--st-done);">
+                    {{ _('Completed') }}{% if assignment.completed_at %} &bull; {{ assignment.completed_at | chat_time }}{% endif %}
+                </span>
                 {% if assignment.actual_duration_minutes %}
-                <span class="text-[10px] font-semibold text-emerald-800 mt-0.5">{{ _('reported_study_time_prefix') }} {{ assignment.actual_duration_minutes | fa_duration }}</span>
+                <span class="st-meta tnum">{{ _('reported_study_time_prefix') }} {{ assignment.actual_duration_minutes | fa_duration }}</span>
                 {% endif %}
                 {% if assignment.task_type == 'TEST' and assignment.actual_test_count is not none %}
-                <span class="text-[10px] font-semibold text-emerald-800 mt-0.5 tnum">{{ _('Tests Completed') }}: {{ assignment.actual_test_count | fa_digits }}{% if assignment.test_count %} / {{ assignment.test_count | fa_digits }}{% endif %}</span>
+                <span class="st-meta tnum">{{ _('Tests Completed') }}: {{ assignment.actual_test_count | fa_digits }}{% if assignment.test_count %} / {{ assignment.test_count | fa_digits }}{% endif %}</span>
                 {% endif %}
             </div>
-            {% if not is_archived and not (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
+            {% if not _read_only %}
             <button type="button"
-                hx-post="/student/assignments/{{ assignment.id }}/undo"
-                hx-target="#task-card-{{ assignment.id }}"
-                hx-swap="outerHTML"
-                class="vt-plan-export-hide min-h-[30px] px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition active:scale-95">
-                ↺ {{ _('undo_btn') }}
+                    hx-post="/student/assignments/{{ assignment.id }}/undo"
+                    hx-target="#task-card-{{ assignment.id }}"
+                    hx-swap="outerHTML"
+                    class="vt-plan-export-hide st-btn st-btn-warn st-btn-sm">
+                {{ _('undo_btn') }}
             </button>
             {% else %}
-            <span class="text-[10px] font-semibold text-emerald-600 bg-emerald-100/70 px-2 py-0.5 rounded-full">{{ _('Done') }}</span>
+            <span class="st-pill st-pill-done">{{ _('Done') }}</span>
             {% endif %}
-        {% elif is_archived or (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
-            <span class="text-[11px] font-medium text-slate-400 italic">{{ _('Archived (Read-Only)') }}</span>
-            <span class="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{{ _('Pending') }}</span>
+        {% elif _read_only %}
+            <span class="st-meta">{{ _('Archived (Read-Only)') }}</span>
+            <span class="st-pill">{{ _('Pending') }}</span>
         {% else %}
-            <span class="text-[11px] font-medium text-slate-500">{{ _('Pending') }}</span>
-            <button type="button" id="complete-btn-{{ assignment.id }}"
-                onclick="this.classList.add('hidden'); document.getElementById('complete-form-{{ assignment.id }}').classList.remove('hidden');"
-                class="vt-plan-export-hide min-h-[36px] px-3 py-1.5 bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 hover:border-transparent rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1 active:scale-95">
-                <span>✓ {{ _('mark_complete') }}</span>
+            <span class="st-meta">{{ _('Pending') }}</span>
+            <button type="button"
+                    data-st-toggle-log="open"
+                    class="vt-plan-export-hide st-btn st-btn-done st-btn-sm">
+                {{ _('mark_complete') }}
             </button>
         {% endif %}
     </div>
 
-    <!-- Quick study time entry form for iPad & desktop -->
-    {% if not assignment.is_completed and not is_archived and not (assignment.study_plan and assignment.study_plan.status.value == 'ARCHIVED') %}
-    <div id="complete-form-{{ assignment.id }}" class="vt-plan-export-hide hidden mt-2 pt-2 border-t border-slate-200/80 bg-white/60 p-2.5 rounded-xl">
+    {% if not assignment.is_completed and not _read_only %}
+    <div data-st-log-drawer class="vt-plan-export-hide st-log-drawer" hidden>
         <form hx-post="/student/assignments/{{ assignment.id }}/complete"
-            hx-target="#task-card-{{ assignment.id }}"
-            hx-swap="outerHTML"
-            class="space-y-2">
-            {% if assignment.task_type == 'TEST' and assignment.test_count %}
-            <div>
-                <label class="block text-[11px] font-bold text-slate-800 mb-1">{{ _('Tests Completed') }} ({{ assignment.test_count | fa_digits }})</label>
-                <input type="number" name="actual_test_count" min="0" required dir="ltr"
-                    value="{{ assignment.test_count }}"
-                    class="w-24 px-2 py-1.5 text-base sm:text-xs font-bold border border-amber-400 rounded-lg text-slate-900 bg-white focus:ring-amber-500 min-h-[36px] text-center">
+              hx-target="#task-card-{{ assignment.id }}"
+              hx-swap="outerHTML">
+            <div class="st-log-grid">
+                {% if assignment.task_type == 'TEST' and assignment.test_count %}
+                <label class="st-log-field">
+                    <span class="st-log-label">{{ _('Tests Completed') }} ({{ assignment.test_count | fa_digits }})</span>
+                    <input type="number" name="actual_test_count" min="0" required dir="ltr"
+                           value="{{ assignment.test_count }}"
+                           class="st-log-num tnum">
+                </label>
+                {% endif %}
+                <label class="st-log-field">
+                    <span class="st-log-label">{{ _('study_time_mins_label') }}</span>
+                    <input type="number" name="actual_duration_minutes" min="1" required dir="ltr"
+                           value="{{ assignment.recommended_duration_minutes or 30 }}"
+                           class="st-log-num tnum">
+                </label>
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="st-btn st-btn-done st-btn-sm">{{ _('Save') }}</button>
+                    <button type="button" data-st-toggle-log="close" class="st-btn st-btn-ghost st-btn-sm">{{ _('cancel') }}</button>
+                </div>
             </div>
-            {% endif %}
-            <label class="block text-[11px] font-bold text-slate-800">{{ _('study_time_mins_label') }}</label>
-            <div class="flex items-center gap-1.5">
-                <input type="number" name="actual_duration_minutes" min="1" required dir="ltr"
-                    value="{{ assignment.recommended_duration_minutes or 30 }}"
-                    id="input-dur-{{ assignment.id }}"
-                    class="w-20 px-2 py-1.5 text-base sm:text-xs font-bold border border-emerald-400 rounded-lg text-slate-900 bg-white focus:ring-emerald-500 min-h-[36px] text-center">
-                <button type="submit"
-                    class="min-h-[36px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition active:scale-95">
-                    {{ _('Save') }}
-                </button>
-                <button type="button"
-                    onclick="document.getElementById('complete-form-{{ assignment.id }}').classList.add('hidden'); document.getElementById('complete-btn-{{ assignment.id }}').classList.remove('hidden');"
-                    class="min-h-[36px] px-2 py-1.5 text-slate-500 hover:text-slate-800 text-xs font-medium">
-                    {{ _('cancel') }}
-                </button>
-            </div>
-            <div class="flex flex-wrap items-center gap-1 pt-0.5">
-                <span class="text-[10px] text-slate-500 me-1">{{ _('quick_label') }}</span>
+            <div class="st-presets">
+                <span class="st-meta">{{ _('quick_label') }}</span>
                 {% for qm in [15, 30, 45, 60, 90] %}
-                <button type="button" onclick="document.getElementById('input-dur-{{ assignment.id }}').value='{{ qm }}'" class="text-[10px] min-h-[30px] px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-bold">{{ _('minutes_short_btn', m=(qm | fa_digits)) }}</button>
+                <button type="button" data-st-preset-min="{{ qm }}" class="st-preset-btn tnum">{{ _('minutes_short_btn', m=(qm | fa_digits)) }}</button>
                 {% endfor %}
             </div>
         </form>
     </div>
     {% endif %}
-</div>
-
+</article>

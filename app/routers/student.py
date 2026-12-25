@@ -11,6 +11,8 @@ from app.core.dependencies import get_current_session, get_current_user, require
 from app.core.i18n import get_locale_from_request
 from app.core.security import resolve_safe_prefixed_redirect
 from app.core.templates import templates
+from app.core.timezone import now_utc, today_local
+from app.models.meeting import MeetingStatus, TutorMeeting
 from app.services.plan_export_service import build_plan_export_sheet_data
 from app.services.plan_png_renderer import render_study_plan_png_bytes
 from app.models.plan import PlanAssignment, PlanStatus
@@ -88,12 +90,44 @@ def get_student_dashboard(
         due_invoice_banner = get_student_due_banner(db, current_user.id) if can_billing else None
     else:
         due_invoice_banner = get_student_due_banner(db, current_user.id)
+
+    today = today_local(getattr(current_user, "timezone", None))
+    upcoming_meetings = (
+        db.query(TutorMeeting)
+        .filter(
+            TutorMeeting.student_id == current_user.id,
+            TutorMeeting.status == MeetingStatus.SCHEDULED,
+            TutorMeeting.end_time >= now_utc(),
+        )
+        .order_by(TutorMeeting.start_time.asc())
+        .limit(3)
+        .all()
+    )
+
+    upcoming_exams_map = get_student_external_exams_in_date_range(
+        db, current_user, today, today + timedelta(days=30)
+    )
+    upcoming_exams = []
+    for ex_date in sorted(upcoming_exams_map.keys()):
+        for sess in upcoming_exams_map[ex_date]:
+            upcoming_exams.append({"date": ex_date, "session": sess})
+            if len(upcoming_exams) >= 4:
+                break
+        if len(upcoming_exams) >= 4:
+            break
+
+    recent_completed = get_student_completion_history(db, current_user.id, limit=4)
+
     return templates.TemplateResponse(
         request=request,
         name="student/dashboard.html",
         context={
             "data": dashboard_data,
             "due_invoice_banner": due_invoice_banner,
+            "upcoming_meetings": upcoming_meetings,
+            "upcoming_exams": upcoming_exams,
+            "recent_completed": recent_completed,
+            "today": today,
             "student": current_user,
             "current_user": current_user,
             "current_session": current_session,
@@ -173,6 +207,18 @@ def get_student_active_plan(
             completed_count += 1
 
     external_exams_by_day = get_student_external_exams_in_date_range(db, current_user, plan.start_date, plan.end_date)
+    today = today_local(getattr(current_user, "timezone", None))
+    raw_day = (request.query_params.get("day") or "").strip()
+    focus_day = None
+    if raw_day:
+        try:
+            parsed_day = date.fromisoformat(raw_day)
+            if parsed_day in days:
+                focus_day = parsed_day
+        except ValueError:
+            pass
+    if focus_day is None:
+        focus_day = today if today in days else days[0]
 
     return templates.TemplateResponse(
         request=request,
@@ -182,6 +228,9 @@ def get_student_active_plan(
             "student": current_user,
             "effective_subjects": effective_subjects,
             "days": days,
+            "today": today,
+            "focus_day": focus_day,
+            "focus_day_explicit": bool(raw_day and focus_day is not None and raw_day == focus_day.isoformat()),
             "assignments_by_cell": assignments_by_cell,
             "external_exams_by_day": external_exams_by_day,
             "daily_totals": daily_totals,
@@ -306,6 +355,18 @@ def get_student_plan_detail(
     is_archived = (plan.status != PlanStatus.PUBLISHED)
 
     external_exams_by_day = get_student_external_exams_in_date_range(db, current_user, plan.start_date, plan.end_date)
+    today = today_local(getattr(current_user, "timezone", None))
+    raw_day = (request.query_params.get("day") or "").strip()
+    focus_day = None
+    if raw_day:
+        try:
+            parsed_day = date.fromisoformat(raw_day)
+            if parsed_day in days:
+                focus_day = parsed_day
+        except ValueError:
+            pass
+    if focus_day is None:
+        focus_day = today if today in days else days[0]
 
     return templates.TemplateResponse(
         request=request,
@@ -315,6 +376,9 @@ def get_student_plan_detail(
             "student": current_user,
             "effective_subjects": effective_subjects,
             "days": days,
+            "today": today,
+            "focus_day": focus_day,
+            "focus_day_explicit": bool(raw_day and focus_day is not None and raw_day == focus_day.isoformat()),
             "assignments_by_cell": assignments_by_cell,
             "external_exams_by_day": external_exams_by_day,
             "daily_totals": daily_totals,

@@ -2,162 +2,172 @@
 {% block title %}{{ _('My Exam Performance & Analytics') }} - {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div class="space-y-8">
-    <div class="border-b border-slate-200 pb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-            <a href="/student/exams" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 transition">
-                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-                <span>{{ _('back_to_exams') }}</span>
-            </a>
-            <h1 class="text-2xl font-bold tracking-tight text-slate-900 mt-1">{{ _('Exam Performance Analytics') }}</h1>
-            <p class="text-sm text-slate-500">{{ _('Subject trajectories, exam comparisons, and answer accuracy trends over time.') }}</p>
+{% set _fa = is_rtl() %}
+<div class="st-page">
+    {% set active_tab = 'analytics' %}
+    {% include "partials/assessment_tabs.html" %}
+
+    <header class="st-page-head">
+        <div class="st-page-title-group">
+            <h1 class="st-title">{{ _('Exam Performance Analytics') }}</h1>
         </div>
-        <a href="/student/exams" class="px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
-            {{ _('View All Exams') }}
-        </a>
-    </div>
+        <a href="/student/exams" class="st-btn st-btn-sm">{{ _('View All Exams') }}</a>
+    </header>
 
     {% if analytics.has_data %}
-        <!-- Summary Stat Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">{{ _('Total Exams Taken') }}</span>
-                <p class="text-2xl font-bold text-slate-900 mt-1 tnum">{{ analytics.results_count | fa_digits }}</p>
+        <section class="st-grid-4">
+            <div class="st-panel space-y-1">
+                <span class="st-meta font-bold">{{ _('Total Exams Taken') }}</span>
+                <p class="text-2xl font-black tnum" style="color: var(--st-ink);">{{ analytics.results_count | fa_digits }}</p>
             </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">{{ _('Improving Subjects') }}</span>
-                <p class="text-2xl font-bold text-emerald-600 mt-1 tnum">{{ analytics.improving_declining.improving|length | fa_digits }}</p>
-                <div class="flex flex-wrap gap-1 mt-1">
+            <div class="st-panel space-y-1">
+                <span class="st-meta font-bold">{{ _('Improving Subjects') }}</span>
+                <p class="text-2xl font-black tnum" style="color: var(--st-done);">{{ analytics.improving_declining.improving | length | fa_digits }}</p>
+                {% if analytics.improving_declining.improving %}
+                <div class="flex flex-wrap gap-1 pt-1">
                     {% for item in analytics.improving_declining.improving %}
-                        <span class="text-xs text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-medium">+{{ item.delta | fa_percent }} {{ item.name }}</span>
+                        <span class="st-pill st-pill-done tnum">+{{ item.delta | fa_percent }} {{ item.name }}</span>
                     {% endfor %}
                 </div>
+                {% endif %}
             </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">{{ _('Declining Subjects') }}</span>
-                <p class="text-2xl font-bold text-red-500 mt-1 tnum">{{ analytics.improving_declining.declining|length | fa_digits }}</p>
-                <div class="flex flex-wrap gap-1 mt-1">
+            <div class="st-panel space-y-1">
+                <span class="st-meta font-bold">{{ _('Declining Subjects') }}</span>
+                <p class="text-2xl font-black tnum" style="color: var(--st-danger);">{{ analytics.improving_declining.declining | length | fa_digits }}</p>
+                {% if analytics.improving_declining.declining %}
+                <div class="flex flex-wrap gap-1 pt-1">
                     {% for item in analytics.improving_declining.declining %}
-                        <span class="text-xs text-red-700 bg-red-50 px-1.5 py-0.5 rounded font-medium">{{ item.delta | fa_percent }} {{ item.name }}</span>
+                        <span class="st-pill st-pill-danger tnum">{{ item.delta | fa_percent }} {{ item.name }}</span>
                     {% endfor %}
                 </div>
+                {% endif %}
             </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">{{ _('Latest Average') }}</span>
-                <p class="text-2xl font-bold text-indigo-600 mt-1 tnum">
+            <div class="st-panel space-y-1">
+                <span class="st-meta font-bold">{{ _('Latest Average') }}</span>
+                <p class="text-2xl font-black tnum" style="color: var(--st-accent);">
                     {% if analytics.overall_trends %}
                         {{ analytics.overall_trends[-1].average_percentage | fa_percent }}
                     {% else %}—{% endif %}
                 </p>
-                <span class="text-xs text-slate-500">{{ _('Across all subjects') }}</span>
             </div>
-        </div>
+        </section>
 
-        <!-- Charts Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <h3 class="text-sm font-bold text-slate-800 mb-4">📈 Subject Percentage Trends Over Time</h3>
+        <div class="st-grid-2">
+            <section class="st-panel space-y-4">
+                <h2 class="st-section-title">{{ 'روند درصد دروس در طول زمان' if _fa else 'Subject Percentage Trends' }}</h2>
                 <div class="h-64 relative">
                     <canvas id="studentSubjectTrendsChart"></canvas>
                 </div>
-            </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <h3 class="text-sm font-bold text-slate-800 mb-4">📊 Overall Performance & Exam Comparison</h3>
+            </section>
+            <section class="st-panel space-y-4">
+                <h2 class="st-section-title">{{ 'مقایسه عملکرد کلی آزمون‌ها' if _fa else 'Overall Exam Comparison' }}</h2>
                 <div class="h-64 relative">
                     <canvas id="studentExamComparisonChart"></canvas>
                 </div>
-            </div>
+            </section>
         </div>
 
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 class="text-sm font-bold text-slate-800 mb-4">🎯 Correct vs. Incorrect Answers Trajectory</h3>
+        <section class="st-panel space-y-4">
+            <h2 class="st-section-title">{{ 'روند پاسخ‌های صحیح در برابر غلط' if _fa else 'Correct vs. Incorrect Answers' }}</h2>
             <div class="h-64 relative">
                 <canvas id="studentAnswersTrendChart"></canvas>
             </div>
-        </div>
+        </section>
 
-        <!-- Subject Performance Summary Cards -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
-            <h3 class="text-base font-bold text-slate-900">Subject-by-Subject Performance Comparison</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <section class="st-panel space-y-4">
+            <h2 class="st-section-title">{{ 'مقایسه عملکرد به تفکیک درس' if _fa else 'Subject Comparison' }}</h2>
+            <div class="st-grid-3">
                 {% for name, s in analytics.subject_stats.items() %}
-                    <div class="border border-slate-100 rounded-lg p-4 bg-slate-50/50 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="font-bold text-slate-900">{{ name }}</span>
-                            <span class="text-xs bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded">{{ _('exams_count_label', count=(s.count | fa_digits)) }}</span>
+                <div class="st-panel-sub space-y-3" data-subj-tone="{{ loop.index0 % 7 }}" style="border-inline-start: 3px solid var(--st-subj-color);">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-sm truncate">{{ name }}</strong>
+                        <span class="st-pill tnum">{{ _('exams_count_label', count=(s.count | fa_digits)) }}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center pt-2" style="border-top: 1px solid var(--st-border);">
+                        <div>
+                            <span class="st-meta block">{{ _('Avg') }}</span>
+                            <span class="text-sm font-extrabold tnum">{{ s.average | fa_percent }}</span>
                         </div>
-                        <div class="grid grid-cols-3 gap-2 text-center pt-2 border-t border-slate-200/60">
-                            <div>
-                                <span class="text-xs text-slate-400 block">{{ _('Avg') }}</span>
-                                <span class="text-sm font-bold text-slate-800 tnum">{{ s.average | fa_percent }}</span>
-                            </div>
-                            <div>
-                                <span class="text-xs text-slate-400 block">{{ _('Latest') }}</span>
-                                <span class="text-sm font-bold text-indigo-600 tnum">{{ s.latest | fa_percent }}</span>
-                            </div>
-                            <div>
-                                <span class="text-xs text-slate-400 block">{{ _('Peak') }}</span>
-                                <span class="text-sm font-bold text-emerald-600 tnum">{{ s.max | fa_percent }}</span>
-                            </div>
+                        <div>
+                            <span class="st-meta block">{{ _('Latest') }}</span>
+                            <span class="text-sm font-extrabold tnum" style="color: var(--st-accent);">{{ s.latest | fa_percent }}</span>
+                        </div>
+                        <div>
+                            <span class="st-meta block">{{ _('Peak') }}</span>
+                            <span class="text-sm font-extrabold tnum" style="color: var(--st-done);">{{ s.max | fa_percent }}</span>
                         </div>
                     </div>
+                </div>
                 {% endfor %}
             </div>
-        </div>
+        </section>
 
-        <!-- Exam History Table -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/50">
-                <h3 class="text-base font-bold text-slate-900">{{ _('Exam History & Performance Breakdown') }}</h3>
+        <section class="st-panel st-panel-flush">
+            <div class="st-panel-head">
+                <h2 class="st-section-title">{{ _('Exam History & Performance Breakdown') }}</h2>
             </div>
-            <div class="divide-y divide-slate-100">
+            <div class="st-divider-list">
                 {% for h in analytics.history %}
-                    <div class="p-6 space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-bold text-slate-900 text-base">{{ h.exam_title }}</span>
-                                <span class="text-xs text-slate-500">{{ _('date_with_val', val=(h.date | fa_digits)) }}</span>
-                                {% if h.taraz %}
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700">{{ _('taraz_badge', taraz=(h.taraz | fa_digits)) }}</span>
+                <div class="p-5 space-y-3" style="border-bottom: 1px solid var(--st-border);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <strong class="text-sm sm:text-base">{{ h.exam_title }}</strong>
+                            <span class="st-meta tnum">{{ _('date_with_val', val=(h.date | fa_digits)) }}</span>
+                            {% if h.taraz %}
+                            <span class="st-pill st-pill-warn tnum">{{ _('taraz_badge', taraz=(h.taraz | fa_digits)) }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm font-extrabold tnum" style="color: var(--st-accent);">{{ _('average_with_val', val=(h.average_percentage | fa_percent)) }}</span>
+                            <a href="/student/exams/results/{{ h.result_id }}/edit" class="st-btn st-btn-ghost st-btn-sm">{{ _('edit') }}</a>
+                        </div>
+                    </div>
+                    {% if h.notes %}
+                    <p class="st-meta st-panel-sub bidi-auto" style="padding: 8px 12px;">{{ _('notes_with_val', val=h.notes) }}</p>
+                    {% endif %}
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {% for sub in h.subjects %}
+                        <div class="st-panel-sub text-xs" style="padding: 10px 12px;">
+                            <strong class="block truncate">{{ sub.subject_name }}</strong>
+                            <div class="flex items-center justify-between mt-1 tnum">
+                                <span class="font-bold">{{ sub.percentage | fa_percent }}</span>
+                                {% if not sub.get('is_group') %}
+                                <span class="bidi-ltr" style="color: var(--st-done);">+{{ sub.correct | fa_digits }} / -{{ sub.incorrect | fa_digits }}</span>
                                 {% endif %}
                             </div>
-                            <div class="flex items-center gap-3">
-                                <span class="text-sm font-bold text-indigo-600 tnum">{{ _('average_with_val', val=(h.average_percentage | fa_percent)) }}</span>
-                                <a href="/student/exams/results/{{ h.result_id }}/edit" class="text-xs font-medium text-slate-500 hover:text-indigo-600 underline">{{ _('edit') }}</a>
-                            </div>
                         </div>
-                        {% if h.notes %}
-                            <p class="text-xs text-slate-500 italic bg-slate-50 p-2.5 rounded bidi-auto">{{ _('notes_with_val', val=h.notes) }}</p>
-                        {% endif %}
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                            {% for sub in h.subjects %}
-                                <div class="bg-slate-50 border border-slate-100 p-2.5 rounded-lg text-xs">
-                                    <span class="font-semibold text-slate-800 block">{{ sub.subject_name }}</span>
-                                    <div class="flex items-center justify-between mt-1 text-slate-500 tnum">
-                                        <span class="font-bold text-slate-700">{{ sub.percentage | fa_percent }}</span>
-                                        {% if not sub.get('is_group') %}
-                                        <span class="text-emerald-600 font-medium bidi-ltr">+{{ sub.correct | fa_digits }} / -{{ sub.incorrect | fa_digits }}</span>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                            {% endfor %}
-                        </div>
+                        {% endfor %}
                     </div>
+                </div>
                 {% endfor %}
             </div>
-        </div>
+        </section>
 
         <script src="{{ static_url('/static/vendor/chartjs/chart.umd.min.js') }}"></script>
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 vtApplyChartDefaults(Chart);
+                const styles = getComputedStyle(document.documentElement);
+                const readVar = (name, fallback) => (styles.getPropertyValue(name) || '').trim() || fallback;
+                const gridColor = readVar('--st-border', 'rgba(148,163,184,0.2)');
+                const tickColor = readVar('--st-ink-muted', '#64748b');
+                const accent = readVar('--st-accent', '#1e4b6e');
+                const doneCol = readVar('--st-done', '#0f766e');
+                const dangerCol = readVar('--st-danger', '#be123c');
+                const palette = [
+                    accent,
+                    readVar('--st-subj-1', '#0f766e'),
+                    readVar('--st-subj-2', '#9a5b13'),
+                    readVar('--st-subj-3', '#5b4b8a'),
+                    readVar('--st-subj-4', '#9f3a52'),
+                    readVar('--st-subj-5', '#2d6a4f'),
+                    readVar('--st-subj-6', '#475569')
+                ];
                 const data = {{ analytics | tojson }};
-                const colors = ['#4f46e5', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
                 const allDates = [...new Set(data.overall_trends.map(t => t.date))].sort();
                 const allDateLabels = allDates.map(d => vtFormatDate(d));
                 const yAxisPos = vtIsRtl() ? 'right' : 'left';
 
-                // 1. Subject Trends Line Chart
                 const subNames = Object.keys(data.subject_trends);
                 const subDatasets = subNames.map((name, idx) => {
                     const trend = data.subject_trends[name];
@@ -166,9 +176,9 @@
                     return {
                         label: name,
                         data: allDates.map(d => pointMap[d] !== undefined ? pointMap[d] : null),
-                        borderColor: colors[idx % colors.length],
-                        backgroundColor: colors[idx % colors.length],
-                        tension: 0.2,
+                        borderColor: palette[idx % palette.length],
+                        backgroundColor: palette[idx % palette.length],
+                        tension: 0.25,
                         spanGaps: true
                     };
                 });
@@ -179,12 +189,12 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            y: { position: yAxisPos, min: 0, max: 100, ticks: { callback: v => vtPercent(v) } }
+                            x: { grid: { color: gridColor }, ticks: { color: tickColor } },
+                            y: { position: yAxisPos, min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => vtPercent(v) } }
                         }
                     }
                 });
 
-                // 2. Exam Comparison Bar Chart
                 new Chart(document.getElementById('studentExamComparisonChart'), {
                     type: 'bar',
                     data: {
@@ -192,7 +202,7 @@
                         datasets: [{
                             label: vt('js_avg_pct_achieved'),
                             data: data.overall_trends.map(t => t.average_percentage),
-                            backgroundColor: '#6366f1',
+                            backgroundColor: accent,
                             borderRadius: 6
                         }]
                     },
@@ -200,40 +210,43 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            y: { position: yAxisPos, min: 0, max: 100, ticks: { callback: v => vtPercent(v) } }
+                            x: { grid: { display: false }, ticks: { color: tickColor } },
+                            y: { position: yAxisPos, min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => vtPercent(v) } }
                         }
                     }
                 });
 
-                // 3. Answers Trajectory
                 new Chart(document.getElementById('studentAnswersTrendChart'), {
                     type: 'bar',
                     data: {
                         labels: data.overall_trends.map(t => vtFormatDate(t.date)),
                         datasets: [
-                            { label: vt('js_total_correct'), data: data.overall_trends.map(t => t.total_correct), backgroundColor: '#10b981' },
-                            { label: vt('js_total_incorrect'), data: data.overall_trends.map(t => t.total_incorrect), backgroundColor: '#ef4444' }
+                            { label: vt('js_total_correct'), data: data.overall_trends.map(t => t.total_correct), backgroundColor: doneCol, borderRadius: 4 },
+                            { label: vt('js_total_incorrect'), data: data.overall_trends.map(t => t.total_incorrect), backgroundColor: dangerCol, borderRadius: 4 }
                         ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            y: { position: yAxisPos, ticks: { callback: v => vtDigits(v) } }
+                            x: { grid: { display: false }, ticks: { color: tickColor } },
+                            y: { position: yAxisPos, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => vtDigits(v) } }
                         }
                     }
                 });
             });
         </script>
     {% else %}
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-12 text-center text-slate-500">
-            <span class="text-4xl block mb-2">📊</span>
-            <p class="text-base font-semibold text-slate-700">{{ _("No exam results recorded yet.") }}</p>
-            <p class="text-xs text-slate-400 mt-1">{{ _("Submit your scores for past or upcoming exams to start tracking your performance trends.") }}</p>
-            <a href="/student/exams" class="mt-4 inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">
-                {{ _("Go to My Exams") }}
-            </a>
-        </div>
+        <section class="st-panel st-empty">
+            <div class="st-empty-ico">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 20V10M12 20V4M6 20v-6" />
+                </svg>
+            </div>
+            <h2 class="st-section-title">{{ _("No exam results recorded yet.") }}</h2>
+            <p class="st-meta">{{ _("Submit your scores for past or upcoming exams to start tracking your performance trends.") }}</p>
+            <a href="/student/exams" class="st-btn st-btn-primary st-btn-sm">{{ _("Go to My Exams") }}</a>
+        </section>
     {% endif %}
 </div>
 {% endblock %}

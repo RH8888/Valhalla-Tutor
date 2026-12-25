@@ -1,5 +1,35 @@
 {# Assessment Hub Navigation Tabs #}
-{% set base_path = '/student' if current_user and current_user.role == 'STUDENT' else '/tutor' %}
+{% if current_user and current_user.role == 'STUDENT' %}
+<nav class="st-tabs" aria-label="{{ _('assessment_hub') }}">
+    <a href="/student/practice-exams" class="st-tab{% if active_tab == 'practice' %} is-active{% endif %}">
+        <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+        <span>{{ _('practice_exams') }}</span>
+    </a>
+    <a href="/student/exams" class="st-tab{% if active_tab == 'exams' %} is-active{% endif %}">
+        <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+            <path d="M14 2v6h6M9 13h6M9 17h4" />
+        </svg>
+        <span>{{ _('external_exams') }}</span>
+    </a>
+    <a href="/student/historical-exams" class="st-tab{% if active_tab == 'historical' %} is-active{% endif %}">
+        <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="M7 14l4-4 4 3 5-6" />
+        </svg>
+        <span>{{ _('historical_results') }}</span>
+    </a>
+    <a href="/student/exams/analytics" class="st-tab{% if active_tab == 'analytics' %} is-active{% endif %}">
+        <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 20V10M12 20V4M6 20v-6" />
+        </svg>
+        <span>{{ _('Performance Analytics') }}</span>
+    </a>
+</nav>
+{% else %}
+{% set base_path = '/tutor' %}
 <div class="border-b border-slate-200 mb-6 pb-0">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-2">
         <div>
@@ -7,11 +37,7 @@
             <h2 class="text-xl font-black text-slate-900 tracking-tight">{{ _('exams_evaluations') }}</h2>
         </div>
         <div class="flex items-center gap-2">
-            {% if current_user and current_user.role == 'STUDENT' %}
-            <a href="/student/exams/analytics" class="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition">
-                {{ _('📈 Performance Analytics') }}
-            </a>
-            {% elif current_user and current_user.role == 'TUTOR' %}
+            {% if current_user and current_user.role == 'TUTOR' %}
             <a href="/tutor/exams/bulk/overview" class="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition">
                 {{ _('📊 Submission Matrix') }}
             </a>
@@ -36,3 +62,4 @@
         </a>
     </nav>
 </div>
+{% endif %}

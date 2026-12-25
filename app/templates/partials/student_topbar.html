@@ -1,0 +1,268 @@
+{# Persistent Slim Top Utility Header for Authenticated Students #}
+{% set _cp = request.url.path if request else '/' %}
+{% set _cru = (_cp ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
+{% set _fa = is_rtl() %}
+
+{% set _bc = namespace(parent='', parent_url='', current=_('dashboard')) %}
+{% if _cp.startswith('/student/dashboard') %}
+    {% set _bc.current = _('dashboard') %}
+{% elif _cp.startswith('/student/plans/history') %}
+    {% set _bc.parent = _('study_plans') %}{% set _bc.parent_url = '/student/plan' %}{% set _bc.current = _('plan_archives') %}
+{% elif _cp.startswith('/student/plans/') %}
+    {% set _bc.parent = _('study_plans') %}{% set _bc.parent_url = '/student/plan' %}{% set _bc.current = _('Archived Study Plan') %}
+{% elif _cp.startswith('/student/plan') %}
+    {% set _bc.parent = _('study_plans') %}{% set _bc.current = _('current_study_plan') %}
+{% elif _cp.startswith('/student/history') %}
+    {% set _bc.parent = _('study_plans') %}{% set _bc.parent_url = '/student/plan' %}{% set _bc.current = _('task_completion_log') %}
+{% elif _cp.startswith('/student/curriculum') %}
+    {% set _bc.current = _('curriculum') %}
+{% elif _cp.startswith('/student/progress') %}
+    {% set _bc.current = _('Progress & Topic Analysis') %}
+{% elif _cp.startswith('/student/exams/analytics') %}
+    {% set _bc.parent = _('external_exams') %}{% set _bc.parent_url = '/student/exams' %}{% set _bc.current = _('Performance Analytics') %}
+{% elif _cp.startswith('/student/exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('external_exams') %}
+{% elif _cp.startswith('/student/practice-exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('practice_exams') %}
+{% elif _cp.startswith('/student/historical-exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('historical_results') %}
+{% elif _cp.startswith('/student/exam-analysis') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.parent_url = '/student/exams' %}{% set _bc.current = _('exam_analysis_btn') %}
+{% elif _cp.startswith('/student/qa/new') %}
+    {% set _bc.parent = _('Academic Q&A') %}{% set _bc.parent_url = '/student/qa' %}{% set _bc.current = _('Ask a Question') %}
+{% elif _cp.startswith('/student/qa/') %}
+    {% set _bc.parent = _('Academic Q&A') %}{% set _bc.parent_url = '/student/qa' %}{% set _bc.current = 'جزئیات پرسش' if _fa else 'Question' %}
+{% elif _cp.startswith('/student/qa') %}
+    {% set _bc.current = _('Academic Q&A') %}
+{% elif _cp.startswith('/student/chat') %}
+    {% set _bc.current = _('messages') %}
+{% elif _cp.startswith('/student/billing') %}
+    {% set _bc.current = 'شهریه' if _fa else 'Tuition' %}
+{% elif _cp.startswith('/student/sessions') %}
+    {% set _bc.parent = _('Account Settings') %}{% set _bc.current = _('Security & 2FA') %}
+{% elif _cp.startswith('/student/appearance') %}
+    {% set _bc.parent = _('Account Settings') %}{% set _bc.current = _('Appearance') %}
+{% elif _cp.startswith('/student/telegram') %}
+    {% set _bc.parent = _('Account Settings') %}{% set _bc.current = _('Telegram') %}
+{% elif _cp.startswith('/bugs/my-reports') %}
+    {% set _bc.current = _('bc_my_reports') %}
+{% endif %}
+
+<nav class="vs-topbar st-topbar vt-mobile-controls" aria-label="{{ 'نوار ابزار بالا' if _fa else 'Top utility bar' }}">
+    <div class="vs-topbar-start">
+        <button id="mobile-menu-btn"
+                type="button"
+                data-vs-toggle-visibility
+                data-label-show="{{ 'نمایش منو' if _fa else 'Show sidebar' }}"
+                data-label-hide="{{ 'پنهان‌کردن منو' if _fa else 'Hide sidebar' }}"
+                aria-expanded="true"
+                aria-controls="vs-sidebar"
+                aria-label="{{ 'نمایش یا پنهان‌کردن منو' if _fa else 'Toggle sidebar' }}"
+                title="{{ ('نمایش یا پنهان‌کردن منو' if _fa else 'Toggle sidebar') ~ ' (Alt+B)' }}"
+                class="vs-header-btn vs-header-icon">
+            <svg class="vs-toggle-ico w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <path d="M9 4v16" />
+            </svg>
+        </button>
+
+        {% set _tb_brand = get_branding() %}
+        <a href="/student/dashboard" class="vs-header-brand" aria-label="{{ _tb_brand.app_name }}">
+            {% if _tb_brand.has_custom_logo %}
+            <img src="{{ _tb_brand.logo_light_url }}" alt="" width="28" height="28" class="vt-brand-logo-light object-contain">
+            <img src="{{ _tb_brand.logo_dark_url }}" alt="" width="28" height="28" class="vt-brand-logo-dark object-contain">
+            {% else %}
+            <img src="/icons/favicon-96x96.png" alt="" width="28" height="28">
+            {% endif %}
+            <span>{{ _tb_brand.app_name }}</span>
+        </a>
+
+        <div class="vs-crumb" role="navigation" aria-label="{{ 'مسیر صفحه' if _fa else 'Breadcrumb' }}">
+            {% if _bc.parent %}
+                {% if _bc.parent_url %}
+                <a href="{{ _bc.parent_url }}" class="vs-crumb-parent">{{ _bc.parent }}</a>
+                {% else %}
+                <span class="vs-crumb-parent">{{ _bc.parent }}</span>
+                {% endif %}
+                <svg class="vs-crumb-sep rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                </svg>
+            {% endif %}
+            <span class="vs-crumb-current">{{ _bc.current }}</span>
+        </div>
+    </div>
+
+    <div class="vs-topbar-end">
+        <button type="button"
+                data-cp-open
+                aria-label="{{ _('cp_title') }}"
+                title="{{ _('cp_title') }} (Alt+K)"
+                class="vs-header-btn vs-header-search">
+            <span class="vs-header-search-start">
+                <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                </svg>
+                <span>{{ _('cp_title') }}</span>
+            </span>
+            <span class="vs-kbd" dir="ltr">Alt+K</span>
+        </button>
+
+        {% if not is_student_preview() %}
+        <button type="button"
+                data-vs-notif-trigger
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-label="{{ _('Notifications') }}"
+                title="{{ _('Notifications') }}"
+                class="vs-header-btn vs-header-icon">
+            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 01-3.46 0" />
+            </svg>
+            <span class="vs-util-badge"><span data-sync-badge="vt-notif-badge" class="hidden"></span></span>
+        </button>
+        {% endif %}
+
+        <button type="button"
+                data-action="theme"
+                aria-label="{{ 'تغییر حالت روشن و تاریک' if _fa else 'Toggle light/dark theme' }}"
+                title="{{ 'تغییر حالت روشن و تاریک' if _fa else 'Toggle light/dark theme' }}"
+                class="vt-theme-btn vs-header-btn vs-header-icon">
+            <svg class="vt-icon-moon w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+            <svg class="vt-icon-sun w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41" />
+            </svg>
+        </button>
+
+        <!-- SVG Flag Language Selector -->
+        {% set _cur_lang = get_locale() %}
+        <div class="vs-lang-wrap">
+            <button type="button"
+                    data-vs-lang-trigger
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="vs-lang-menu"
+                    aria-label="{{ _('language') }}"
+                    title="{{ _('language') }}"
+                    class="vs-header-btn vs-lang-trigger">
+                {% if _cur_lang == 'fa' %}
+                <img src="{{ static_url('/static/icons/flags/ir.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                <span class="vs-lang-label">فارسی</span>
+                {% else %}
+                <img src="{{ static_url('/static/icons/flags/gb.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                <span class="vs-lang-label">English</span>
+                {% endif %}
+                <svg class="vs-lang-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+
+            <div id="vs-lang-menu" class="vs-lang-menu" role="menu" aria-label="{{ _('language') }}">
+                <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
+                   data-lang-switch="fa"
+                   lang="fa"
+                   hreflang="fa"
+                   role="menuitemradio"
+                   aria-checked="{{ 'true' if _cur_lang == 'fa' else 'false' }}"
+                   class="vs-lang-item{% if _cur_lang == 'fa' %} is-selected{% endif %}">
+                    <span class="vs-lang-item-start">
+                        <img src="{{ static_url('/static/icons/flags/ir.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                        <span>فارسی</span>
+                    </span>
+                    {% if _cur_lang == 'fa' %}
+                    <svg class="vs-lang-check" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                    {% endif %}
+                </a>
+                <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
+                   data-lang-switch="en"
+                   lang="en"
+                   hreflang="en"
+                   role="menuitemradio"
+                   aria-checked="{{ 'true' if _cur_lang == 'en' else 'false' }}"
+                   class="vs-lang-item{% if _cur_lang == 'en' %} is-selected{% endif %}">
+                    <span class="vs-lang-item-start">
+                        <img src="{{ static_url('/static/icons/flags/gb.svg') }}" alt="" width="21" height="14" class="vs-flag" aria-hidden="true">
+                        <span>English</span>
+                    </span>
+                    {% if _cur_lang == 'en' %}
+                    <svg class="vs-lang-check" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                    {% endif %}
+                </a>
+            </div>
+        </div>
+
+        <!-- Profile Dropdown -->
+        <div class="vs-profile-wrap">
+            <button type="button"
+                    data-vs-profile-trigger
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="vs-profile-menu"
+                    aria-label="{{ current_user.full_name }}"
+                    class="vs-profile-trigger">
+                <span class="vs-avatar" aria-hidden="true">{{ current_user.full_name[:1] }}</span>
+                <span class="vs-profile-name-short">{{ current_user.full_name }}</span>
+                <svg class="w-3.5 h-3.5 hidden lg:inline shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+
+            <div id="vs-profile-menu" class="vs-profile-menu" role="menu">
+                <div class="vs-profile-head">
+                    <span class="vs-avatar" aria-hidden="true">{{ current_user.full_name[:1] }}</span>
+                    <div class="vs-profile-meta">
+                        <span class="vs-profile-fullname">{{ current_user.full_name }}</span>
+                        <span class="vs-profile-role">{{ current_user.role | fa_role }}</span>
+                    </div>
+                </div>
+
+                <a href="/student/sessions" class="vs-menu-item" role="menuitem">
+                    <svg class="w-4 h-4 shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                    <span>{{ _('Security & 2FA') }}</span>
+                </a>
+
+                <a href="/student/appearance" class="vs-menu-item" role="menuitem">
+                    <svg class="w-4 h-4 shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 3a9 9 0 000 18c1.5 0 2.5-1 2.5-2.5 0-.6-.2-1.2-.6-1.6-.4-.4-.6-1-.6-1.6 0-1.4 1.1-2.5 2.5-2.5H18a3 3 0 003-3A9 9 0 0012 3z" />
+                    </svg>
+                    <span>{{ _('Appearance') }}</span>
+                </a>
+
+                <a href="/student/telegram" class="vs-menu-item" role="menuitem">
+                    <svg class="w-4 h-4 shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13" />
+                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
+                    <span>{{ _('Telegram') }}</span>
+                </a>
+
+                {% if not is_student_preview() %}
+                <div class="vs-menu-sep" role="separator"></div>
+
+                <form action="/auth/logout" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="vs-menu-item is-danger" role="menuitem">
+                        <svg class="w-4 h-4 shrink-0 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                        </svg>
+                        <span>{{ _('sign_out') }}</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>

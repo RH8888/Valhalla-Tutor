@@ -943,37 +943,115 @@ def get_student_dashboard_data(db: Session, student: User) -> dict:
     assignments = active_plan.assignments
     today = today_local(getattr(student, "timezone", None))
 
-    today_tasks = [a for a in assignments if a.scheduled_date == today]
+    today_tasks = sorted(
+        [a for a in assignments if a.scheduled_date == today],
+        key=lambda a: (a.display_order or 0, str(a.id)),
+    )
     today_tasks_by_subject: Dict[uuid.UUID, List[PlanAssignment]] = {}
     today_completed = 0
     today_total_minutes = 0
+    today_completed_minutes = 0
+    today_actual_minutes = 0
+    next_task: Optional[PlanAssignment] = None
 
     for t in today_tasks:
         today_tasks_by_subject.setdefault(t.subject_id, []).append(t)
+        rec_mins = t.recommended_duration_minutes or 0
+        today_total_minutes += rec_mins
         if t.is_completed:
             today_completed += 1
-        today_total_minutes += t.recommended_duration_minutes or 0
+            today_completed_minutes += (t.actual_duration_minutes or rec_mins)
+            today_actual_minutes += (t.actual_duration_minutes or 0)
+        elif next_task is None:
+            next_task = t
 
     today_remaining = len(today_tasks) - today_completed
+    today_completion_pct = round((today_completed / len(today_tasks)) * 100) if today_tasks else 0
+
     total_tasks = len(assignments)
     completed_tasks = sum(1 for a in assignments if a.is_completed)
     remaining_tasks = total_tasks - completed_tasks
     completion_percentage = round((completed_tasks / total_tasks) * 100) if total_tasks > 0 else 0
 
+    plan_planned_minutes = sum(a.recommended_duration_minutes or 0 for a in assignments)
+    plan_completed_minutes = sum(
+        (a.actual_duration_minutes or a.recommended_duration_minutes or 0)
+        for a in assignments
+        if a.is_completed
+    )
+
+    overdue_tasks = sorted(
+        [a for a in assignments if not a.is_completed and a.scheduled_date < today],
+        key=lambda a: (a.scheduled_date, a.display_order or 0, str(a.id)),
+    )
+    overdue_count = len(overdue_tasks)
+
+    plan_day_number = (
+        (today - active_plan.start_date).days + 1
+        if active_plan.start_date <= today <= active_plan.end_date
+        else None
+    )
+
     days = [active_plan.start_date + timedelta(days=i) for i in range(14)]
     upcoming_days = []
-    for d in days:
+    daily_rhythm = []
+    for day_idx, d in enumerate(days, 1):
+        d_tasks = [a for a in assignments if a.scheduled_date == d]
+        d_total = len(d_tasks)
+        d_comp = sum(1 for a in d_tasks if a.is_completed)
+        d_mins = sum(a.recommended_duration_minutes or 0 for a in d_tasks)
+        d_pct = round((d_comp / d_total) * 100) if d_total > 0 else 0
+        daily_rhythm.append({
+            "date": d,
+            "day_num": day_idx,
+            "total_tasks": d_total,
+            "completed_tasks": d_comp,
+            "pct": d_pct,
+            "total_minutes": d_mins,
+            "is_past": d < today,
+            "is_today": d == today,
+            "is_future": d > today,
+            "has_overdue": d < today and d_comp < d_total,
+        })
         if d > today:
-            d_tasks = [a for a in assignments if a.scheduled_date == d]
-            d_mins = sum(a.recommended_duration_minutes or 0 for a in d_tasks)
             upcoming_days.append({
                 "date": d,
                 "weekday": d.strftime("%A"),
-                "total_tasks": len(d_tasks),
+                "total_tasks": d_total,
                 "total_minutes": d_mins,
                 "formatted_duration": format_duration_minutes(d_mins),
-                "completed_tasks": sum(1 for a in d_tasks if a.is_completed),
+                "completed_tasks": d_comp,
             })
+
+    subject_order = list(effective_subjects)
+    seen_sub_ids = {s.id for s in subject_order}
+    for a in assignments:
+        if a.subject and a.subject_id not in seen_sub_ids:
+            subject_order.append(a.subject)
+            seen_sub_ids.add(a.subject_id)
+
+    subject_breakdown = []
+    for sub in subject_order:
+        sub_tasks = [a for a in assignments if a.subject_id == sub.id]
+        if not sub_tasks:
+            continue
+        sub_total = len(sub_tasks)
+        sub_comp = sum(1 for a in sub_tasks if a.is_completed)
+        sub_pct = round((sub_comp / sub_total) * 100) if sub_total > 0 else 0
+        sub_planned = sum(a.recommended_duration_minutes or 0 for a in sub_tasks)
+        sub_completed_mins = sum(
+            (a.actual_duration_minutes or a.recommended_duration_minutes or 0)
+            for a in sub_tasks
+            if a.is_completed
+        )
+        subject_breakdown.append({
+            "subject": sub,
+            "total_tasks": sub_total,
+            "completed_tasks": sub_comp,
+            "completion_percentage": sub_pct,
+            "planned_minutes": sub_planned,
+            "completed_minutes": sub_completed_mins,
+        })
 
     return {
         "has_plan": True,
@@ -984,14 +1062,25 @@ def get_student_dashboard_data(db: Session, student: User) -> dict:
         "today_tasks_by_subject": today_tasks_by_subject,
         "today_total_minutes": today_total_minutes,
         "today_total_formatted": format_duration_minutes(today_total_minutes),
+        "today_completed_minutes": today_completed_minutes,
+        "today_actual_minutes": today_actual_minutes,
+        "today_completion_pct": today_completion_pct,
         "today_completed_count": today_completed,
         "today_remaining_count": today_remaining,
+        "next_task": next_task,
+        "overdue_tasks": overdue_tasks,
+        "overdue_count": overdue_count,
+        "plan_day_number": plan_day_number,
+        "plan_planned_minutes": plan_planned_minutes,
+        "plan_completed_minutes": plan_completed_minutes,
+        "daily_rhythm": daily_rhythm,
+        "subject_breakdown": subject_breakdown,
         "total_tasks": total_tasks,
         "completed_tasks": completed_tasks,
         "remaining_tasks": remaining_tasks,
         "completion_percentage": completion_percentage,
         "upcoming_days": upcoming_days,
-        "effective_subjects": effective_subjects,
+        "effective_subjects": subject_order,
     }
 
 

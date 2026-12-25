@@ -3,38 +3,29 @@
 {% block title %}{{ _('Tutor Chat') }} &mdash; {{ _('app_name') }}{% endblock %}
 
 {% block content %}
-<div
-    class="vt-chat-card max-w-4xl mx-auto h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-8.5rem)] min-h-[420px] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+{% set _tutor_name = conversation.tutor.full_name if conversation.tutor else _('valhalla_head_tutor') %}
+<div class="vt-chat-card st-chat-card">
     <!-- Chat Header -->
-    <div
-        class="px-4 py-3 sm:px-6 sm:py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+    <div class="px-4 py-3 sm:px-6 flex items-center justify-between gap-2 shrink-0"
+         style="background-color: var(--st-surface); border-bottom: 1px solid var(--st-border);">
         <div class="flex items-center gap-3 min-w-0">
-            <div
-                class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
-                🎓
-            </div>
+            <div class="st-chat-avatar" aria-hidden="true">{{ _tutor_name[:1] }}</div>
             <div class="min-w-0">
-                <h1 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
-                    {{ conversation.tutor.full_name if conversation.tutor else _('valhalla_head_tutor') }}
-                </h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ _('academic_tutor_dm') }}</p>
+                <h1 class="text-sm sm:text-base font-extrabold truncate" style="color: var(--st-ink);">{{ _tutor_name }}</h1>
+                <p class="st-meta truncate">{{ _('academic_tutor_dm') }}</p>
             </div>
         </div>
-        <div
-            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700 shrink-0">
-            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>{{ _('private_chat') }}</span>
-        </div>
+        <span class="st-pill st-pill-done">{{ _('private_chat') }}</span>
     </div>
 
     <!-- Messages Scroll Area -->
-    <div id="messages-container" class="vt-messages-bg flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50/70 dark:bg-[#070b14] space-y-1.5">
+    <div id="messages-container" class="vt-messages-bg flex-1 overflow-y-auto p-3 sm:p-5 space-y-1.5" style="background-color: var(--st-canvas);">
         <div id="older-messages-slot">
             {% if has_older and messages %}
             <div class="text-center py-2" id="load-older-wrapper">
                 <button hx-get="/student/chat/older?before={{ messages[0].created_at.isoformat() }}"
-                    hx-target="#older-messages-slot" hx-swap="outerHTML"
-                    class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
+                        hx-target="#older-messages-slot" hx-swap="outerHTML"
+                        class="st-btn st-btn-sm">
                     &uarr; {{ _('load_older_messages') }}
                 </button>
             </div>
@@ -43,10 +34,14 @@
 
         <div id="messages-list">
             {% if not messages %}
-            <div id="empty-state" class="text-center py-16 text-slate-400">
-                <div class="text-4xl mb-2">💬</div>
-                <p class="font-medium text-slate-600">{{ _('no_messages_yet') }}</p>
-                <p class="text-xs mt-1">{{ _('send_first_message_hint') }}</p>
+            <div id="empty-state" class="st-empty">
+                <div class="st-empty-ico">
+                    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+                    </svg>
+                </div>
+                <p class="st-section-title">{{ _('no_messages_yet') }}</p>
+                <p class="st-meta">{{ _('send_first_message_hint') }}</p>
             </div>
             {% else %}
             {% for msg in messages %}
@@ -64,9 +59,9 @@
          data-user-role="{{ current_user.role }}"
          class="hidden"></div>
     <div hx-get="/student/chat/poll" hx-trigger="every 4s"
-        hx-target="#messages-list" hx-swap="beforeend"
-        data-vt-chat-poller="1"
-        class="hidden">
+         hx-target="#messages-list" hx-swap="beforeend"
+         data-vt-chat-poller="1"
+         class="hidden">
     </div>
 
     <!-- Message Input Bar -->
