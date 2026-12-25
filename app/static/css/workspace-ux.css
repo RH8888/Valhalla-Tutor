@@ -197,12 +197,12 @@ body:has(.vt-chat-card) {
     body > footer a { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 399px) {
-    .vt-mobile-controls [data-lang-switch] {
+    .vt-mobile-controls > a[data-lang-switch] {
         width: 40px;
         justify-content: center;
         font-size: 0.875rem;
     }
-    .vt-mobile-controls [data-lang-switch] span:last-child { display: none; }
+    .vt-mobile-controls > a[data-lang-switch] span:last-child { display: none; }
 }
 @media (max-width: 359px) {
     .vt-brand .truncate { display: none; }

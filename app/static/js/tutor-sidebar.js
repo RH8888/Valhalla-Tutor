@@ -233,7 +233,17 @@
                 }
                 return;
             }
-            if (t.closest("#vs-mobile-close") || t.closest("#vs-backdrop")) {
+            if (t.closest("[data-vs-close-sidebar], #vs-mobile-close")) {
+                if (isDesktop()) {
+                    setState("closed", true);
+                    var toggleBtn = document.getElementById("mobile-menu-btn");
+                    if (toggleBtn && typeof toggleBtn.focus === "function") toggleBtn.focus();
+                } else {
+                    toggleDrawer(true);
+                }
+                return;
+            }
+            if (t.closest("#vs-backdrop")) {
                 toggleDrawer(true);
                 return;
             }

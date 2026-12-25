@@ -34,19 +34,23 @@
 <aside id="vs-sidebar"
        class="vs-sidebar"
        aria-label="{{ 'منوی اصلی' if is_rtl() else 'Primary navigation' }}">
-    <!-- Header: Brand + Mobile Close -->
+    <!-- Header: Mobile Brand / Desktop Title + Close (×) -->
     <div class="vs-head">
         <div class="vs-brand-row">
-            <a href="/" class="vs-brand" aria-label="{{ _('app_name') }}">
+            <a href="/" class="vs-brand vs-mobile-only" aria-label="{{ _('app_name') }}">
                 <img src="/icons/favicon-96x96.png" alt="" width="30" height="30">
                 <span class="vs-brand-name">{{ _('app_name') }}</span>
             </a>
 
+            <span class="vs-sidebar-title vs-desktop-only">{{ 'فهرست' if is_rtl() else 'Navigation' }}</span>
+
             <div class="vs-head-actions">
                 <button id="vs-mobile-close"
                         type="button"
-                        class="vs-icon-btn vs-mobile-only"
-                        aria-label="{{ _('Close') }}">
+                        data-vs-close-sidebar
+                        class="vs-icon-btn"
+                        aria-label="{{ 'بستن منو' if is_rtl() else 'Close sidebar' }}"
+                        title="{{ 'بستن منو' if is_rtl() else 'Close sidebar' }}">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
                         <path d="M18 6L6 18M6 6l12 12" />
                     </svg>
