@@ -341,9 +341,10 @@ html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[
 }
 
 html[data-vt-liquid-glass="on"] .vs-main {
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.25rem;
 }
 
+html[data-vt-liquid-glass="on"] .vs-main > :is(.pb-12, .pb-10, .pb-8, .st-page),
 html[data-vt-liquid-glass="on"] .st-page {
     padding-bottom: 0.5rem !important;
 }
@@ -1322,8 +1323,8 @@ html[data-vt-liquid-glass="on"] .vt-footer {
     --vt-dev-ink: var(--lg-foreground);
     --vt-dev-ink-hover: var(--lg-foreground);
     --vt-dev-bg-hover: var(--lg-hover);
-    margin-top: 0.5rem;
-    margin-bottom: var(--lg-shell-inset);
+    margin-top: 0.25rem;
+    margin-bottom: 18px;
     margin-inline: var(--lg-shell-inset);
     width: auto;
     padding: 0.5rem 1.15rem !important;
@@ -1368,15 +1369,15 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
 
 @media (max-width: 1023px) {
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
-        padding-bottom: 0.5rem !important;
+        padding-bottom: 0.25rem !important;
     }
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
         padding: 0.6rem 0.9rem !important;
-        margin-bottom: calc(var(--st-bnav-h, 64px) + 14px + env(safe-area-inset-bottom, 0px)) !important;
+        margin-bottom: calc(var(--st-bnav-h, 64px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
     }
     html[data-vt-liquid-glass="on"] body.vs-shell-active:not(.st-has-bottom-nav) .vt-footer {
         padding: 0.6rem 0.9rem !important;
-        margin-bottom: calc(var(--cp-support-height, 0px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+        margin-bottom: calc(var(--cp-support-height, 0px) + 20px + env(safe-area-inset-bottom, 0px)) !important;
     }
     html[data-vt-liquid-glass="on"] body:not(.vs-shell-active):not(.st-has-bottom-nav) .vt-footer {
         padding: 0.6rem 0.9rem !important;
