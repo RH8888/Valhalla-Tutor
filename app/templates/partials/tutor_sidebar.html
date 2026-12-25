@@ -1,6 +1,5 @@
-{# Authenticated Tutor & Staff Collapsible Vertical Sidebar Shell #}
+{# Authenticated Tutor & Staff Pure Navigation Sidebar (3 states: expanded / collapsed / hidden) #}
 {% set _cp = request.url.path if request else '/' %}
-{% set _cru = (_cp ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
 
 {% set _nav_students = _cp.startswith('/tutor/students') or _cp.startswith('/tutor/plans') %}
 {% set _nav_radar = _cp.startswith('/tutor/radar') %}
@@ -30,137 +29,66 @@
 {% set _can_dev = (not is_owner_user()) and has_permission('bugs.view') %}
 {% set _can_mgmt = _can_billing or _can_admin or _can_dev %}
 
-<!-- Minimal Mobile & Tablet Header (< 1024px) -->
-<nav class="vs-mobile-bar" aria-label="{{ 'ناوبری موبایل' if is_rtl() else 'Mobile navigation' }}">
-    <div class="vs-mobile-start">
-        <button id="mobile-menu-btn"
-                type="button"
-                onclick="toggleMobileMenu()"
-                aria-expanded="false"
-                aria-controls="vs-sidebar"
-                aria-label="{{ _('toggle_menu') }}"
-                class="vs-mobile-icon-btn">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-        </button>
-        <a href="/" class="vs-mobile-brand" aria-label="{{ _('app_name') }}">
-            <img src="/icons/favicon-96x96.png" alt="" width="28" height="28" class="w-7 h-7 rounded-lg object-contain shrink-0">
-            <span class="truncate">{{ _('app_name') }}</span>
-        </a>
-    </div>
-
-    <div class="vt-mobile-controls flex items-center gap-1 shrink-0">
-        <button type="button"
-                data-action="theme"
-                aria-label="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                class="vt-theme-btn vs-mobile-icon-btn">
-            <svg class="vt-icon-moon w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-            </svg>
-            <svg class="vt-icon-sun w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
-        </button>
-
-        {% if get_locale() == 'fa' %}
-        <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
-           data-lang-switch="en"
-           aria-label="{{ _('switch_to_english') }}"
-           class="vs-mobile-icon-btn text-xs font-bold">EN</a>
-        {% else %}
-        <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
-           data-lang-switch="fa"
-           aria-label="{{ _('switch_to_persian') }}"
-           class="vs-mobile-icon-btn text-xs font-bold">FA</a>
-        {% endif %}
-
-        {% if not is_student_preview() %}
-        <button type="button"
-                data-vs-notif-trigger
-                aria-haspopup="true"
-                aria-expanded="false"
-                aria-label="{{ _('Notifications') }}"
-                class="vs-mobile-icon-btn">
-            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 01-3.46 0" />
-            </svg>
-            <span class="vs-util-badge"><span data-sync-badge="vt-notif-badge" class="hidden"></span></span>
-        </button>
-        {% endif %}
-
-        {% if _can_chat %}
-        <a href="/tutor/messages"
-           aria-label="{{ _('messages') }}"
-           class="vs-mobile-icon-btn">
-            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-            </svg>
-            <span class="vs-dot-badge" aria-hidden="true"></span>
-            <span data-sync-badge="tutor-unread-badge" class="hidden"></span>
-        </a>
-        {% endif %}
-    </div>
-</nav>
-
 <div id="vs-backdrop" class="vs-backdrop" aria-hidden="true"></div>
 
-<!-- Collapsible Vertical Sidebar -->
 <aside id="vs-sidebar"
        class="vs-sidebar"
        aria-label="{{ 'منوی اصلی' if is_rtl() else 'Primary navigation' }}">
-    <!-- 1. Pinned Header: Brand + Collapse + Quick Search -->
+    <!-- Header: Brand + Rail Collapse + Hide -->
     <div class="vs-head">
         <div class="vs-brand-row">
             <a href="/" class="vs-brand" aria-label="{{ _('app_name') }}">
-                <img src="/icons/favicon-96x96.png" alt="" width="32" height="32">
+                <img src="/icons/favicon-96x96.png" alt="" width="30" height="30">
                 <span class="vs-brand-name">{{ _('app_name') }}</span>
             </a>
 
-            <button type="button"
-                    class="vs-icon-btn vs-desktop-only"
-                    data-vs-collapse-toggle
-                    data-label-collapse="{{ 'جمع‌کردن منو' if is_rtl() else 'Collapse sidebar' }}"
-                    data-label-expand="{{ 'بازکردن منو' if is_rtl() else 'Expand sidebar' }}"
-                    aria-label="{{ 'جمع‌کردن منو' if is_rtl() else 'Collapse sidebar' }}"
-                    aria-expanded="true"
-                    title="{{ ('جمع‌کردن منو' if is_rtl() else 'Collapse sidebar') ~ ' (Alt+B)' }}">
-                <svg class="vs-ico vs-collapse-ico rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="3" width="18" height="18" rx="3" />
-                    <path d="M9 3v18" />
-                </svg>
-            </button>
+            <div class="vs-head-actions">
+                <button type="button"
+                        class="vs-icon-btn vs-desktop-only"
+                        data-vs-toggle-rail
+                        data-label-collapse="{{ 'حالت آیکون' if is_rtl() else 'Collapse to icons' }}"
+                        data-label-expand="{{ 'بازکردن منو' if is_rtl() else 'Expand sidebar' }}"
+                        aria-label="{{ 'حالت آیکون' if is_rtl() else 'Collapse to icons' }}"
+                        aria-expanded="true"
+                        title="{{ ('حالت آیکون' if is_rtl() else 'Collapse to icons') ~ ' (Alt+B)' }}">
+                    <svg class="vs-ico vs-collapse-ico rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                </button>
 
-            <button id="vs-mobile-close"
-                    type="button"
-                    class="vs-icon-btn vs-mobile-only"
-                    aria-label="{{ _('Close') }}">
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
-                    <path d="M18 6L6 18M6 6l12 12" />
-                </svg>
-            </button>
+                <button type="button"
+                        class="vs-icon-btn vs-desktop-only"
+                        data-vs-hide-sidebar
+                        aria-label="{{ 'پنهان‌کردن منو' if is_rtl() else 'Hide sidebar' }}"
+                        title="{{ ('پنهان‌کردن منو' if is_rtl() else 'Hide sidebar') ~ ' (Alt+Shift+B)' }}">
+                    <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+
+                <button id="vs-mobile-close"
+                        type="button"
+                        class="vs-icon-btn vs-mobile-only"
+                        aria-label="{{ _('Close') }}">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6L6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
         </div>
-
-        <button type="button"
-                data-cp-open
-                data-vs-tip="{{ _('cp_title') }} (Alt+K)"
-                aria-label="{{ _('cp_title') }}"
-                class="vs-search-btn">
-            <span class="vs-search-start">
-                <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="M20 20l-3.5-3.5" />
-                </svg>
-                <span class="vs-label">{{ _('cp_title') }}</span>
-            </span>
-            <span class="vs-kbd" dir="ltr">Alt+K</span>
-        </button>
     </div>
 
-    <!-- 2. Independently Scrollable Navigation -->
+    <!-- Scrollable Pure Navigation -->
     <div class="vs-scroll">
+        <button type="button" data-cp-open class="vs-mobile-search" aria-label="{{ _('cp_title') }}">
+            <svg class="vs-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <span>{{ _('cp_title') }}</span>
+        </button>
+
         {% if _can_core %}
         <div class="vs-section">
             <div class="vs-section-title">{{ 'اصلی' if is_rtl() else 'Core' }}</div>
@@ -526,94 +454,6 @@
                 </a>
                 {% endif %}
             </div>
-        </div>
-    </div>
-
-    <!-- 3. Pinned Footer: Utilities & Account Profile -->
-    <div class="vs-foot">
-        <div class="vs-util-row">
-            {% if not is_student_preview() %}
-            <button type="button"
-                    data-vs-notif-trigger
-                    data-vs-tip="{{ _('Notifications') }}"
-                    aria-haspopup="true"
-                    aria-expanded="false"
-                    aria-label="{{ _('Notifications') }}"
-                    class="vs-util-btn">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                    <path d="M13.73 21a2 2 0 01-3.46 0" />
-                </svg>
-                <span class="vs-util-badge"><span data-sync-badge="vt-notif-badge" class="hidden"></span></span>
-            </button>
-            {% endif %}
-
-            <button type="button"
-                    data-action="theme"
-                    data-vs-tip="{{ 'تغییر تم' if is_rtl() else 'Toggle theme' }}"
-                    aria-label="{{ 'تغییر حالت روشن و تاریک' if is_rtl() else 'Toggle light/dark theme' }}"
-                    class="vt-theme-btn vs-util-btn">
-                <svg class="vt-icon-moon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-                </svg>
-                <svg class="vt-icon-sun w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <circle cx="12" cy="12" r="4" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
-            </button>
-
-            {% if get_locale() == 'fa' %}
-            <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
-               data-lang-switch="en"
-               data-vs-tip="English"
-               aria-label="{{ _('switch_to_english') }}"
-               class="vs-util-btn">EN</a>
-            {% else %}
-            <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
-               data-lang-switch="fa"
-               data-vs-tip="فارسی"
-               aria-label="{{ _('switch_to_persian') }}"
-               class="vs-util-btn">FA</a>
-            {% endif %}
-
-            <button type="button"
-                    data-vs-side-toggle
-                    data-label-to-left="{{ 'انتقال منو به چپ' if is_rtl() else 'Move sidebar left' }}"
-                    data-label-to-right="{{ 'انتقال منو به راست' if is_rtl() else 'Move sidebar right' }}"
-                    data-vs-tip="{{ 'تغییر سمت منو' if is_rtl() else 'Switch sidebar side' }}"
-                    aria-label="{{ 'تغییر سمت منو' if is_rtl() else 'Switch sidebar side' }}"
-                    class="vs-util-btn">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M17 4l4 4-4 4" />
-                    <path d="M3 8h18" />
-                    <path d="M7 20l-4-4 4-4" />
-                    <path d="M21 16H3" />
-                </svg>
-            </button>
-        </div>
-
-        <div class="vs-account">
-            <div class="vs-account-main">
-                <span class="vs-avatar" aria-hidden="true">{{ current_user.full_name[:1] }}</span>
-                <div class="vs-profile-meta">
-                    <span class="vs-profile-name">{{ current_user.full_name }}</span>
-                    <span class="vs-profile-role">{{ get_staff_badge_label() }}</span>
-                </div>
-            </div>
-            <form action="/auth/logout" method="POST">
-                <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                <button type="submit"
-                        data-vs-tip="{{ _('sign_out') }}"
-                        aria-label="{{ _('sign_out') }}"
-                        title="{{ _('sign_out') }}"
-                        class="vs-logout-btn">
-                    <svg class="w-[18px] h-[18px] rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
-                        <polyline points="16 17 21 12 16 7" />
-                        <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
-                </button>
-            </form>
         </div>
     </div>
 </aside>

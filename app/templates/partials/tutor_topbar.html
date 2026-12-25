@@ -1,0 +1,264 @@
+{# Persistent Slim Top Utility Header for Authenticated Tutor & Staff #}
+{% set _cp = request.url.path if request else '/' %}
+{% set _cru = (_cp ~ ('?' ~ request.url.query if request.url.query else '')) if request else '/' %}
+{% set _fa = is_rtl() %}
+
+{# Resolve contextual breadcrumb & page title from current route #}
+{% set _bc = namespace(parent='', parent_url='', current=_('app_name')) %}
+{% if _cp.startswith('/tutor/students/') and _cp.endswith('/plans') %}
+    {% set _bc.parent = _('students') %}{% set _bc.parent_url = '/tutor/students' %}{% set _bc.current = _('Plans') %}
+{% elif _cp == '/tutor/students/create' %}
+    {% set _bc.parent = _('students') %}{% set _bc.parent_url = '/tutor/students' %}{% set _bc.current = _('Add Student') %}
+{% elif _cp.startswith('/tutor/students/') %}
+    {% set _bc.parent = _('students') %}{% set _bc.parent_url = '/tutor/students' %}{% set _bc.current = 'پرونده دانش‌آموز' if _fa else 'Student Profile' %}
+{% elif _cp.startswith('/tutor/students') or _cp.startswith('/tutor/plans') %}
+    {% set _bc.current = _('students') %}
+{% elif _cp.startswith('/tutor/radar/briefing') %}
+    {% set _bc.parent = 'رادار' if _fa else 'Radar' %}{% set _bc.parent_url = '/tutor/radar' %}{% set _bc.current = 'گزارش روزانه' if _fa else 'Daily Briefing' %}
+{% elif _cp.startswith('/tutor/radar/settings') %}
+    {% set _bc.parent = 'رادار' if _fa else 'Radar' %}{% set _bc.parent_url = '/tutor/radar' %}{% set _bc.current = 'تنظیمات رادار' if _fa else 'Radar Settings' %}
+{% elif _cp.startswith('/tutor/radar') %}
+    {% set _bc.current = 'رادار هوشمند' if _fa else 'Smart Student Radar' %}
+{% elif _cp.startswith('/tutor/calendar') %}
+    {% set _bc.parent = _('schedule') %}{% set _bc.current = _('calendar_and_meetings') %}
+{% elif _cp.startswith('/tutor/scheduler') %}
+    {% set _bc.parent = _('schedule') %}{% set _bc.current = _('weekly_availability') %}
+{% elif _cp.startswith('/tutor/exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('external_exams') %}
+{% elif _cp.startswith('/tutor/practice-exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('practice_exams') %}
+{% elif _cp.startswith('/tutor/historical-exams') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('historical_results') %}
+{% elif _cp.startswith('/tutor/analytics') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('Progress & Cohort Analytics') %}
+{% elif _cp.startswith('/tutor/compare') %}
+    {% set _bc.parent = _('assessments') %}{% set _bc.current = _('sc_nav_compare') %}
+{% elif _cp.startswith('/tutor/tracks') %}
+    {% set _bc.parent = _('curriculum') %}{% set _bc.current = _('academic_tracks') %}
+{% elif _cp.startswith('/tutor/subjects') %}
+    {% set _bc.parent = _('curriculum') %}{% set _bc.current = _('subjects') %}
+{% elif _cp.startswith('/tutor/books') %}
+    {% set _bc.parent = _('curriculum') %}{% set _bc.current = _('textbooks') %}
+{% elif _cp.startswith('/tutor/messages') %}
+    {% set _bc.current = _('messages') %}
+{% elif _cp.startswith('/tutor/admin/qa/settings') %}
+    {% set _bc.parent = _('Academic Q&A') %}{% set _bc.parent_url = '/tutor/admin/qa' %}{% set _bc.current = _('Q&A Settings') %}
+{% elif _cp.startswith('/tutor/admin/qa') %}
+    {% set _bc.current = _('Academic Q&A') %}
+{% elif _cp.startswith('/tutor/admin/teachers') %}
+    {% set _bc.current = _('Teacher Management') %}
+{% elif _cp.startswith('/teacher/templates') %}
+    {% set _bc.parent = _('Teacher Panel') %}{% set _bc.parent_url = '/teacher/dashboard' %}{% set _bc.current = _('Answer Templates') %}
+{% elif _cp.startswith('/teacher') %}
+    {% set _bc.current = _('Teacher Panel') %}
+{% elif _cp.startswith('/tutor/billing') %}
+    {% set _bc.current = 'شهریه' if _fa else 'Tuition' %}
+{% elif _cp.startswith('/tutor/admin/org-chart') %}
+    {% set _bc.parent = _('Admins') %}{% set _bc.current = _('org_nav_title') %}
+{% elif _cp.startswith('/tutor/admin/staff') %}
+    {% set _bc.parent = _('Admins') %}{% set _bc.current = _('Staff Management') %}
+{% elif _cp.startswith('/tutor/admin/roles') %}
+    {% set _bc.parent = _('Admins') %}{% set _bc.current = _('Role Builder') %}
+{% elif _cp.startswith('/tutor/admin/approvals') %}
+    {% set _bc.parent = _('Admins') %}{% set _bc.current = _('VPS Approvals') %}
+{% elif _cp.startswith('/tutor/admin/audit') %}
+    {% set _bc.parent = _('Admins') %}{% set _bc.current = _('Audit Logs') %}
+{% elif _cp.startswith('/developer') %}
+    {% set _bc.current = _('bc_nav_developer') %}
+{% elif _cp.startswith('/tutor/settings/appearance') %}
+    {% set _bc.parent = _('Settings') %}{% set _bc.parent_url = '/tutor/settings' %}{% set _bc.current = _('Appearance') %}
+{% elif _cp.startswith('/tutor/settings') %}
+    {% set _bc.current = _('Settings') %}
+{% elif _cp.startswith('/bugs/my-reports') %}
+    {% set _bc.current = _('bc_my_reports') %}
+{% endif %}
+
+<header class="vs-topbar" aria-label="{{ 'نوار ابزار بالا' if _fa else 'Top utility bar' }}">
+    <div class="vs-topbar-start">
+        <button id="mobile-menu-btn"
+                type="button"
+                data-vs-toggle-visibility
+                data-label-show="{{ 'نمایش منو' if _fa else 'Show sidebar' }}"
+                data-label-hide="{{ 'پنهان‌کردن منو' if _fa else 'Hide sidebar' }}"
+                aria-expanded="true"
+                aria-controls="vs-sidebar"
+                aria-label="{{ 'نمایش یا پنهان‌کردن منو' if _fa else 'Toggle sidebar' }}"
+                title="{{ ('نمایش یا پنهان‌کردن منو' if _fa else 'Toggle sidebar') ~ ' (Alt+Shift+B)' }}"
+                class="vs-header-btn vs-header-icon">
+            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <path d="M9 4v16" />
+            </svg>
+        </button>
+
+        <a href="/" class="vs-header-brand" aria-label="{{ _('app_name') }}">
+            <img src="/icons/favicon-96x96.png" alt="" width="28" height="28">
+            <span>{{ _('app_name') }}</span>
+        </a>
+
+        <nav class="vs-crumb" aria-label="{{ 'مسیر صفحه' if _fa else 'Breadcrumb' }}">
+            {% if _bc.parent %}
+                {% if _bc.parent_url %}
+                <a href="{{ _bc.parent_url }}" class="vs-crumb-parent">{{ _bc.parent }}</a>
+                {% else %}
+                <span class="vs-crumb-parent">{{ _bc.parent }}</span>
+                {% endif %}
+                <svg class="vs-crumb-sep rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                </svg>
+            {% endif %}
+            <span class="vs-crumb-current">{{ _bc.current }}</span>
+        </nav>
+    </div>
+
+    <div class="vs-topbar-end vt-mobile-controls">
+        <button type="button"
+                data-cp-open
+                aria-label="{{ _('cp_title') }}"
+                title="{{ _('cp_title') }} (Alt+K)"
+                class="vs-header-btn vs-header-search">
+            <span class="vs-header-search-start">
+                <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                </svg>
+                <span>{{ _('cp_title') }}</span>
+            </span>
+            <span class="vs-kbd" dir="ltr">Alt+K</span>
+        </button>
+
+        {% if not is_student_preview() %}
+        <button type="button"
+                data-vs-notif-trigger
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-label="{{ _('Notifications') }}"
+                title="{{ _('Notifications') }}"
+                class="vs-header-btn vs-header-icon">
+            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 01-3.46 0" />
+            </svg>
+            <span class="vs-util-badge"><span data-sync-badge="vt-notif-badge" class="hidden"></span></span>
+        </button>
+        {% endif %}
+
+        {% if has_permission('chat.view') %}
+        <a href="/tutor/messages"
+           aria-label="{{ _('messages') }}"
+           title="{{ _('messages') }}"
+           class="vs-header-btn vs-header-icon vs-hide-desktop">
+            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+            </svg>
+            <span class="vs-dot-badge" aria-hidden="true"></span>
+            <span data-sync-badge="tutor-unread-badge" class="hidden"></span>
+        </a>
+        {% endif %}
+
+        <button type="button"
+                data-action="theme"
+                aria-label="{{ 'تغییر حالت روشن و تاریک' if _fa else 'Toggle light/dark theme' }}"
+                title="{{ 'تغییر حالت روشن و تاریک' if _fa else 'Toggle light/dark theme' }}"
+                class="vt-theme-btn vs-header-btn vs-header-icon">
+            <svg class="vt-icon-moon w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+            <svg class="vt-icon-sun w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41" />
+            </svg>
+        </button>
+
+        {% if get_locale() == 'fa' %}
+        <a href="/set-language?lang=en&redirect_url={{ _cru | urlencode }}"
+           data-lang-switch="en"
+           aria-label="{{ _('switch_to_english') }}"
+           title="{{ _('switch_to_english') }}"
+           class="vs-header-btn">EN</a>
+        {% else %}
+        <a href="/set-language?lang=fa&redirect_url={{ _cru | urlencode }}"
+           data-lang-switch="fa"
+           aria-label="{{ _('switch_to_persian') }}"
+           title="{{ _('switch_to_persian') }}"
+           class="vs-header-btn">FA</a>
+        {% endif %}
+
+        <!-- Profile & Sidebar Preferences Dropdown -->
+        <div class="vs-profile-wrap">
+            <button type="button"
+                    data-vs-profile-trigger
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="vs-profile-menu"
+                    aria-label="{{ current_user.full_name }}"
+                    class="vs-profile-trigger">
+                <span class="vs-avatar" aria-hidden="true">{{ current_user.full_name[:1] }}</span>
+                <span class="vs-profile-name-short">{{ current_user.full_name }}</span>
+                <svg class="w-3.5 h-3.5 hidden lg:inline shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+
+            <div id="vs-profile-menu" class="vs-profile-menu" role="menu">
+                <div class="vs-profile-head">
+                    <span class="vs-avatar" aria-hidden="true">{{ current_user.full_name[:1] }}</span>
+                    <div class="vs-profile-meta">
+                        <span class="vs-profile-fullname">{{ current_user.full_name }}</span>
+                        <span class="vs-profile-role">{{ get_staff_badge_label() }}</span>
+                    </div>
+                </div>
+
+                <div class="vs-menu-pref hidden lg:flex">
+                    <span class="vs-menu-pref-label">{{ 'حالت منو' if _fa else 'Sidebar mode' }}</span>
+                    <div class="vs-seg" role="group" aria-label="{{ 'حالت منو' if _fa else 'Sidebar mode' }}">
+                        <button type="button" class="vs-seg-btn" data-vs-set-state="expanded" aria-pressed="false">{{ 'باز' if _fa else 'Expanded' }}</button>
+                        <button type="button" class="vs-seg-btn" data-vs-set-state="collapsed" aria-pressed="false">{{ 'آیکون' if _fa else 'Collapsed' }}</button>
+                        <button type="button" class="vs-seg-btn" data-vs-set-state="hidden" aria-pressed="false">{{ 'پنهان' if _fa else 'Hidden' }}</button>
+                    </div>
+                </div>
+
+                <div class="vs-menu-pref hidden lg:flex">
+                    <span class="vs-menu-pref-label">{{ 'موقعیت منو' if _fa else 'Sidebar position' }}</span>
+                    <div class="vs-seg" role="group" aria-label="{{ 'موقعیت منو' if _fa else 'Sidebar position' }}">
+                        <button type="button" class="vs-seg-btn" data-vs-set-pos="auto" aria-pressed="true">{{ 'خودکار' if _fa else 'Auto' }}</button>
+                        <button type="button" class="vs-seg-btn" data-vs-set-pos="right" aria-pressed="false">{{ 'راست' if _fa else 'Right' }}</button>
+                        <button type="button" class="vs-seg-btn" data-vs-set-pos="left" aria-pressed="false">{{ 'چپ' if _fa else 'Left' }}</button>
+                    </div>
+                </div>
+
+                <div class="vs-menu-sep hidden lg:block" role="separator"></div>
+
+                <a href="/tutor/settings/appearance" class="vs-menu-item" role="menuitem">
+                    <svg class="w-4 h-4 shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 3a9 9 0 000 18c1.5 0 2.5-1 2.5-2.5 0-.6-.2-1.2-.6-1.6-.4-.4-.6-1-.6-1.6 0-1.4 1.1-2.5 2.5-2.5H18a3 3 0 003-3A9 9 0 0012 3z" />
+                    </svg>
+                    <span>{{ _('Appearance') }}</span>
+                </a>
+
+                <a href="/tutor/settings" class="vs-menu-item" role="menuitem">
+                    <svg class="w-4 h-4 shrink-0" style="color: var(--vs-ink-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 01-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 01-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 012.8-2.8l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 012.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z" />
+                    </svg>
+                    <span>{{ _('Settings') }}</span>
+                </a>
+
+                <div class="vs-menu-sep" role="separator"></div>
+
+                <form action="/auth/logout" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
+                    <button type="submit" class="vs-menu-item is-danger" role="menuitem">
+                        <svg class="w-4 h-4 shrink-0 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                        </svg>
+                        <span>{{ _('sign_out') }}</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>

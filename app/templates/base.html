@@ -50,12 +50,19 @@
         (function () {
             try {
                 var r = document.documentElement;
-                var savedSide = localStorage.getItem("valhalla_sidebar_side");
-                var side = (savedSide === "left" || savedSide === "right") ? savedSide : (r.dir === "rtl" ? "right" : "left");
+                try { localStorage.removeItem("valhalla_sidebar_side"); } catch (_) { }
+                var pos = localStorage.getItem("valhalla_sidebar_position");
+                if (pos !== "auto" && pos !== "left" && pos !== "right") {
+                    pos = "auto";
+                }
+                var side = pos === "auto" ? (r.dir === "rtl" ? "right" : "left") : pos;
+                r.setAttribute("data-vs-position-pref", pos);
                 r.setAttribute("data-vs-side", side);
-                var savedCol = localStorage.getItem("valhalla_sidebar_collapsed");
-                var col = (savedCol === "1" || savedCol === "0") ? savedCol : ((window.innerWidth >= 1024 && window.innerWidth < 1280) ? "1" : "0");
-                r.setAttribute("data-vs-collapsed", col);
+                var st = localStorage.getItem("valhalla_sidebar_state");
+                if (st !== "expanded" && st !== "collapsed" && st !== "hidden") {
+                    st = (window.innerWidth >= 1024 && window.innerWidth < 1280) ? "collapsed" : "expanded";
+                }
+                r.setAttribute("data-vs-state", st);
             } catch (e) { }
         })();
     </script>
@@ -457,6 +464,7 @@
     </div>
     {% include "partials/tutor_sidebar.html" %}
     <div class="vs-frame">
+    {% include "partials/tutor_topbar.html" %}
     {% else %}
     <nav
         class="vd-topbar bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-2xs sticky top-0 z-40">
