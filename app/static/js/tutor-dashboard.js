@@ -42,6 +42,7 @@
     var tabPanels = {};
     var activeView = "students";
     var chartInstance = null;
+    var glideTimer = null;
 
     function getTabIndex(view) {
         for (var i = 0; i < tabButtons.length; i++) {
@@ -70,6 +71,16 @@
         activeView = view;
 
         if (tabsEl) {
+            if (shouldAnimate) {
+                tabsEl.classList.remove("is-gliding");
+                void tabsEl.offsetWidth;
+                tabsEl.classList.add("is-gliding");
+                if (glideTimer) window.clearTimeout(glideTimer);
+                glideTimer = window.setTimeout(function () {
+                    glideTimer = null;
+                    if (tabsEl) tabsEl.classList.remove("is-gliding");
+                }, 150);
+            }
             tabsEl.setAttribute("data-active-tab", view);
         }
 
