@@ -45,6 +45,22 @@
     <link rel="stylesheet" href="{{ static_url('/static/css/bug-center.css') }}">
     <link rel="stylesheet" href="{{ static_url('/static/css/workspace-ux.css') }}">
     {% endif %}
+    {% if current_user and current_user.role == "TUTOR" %}
+    <script>
+        (function () {
+            try {
+                var r = document.documentElement;
+                var savedSide = localStorage.getItem("valhalla_sidebar_side");
+                var side = (savedSide === "left" || savedSide === "right") ? savedSide : (r.dir === "rtl" ? "right" : "left");
+                r.setAttribute("data-vs-side", side);
+                var savedCol = localStorage.getItem("valhalla_sidebar_collapsed");
+                var col = (savedCol === "1" || savedCol === "0") ? savedCol : ((window.innerWidth >= 1024 && window.innerWidth < 1280) ? "1" : "0");
+                r.setAttribute("data-vs-collapsed", col);
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="stylesheet" href="{{ static_url('/static/css/tutor-sidebar.css') }}">
+    {% endif %}
     <style>
         .vt-icon-sun {
             display: none;
@@ -419,13 +435,29 @@
 %}
 
 {% set _pv_ctx = get_preview_context() %}
-<body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
+{% set _vs_tutor = current_user and current_user.role == "TUTOR" %}
+<body class="min-h-screen flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_tutor %} vs-shell-active{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
     {% if _pv_ctx and not _pv_ctx.embed %}
     {% include "partials/student_preview_banner.html" %}
     {% endif %}
     <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
     <div id="vt-htmx-progress" aria-hidden="true"></div>
     <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></div>
+    {% if _vs_tutor %}
+    <div class="vs-poll-host" aria-hidden="true">
+        {% if has_permission('chat.view') %}
+        <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count" hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
+        {% endif %}
+        {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('chat.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
+        <span id="teacher-qa-unread-badge" data-unread-badge="1" hx-get="/teacher/unread-count" hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
+        {% endif %}
+        {% if not is_student_preview() %}
+        <span id="vt-notif-badge" hx-get="/notifications/unread-badge" hx-trigger="load, every 30s" hx-swap="outerHTML" class="hidden"></span>
+        {% endif %}
+    </div>
+    {% include "partials/tutor_sidebar.html" %}
+    <div class="vs-frame">
+    {% else %}
     <nav
         class="vd-topbar bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-3 shadow-2xs sticky top-0 z-40">
         <div class="flex items-center justify-between gap-2 sm:gap-3">
@@ -438,352 +470,7 @@
                     <span class="truncate">{{ _('app_name') }}</span>
                 </a>
                 <div class="hidden lg:flex items-center gap-3.5 xl:gap-5">
-                    {% if current_user and current_user.role == "TUTOR" %}
-                    {% set nav_students = current_path.startswith('/tutor/students') or current_path.startswith('/tutor/plans') %}
-                    {% set nav_radar = current_path.startswith('/tutor/radar') %}
-                    {% set nav_schedule = current_path.startswith('/tutor/calendar') or current_path.startswith('/tutor/scheduler') or current_path.startswith('/tutor/meetings') %}
-                    {% set nav_assessments = current_path.startswith('/tutor/exams') or current_path.startswith('/tutor/practice-exams') or current_path.startswith('/tutor/historical-exams') or current_path.startswith('/tutor/analytics') or current_path.startswith('/tutor/compare') %}
-                    {% set nav_curriculum = current_path.startswith('/tutor/tracks') or current_path.startswith('/tutor/subjects') or current_path.startswith('/tutor/books') %}
-                    {% set nav_comms = current_path.startswith('/tutor/messages') or current_path.startswith('/tutor/admin/qa') or current_path.startswith('/tutor/admin/teachers') or current_path.startswith('/teacher') %}
-                    {% set nav_billing = current_path.startswith('/tutor/billing') %}
-                    {% set nav_admin = current_path.startswith('/tutor/admin') and not current_path.startswith('/tutor/admin/teachers') and not current_path.startswith('/tutor/admin/qa') %}
-                    {% set nav_settings = current_path.startswith('/tutor/settings') %}
-                    {% if has_permission('students.view') %}
-                    <a href="/tutor/students" {% if nav_students %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_students %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('students')
-                        }}</a>
-                    {% endif %}
-                    {% if has_any_permission('meetings.view', 'meetings.create') %}
-                    <div class="relative group inline-block text-start" data-nav-dropdown>
-                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
-                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_schedule %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                            <span>{{ _('schedule') }}</span>
-                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div data-nav-dropdown-panel
-                            class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
-                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                <a href="/tutor/calendar"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('calendar_and_meetings') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_calendar') }}
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="/tutor/scheduler"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('weekly_availability') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_scheduler') }}
-                                        </div>
-                                    </div>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% if has_any_permission('exams.view', 'analytics.view') %}
-                    <div class="relative group inline-block text-start" data-nav-dropdown>
-                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
-                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_assessments %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                            <span>{{ _('assessments') }}</span>
-                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div data-nav-dropdown-panel
-                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                {% if has_permission('exams.view') %}
-                                <a href="/tutor/exams"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('external_exams') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{
-                                            _('nav_sub_external_exams') }}</div>
-                                    </div>
-                                </a>
-                                <a href="/tutor/practice-exams"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('practice_exams') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{
-                                            _('nav_sub_practice_exams') }}</div>
-                                    </div>
-                                </a>
-                                <a href="/tutor/historical-exams"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('historical_results') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{
-                                            _('nav_sub_historical_exams') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('analytics.view') %}
-                                <a href="/tutor/analytics"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition {% if has_permission('exams.view') %}border-t border-slate-100{% endif %}">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Progress & Cohort Analytics') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('At-risk alerts & topic mastery') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_any_permission('analytics.view', 'qa.view_assigned') %}
-                                <a href="/tutor/compare"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M4 7h16M4 7l-2 6h4l-2-6zM20 7l-2 6h4l-2-6z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('sc_nav_compare') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('sc_nav_compare_sub') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% if has_permission('curriculum.view') %}
-                    <div class="relative group inline-block text-start" data-nav-dropdown>
-                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
-                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_curriculum %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                            <span>{{ _('curriculum') }}</span>
-                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div data-nav-dropdown-panel
-                            class="absolute start-0 top-full pt-1.5 w-56 z-50 hidden group-hover:block group-focus-within:block">
-                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                <a href="/tutor/tracks"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('academic_tracks') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_tracks') }}
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="/tutor/subjects"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('subjects') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_subjects') }}
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="/tutor/books"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 014 4v12a3 3 0 00-3-3H2z"/><path d="M22 4h-6a4 4 0 00-4 4v12a3 3 0 013-3h7z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('textbooks') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_books') }}
-                                        </div>
-                                    </div>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% set has_qa_or_teacher = has_any_permission('teachers.view', 'qa.view_all', 'qa.configure', 'qa.view_assigned', 'qa.answer') %}
-                    {% if has_any_permission('qa.view_assigned', 'qa.answer') and not has_any_permission('chat.view', 'teachers.view', 'qa.view_all', 'qa.configure') %}
-                    <a href="/teacher/dashboard" {% if current_path.startswith('/teacher') and not current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/teacher') and not current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        <span>{{ _('Teacher Panel') }}</span>
-                        <span id="teacher-qa-unread-badge" data-unread-badge="1" hx-get="/teacher/unread-count"
-                            hx-trigger="load, every 20s" hx-swap="outerHTML"></span>
-                    </a>
-                    {% if has_permission('qa.templates') %}
-                    <a href="/teacher/templates" {% if current_path.startswith('/teacher/templates') %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/teacher/templates') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        {{ _('Answer Templates') }}
-                    </a>
-                    {% endif %}
-                    {% elif has_any_permission('chat.view', 'teachers.view', 'qa.view_all', 'qa.configure', 'qa.view_assigned', 'qa.answer') %}
-                    {% if has_permission('chat.view') and not has_qa_or_teacher %}
-                    <a href="/tutor/messages" {% if nav_comms %}aria-current="page"{% endif %}
-                        class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_comms %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        <span>{{ _('messages') }}</span>
-                        <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
-                            hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
-                    </a>
-                    {% else %}
-                    <div class="relative group inline-block text-start" data-nav-dropdown>
-                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
-                            class="inline-flex items-center gap-1.5 text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_comms %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                            <span>{{ _('messages') }}</span>
-                            {% if has_permission('chat.view') %}
-                            <span id="tutor-unread-badge" data-unread-badge="1" hx-get="/tutor/messages/unread-count"
-                                hx-trigger="load, every 15s" hx-swap="outerHTML"></span>
-                            {% endif %}
-                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div data-nav-dropdown-panel
-                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                {% if has_permission('chat.view') %}
-                                <a href="/tutor/messages"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ 'گفت‌وگوی مستقیم' if is_rtl() else 'Direct Messages' }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'پیام با دانش‌آموزان' if is_rtl() else 'Chat with students' }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('qa.view_all') %}
-                                <a href="/tutor/admin/qa"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition {% if has_permission('chat.view') %}border-t border-slate-100{% endif %}">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Academic Q&A') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_qa_admin') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('teachers.view') %}
-                                <a href="/tutor/admin/teachers"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Teacher Management') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_teachers') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('qa.configure') %}
-                                <a href="/tutor/admin/qa/settings"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 01-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 01-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 012.8-2.8l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 012.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Q&A Settings') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'محدودیت‌ها و تخصیص' if is_rtl() else 'Limits & assignment rules' }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_any_permission('qa.view_assigned', 'qa.answer') %}
-                                <a href="/teacher/dashboard"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5a6 3 0 0012 0v-5"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Teacher Panel') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ 'صف پرسش‌های دبیر' if is_rtl() else 'Assigned question queue' }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% endif %}
-                    {% if not is_owner_user() and has_permission('bugs.view') %}
-                    <a href="/developer" {% if current_path.startswith('/developer') %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if current_path.startswith('/developer') %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        {{ _('bc_nav_developer') }}
-                    </a>
-                    {% endif %}
-                    {% if has_permission('billing.view') %}
-                    <a href="/tutor/billing" {% if nav_billing %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_billing %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                        {{ 'شهریه' if is_rtl() else 'Tuition' }}
-                    </a>
-                    {% endif %}
-                    {% if has_any_permission('staff.view', 'roles.view', 'audit.view', 'org.view') %}
-                    <div class="relative group inline-block text-start" data-nav-dropdown>
-                        <button type="button" data-nav-dropdown-btn aria-haspopup="true" aria-expanded="false"
-                            class="inline-flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_admin %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">
-                            <span>{{ _('Admins') }}</span>
-                            <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:rotate-180"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div data-nav-dropdown-panel
-                            class="absolute start-0 top-full pt-1.5 w-60 z-50 hidden group-hover:block group-focus-within:block">
-                            <div class="bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden">
-                                {% if has_permission('org.view') %}
-                                <a href="/tutor/admin/org-chart"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><rect x="2" y="17" width="6" height="4" rx="1"/><rect x="16" y="17" width="6" height="4" rx="1"/><path d="M12 7v5M5 17v-3a2 2 0 012-2h10a2 2 0 012 2v3"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('org_nav_title') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('org_nav_sub') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('staff.view') %}
-                                <a href="/tutor/admin/staff"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Staff Management') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_staff') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('roles.view') %}
-                                <a href="/tutor/admin/roles"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Role Builder') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_roles') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_any_permission('staff.view', 'staff.create', 'staff.edit', 'staff.suspend', 'roles.manage', 'audit.view') %}
-                                <a href="/tutor/admin/approvals"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('VPS Approvals') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_approvals') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                                {% if has_permission('audit.view') %}
-                                <a href="/tutor/admin/audit"
-                                    class="vd-dropdown-item flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition border-t border-slate-100">
-                                    <svg class="vd-topbar-icon w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
-                                    <div>
-                                        <div class="font-bold">{{ _('Audit Logs') }}</div>
-                                        <div class="text-[10px] text-slate-400 font-normal">{{ _('nav_sub_audit') }}</div>
-                                    </div>
-                                </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% if has_any_permission('radar.view', 'radar.manage_rules') %}
-                    <a href="/tutor/radar" {% if nav_radar %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg whitespace-nowrap transition {% if nav_radar %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ 'رادار' if is_rtl() else 'Radar' }}</a>
-                    {% endif %}
-                    <a href="/tutor/settings" {% if nav_settings %}aria-current="page"{% endif %}
-                        class="text-sm font-medium px-2 py-1 rounded-lg transition {% if nav_settings %}vt-nav-active{% else %}text-slate-600 hover:text-indigo-600{% endif %}">{{ _('Settings')
-                        }}</a>
-                    {% elif current_user and current_user.role == "STUDENT" %}
+                    {% if current_user and current_user.role == "STUDENT" %}
                     {% set nav_s_dash = current_path.startswith('/student/dashboard') %}
                     {% set nav_s_plans = current_path.startswith('/student/plan') or current_path.startswith('/student/plans') or current_path.startswith('/student/history') %}
                     {% set nav_s_assess = current_path.startswith('/student/practice-exams') or current_path.startswith('/student/exams') or current_path.startswith('/student/historical-exams') or current_path.startswith('/student/progress') %}
@@ -1106,7 +793,8 @@
 
     <!-- Mobile Slide-Down Drawer (rendered outside sticky backdrop-blur nav so fixed positioning spans viewport) -->
     {% include "partials/mobile_nav_drawer.html" %}
-    <main id="main-content" tabindex="-1" class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6 overflow-x-clip">
+    {% endif %}
+    <main id="main-content" tabindex="-1" class="{% if _vs_tutor %}vs-main{% else %}flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 md:p-6{% endif %} overflow-x-clip">
         {% if current_user and current_user.role == "TUTOR" and request and request.state.maintenance_active %}
         <div
             class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
@@ -1171,6 +859,9 @@
         </a>
         {% endif %}
     </footer>
+    {% if _vs_tutor %}
+    </div>
+    {% endif %}
     {% include "partials/pwa_install_prompt.html" %}
     {% if current_user %}
     {% include "partials/command_palette.html" %}
@@ -1186,6 +877,9 @@
     <script src="{{ static_url('/static/js/drag-scroll.js') }}" defer></script>
     <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
+    {% if _vs_tutor %}
+    <script src="{{ static_url('/static/js/tutor-sidebar.js') }}" defer></script>
+    {% endif %}
     <script src="{{ static_url('/static/js/student-search.js') }}" defer></script>
     <script src="{{ static_url('/static/js/password-strength.js') }}" defer></script>
     {% if current_user and not is_student_preview() and (current_user.role == "STUDENT" or has_permission('chat.view')) %}
