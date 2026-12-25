@@ -4070,5 +4070,7 @@
   "org_mode_teams": "Teams & Connections",
   "org_access_inspector": "Access Inspector",
   "org_connect": "Connect",
-  "org_auto_layout": "Reset auto layout"
+  "org_auto_layout": "Reset auto layout",
+  "Manage white-label branding": "Manage white-label branding",
+  "Configure deployment organization name, logos, favicons, PWA icons, brand colors, and footer contact/social branding.": "Configure deployment organization name, logos, favicons, PWA icons, brand colors, and footer contact/social branding."
 }
