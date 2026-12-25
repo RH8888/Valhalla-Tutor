@@ -318,6 +318,7 @@
   var lastBackdropKey = "";
   var scrollUntil = 0;
   var scrollCalmTimer = 0;
+  var scrollFitFrame = 0;
   var pendingRefractEls = new Set();
   var scanRaf = 0;
 
@@ -546,22 +547,23 @@
     });
     var edge = { distance: 0, x: 0, y: 0 };
 
+    // The mask and horizontal pull mirror across the midline. Compute the
+    // vertical pull with the opposite sign before rounding (neutral is 128).
     for (var row = 0; row < rows; row++) {
       var y = ((row + 0.5) / rows) * height - hh;
+      var mirrorRow = rows - 1 - row;
+      // Fractional DPR can put opposite samples on different sides of a
+      // rounding boundary. Evaluate those rows independently for exact parity.
+      var mirrorY = ((mirrorRow + 0.5) / rows) * height - hh;
+      if (mirrorY !== -y) mirrorRow = row;
+      if (mirrorRow < row) continue;
       for (var col = 0; col < cols; col++) {
         var x = ((col + 0.5) / cols) * width - hw;
         var idx = (row * cols + col) * 4;
         edgeOf(x, y, hw, hh, radius, exponent, edge);
         var eDist = edge.distance;
-        if (eDist >= 0) {
-          pullData[idx] = pullData[idx + 1] = pullData[idx + 2] = 128;
-          pullData[idx + 3] = 255;
-          maskData[idx] = maskData[idx + 1] = maskData[idx + 2] = 128;
-          maskData[idx + 3] = 0;
-          continue;
-        }
-        var dIn = -eDist;
-        var amount = depth > 0 && dIn < depth ? bezelAt(dIn / depth) : 0;
+        var dIn = Math.max(0, -eDist);
+        var amount = dIn > 0 && dIn < depth ? bezelAt(dIn / depth) : 0;
         var px = 0;
         var py = 0;
         if (amount > 0) {
@@ -589,10 +591,17 @@
         var bendsAlpha = Math.round(255 * Math.min(1, amount * 20, dIn));
         maskData[idx] = maskData[idx + 1] = maskData[idx + 2] = 128;
         maskData[idx + 3] = bendsAlpha;
+        var mirror = mirrorRow * cols + col;
+        if (mirrorRow !== row) {
+          planes[0][mirror] = planes[0][row * cols + col];
+          pullData[mirror * 4 + 1] = Math.round((0.5 + 0.5 * py * amount) * 255);
+          planes[1][mirror] = planes[1][row * cols + col];
+        }
         if (col === start && end > start + 1) {
           var first = row * cols + start;
           for (var p = 0; p < planes.length; p++) {
             planes[p].fill(planes[p][first], first + 1, row * cols + end);
+            if (mirrorRow !== row) planes[p].fill(planes[p][mirror], mirror + 1, mirrorRow * cols + end);
           }
           col = end - 1;
         }
@@ -606,7 +615,7 @@
     return { pull: toPng(pull), mask: toPng(mask) };
   }
 
-  function getOrCreateBackdropFilter(el, shape, reach, dispersion, density) {
+  function getOrCreateBackdropFilter(el, shape, reach, dispersion, density, writes) {
     var qw = quantizeDim(shape.width);
     var qh = quantizeDim(shape.height);
     var qShape = { width: qw, height: qh, radius: shape.radius, exponent: shape.exponent };
@@ -625,7 +634,7 @@
     var remaining = scrollUntil - performance.now();
     if (remaining > 0) {
       pendingRefractEls.add(el);
-      if (!scrollCalmTimer) scrollCalmTimer = setTimeout(finishScroll, remaining);
+      if (!scrollCalmTimer && !scrollFitFrame) scrollCalmTimer = setTimeout(finishScroll, remaining);
       return null;
     }
 
@@ -774,8 +783,7 @@
     if (filterCache.size >= 48) {
       // A frequently reused filter can be the oldest entry in the cache.
       // Evict only unused definitions so visible lenses keep their URLs.
-      var used = new Set();
-      visibleEls.forEach(function (el) { used.add(appliedFilters.get(el)); });
+      var used = new Set(appliedFilters.values());
       for (var entry of filterCache) {
         if (used.has(entry[1])) continue;
         var oldNode = document.getElementById(entry[1]);
@@ -784,7 +792,7 @@
         break;
       }
     }
-    getDefs().appendChild(filter);
+    writes.push(function () { getDefs().appendChild(filter); });
     filterCache.set(filterKey, id);
     return id;
   }
@@ -936,7 +944,7 @@
   var paintedRims = new WeakMap();
   var slicedRims = new Map();
 
-  function paintRim(el, moving, shape, style, density) {
+  function paintRim(el, moving, shape, style, density, writes) {
     var tuned = parseFloat(style.getPropertyValue("--lg-rim-shine"));
     var shine = isFinite(tuned) ? clamp(tuned, 0, 1) : 0.13;
     var isAlong = style.getPropertyValue("--lg-rim-lit").trim() === "along";
@@ -955,9 +963,11 @@
       }
     }
     if (!url) return;
-    el.style.setProperty("--lg-rim", 'url("' + url + '")');
-    paintedRims.set(el, key);
-    if (!el.hasAttribute("data-rim")) el.setAttribute("data-rim", "");
+    writes.push(function () {
+      el.style.setProperty("--lg-rim", 'url("' + url + '")');
+      paintedRims.set(el, key);
+      if (!el.hasAttribute("data-rim")) el.setAttribute("data-rim", "");
+    });
   }
 
   // ------------------------------------------------------------------
@@ -1170,7 +1180,15 @@
       el.removeAttribute("data-drawn");
     }
 
-    return { drawEl: drawEl, clearEl: clearEl };
+    function releaseBackdrop() {
+      if (!glStage) return;
+      if (texture) glStage.gl.deleteTexture(texture);
+      texture = null;
+      lastCanvasVer = -1;
+      glStage.canvas.width = glStage.canvas.height = 1;
+    }
+
+    return { drawEl: drawEl, clearEl: clearEl, releaseBackdrop: releaseBackdrop };
   })();
 
   // ------------------------------------------------------------------
@@ -1275,6 +1293,7 @@
 
   function bindPress(el) {
     if (!el || boundInteractive.has(el)) return;
+    var hasSheen = el.matches(SHEEN_SELECTORS);
     var vals = [1, 1, 0, 0];
     var springs = vals.map(function (v, idx) {
       return createSpring(v, FEEL_POINTER.release[0], FEEL_POINTER.release[1], function (next) {
@@ -1333,7 +1352,7 @@
       if (!pointerState) return;
       var box = pointerState.box;
       var feel = pointerState.feel;
-      updateSheen(evt, box);
+      if (hasSheen) updateSheen(evt, box);
       if (prefersReducedMotion()) return;
       var w = Math.max(box.width, 1);
       var h = Math.max(box.height, 1);
@@ -1422,8 +1441,10 @@
       if (!isGlobalGlassOn() && !isInPreview(el)) return;
       if (evt.repeat || keyState || pointerState || (evt.key !== "Enter" && evt.key !== " ")) return;
       if (el.matches(":disabled, [aria-disabled='true']")) return;
-      el.style.setProperty("--lg-x", "50%");
-      el.style.setProperty("--lg-y", "50%");
+      if (hasSheen) {
+        el.style.setProperty("--lg-x", "50%");
+        el.style.setProperty("--lg-y", "50%");
+      }
       el.setAttribute("data-pressed", "");
       var box = el.getBoundingClientRect();
       var grown = 1 + FEEL_POINTER.grow / Math.max(box.width, box.height, 1);
@@ -1438,7 +1459,7 @@
       liftKey();
     }
 
-    el.addEventListener("pointermove", onPointerMoveHover, { passive: true });
+    if (hasSheen) el.addEventListener("pointermove", onPointerMoveHover, { passive: true });
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("keydown", onKeyDown);
 
@@ -2137,7 +2158,8 @@
     ".lg-glass",
   ].join(",");
 
-  var INTERACTIVE_SELECTORS = [
+  // Only controls with the radial ::after highlight need pointer coordinates.
+  var SHEEN_SELECTORS = [
     ".vs-header-btn",
     ".st-btn",
     ".vd-btn",
@@ -2145,8 +2167,13 @@
     ".vt-theme-btn",
     "#cp-floating-trigger",
     ".chat-jump-latest",
-    ".chat-lightbox-btn",
     ".vt-ai-trigger-btn",
+    "[data-lg-interactive]",
+  ].join(",");
+
+  var INTERACTIVE_SELECTORS = [
+    SHEEN_SELECTORS,
+    ".chat-lightbox-btn",
     ".st-bnav-item",
     ".st-pill",
     ".vd-chip",
@@ -2160,7 +2187,6 @@
     "#calendar-root button",
     "main button.bg-indigo-600",
     "main a.bg-indigo-600",
-    "[data-lg-interactive]",
     ".lg-interactive",
   ].join(",");
 
@@ -2193,7 +2219,11 @@
   var fittedSizes = new WeakMap();
   var resized = new Set();
   var scanRoots = new Set();
-  var appliedFilters = new WeakMap();
+  // The SVG budget spans all scans, including incremental intersections,
+  // HTMX swaps and resize callbacks. A null ID reserves a pending scroll fit.
+  var appliedFilters = new Map();
+  var waitingFilters = new Set();
+  var refillFrame = 0;
   var docObserversStarted = false;
   var mutObserver = null;
   var htmlObserver = null;
@@ -2211,47 +2241,89 @@
     return false;
   }
 
+  function filterLimit() {
+    return isMobileViewport() ? MAX_REFRACT_MOBILE : MAX_REFRACT_DESKTOP;
+  }
+
+  function refillFilters() {
+    refillFrame = 0;
+    var limit = filterLimit();
+    for (var el of waitingFilters) {
+      if (appliedFilters.size >= limit) break;
+      waitingFilters.delete(el);
+      if (visibleEls.has(el) && el.isConnected) fitSurfaces([el], false);
+    }
+  }
+
   function clearRefraction(el) {
+    waitingFilters.delete(el);
     pendingRefractEls.delete(el);
-    if (appliedFilters.delete(el)) el.style.removeProperty("--lg-filter");
+    if (appliedFilters.delete(el)) {
+      el.style.removeProperty("--lg-filter");
+      if (waitingFilters.size && !refillFrame) refillFrame = requestAnimationFrame(refillFilters);
+    }
     if (el.hasAttribute("data-drawn")) webglFallback.clearEl(el);
   }
 
-  function applyGlassToEl(el, moving, refractedCount) {
+  function fitSurfaces(elements, moving) {
+    if (!elements.length) return;
+    // Mark parents before testing nesting. Avoid invalidating styles between
+    // consecutive size reads, especially during the initial page transition.
+    elements.forEach(function (el) {
+      if (!el.hasAttribute("data-lg-surface")) el.setAttribute("data-lg-surface", "1");
+    });
+    elements.forEach(function (el) {
+      var within = hasGlassAncestor(el);
+      if (within !== el.hasAttribute("data-within")) el.toggleAttribute("data-within", within);
+    });
+    var writes = [];
+    var count = 0;
+    elements.forEach(function (el) {
+      if (applyGlassToEl(el, moving, count, writes)) count++;
+    });
+    writes.forEach(function (commit) { commit(); });
+  }
+
+  function applyGlassToEl(el, moving, refractedCount, writes) {
     if (!el || !el.isConnected) return false;
     if ((!isGlobalGlassOn() && !isInPreview(el)) || prefersReducedTransparency()) {
       removeGlassFromEl(el);
       return false;
     }
 
-    if (!el.hasAttribute("data-lg-surface")) {
-      if (!el.offsetWidth || !el.offsetHeight) return false;
-      el.setAttribute("data-lg-surface", "1");
-    }
-    var within = hasGlassAncestor(el);
-    if (within !== el.hasAttribute("data-within")) el.toggleAttribute("data-within", within);
-
     var style = getComputedStyle(el);
     var shape = shapeOf(el, style);
-    if (!shape) return false;
+    if (!shape) {
+      clearRefraction(el);
+      return false;
+    }
     var mobile = isMobileViewport();
     var density = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     fittedSizes.set(el, shape);
     resized.delete(el);
-    paintRim(el, moving, shape, style, density);
+    paintRim(el, moving, shape, style, density, writes);
 
     // Determine whether this surface receives live optical refraction (strict hero budget for high FPS)
-    var refractCap = mobile ? MAX_REFRACT_MOBILE : MAX_REFRACT_DESKTOP;
+    var chromium = isChromium();
     var canRefract =
-      !within &&
+      !el.hasAttribute("data-within") &&
       !isRefractionFlat(el) &&
       shape.width * shape.height <= VAST_AREA &&
       el.matches(REFRACT_HERO_SELECTORS) &&
-      refractedCount < refractCap;
+      (chromium || refractedCount < filterLimit());
 
     if (!canRefract) {
       clearRefraction(el);
       return false;
+    }
+
+    if (chromium && !appliedFilters.has(el)) {
+      if (appliedFilters.size >= filterLimit()) {
+        waitingFilters.add(el);
+        return false;
+      }
+      waitingFilters.delete(el);
+      appliedFilters.set(el, null);
     }
 
     var bendRaw = parseFloat(style.getPropertyValue(GLASS_OPTS.strengthProperty));
@@ -2261,15 +2333,18 @@
     var depth = depthOf(shape, GLASS_OPTS, style);
     var reach = bendStrength * depth;
 
-    if (isChromium()) {
-      var filterId = getOrCreateBackdropFilter(el, shape, reach, dispersion, density);
+    if (chromium) {
+      var filterId = getOrCreateBackdropFilter(el, shape, reach, dispersion, density, writes);
       if (filterId) {
         pendingRefractEls.delete(el);
         if (appliedFilters.get(el) === filterId) return true;
         appliedFilters.set(el, filterId);
-        el.style.setProperty("--lg-filter", 'url("#' + filterId + '") var(--lg-finish, brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5)))');
+        writes.push(function () {
+          el.style.setProperty("--lg-filter", 'url("#' + filterId + '") var(--lg-finish, brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5)))');
+        });
         return true;
       }
+      if (!pendingRefractEls.has(el)) clearRefraction(el);
     } else if (!moving && !isInPreview(el)) {
       // Non-Chromium WebGL2 fallback over <canvas data-glisse-backdrop>
       return webglFallback.drawEl(el, shape, reach, dispersion);
@@ -2300,11 +2375,13 @@
       return;
     }
     paintBackdropCanvas();
-    var count = 0;
-    visibleEls.forEach(function (el) {
-      if (!el.isConnected) return untrack(el);
-      if (applyGlassToEl(el, Boolean(moving), count)) count++;
-    });
+    // A viewport change can lower the budget. Reassign only the excess.
+    var limit = filterLimit();
+    if (appliedFilters.size > limit) {
+      Array.from(appliedFilters.keys()).slice(limit).forEach(clearRefraction);
+    }
+    visibleEls.forEach(function (el) { if (!el.isConnected) untrack(el); });
+    fitSurfaces(Array.from(visibleEls), Boolean(moving));
   }
 
   function untrack(el) {
@@ -2318,7 +2395,7 @@
   function ensureObservers() {
     if (!glassIO && typeof IntersectionObserver !== "undefined") {
       glassIO = new IntersectionObserver(function (entries) {
-        var count = 0;
+        var entering = [];
         entries.forEach(function (entry) {
           var el = entry.target;
           if (!trackedEls.has(el)) return;
@@ -2331,14 +2408,16 @@
           } else if (!visibleEls.has(el)) {
             visibleEls.add(el);
             if (glassRO) glassRO.observe(el);
-            if (applyGlassToEl(el, false, count)) count++;
+            entering.push(el);
           }
         });
+        fitSurfaces(entering, false);
       }, { rootMargin: "80px 0px" });
     }
     if (!glassRO && typeof ResizeObserver !== "undefined") {
       glassRO = new ResizeObserver(function (entries) {
         var changed = false;
+        var writes = [];
         entries.forEach(function (entry) {
           var el = entry.target;
           if (!visibleEls.has(el) || !el.isConnected) return;
@@ -2350,10 +2429,11 @@
           var shape = shapeOf(el, style);
           if (!shape) return;
           fittedSizes.set(el, shape);
-          paintRim(el, true, shape, style, isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+          paintRim(el, true, shape, style, isMobileViewport() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), writes);
           resized.add(el);
           changed = true;
         });
+        writes.forEach(function (commit) { commit(); });
         if (changed) scheduleRefit();
       });
     }
@@ -2374,7 +2454,8 @@
     }
 
     ensureObservers();
-    paintBackdropCanvas();
+    // Fragment swaps and menu toggles don't change the root palette.
+    if (scope === document || !lastBackdropKey) paintBackdropCanvas();
 
     var selector = isGlobalGlassOn() ? CHROME_SELECTORS :
       '.vt-lg-preview-shell[data-lg-preview="on"] :is(.vt-lg-preview-bar, .vt-lg-preview-card, .vt-lg-preview-pill, .vt-ag-sim-composer, .lg-glass)';
@@ -2396,10 +2477,7 @@
       }
       if (visibleEls.has(el)) ready.push(el);
     });
-    var count = 0;
-    ready.forEach(function (el) {
-      if (applyGlassToEl(el, false, count)) count++;
-    });
+    fitSurfaces(ready, false);
 
     if (isGlobalGlassOn()) {
       each(INTERACTIVE_SELECTORS, bindPress);
@@ -2416,6 +2494,8 @@
   function teardownAll() {
     clearTimeout(resizeDebounce);
     clearTimeout(scrollCalmTimer);
+    cancelAnimationFrame(scrollFitFrame);
+    scrollFitFrame = 0;
     cancelAnimationFrame(scanRaf);
     cancelAnimationFrame(scrollRaf);
     scanRaf = scrollRaf = 0;
@@ -2423,10 +2503,21 @@
     viewportChanged = false;
     scanRoots.clear();
     resized.clear();
+    cancelAnimationFrame(refillFrame);
+    refillFrame = 0;
+    waitingFilters.clear();
     pendingRefractEls.clear();
     trackedEls.forEach(function (el) { removeGlassFromEl(el); });
     trackedEls.clear();
     visibleEls.clear();
+    // Buttons and pills also bind press springs without being glass surfaces.
+    document.querySelectorAll(INTERACTIVE_SELECTORS).forEach(function (el) {
+      var cleanup = boundInteractive.get(el);
+      if (cleanup) {
+        cleanup();
+        boundInteractive.delete(el);
+      }
+    });
     boundSegmented.forEach(function (cleanup) { cleanup(); });
     boundSegmented.clear();
     boundMenus.forEach(function (cleanup) { cleanup(); });
@@ -2442,6 +2533,7 @@
     });
     if (glassIO) { glassIO.disconnect(); glassIO = null; }
     if (glassRO) { glassRO.disconnect(); glassRO = null; }
+    webglFallback.releaseBackdrop();
     if (svgRoot) {
       svgRoot.remove();
       svgRoot = null;
@@ -2451,25 +2543,31 @@
     var canvas = document.getElementById("vt-glisse-backdrop");
     if (canvas && canvas.tagName === "CANVAS") {
       canvas.style.removeProperty("transform");
-      var ctx = canvas.getContext("2d");
-      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = canvas.height = 1;
     }
     lastBackdropKey = "";
   }
 
   function finishScroll() {
-    scrollCalmTimer = 0;
+    scrollCalmTimer = scrollFitFrame = 0;
     if (!pendingRefractEls.size || !hasActiveSurface()) return;
     var remaining = scrollUntil - performance.now();
     if (remaining > 0) {
       scrollCalmTimer = setTimeout(finishScroll, remaining);
       return;
     }
-    var count = 0;
-    pendingRefractEls.forEach(function (el) {
-      if (el.isConnected && visibleEls.has(el) && applyGlassToEl(el, false, count)) count++;
-    });
-    pendingRefractEls.clear();
+    // Only cache misses enter this queue. Avoid a burst of synchronous
+    // displacement-map builds and PNG encodes on the first frame at rest.
+    for (var el of pendingRefractEls) {
+      pendingRefractEls.delete(el);
+      if (!el.isConnected || !visibleEls.has(el)) {
+        clearRefraction(el);
+        continue;
+      }
+      fitSurfaces([el], false);
+      break;
+    }
+    if (pendingRefractEls.size) scrollFitFrame = requestAnimationFrame(finishScroll);
   }
 
   var lastScrolled;
@@ -2498,10 +2596,7 @@
         viewportChanged = false;
         refreshAllSurfaces(false);
       } else {
-        var count = 0;
-        resized.forEach(function (el) {
-          if (visibleEls.has(el) && applyGlassToEl(el, false, count)) count++;
-        });
+        fitSurfaces(Array.from(resized), false);
       }
       resized.clear();
     }, 140);

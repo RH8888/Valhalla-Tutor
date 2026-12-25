@@ -306,6 +306,12 @@ html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-acti
     }
 }
 
+/* A displacement map is sized for one surface. Nested controls retain
+   their own blur and finish, without replaying the parent's SVG filter. */
+:where([data-lg-surface="1"]) > * {
+    --lg-filter: initial;
+}
+
 /* Glass-on-glass discipline (from 0kzh/glisse src/styles.css) */
 html[data-vt-liquid-glass="on"] [data-within],
 .lg-glass[data-within] {
@@ -1015,7 +1021,7 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav[data-lg-segmented="1"] {
         inset 0 1px 0.5px rgba(255, 255, 255, 0.36);
     opacity: 0;
     transform-origin: center center;
-    will-change: transform, width, height;
+    will-change: transform;
     transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
@@ -1054,7 +1060,7 @@ html[data-vt-liquid-glass="on"] [data-lg-segmented="1"] > :is(.is-active, [aria-
     background: var(--lg-highlight);
     opacity: 0;
     pointer-events: none;
-    will-change: transform, width, height;
+    will-change: transform;
     transition:
         transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1),
         width 110ms cubic-bezier(0.2, 0.8, 0.2, 1),
