@@ -1667,7 +1667,13 @@
       return Array.prototype.slice.call(bar.querySelectorAll(":scope > " + ITEM_SELECTOR));
     }
 
+    // Student tabs navigate to a new document. The outgoing page's active
+    // class still describes the old route until the browser replaces it.
+    var pendingNavigation = null;
     function getActiveItem() {
+      if (pendingNavigation && !pendingNavigation.event.defaultPrevented) {
+        return pendingNavigation.link;
+      }
       var items = getItems();
       for (var i = 0; i < items.length; i++) {
         if (items[i].matches(ACTIVE_ITEM_SELECTOR)) return items[i];
@@ -1718,6 +1724,7 @@
     function onDown(evt) {
       if (!isGlobalGlassOn() && !isInPreview(bar)) return;
       if (!evt.isPrimary || evt.button !== 0) return;
+      if (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
       var hit = evt.target && evt.target.closest ? evt.target.closest(ITEM_SELECTOR) : null;
       if (!hit || !bar.contains(hit)) return;
       drag = {
@@ -1761,14 +1768,31 @@
       bar.removeAttribute("data-lifted");
       liftSp.set(0);
       if (!evt) return;
-      if (!cancelled && d.moved && d.target && d.target !== d.startItem) {
+      if (!cancelled && evt.type !== "pointercancel" && d.moved && d.target && d.target !== d.startItem) {
         d.target.click();
-      } else {
-        syncActive();
       }
+      syncActive();
+    }
+
+    function onNavigate(evt) {
+      if (evt.defaultPrevented || evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+      var link = evt.target.closest('a[href^="/student/"]');
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      pendingNavigation = { link: link, event: evt };
+      syncActive();
+    }
+
+    function onRestore(evt) {
+      if (!evt.persisted) return;
+      pendingNavigation = null;
+      moveToItem(getActiveItem(), true);
     }
 
     bar.addEventListener("pointerdown", onDown);
+    if (bar.matches(".st-tabs, .st-bottom-nav")) {
+      bar.addEventListener("click", onNavigate);
+      window.addEventListener("pageshow", onRestore);
+    }
 
     var activeFrame = 0;
     function syncActive() {
@@ -1788,7 +1812,7 @@
     var ro = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(function () {
-        moveToItem(getActiveItem(), true);
+        moveToItem(drag ? drag.target : getActiveItem(), true);
       });
       ro.observe(bar);
     }
@@ -1804,6 +1828,8 @@
       hSp.stop();
       liftSp.stop();
       bar.removeEventListener("pointerdown", onDown);
+      bar.removeEventListener("click", onNavigate);
+      window.removeEventListener("pageshow", onRestore);
       bar.removeAttribute("data-lg-segmented");
       bar.removeAttribute("data-lifted");
       if (indicator.parentNode === bar) bar.removeChild(indicator);
@@ -2594,7 +2620,9 @@
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    // The enabled theme loads in the head. Fit the completed markup as soon
+    // as parsing ends, before unrelated deferred scripts and DOMContentLoaded.
+    document.addEventListener("readystatechange", init, { once: true });
   } else {
     init();
   }

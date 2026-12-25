@@ -137,6 +137,9 @@
     <script id="valhalla-i18n-data" type="application/json">{{ client_i18n_data() | tojson }}</script>
     <script src="{{ static_url('/static/js/i18n.js') }}"></script>
     <script src="{{ static_url('/static/js/theme.js') }}"></script>
+    {% if _vt_liquid_glass %}
+    <script src="{{ static_url('/static/js/glisse-glass.js') }}"></script>
+    {% endif %}
     {% block extra_head %}{% endblock %}
     <script>
         let vtLastModalTrigger = null;
@@ -467,12 +470,15 @@
 {% set _is_exam_runner = _vs_student and ('/student/practice-exams/attempts/' in current_path) and ('/results' not in current_path) %}
 {% set _is_chat_page = _head_is_chat %}
 <body class="{% if _is_chat_page %}vt-chat-page {% if _head_is_student_chat %}vt-chat-student {% else %}vt-chat-tutor {% endif %}{% if _head_chat_immersed %}vt-chat-immersed {% endif %}{% else %}min-h-screen {% endif %}flex flex-col text-slate-800 antialiased font-sans overflow-x-clip vt-shell-bg{% if _vs_shell %} vs-shell-active{% endif %}{% if _vs_student %} st-shell-active{% if not _is_exam_runner and not _is_chat_page %} st-has-bottom-nav{% endif %}{% endif %}"{% if _pv_ctx %} data-preview-token="{{ _pv_ctx.token }}" data-preview-embed="{{ '1' if _pv_ctx.embed else '0' }}" data-preview-readonly-msg="{{ _('vp_readonly_blocked') }}"{% endif %}>
+    <canvas id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></canvas>
+    {% if _vt_liquid_glass %}
+    <script>if (window.ValhallaGlisse) window.ValhallaGlisse.paintBackdrop();</script>
+    {% endif %}
     {% if _pv_ctx and not _pv_ctx.embed %}
     {% include "partials/student_preview_banner.html" %}
     {% endif %}
     <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
     <div id="vt-htmx-progress" aria-hidden="true"></div>
-    <canvas id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></canvas>
     {% if _vs_shell %}
     <div class="vs-poll-host" aria-hidden="true">
         {% if _vs_tutor %}
@@ -813,7 +819,9 @@
     <script src="{{ static_url('/static/js/bug-reporter.js') }}" defer></script>
     {% endif %}
     <script src="{{ static_url('/static/js/drag-scroll.js') }}" defer></script>
+    {% if not _vt_liquid_glass %}
     <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
+    {% endif %}
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
     {% if _vs_shell %}
     <script src="{{ static_url('/static/js/tutor-sidebar.js') }}" defer></script>

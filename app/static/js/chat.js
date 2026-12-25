@@ -201,6 +201,9 @@
     /* ----------------------------------------------------------------------
        Visual Viewport / Virtual Keyboard Management
        ---------------------------------------------------------------------- */
+    var studentViewportWidth = 0;
+    var studentViewportHeight = 0;
+
     function updateViewportMetrics() {
         var shell = getShell();
         if (!shell) return;
@@ -209,7 +212,19 @@
         if (vv) {
             shell.style.setProperty("--chat-vv-height", Math.round(vv.height) + "px");
             shell.style.setProperty("--chat-vv-top", Math.round(vv.offsetTop) + "px");
-            var kbOpen = (window.innerHeight - vv.height) > 120;
+            var layoutHeight = window.innerHeight;
+            if (shell.classList.contains("vt-chat-shell-student") && window.innerWidth < 1024) {
+                // With interactive-widget=resizes-content the keyboard shrinks
+                // both viewports. Keep the pre-focus height until rotation or blur.
+                var editing = shell.contains(document.activeElement) &&
+                    document.activeElement.matches("textarea, input[type=search]");
+                if (!editing || studentViewportWidth !== window.innerWidth) {
+                    studentViewportWidth = window.innerWidth;
+                    studentViewportHeight = layoutHeight;
+                }
+                layoutHeight = Math.max(layoutHeight, studentViewportHeight);
+            }
+            var kbOpen = (layoutHeight - vv.height) > 120;
             shell.classList.toggle("is-keyboard-open", kbOpen);
             if (kbOpen && wasNearBottom) {
                 window.requestAnimationFrame(function () {

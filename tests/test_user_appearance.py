@@ -345,6 +345,7 @@ def test_liquid_glass_opt_in_persistence_ssr_isolation_and_reset(
     assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(dash_off.text)
     assert "/static/css/glisse-theme.css" in dash_off.text
     assert "/static/js/glisse-glass.js" in dash_off.text
+    assert "ValhallaGlisse.paintBackdrop()" not in dash_off.text
     assert '<canvas id="vt-glisse-backdrop" data-glisse-backdrop=""' in dash_off.text
 
     app_page = client.get("/student/appearance")
@@ -375,6 +376,11 @@ def test_liquid_glass_opt_in_persistence_ssr_isolation_and_reset(
         html_tag = _extract_html_tag(resp.text)
         assert 'data-vt-liquid-glass="on"' in html_tag, f"Expected liquid glass enabled on {path}"
         assert 'data-theme="dark"' in html_tag
+        assert resp.text.count("/static/js/glisse-glass.js") == 1
+        assert re.search(r'<script src="/static/js/glisse-glass.js[^"]*"></script>', resp.text.split("</head>")[0])
+        assert resp.text.index('id="vt-glisse-backdrop"') < resp.text.index(
+            "ValhallaGlisse.paintBackdrop()"
+        ) < resp.text.index('<main ')
 
     api_state = client.get("/api/settings/appearance")
     assert api_state.status_code == 200

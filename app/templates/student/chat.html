@@ -130,6 +130,8 @@
         {% set composer_placeholder = _('type_message_placeholder') %}
         {% include "messaging/composer.html" %}
     </div>
+    {# Share the visual viewport with the thread instead of overlaying its composer. #}
+    {% include "partials/student_bottom_nav.html" %}
 </div>
 
 {% include "messaging/overlays.html" %}

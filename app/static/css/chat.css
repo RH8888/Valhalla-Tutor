@@ -195,8 +195,20 @@ body.vt-chat-page .vs-main {
 /* Mobile active conversation takes the full visual viewport */
 @media (max-width: 1023px) {
     body.vt-chat-student .vs-topbar,
-    body.vt-chat-student .st-bottom-nav {
+    .vt-chat-shell-student.is-keyboard-open > .st-bottom-nav {
         display: none !important;
+    }
+
+    .vt-chat-shell-student > .st-bottom-nav {
+        position: relative;
+        flex: none;
+    }
+
+    html[data-vt-liquid-glass="on"] .vt-chat-shell-student > .st-bottom-nav {
+        inset-inline: auto;
+        bottom: auto;
+        margin-inline: 12px;
+        margin-bottom: max(10px, env(safe-area-inset-bottom, 0px));
     }
 
     body.vt-chat-student:not([data-preview-token]) .vt-chat-shell {
@@ -1421,6 +1433,13 @@ html[dir="rtl"] .chat-meta {
     background-color: var(--chat-chrome);
     border-top: 1px solid var(--chat-border);
     z-index: 4;
+}
+
+/* The student nav below the composer already includes the bottom safe area. */
+@media (max-width: 639px) {
+    .vt-chat-shell-student .chat-composer-shell {
+        padding-bottom: 8px;
+    }
 }
 
 .vt-chat-shell.is-keyboard-open .chat-composer-shell {

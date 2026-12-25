@@ -31,6 +31,18 @@ def test_mobile_navigation_keeps_report_button_in_footer(client: TestClient, stu
         assert f'id="{control}"' in html
 
 
+def test_student_chat_has_one_mobile_nav_with_chat_selected(client: TestClient, student_session):
+    token, _ = student_session
+    client.cookies.set(SESSION_COOKIE_NAME, token)
+    response = client.get("/student/chat")
+    assert response.status_code == 200
+    assert response.text.count('class="st-bottom-nav"') == 1
+    nav = response.text.split('class="st-bottom-nav"', 1)[1].split("</nav>", 1)[0]
+    chat_link = nav.split('href="/student/chat"', 1)[1].split(">", 1)[0]
+    assert 'aria-current="page"' in chat_link
+    assert "is-active" in chat_link
+
+
 def test_static_url_deterministic_content_hash(client: TestClient, db_session: Session, student_session):
     clear_static_url_cache()
     css_path = Path("app/static/css/persian-ui.css")
