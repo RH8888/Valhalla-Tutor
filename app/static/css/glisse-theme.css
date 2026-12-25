@@ -8,86 +8,71 @@
  */
 
 /* 1. Authentic Glisse Optical & Material Tokens (Light / Dark) */
-:where(:root, [data-theme="light"]) {
+:where(html[data-vt-liquid-glass="on"], .lg-switch, .vt-lg-preview-shell[data-lg-preview="on"]) {
     --lg-foreground: var(--text-primary, rgba(0, 0, 0, 0.88));
     --lg-muted: var(--text-muted, rgba(60, 60, 67, 0.62));
-    --lg-glass: rgba(255, 255, 255, 0.56);
+    --lg-glass: rgba(255, 255, 255, 0.60);
     --lg-glass-regular: rgba(255, 255, 255, 0.64);
-    --lg-glass-active: rgba(236, 236, 240, 0.82);
     --lg-glass-clear: rgba(255, 255, 255, 0.16);
     --lg-glass-clear-active: rgba(255, 255, 255, 0.30);
-    --lg-sidebar-glass: rgba(235, 235, 240, 0.56);
-    --lg-surface: rgba(250, 250, 252, 0.80);
+    --lg-sidebar-glass: rgba(227, 226, 225, 0.60);
+    --lg-surface: rgba(250, 250, 252, 0.86);
     --lg-surface-crisp: rgba(255, 255, 255, 0.90);
-    --lg-field-glass: rgba(252, 252, 252, 0.46);
+    --lg-field-glass: rgba(252, 252, 252, 0.50);
     --lg-field-glass-active: rgba(236, 236, 240, 0.78);
     --lg-field-saturate: 1.95;
     --lg-field-gain: 1.0;
-    --lg-field-shine: 0.52;
+    --lg-field-shine: 0.5;
     --lg-field-outline: rgba(0, 0, 0, 0.07);
     --lg-field-shade: rgba(0, 0, 0, 0.08);
     --lg-field-inner: rgba(0, 0, 0, 0.02);
     --lg-edge: rgba(0, 0, 0, 0.08);
     --lg-drop: rgba(0, 0, 0, 0.07);
-    --lg-shadow: rgba(25, 25, 35, 0.14);
+    --lg-shadow-color: rgba(25, 25, 35, 0.12);
     --lg-selection: rgba(0, 0, 0, 0.09);
     --lg-hover: rgba(0, 0, 0, 0.05);
     --lg-within: rgba(0, 0, 0, 0.06);
     --lg-within-active: rgba(0, 0, 0, 0.11);
     --lg-track: rgba(59, 59, 66, 0.28);
-    --lg-on: #34c759;
+    --lg-on: var(--color-success, #34c759);
     --lg-fill: var(--accent, #0088ff);
-    --lg-destructive: var(--color-danger, #ff383c);
-    --lg-rim-shine: 0.34;
-    --lg-blur: 3px;
-    --lg-saturate: 1.65;
-    --lg-gain: 1.02;
-    --lg-glass-bend: 2.2;
-    --lg-glass-dispersion: 0.7;
-    --lg-glass-depth: 0.30;
+    --lg-rim-shine: 0.3;
     --lg-rail: rgba(0, 0, 0, 0.12);
     --lg-highlight: rgba(60, 60, 67, 0.10);
     --lg-segment-thumb: rgba(255, 255, 255, 0.94);
     --lg-spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html[data-theme="dark"] {
+html[data-theme="dark"][data-vt-liquid-glass="on"],
+html[data-theme="dark"] :where(.lg-switch, .vt-lg-preview-shell[data-lg-preview="on"]) {
     --lg-foreground: var(--text-primary, rgba(255, 255, 255, 0.96));
     --lg-muted: var(--text-muted, rgba(235, 235, 245, 0.62));
-    --lg-glass: rgba(34, 34, 40, 0.50);
+    --lg-glass: rgba(40, 40, 40, 0.62);
     --lg-glass-regular: rgba(30, 30, 36, 0.60);
-    --lg-glass-active: rgba(68, 68, 76, 0.58);
     --lg-glass-clear: rgba(255, 255, 255, 0.11);
     --lg-glass-clear-active: rgba(255, 255, 255, 0.22);
-    --lg-sidebar-glass: rgba(18, 18, 22, 0.54);
-    --lg-surface: rgba(26, 26, 31, 0.78);
+    --lg-sidebar-glass: rgba(19, 19, 19, 0.62);
+    --lg-surface: rgba(28, 28, 31, 0.86);
     --lg-surface-crisp: rgba(22, 24, 30, 0.88);
-    --lg-field-glass: rgba(96, 96, 108, 0.30);
+    --lg-field-glass: rgba(110, 110, 110, 0.35);
     --lg-field-glass-active: rgba(140, 140, 152, 0.38);
     --lg-field-saturate: 1.75;
     --lg-field-gain: 1.10;
-    --lg-field-shine: 0.30;
+    --lg-field-shine: 0.27;
     --lg-field-outline: rgba(255, 255, 255, 0.10);
     --lg-field-shade: rgba(0, 0, 0, 0.24);
     --lg-field-inner: transparent;
     --lg-edge: rgba(255, 255, 255, 0.10);
     --lg-drop: rgba(0, 0, 0, 0.18);
-    --lg-shadow: rgba(0, 0, 0, 0.44);
+    --lg-shadow-color: rgba(0, 0, 0, 0.38);
     --lg-selection: rgba(255, 255, 255, 0.14);
     --lg-hover: rgba(255, 255, 255, 0.10);
     --lg-within: rgba(255, 255, 255, 0.08);
     --lg-within-active: rgba(255, 255, 255, 0.16);
     --lg-track: rgba(235, 235, 245, 0.28);
-    --lg-on: #30d158;
+    --lg-on: var(--color-success, #30d158);
     --lg-fill: var(--accent, #0091ff);
-    --lg-destructive: var(--color-danger, #ff4245);
-    --lg-rim-shine: 0.18;
-    --lg-blur: 3px;
-    --lg-saturate: 1.6;
-    --lg-gain: 1.06;
-    --lg-glass-bend: 2.2;
-    --lg-glass-dispersion: 0.7;
-    --lg-glass-depth: 0.30;
+    --lg-rim-shine: 0.13;
     --lg-rail: rgba(255, 255, 255, 0.14);
     --lg-highlight: rgba(235, 235, 245, 0.14);
     --lg-segment-thumb: rgba(235, 235, 245, 0.24);
@@ -114,446 +99,29 @@ html[data-vt-liquid-glass="on"][data-vt-locked-theme="dark"] {
 
 /* Progressive Squircle Corners (Chrome 139+ / Safari 27.3+) & Floating Shell Tokens */
 html[data-vt-liquid-glass="on"] {
-    --lg-corner-shape: squircle;
-    --lg-shell-inset: 10px;
-    --lg-shell-gap: 10px;
-    --lg-sidebar-edge: 6px;
+    --lg-shell-inset: 8px;
     --lg-shell-radius: 20px;
-}
-
-html[data-vt-liquid-glass="on"][data-vs-side="right"] {
-    --lg-sidebar-edge: 2px;
 }
 
 @media (max-width: 1023px) {
     html[data-vt-liquid-glass="on"] {
-        --lg-shell-inset: 8px;
         --lg-shell-radius: 18px;
     }
 }
 
-html[data-vt-liquid-glass="on"] :where([data-lg-surface="1"], .lg-glass, .lg-fluid-indicator, .lg-menu-plate, .lg-switch, .lg-switch-track, .lg-switch-thumb, .vs-topbar, body > nav:not(.st-bottom-nav), .vs-sidebar, .vt-footer, .st-panel, .s360-card, .vd-kpi, #cp-modal, .chat-action-menu, .chat-sheet) {
+html[data-vt-liquid-glass="on"] :where([data-lg-surface], .lg-fluid-indicator, .lg-menu-plate) {
     corner-shape: var(--lg-corner-shape, round);
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
-    :where(:root, [data-theme="light"]),
-    html[data-theme="dark"] {
+    :where(html[data-vt-liquid-glass="on"], .lg-switch, .vt-lg-preview-shell[data-lg-preview="on"]),
+    html[data-theme="dark"][data-vt-liquid-glass="on"],
+    html[data-theme="dark"] :where(.lg-switch, .vt-lg-preview-shell[data-lg-preview="on"]) {
         --lg-spring-ease: linear(
             0, 0.066, 0.203, 0.356, 0.497, 0.617, 0.714, 0.789, 0.847, 0.89,
             0.922, 0.945, 0.962, 0.974, 0.982, 0.988, 0.992, 0.995, 0.998, 0.999, 1
         );
     }
-}
-
-/* 2. Ambient Refractive Backdrop Canvas (zero idle CPU) */
-[data-glisse-backdrop] {
-    display: none;
-}
-
-html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
-    display: block;
-    position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100dvh;
-    z-index: -1;
-    pointer-events: none;
-    transform: translateZ(0);
-}
-
-html[data-vt-liquid-glass="on"],
-html[data-vt-liquid-glass="on"] body,
-html[data-vt-liquid-glass="on"] .vt-shell-bg,
-html[data-vt-liquid-glass="on"][data-theme],
-html[data-vt-liquid-glass="on"][data-theme] body,
-html[data-vt-liquid-glass="on"][data-theme] .vt-shell-bg,
-html[data-vt-liquid-glass="on"] body:has(.vd-workspace) {
-    background-color: transparent !important;
-    background-image: none !important;
-}
-
-/* 3. Base Liquid Glass Material & Drawn WebGL2 Fallback Layer */
-.lg-glass {
-    position: relative;
-    background-color: var(--lg-glass);
-    background-image: var(--lg-rim, none);
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    --lg-finish: brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5));
-    -webkit-backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-filter, var(--lg-finish));
-    backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-filter, var(--lg-finish));
-    box-shadow:
-        inset 0 0 0 0.5px var(--lg-edge),
-        0 2px 10px var(--lg-drop);
-}
-
-[data-lg-surface="1"] {
-    background-image: var(--lg-rim, none);
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    --lg-finish: brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5));
-}
-
-[data-lg-surface="1"][data-drawn="whole"],
-.lg-glass[data-drawn="whole"] {
-    isolation: isolate;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-}
-
-.lg-drawn {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-    border-radius: inherit;
-    pointer-events: none;
-}
-
-.lg-drawn > canvas {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-.lg-drawn::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--lg-rim, none) 0 0 / 100% 100% no-repeat;
-}
-
-.lg-glass[data-variant="regular"] {
-    --lg-blur: 14px;
-    background-color: var(--lg-glass-regular);
-}
-
-.lg-glass[data-variant="clear"] {
-    --lg-blur: 0.5px;
-    --lg-glass-bend: 2.4;
-    --lg-glass-dispersion: 0.85;
-    --lg-glass-depth: 0.36;
-    background-color: var(--lg-glass-clear);
-}
-
-.lg-glass[data-tint] {
-    background-color: color-mix(in srgb, var(--lg-tint) 84%, transparent);
-}
-
-.lg-glass[data-tint][data-variant="clear"] {
-    background-color: color-mix(in srgb, var(--lg-tint) 68%, transparent);
-}
-
-/* Stacked overlay depth boost */
-html[data-vt-liquid-glass="on"] [data-over] {
-    --lg-blur: 28px;
-    --lg-glass: var(--lg-surface-crisp);
-}
-
-/* Pointer specular glow layer on interactive glass (avoid blanket will-change GPU bloat & never override fixed/absolute) */
-[data-lg-interactive],
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, .vt-ai-trigger-btn) {
-    position: relative;
-}
-
-[data-lg-interactive]::after,
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    background: radial-gradient(
-        circle 160px at var(--lg-x, 50%) var(--lg-y, 50%),
-        rgba(255, 255, 255, 0.24),
-        rgba(255, 255, 255, 0.06) 52%,
-        transparent 74%
-    );
-    opacity: 0;
-    transition: opacity 200ms ease;
-}
-
-[data-lg-interactive][data-pressed]::after,
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn)[data-pressed]::after {
-    opacity: 1;
-    transition-duration: 0s;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    [data-lg-interactive]:hover::after,
-    html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):hover::after {
-        opacity: 0.65;
-    }
-}
-
-/* Glass-on-glass discipline (from 0kzh/glisse src/styles.css) */
-html[data-vt-liquid-glass="on"] [data-within],
-.lg-glass[data-within] {
-    --lg-glass: var(--lg-within);
-    --lg-glass-active: var(--lg-within-active);
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-}
-
-/* 4. Component Reconstructions (12 Targeted Component Families) */
-
-/* 4.1 Floating Liquid Glass Header & Topbar */
-html[data-vt-liquid-glass="on"] .vs-topbar,
-html[data-vt-liquid-glass="on"] body > nav:not(.st-bottom-nav) {
-    --lg-blur: 12px;
-    --lg-glass: var(--lg-glass-regular);
-    position: sticky;
-    top: var(--lg-shell-inset);
-    margin-top: var(--lg-shell-inset);
-    margin-inline: var(--lg-shell-inset);
-    width: auto;
-    border-radius: var(--lg-shell-radius);
-    border: 0 !important;
-    overflow: visible !important;
-    background-color: var(--lg-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow:
-        0 8px 26px -10px var(--lg-shadow),
-        inset 0 0 0 0.5px var(--lg-edge) !important;
-    transition: background-color 240ms ease, box-shadow 240ms ease;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim] {
-    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-lg-scrolled="true"] {
-    --lg-blur: 14px;
-    background-color: var(--lg-surface) !important;
-    box-shadow:
-        0 12px 34px -10px var(--lg-shadow),
-        inset 0 0 0 0.5px var(--lg-edge) !important;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim][data-lg-scrolled="true"] {
-    box-shadow: 0 12px 34px -10px var(--lg-shadow) !important;
-}
-
-html[data-vt-liquid-glass="on"] .vs-main {
-    padding-bottom: 0.25rem;
-}
-
-html[data-vt-liquid-glass="on"] .vs-main > :is(.pb-12, .pb-10, .pb-8, .st-page),
-html[data-vt-liquid-glass="on"] .st-page {
-    padding-bottom: 0.5rem !important;
-}
-
-@media (min-width: 1024px) {
-    html[data-vt-liquid-glass="on"] .vs-main {
-        padding-top: 1rem;
-    }
-    html[data-vt-liquid-glass="on"] body.vt-chat-page .vs-topbar {
-        margin-bottom: var(--lg-shell-gap);
-    }
-}
-
-/* Mobile Quick Search icon integrated into floating topbar (replaces floating bottom corner bubble) */
-@media (max-width: 767px) {
-    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search {
-        display: inline-flex !important;
-        min-width: 36px !important;
-        width: 36px;
-        height: 36px;
-        padding: 0 !important;
-        justify-content: center;
-        align-items: center;
-        border-radius: 9999px;
-    }
-    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-header-search-start > span,
-    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-kbd {
-        display: none !important;
-    }
-}
-
-@media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] body.vs-shell-active #cp-floating-trigger {
-        display: none !important;
-    }
-}
-
-/* 4.2 Floating macOS-Style Glass Sidebar (Desktop + Mobile Drawer) */
-html[data-vt-liquid-glass="on"] .vs-sidebar {
-    --lg-blur: 12px;
-    background-color: var(--lg-sidebar-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 10px 34px -10px var(--lg-shadow) !important;
-}
-
-@media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] .vs-sidebar {
-        top: var(--lg-shell-inset);
-        bottom: var(--lg-shell-inset);
-        height: calc(100dvh - 2 * var(--lg-shell-inset));
-        border-radius: 22px;
-        border: 0 !important;
-        overflow: hidden;
-    }
-    html[data-vt-liquid-glass="on"][data-vs-side="right"] .vs-sidebar {
-        right: var(--lg-shell-inset);
-        left: auto;
-        transform: translateX(calc(100% + 16px));
-    }
-    html[data-vt-liquid-glass="on"][data-vs-side="left"] .vs-sidebar {
-        left: var(--lg-shell-inset);
-        right: auto;
-        transform: translateX(calc(-100% - 16px));
-    }
-    html[data-vt-liquid-glass="on"].vs-drawer-open .vs-sidebar {
-        transform: translateX(0);
-    }
-}
-
-@media (min-width: 1024px) {
-    html[data-vt-liquid-glass="on"][data-vs-side="right"] .vs-sidebar {
-        top: var(--lg-shell-inset);
-        bottom: var(--lg-shell-inset);
-        right: var(--lg-sidebar-edge);
-        left: auto;
-        height: calc(100dvh - 2 * var(--lg-shell-inset));
-        border-radius: var(--lg-shell-radius);
-        border: 0 !important;
-        overflow: hidden;
-    }
-    html[data-vt-liquid-glass="on"][data-vs-side="left"] .vs-sidebar {
-        top: var(--lg-shell-inset);
-        bottom: var(--lg-shell-inset);
-        left: var(--lg-sidebar-edge);
-        right: auto;
-        height: calc(100dvh - 2 * var(--lg-shell-inset));
-        border-radius: var(--lg-shell-radius);
-        border: 0 !important;
-        overflow: hidden;
-    }
-    html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="right"] .vs-sidebar {
-        transform: translateX(calc(100% + var(--lg-sidebar-edge) + 8px));
-    }
-    html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="left"] .vs-sidebar {
-        transform: translateX(calc(-100% - var(--lg-sidebar-edge) - 8px));
-    }
-    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="right"] .vs-frame {
-        margin-right: calc(var(--vs-w) + var(--lg-sidebar-edge));
-        padding-inline-start: 0;
-    }
-    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="left"] .vs-frame {
-        margin-left: calc(var(--vs-w) + var(--lg-sidebar-edge));
-        padding-inline-start: 0;
-    }
-    html[data-vt-liquid-glass="on"][data-vs-state="closed"] .vs-frame {
-        margin-right: 0;
-        margin-left: 0;
-        padding-inline-start: 0;
-    }
-}
-
-html[data-vt-liquid-glass="on"] .vs-nav-item.is-active,
-html[data-vt-liquid-glass="on"] .vs-nav-link.is-active {
-    background-color: var(--lg-selection) !important;
-    box-shadow: inset 0 0 0 0.5px var(--lg-edge);
-}
-
-/* 4.3 iOS 26 Floating Mobile Bottom TabBar (.st-bottom-nav) */
-html[data-vt-liquid-glass="on"] .st-bottom-nav {
-    --lg-blur: 8px;
-    --lg-glass: rgba(250, 250, 254, 0.68);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
-    inset-inline: 12px;
-    top: auto !important;
-    margin-top: 0 !important;
-    bottom: max(10px, env(safe-area-inset-bottom, 0px));
-    min-height: 58px;
-    padding: 4px 6px;
-    border-radius: 9999px;
-    border: 0 !important;
-    background-color: rgba(250, 250, 254, 0.68) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow:
-        inset 0 4px 10px var(--lg-field-inner),
-        0 0 0 0.5px var(--lg-field-outline),
-        1.5px 0 0 -0.5px var(--lg-field-shade),
-        -1.5px 0 0 -0.5px var(--lg-field-shade),
-        0 10px 28px -6px var(--lg-shadow) !important;
-}
-
-html[data-vt-liquid-glass="on"][data-theme="dark"] .st-bottom-nav {
-    --lg-glass: rgba(24, 24, 30, 0.64);
-    background-color: rgba(24, 24, 30, 0.64) !important;
-}
-
-html[data-vt-liquid-glass="on"] .st-bnav-item {
-    border-radius: 9999px;
-    margin-block: 1px;
-    min-height: 48px;
-    transition: background-color 180ms ease, color 180ms ease;
-}
-
-html[data-vt-liquid-glass="on"] .st-bnav-item.is-active {
-    background-color: var(--lg-selection) !important;
-    color: var(--accent-text, var(--lg-fill)) !important;
-    box-shadow: inset 0 0 0 0.5px var(--lg-edge);
-}
-
-@media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
-        padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
-    }
-}
-
-/* 4.4 Field-Glass Buttons & Authentic Lifting-Lens Switch */
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
-    --lg-blur: 3px;
-    --lg-glass: var(--lg-field-glass);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
-    background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    border-color: transparent !important;
-    border-radius: 9999px;
-    box-shadow:
-        inset 0 4px 10px var(--lg-field-inner),
-        0 0 0 0.5px var(--lg-field-outline),
-        1.5px 0 0 -0.5px var(--lg-field-shade),
-        -1.5px 0 0 -0.5px var(--lg-field-shade),
-        0 1px 4px var(--lg-drop) !important;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not([data-within]):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary):hover {
-    background-color: var(--lg-field-glass-active) !important;
-}
-
-/* Primary filled action buttons keep crisp --accent-contrast legibility */
-html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-600, .st-btn-primary, .s360-action-primary, .vd-btn-primary) {
-    box-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
-        0 6px 18px -6px color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent) !important;
 }
 
 /* Authentic Glisse Switch (always styled for Appearance page & controls) */
@@ -598,7 +166,6 @@ html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-
     border-radius: 999px;
     background: var(--lg-on, #34c759);
     opacity: 0;
-    transition: opacity 220ms var(--lg-spring-ease);
 }
 
 .lg-switch[aria-checked="true"] .lg-switch-fill {
@@ -623,7 +190,6 @@ html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-
         inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
         inset 2px 5px 14px rgba(0, 0, 0, 0.08),
         inset -2px -5px 14px rgba(255, 255, 255, 0.18);
-    transition: transform 280ms var(--lg-spring-ease);
     pointer-events: none;
 }
 
@@ -643,65 +209,336 @@ html[dir="rtl"] .lg-switch[aria-checked="true"] .lg-switch-thumb {
     transform: translate(-22px, -50%) scale(calc(1 + 0.18 * var(--lg-lift, 0)));
 }
 
-/* 4.5 Dropdowns & Context Menus */
-html[data-vt-liquid-glass="on"] :is([data-nav-dropdown-panel], .vs-pop, .vd-menu-pop, .chat-ctx-menu, #mobile-menu) {
+[data-glisse-backdrop] {
+    display: none;
+}
+
+/* Leave the original application surfaces in place under accessibility preferences. */
+@media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+
+/* 2. Ambient backdrop */
+html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    z-index: -1;
+    pointer-events: none;
+}
+
+html[data-vt-liquid-glass="on"][data-theme] {
+    background: var(--bg-canvas, #f5f5f7) !important;
+}
+
+html[data-vt-liquid-glass="on"] body,
+html[data-vt-liquid-glass="on"][data-theme] body,
+html[data-vt-liquid-glass="on"][data-theme] .vt-shell-bg,
+html[data-vt-liquid-glass="on"] body:has(.vd-workspace) {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Local properties stop a parent's SVG lens and rim from becoming a
+   child's background. Keep a CSS-only finish while the lens is pending. */
+[data-lg-surface] {
+    --lg-rim: initial;
+    --lg-filter: initial;
+    --lg-finish: brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5));
+    background-repeat: no-repeat;
+    background-origin: border-box;
+}
+
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .lg-glass {
+    position: relative;
+    background-color: var(--lg-glass);
+    box-shadow: inset 0 0 0 0.5px var(--lg-edge), 0 2px 10px var(--lg-drop);
+}
+
+/* Important declarations in this layer win against per-theme backgrounds,
+   even on ID-based panels. Only registered glass owns a backdrop filter. */
+@layer glisse-material {
+    [data-lg-surface] {
+        background-image: var(--lg-rim, none) !important;
+        background-size: 100% 100% !important;
+        -webkit-backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-filter, var(--lg-finish)) !important;
+        backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-filter, var(--lg-finish)) !important;
+    }
+
+    [data-lg-surface]:is([data-within], [data-drawn="whole"]) {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        background-image: none !important;
+    }
+
+    [data-lg-surface][data-within] {
+        background-color: var(--lg-within) !important;
+        box-shadow: none !important;
+    }
+
+    [data-lg-surface][data-within]:is(button, a):is(:hover, :focus-visible, [aria-expanded="true"]) {
+        background-color: var(--lg-within-active) !important;
+    }
+}
+
+[data-lg-surface][data-drawn="whole"] {
+    isolation: isolate;
+}
+
+:is(.chat-header, .chat-composer-bar)[data-drawn="whole"] {
+    position: relative;
+}
+
+.lg-drawn {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+.lg-drawn > canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.lg-drawn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--lg-rim, none) 0 0 / 100% 100% no-repeat;
+}
+
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .lg-glass[data-variant="regular"] {
     --lg-blur: 16px;
-    background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    border: 1px solid var(--lg-edge) !important;
-    border-radius: 18px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 14px 40px -10px var(--lg-shadow) !important;
+    background-color: var(--lg-glass-regular);
 }
 
-html[data-vt-liquid-glass="on"] :is([data-nav-dropdown-panel], .vs-pop, .vd-menu-pop, .chat-ctx-menu)[data-rim] {
-    border-color: transparent !important;
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .lg-glass[data-variant="clear"] {
+    --lg-blur: 0.5px;
+    --lg-glass-bend: 2.4;
+    --lg-glass-dispersion: 0.85;
+    --lg-glass-depth: 0.36;
+    background-color: var(--lg-glass-clear);
 }
 
-/* 4.6 Segmented Controls & Tabs */
-html[data-vt-liquid-glass="on"] :is(.vt-ag-mode-switch, .vd-tabs, .s360-tabs-bar, .st-tabs) {
-    --lg-blur: 4px;
-    --lg-glass: var(--lg-field-glass);
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .lg-glass[data-tint] {
+    background-color: color-mix(in srgb, var(--lg-tint) 84%, transparent);
+}
+
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .lg-glass[data-tint][data-variant="clear"] {
+    background-color: color-mix(in srgb, var(--lg-tint) 68%, transparent);
+}
+
+/* Stacked overlay depth boost */
+html[data-vt-liquid-glass="on"] [data-over] {
+    --lg-blur: 28px;
+    --lg-glass: var(--lg-surface-crisp);
+}
+
+/* Pointer specular glow layer on interactive glass (avoid blanket will-change GPU bloat & never override fixed/absolute) */
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lg-interactive],
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, .vt-ai-trigger-btn) {
+    position: relative;
+}
+
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lg-interactive]::after,
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+        circle 160px at var(--lg-x, 50%) var(--lg-y, 50%),
+        rgba(255, 255, 255, 0.24),
+        rgba(255, 255, 255, 0.06) 52%,
+        transparent 74%
+    );
+    opacity: 0;
+    transition: opacity 200ms ease;
+}
+
+:where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lg-interactive][data-pressed]::after,
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn)[data-pressed]::after {
+    opacity: 1;
+    transition-duration: 0s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    :where(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lg-interactive]:hover::after,
+    html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):hover::after {
+        opacity: 0.65;
+    }
+}
+
+/* Shared field finish. A control on another pane uses the within tint above. */
+[data-lg-surface]:is(
+    .st-bottom-nav, .vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn,
+    .vt-ag-mode-switch, .vd-tabs, .s360-tabs-bar, .st-tabs, .vs-header-search,
+    .cp-input-shell, .vd-search, #cp-floating-trigger, .chat-composer-bar, .vt-ag-sim-composer
+) {
     --lg-saturate: var(--lg-field-saturate);
     --lg-gain: var(--lg-field-gain);
     --lg-rim-shine: var(--lg-field-shine);
     --lg-rim-lit: along;
-    background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    border-color: transparent !important;
+}
+
+
+/* 4.1 Floating Liquid Glass Header & Topbar */
+html[data-vt-liquid-glass="on"] .vs-topbar,
+html[data-vt-liquid-glass="on"] body > nav:not(.st-bottom-nav) {
+    --lg-blur: 10px;
+    position: sticky;
+    top: var(--lg-shell-inset);
+    margin-top: var(--lg-shell-inset);
+    margin-inline: var(--lg-shell-inset);
+    width: auto;
+    border-radius: var(--lg-shell-radius);
+    border: 0 !important;
+    overflow: visible !important;
+    background-color: var(--lg-glass-regular) !important;
+    box-shadow:
+        0 8px 26px -10px var(--lg-shadow-color),
+        inset 0 0 0 0.5px var(--lg-edge) !important;
+    transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim] {
+    box-shadow: 0 8px 26px -10px var(--lg-shadow-color) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-lg-scrolled="true"] {
+    --lg-blur: 14px;
+    background-color: var(--lg-surface) !important;
+    box-shadow:
+        0 12px 34px -10px var(--lg-shadow-color),
+        inset 0 0 0 0.5px var(--lg-edge) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is(.vs-topbar, body > nav:not(.st-bottom-nav))[data-rim][data-lg-scrolled="true"] {
+    box-shadow: 0 12px 34px -10px var(--lg-shadow-color) !important;
+}
+
+html[data-vt-liquid-glass="on"] body.vt-chat-page .vs-topbar {
+    flex-shrink: 0;
+    margin-bottom: var(--lg-shell-inset);
+}
+
+/* Mobile Quick Search icon integrated into floating topbar (replaces floating bottom corner bubble) */
+@media (max-width: 767px) {
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search {
+        display: inline-flex !important;
+        min-width: 36px !important;
+        width: 36px;
+        height: 36px;
+        padding: 0 !important;
+        justify-content: center;
+        align-items: center;
+        border-radius: 9999px;
+    }
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-header-search-start > span,
+    html[data-vt-liquid-glass="on"] body.vs-shell-active .vs-topbar .vs-header-search .vs-kbd {
+        display: none !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"] body.vs-shell-active #cp-floating-trigger {
+        display: none !important;
+    }
+}
+
+/* 4.2 Floating macOS-Style Glass Sidebar (Desktop + Mobile Drawer) */
+html[data-vt-liquid-glass="on"] .vs-sidebar {
+    --lg-blur: 14px;
+    overflow: clip;
+    inset-block: var(--lg-shell-inset);
+    height: auto;
+    border-radius: var(--lg-shell-radius);
+    border: 0 !important;
+    background-color: var(--lg-sidebar-glass) !important;
+    box-shadow: 0 10px 34px -10px var(--lg-shadow-color) !important;
+}
+
+html[data-vt-liquid-glass="on"][data-vs-side="right"] .vs-sidebar {
+    right: var(--lg-shell-inset);
+}
+
+html[data-vt-liquid-glass="on"][data-vs-side="left"] .vs-sidebar {
+    left: var(--lg-shell-inset);
+}
+
+@media (max-width: 1023px) {
+    html[data-vt-liquid-glass="on"][data-vs-side="right"]:not(.vs-drawer-open) .vs-sidebar {
+        transform: translateX(calc(100% + var(--lg-shell-inset) + 8px));
+    }
+    html[data-vt-liquid-glass="on"][data-vs-side="left"]:not(.vs-drawer-open) .vs-sidebar {
+        transform: translateX(calc(-100% - var(--lg-shell-inset) - 8px));
+    }
+}
+
+@media (min-width: 1024px) {
+    html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="right"] .vs-sidebar {
+        transform: translateX(calc(100% + var(--lg-shell-inset) + 8px));
+    }
+    html[data-vt-liquid-glass="on"][data-vs-state="closed"][data-vs-side="left"] .vs-sidebar {
+        transform: translateX(calc(-100% - var(--lg-shell-inset) - 8px));
+    }
+    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="right"] .vs-frame {
+        margin-right: calc(var(--vs-w) + var(--lg-shell-inset));
+    }
+    html[data-vt-liquid-glass="on"][data-vs-state="expanded"][data-vs-side="left"] .vs-frame {
+        margin-left: calc(var(--vs-w) + var(--lg-shell-inset));
+    }
+}
+
+html[data-vt-liquid-glass="on"] .vs-link.is-active,
+html[data-vt-liquid-glass="on"] .vs-sublink.is-active {
+    background-color: var(--lg-selection) !important;
+    box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+/* 4.3 iOS 26 Floating Mobile Bottom TabBar (.st-bottom-nav) */
+html[data-vt-liquid-glass="on"] .st-bottom-nav {
+    --lg-blur: 8px;
+    inset-inline: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    min-height: 58px;
+    padding: 4px 6px;
     border-radius: 9999px;
+    border: 0 !important;
+    background-color: var(--lg-glass-regular) !important;
     box-shadow:
         inset 0 4px 10px var(--lg-field-inner),
         0 0 0 0.5px var(--lg-field-outline),
         1.5px 0 0 -0.5px var(--lg-field-shade),
         -1.5px 0 0 -0.5px var(--lg-field-shade),
-        0 2px 8px var(--lg-drop) !important;
+        0 10px 28px -6px var(--lg-shadow-color) !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vt-ag-mode-switch, .vd-tabs, .s360-tabs-bar, .st-tabs):not([data-within]) {
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-}
-
-html[data-vt-liquid-glass="on"] :is(.vt-ag-mode-btn.is-active, .vd-tab.is-active, .s360-tab[aria-selected="true"], .st-tab.is-active) {
+html[data-vt-liquid-glass="on"] .st-bnav-item {
     border-radius: 9999px;
-    box-shadow: 0 2px 8px -2px var(--lg-drop), inset 0 0 0 0.5px var(--lg-edge) !important;
+    margin-block: 1px;
+    min-height: 48px;
+    transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* 4.7 Search Fields */
-html[data-vt-liquid-glass="on"] :is(.vs-header-search, .cp-input-shell, .vd-search) {
-    --lg-blur: 4px;
-    --lg-glass: var(--lg-field-glass);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
+html[data-vt-liquid-glass="on"] .st-bnav-item.is-active {
+    background-color: var(--lg-selection) !important;
+    color: var(--accent-text, var(--lg-fill)) !important;
+    box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+/* 4.4 Buttons */
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
+    --lg-blur: 3px;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: transparent !important;
     border-radius: 9999px;
     box-shadow:
@@ -712,9 +549,67 @@ html[data-vt-liquid-glass="on"] :is(.vs-header-search, .cp-input-shell, .vd-sear
         0 1px 4px var(--lg-drop) !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vs-header-search, .cp-input-shell, .vd-search):not([data-within]) {
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary):hover {
+    background-color: var(--lg-field-glass-active) !important;
+}
+
+/* Primary filled action buttons keep crisp --accent-contrast legibility */
+html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-600, .st-btn-primary, .s360-action-primary, .vd-btn-primary) {
+    box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+        0 6px 18px -6px color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent) !important;
+}
+
+/* 4.5 Dropdowns & Context Menus */
+html[data-vt-liquid-glass="on"] :is([data-nav-dropdown-panel] > .bg-white, .vs-lang-menu, .vs-profile-menu, .vs-notif-popover, .vd-menu-pop, .chat-ctx-menu) {
+    --lg-blur: 16px;
+    background-color: var(--lg-surface) !important;
+    border: 1px solid var(--lg-edge) !important;
+    border-radius: 18px;
+    box-shadow: 0 14px 40px -10px var(--lg-shadow-color) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is([data-nav-dropdown-panel] > .bg-white, .vs-lang-menu, .vs-profile-menu, .vs-notif-popover, .vd-menu-pop, .chat-ctx-menu)[data-rim] {
+    border-color: transparent !important;
+}
+
+/* The student shell also uses #mobile-menu on its non-floating inner wrapper. */
+html[data-vt-liquid-glass="on"] #mobile-menu[role="dialog"] {
+    --lg-blur: 16px;
+    background-color: var(--lg-surface-crisp) !important;
+}
+
+/* 4.6 Segmented Controls & Tabs */
+html[data-vt-liquid-glass="on"] :is(.vt-ag-mode-switch, .vd-tabs, .s360-tabs-bar, .st-tabs) {
+    --lg-blur: 4px;
+    background-color: var(--lg-field-glass) !important;
+    border-color: transparent !important;
+    border-radius: 9999px;
+    box-shadow:
+        inset 0 4px 10px var(--lg-field-inner),
+        0 0 0 0.5px var(--lg-field-outline),
+        1.5px 0 0 -0.5px var(--lg-field-shade),
+        -1.5px 0 0 -0.5px var(--lg-field-shade),
+        0 2px 8px var(--lg-drop) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is(.vt-ag-mode-btn.is-active, .vd-tab.is-active, .s360-tab[aria-selected="true"], .st-tab.is-active) {
+    border-radius: 9999px;
+    box-shadow: 0 2px 8px -2px var(--lg-drop), inset 0 0 0 0.5px var(--lg-edge) !important;
+}
+
+/* 4.7 Search Fields */
+html[data-vt-liquid-glass="on"] :is(.vs-header-search, .cp-input-shell, .vd-search) {
+    --lg-blur: 4px;
+    background-color: var(--lg-field-glass) !important;
+    border-color: transparent !important;
+    border-radius: 9999px;
+    box-shadow:
+        inset 0 4px 10px var(--lg-field-inner),
+        0 0 0 0.5px var(--lg-field-outline),
+        1.5px 0 0 -0.5px var(--lg-field-shade),
+        -1.5px 0 0 -0.5px var(--lg-field-shade),
+        0 1px 4px var(--lg-drop) !important;
 }
 
 html[data-vt-liquid-glass="on"] .cp-input-shell input,
@@ -728,33 +623,30 @@ html[data-vt-liquid-glass="on"] .vd-search input {
 html[data-vt-liquid-glass="on"] #cp-floating-trigger {
     position: fixed !important;
     --lg-blur: 2px;
-    --lg-glass: var(--lg-field-glass);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: transparent !important;
     border-radius: 9999px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow:
         0 0 0 0.5px var(--lg-field-outline),
-        0 8px 24px -6px var(--lg-shadow) !important;
+        0 8px 24px -6px var(--lg-shadow-color) !important;
+}
+
+html[data-vt-liquid-glass="on"] :is(#cp-backdrop, #vt-error-modal, #new-chat-modal, #add-task-modal, #edit-task-modal) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 html[data-vt-liquid-glass="on"] #cp-modal {
     --lg-blur: 20px;
     background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    border-radius: 24px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 22px 54px -12px var(--lg-shadow) !important;
+    box-shadow: 0 22px 54px -12px var(--lg-shadow-color) !important;
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+    html[data-vt-liquid-glass="on"] #cp-modal {
+        border-radius: 24px;
+    }
 }
 
 html[data-vt-liquid-glass="on"] #cp-modal .cp-footer {
@@ -763,40 +655,28 @@ html[data-vt-liquid-glass="on"] #cp-modal .cp-footer {
 }
 
 /* 4.9 Modals, Dialogs & Floating Bottom Sheets */
-html[data-vt-liquid-glass="on"] :is(#vt-error-modal > div, #new-chat-modal > div, #add-task-modal > div, #edit-task-modal > div, #modal-container > div, .org-modal) {
+html[data-vt-liquid-glass="on"] :is(#vt-error-modal > div, #new-chat-modal > div, #add-task-modal > div, #edit-task-modal > div, #modal-container > div:not(.fixed), #modal-container > .fixed > .bg-white, .org-modal) {
     --lg-blur: 20px;
     background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
     border-radius: 22px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 20px 50px -12px var(--lg-shadow) !important;
+    box-shadow: 0 20px 50px -12px var(--lg-shadow-color) !important;
 }
 
 html[data-vt-liquid-glass="on"] .chat-sheet {
     --lg-blur: 18px;
     background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
     border-radius: 32px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 18px 48px -10px var(--lg-shadow) !important;
+    box-shadow: 0 18px 48px -10px var(--lg-shadow-color) !important;
 }
 
 /* 4.10 Selected Dashboard Surfaces (dense tables & exam runner stay crisp!) */
 html[data-vt-liquid-glass="on"] :is(.s360-hero, .s360-kpi-card, .vd-panel, .vd-triage, .vt-ai-panel, .st-focus-panel, .st-card-task) {
     --lg-blur: 12px;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
+    box-shadow: 0 8px 26px -10px var(--lg-shadow-color) !important;
 }
 
 /* Override persian-ui.css solid !important on Appearance panel shells so Glass stays luminous */
@@ -808,12 +688,8 @@ html[data-vt-liquid-glass="on"][data-vt-locked-theme] #vt-appearance-root sectio
 html[data-vt-liquid-glass="on"][data-vt-locked-theme] #vt-appearance-root .xl\:sticky > div.bg-white {
     --lg-blur: 10px;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 10px 30px -10px var(--lg-shadow) !important;
+    box-shadow: 0 10px 30px -10px var(--lg-shadow-color) !important;
 }
 
 html[data-vt-liquid-glass="on"] .vd-triage {
@@ -823,10 +699,7 @@ html[data-vt-liquid-glass="on"] .vd-triage {
 html[data-vt-liquid-glass="on"] .vt-ai-trigger-btn {
     --lg-blur: 2px;
     --lg-rim-lit: along;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    box-shadow: 0 6px 16px var(--lg-shadow-color);
 }
 
 /* Keep dense data tables, exam questions, and plain form fields sharp & readable */
@@ -851,11 +724,7 @@ html[data-vt-liquid-glass="on"] .chat-messages-scroll {
 html[data-vt-liquid-glass="on"] .chat-header {
     --lg-blur: 10px;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-bottom: 1px solid var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow: 0 2px 12px var(--lg-drop) !important;
 }
 
@@ -866,18 +735,9 @@ html[data-vt-liquid-glass="on"] .chat-composer-shell {
 
 html[data-vt-liquid-glass="on"] .chat-composer-bar {
     --lg-blur: 6px;
-    --lg-glass: var(--lg-field-glass);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: transparent !important;
     border-radius: 26px !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow:
         inset 0 4px 10px var(--lg-field-inner),
         0 0 0 0.5px var(--lg-field-outline),
@@ -893,15 +753,16 @@ html[data-vt-liquid-glass="on"][data-vt-locked-theme] .chat-composer-bar textare
     box-shadow: none !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
-    --lg-blur: 2px;
-    --lg-glass: var(--lg-glass-clear);
-    background-color: var(--lg-glass-clear) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
+/* Separators are rebuilt on every chat update. Keep them out of the lens registry. */
+html[data-vt-liquid-glass="on"] .chat-date-sep > span {
+    background: var(--lg-surface) !important;
+    border-color: var(--lg-edge) !important;
+}
+
+html[data-vt-liquid-glass="on"] .chat-jump-latest {
+    --lg-blur: 6px;
+    background-color: var(--lg-glass-regular) !important;
     border-color: transparent !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow: 0 4px 14px -4px var(--lg-drop) !important;
 }
 
@@ -910,55 +771,33 @@ html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
     position: relative;
     background-color: var(--bg-canvas, #09090b) !important;
     background-image:
-        radial-gradient(56% 52% at 18% 18%, color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent) 0%, transparent 66%),
-        radial-gradient(50% 48% at 84% 78%, color-mix(in srgb, var(--chart-2, #06b6d4) 50%, transparent) 0%, transparent 68%),
-        linear-gradient(128deg, transparent 36%, color-mix(in srgb, var(--chart-3, #38bdf8) 42%, transparent) 48%, transparent 56%) !important;
+        radial-gradient(56% 52% at 18% 18%, color-mix(in srgb, var(--accent, #4f46e5) 36%, transparent) 0%, transparent 66%),
+        radial-gradient(50% 48% at 84% 78%, color-mix(in srgb, var(--chart-2, #06b6d4) 34%, transparent) 0%, transparent 68%) !important;
 }
 
 .vt-lg-preview-shell[data-lg-preview="on"] .vt-lg-preview-bar {
     --lg-blur: 3px;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
 }
 
 .vt-lg-preview-shell[data-lg-preview="on"] .vt-lg-preview-card {
     --lg-blur: 6px;
     background-color: var(--lg-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 10px 26px -8px var(--lg-shadow) !important;
+    box-shadow: 0 10px 26px -8px var(--lg-shadow-color) !important;
 }
 
 .vt-lg-preview-shell[data-lg-preview="on"] .vt-lg-preview-pill {
-    --lg-blur: 0.5px;
+    --lg-blur: 3px;
     --lg-rim-lit: along;
-    background-color: var(--lg-glass-clear) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
+    background-color: var(--lg-field-glass) !important;
 }
 
 .vt-lg-preview-shell[data-lg-preview="on"] .vt-ag-sim-composer {
     --lg-blur: 6px;
-    --lg-glass: var(--lg-field-glass);
-    --lg-saturate: var(--lg-field-saturate);
-    --lg-gain: var(--lg-field-gain);
-    --lg-rim-shine: var(--lg-field-shine);
-    --lg-rim-lit: along;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: transparent !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow:
         inset 0 2px 6px var(--lg-field-inner),
         0 0 0 0.5px var(--lg-field-outline),
@@ -970,14 +809,21 @@ html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
     box-shadow: inset 0 0 0 0.5px var(--lg-edge);
 }
 
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @layer glisse-material {
+        [data-lg-surface]:not([data-within], [data-drawn], .vt-ai-trigger-btn, .vd-triage, .chat-lightbox-btn) {
+            background-color: var(--bg-surface, var(--lg-surface-crisp)) !important;
+        }
+    }
+}
+
 /* 4.13 Fluid Spring Segmented / TabBar Indicator */
 [data-lg-segmented="1"]:not(.st-bottom-nav) {
-    position: relative !important;
+    position: relative;
     isolation: isolate;
 }
 
 html[data-vt-liquid-glass="on"] .st-bottom-nav[data-lg-segmented="1"] {
-    position: fixed !important;
     isolation: isolate;
 }
 
@@ -1000,7 +846,6 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav[data-lg-segmented="1"] {
         inset 0 1px 0.5px rgba(255, 255, 255, 0.36);
     opacity: 0;
     transform-origin: center center;
-    will-change: transform, width, height;
     transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
@@ -1016,7 +861,7 @@ html[data-vt-liquid-glass="on"] .st-bottom-nav .lg-fluid-indicator {
     -webkit-backdrop-filter: blur(1.5px) brightness(1.08) saturate(1.75);
     backdrop-filter: blur(1.5px) brightness(1.08) saturate(1.75);
     box-shadow:
-        0 6px 20px -4px var(--lg-shadow),
+        0 6px 20px -4px var(--lg-shadow-color),
         inset 0 0 0 1px rgba(255, 255, 255, 0.52),
         inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
         inset -1px -2px 8px rgba(0, 0, 0, 0.08);
@@ -1039,7 +884,6 @@ html[data-vt-liquid-glass="on"] [data-lg-segmented="1"] > :is(.is-active, [aria-
     background: var(--lg-highlight);
     opacity: 0;
     pointer-events: none;
-    will-change: transform, width, height;
     transition:
         transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1),
         width 110ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -1048,34 +892,13 @@ html[data-vt-liquid-glass="on"] [data-lg-segmented="1"] > :is(.is-active, [aria-
 }
 
 [data-lg-menu-open="1"] {
-    animation: lg-menu-pop 280ms var(--lg-spring-ease) both;
+    animation: lg-menu-pop 200ms var(--lg-spring-ease);
 }
 
 @keyframes lg-menu-pop {
     from {
         opacity: 0;
-        transform: scale(0.88) translateY(-6px);
-        filter: blur(4px);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-        filter: blur(0);
-    }
-}
-
-html[data-vt-liquid-glass="on"] :is(#cp-modal, #vt-error-modal > div, .chat-toast.is-visible, .vp-readonly-toast.is-visible) {
-    animation: lg-modal-enter 260ms var(--lg-spring-ease) both;
-}
-
-@keyframes lg-modal-enter {
-    from {
-        opacity: 0;
-        transform: scale(0.95) translateY(8px);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
+        scale: 0.96;
     }
 }
 
@@ -1112,7 +935,7 @@ html[data-vt-liquid-glass="on"] input[type="checkbox"]:not(.sr-only):not(.vt-nat
     box-shadow: none;
 }
 
-html[data-vt-liquid-glass="on"] input[type="radio"]:not(.sr-only) {
+html[data-vt-liquid-glass="on"] input[type="radio"]:not(.sr-only):not(.vt-native-input) {
     appearance: none;
     -webkit-appearance: none;
     width: 18px;
@@ -1128,7 +951,7 @@ html[data-vt-liquid-glass="on"] input[type="radio"]:not(.sr-only) {
     transition: background-color 140ms ease, scale 140ms var(--lg-spring-ease);
 }
 
-html[data-vt-liquid-glass="on"] input[type="radio"]:not(.sr-only):checked {
+html[data-vt-liquid-glass="on"] input[type="radio"]:not(.sr-only):not(.vt-native-input):checked {
     background: radial-gradient(circle, #ffffff 0 3.2px, transparent 3.7px), var(--lg-fill) !important;
     box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--lg-fill) 55%, transparent);
 }
@@ -1145,7 +968,6 @@ html[data-vt-liquid-glass="on"] input[type="range"] {
         var(--lg-rail) calc(var(--lg-progress, 0.5) * 100%),
         var(--lg-rail) 100%
     );
-    outline: none;
     cursor: pointer;
 }
 
@@ -1199,31 +1021,24 @@ html[data-vt-liquid-glass="on"] #vt-htmx-progress {
 html[data-vt-liquid-glass="on"] :is(.chat-toast, .vp-readonly-toast, #student-payment-live-toast, #vt-appearance-status:not(.hidden)) {
     --lg-blur: 14px;
     background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 12px 32px -8px var(--lg-shadow) !important;
+    box-shadow: 0 12px 32px -8px var(--lg-shadow-color) !important;
 }
 
 /* 4.17 Chat Action Sheet, Lightbox Clear Glass & Search Bar */
 html[data-vt-liquid-glass="on"] #chat-action-menu {
     --lg-blur: 18px;
     background-color: var(--lg-surface) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border: 1px solid var(--lg-edge) !important;
     border-radius: 22px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    box-shadow: 0 18px 46px -10px var(--lg-shadow) !important;
+    box-shadow: 0 18px 46px -10px var(--lg-shadow-color) !important;
 }
 
 @media (max-width: 767px) {
     html[data-vt-liquid-glass="on"] #chat-action-menu {
         border-radius: 30px !important;
         margin-inline: 8px;
+        padding-bottom: 12px;
         margin-bottom: max(8px, env(safe-area-inset-bottom, 0px));
         width: calc(100% - 16px) !important;
     }
@@ -1237,48 +1052,33 @@ html[data-vt-liquid-glass="on"] .chat-action-item {
 
 html[data-vt-liquid-glass="on"] .chat-lightbox-btn {
     --lg-blur: 1.5px;
-    --lg-glass: var(--lg-glass-clear);
-    --lg-glass-bend: 2.4;
-    --lg-glass-dispersion: 0.85;
-    background-color: var(--lg-glass-clear) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
+    --lg-glass: rgba(0, 0, 0, 0.48);
+    background-color: var(--lg-glass) !important;
+    color: white;
     border: 0 !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.32) !important;
 }
 
 html[data-vt-liquid-glass="on"] .chat-search-bar {
     --lg-blur: 4px;
-    --lg-glass: var(--lg-field-glass);
     background-color: var(--lg-field-glass) !important;
     border-color: var(--lg-edge) !important;
     border-radius: 9999px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
 }
 
 /* 4.18 Calendar Toolbar, Dashboard Panels & Mobile Drawer */
 html[data-vt-liquid-glass="on"] #calendar-root > div.bg-white {
     --lg-blur: 14px;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
     border-radius: 20px;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
+    box-shadow: 0 8px 26px -10px var(--lg-shadow-color) !important;
 }
 
-html[data-vt-liquid-glass="on"] #calendar-root div.inline-flex {
+html[data-vt-liquid-glass="on"] #calendar-root div.inline-flex[data-lg-segmented] {
     --lg-blur: 4px;
-    --lg-glass: var(--lg-field-glass);
     --lg-rim-lit: along;
     background-color: var(--lg-field-glass) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: transparent !important;
     border-radius: 9999px;
     padding: 3px;
@@ -1287,15 +1087,11 @@ html[data-vt-liquid-glass="on"] #calendar-root div.inline-flex {
         0 2px 8px var(--lg-drop) !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.st-panel, .st-banner, .st-cadence-panel, .vd-kpi, .s360-card, #mobile-menu) {
+html[data-vt-liquid-glass="on"] :is(.st-panel, .st-banner, .st-cadence-panel, .vd-kpi, .s360-card) {
     --lg-blur: 10px;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
     border-color: var(--lg-edge) !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-finish) !important;
-    box-shadow: 0 8px 24px -10px var(--lg-shadow) !important;
+    box-shadow: 0 8px 24px -10px var(--lg-shadow-color) !important;
 }
 
 html[data-vt-liquid-glass="on"] .st-next-spotlight {
@@ -1310,12 +1106,6 @@ html[data-vt-liquid-glass="on"] :is(.vt-ag-card, .vt-ag-opt-card) {
     border-color: var(--lg-edge) !important;
 }
 
-/* Soft edge fade on scrolling sidebar list under header */
-html[data-vt-liquid-glass="on"] .vs-sidebar-nav {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-}
-
 /* 4.19 Floating Liquid Glass Footer */
 html[data-vt-liquid-glass="on"] .vt-footer {
     --lg-blur: 10px;
@@ -1323,28 +1113,24 @@ html[data-vt-liquid-glass="on"] .vt-footer {
     --vt-dev-ink: var(--lg-foreground);
     --vt-dev-ink-hover: var(--lg-foreground);
     --vt-dev-bg-hover: var(--lg-hover);
-    margin-top: 0.25rem;
-    margin-bottom: 18px;
+    overflow-wrap: anywhere;
+    margin-bottom: var(--lg-shell-inset);
     margin-inline: var(--lg-shell-inset);
     width: auto;
     padding: 0.5rem 1.15rem !important;
     border-radius: var(--lg-shell-radius);
     border: 0 !important;
     background-color: var(--lg-glass-regular) !important;
-    background-image: var(--lg-rim, none) !important;
-    background-size: 100% 100% !important;
-    -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
-    backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     box-shadow:
-        0 8px 26px -10px var(--lg-shadow),
+        0 8px 26px -10px var(--lg-shadow-color),
         inset 0 0 0 0.5px var(--lg-edge) !important;
-    color: var(--lg-muted) !important;
+    color: var(--text-secondary, var(--lg-foreground)) !important;
     gap: 0.4rem 0.65rem;
     line-height: 1.5;
 }
 
 html[data-vt-liquid-glass="on"] .vt-footer[data-rim] {
-    box-shadow: 0 8px 26px -10px var(--lg-shadow) !important;
+    box-shadow: 0 8px 26px -10px var(--lg-shadow-color) !important;
 }
 
 html[data-vt-liquid-glass="on"] .vt-footer > span[aria-hidden] {
@@ -1368,9 +1154,6 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
 }
 
 @media (max-width: 1023px) {
-    html[data-vt-liquid-glass="on"] body.st-has-bottom-nav main {
-        padding-bottom: 0.25rem !important;
-    }
     html[data-vt-liquid-glass="on"] body.st-has-bottom-nav .vt-footer {
         padding: 0.6rem 0.9rem !important;
         margin-bottom: calc(var(--st-bnav-h, 64px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
@@ -1385,73 +1168,44 @@ html[data-vt-liquid-glass="on"] .vt-footer button[data-bug-report-open] {
     }
 }
 
-/* 5. Accessibility Fallbacks (Glisse Spec) */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
-        display: none !important;
-    }
+html[data-vt-liquid-glass="on"] :is(.chat-composer-bar, .cp-input-shell, .vd-search):focus-within,
+html[data-vt-liquid-glass="on"] :is(input[type="range"], input[type="checkbox"], input[type="radio"]):focus-visible,
+html[data-vt-liquid-glass="on"] .lg-switch:focus-visible {
+    outline: 2px solid var(--accent-text, var(--lg-fill));
+    outline-offset: 3px;
+}
 
-    html[data-vt-liquid-glass="on"],
-    html[data-vt-liquid-glass="on"] body,
-    html[data-vt-liquid-glass="on"] .vt-shell-bg {
-        background-color: var(--bg-canvas, #f5f5f7) !important;
-    }
+}
 
-    html[data-vt-liquid-glass="on"] [data-lg-surface="1"],
-    .lg-glass,
+/* Keep the opt-in switch operable when the application uses native surfaces. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     .lg-switch-thumb {
-        background-color: var(--bg-surface, #ffffff) !important;
-        background-image: none !important;
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
     }
-
     .lg-thumb-face {
         opacity: 1 !important;
     }
-
-    .lg-drawn {
-        display: none !important;
-    }
-
-    .lg-fluid-indicator {
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-        background-color: var(--bg-surface-elevated, #e4e4e7) !important;
+    .lg-switch-track {
+        outline: 1px solid currentColor;
     }
 }
 
 @media (forced-colors: active) {
-    html[data-vt-liquid-glass="on"] input[type="checkbox"],
-    html[data-vt-liquid-glass="on"] input[type="radio"] {
-        appearance: auto !important;
-        -webkit-appearance: auto !important;
-        background: none !important;
-        box-shadow: none !important;
+    .lg-thumb-face {
+        forced-color-adjust: none;
+        background: ButtonText;
     }
-}
-
-@media (prefers-contrast: more) {
-    html[data-vt-liquid-glass="on"] [data-lg-surface="1"],
-    .lg-glass {
-        outline: 1px solid color-mix(in srgb, currentColor 50%, transparent);
-        outline-offset: -1px;
+    .lg-switch-fill {
+        forced-color-adjust: none;
+        background: Highlight;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-vt-liquid-glass="on"] [data-glisse-backdrop] {
-        transform: none !important;
-    }
-    html[data-vt-liquid-glass="on"] [data-lg-surface="1"],
-    .lg-switch-fill,
-    .lg-switch-thumb,
-    .lg-fluid-indicator,
-    .lg-menu-plate {
-        transition-duration: 0.01ms !important;
-    }
-    [data-lg-menu-open="1"],
-    html[data-vt-liquid-glass="on"] :is(#cp-modal, #vt-error-modal > div, .chat-toast.is-visible, .vp-readonly-toast.is-visible) {
+    [data-lg-surface], [data-lg-menu-open], .lg-fluid-indicator, .lg-menu-plate,
+    html[data-vt-liquid-glass="on"] :is(input, .st-bnav-item, [data-pressed]) {
+        transition-duration: 0s !important;
         animation: none !important;
     }
 }
