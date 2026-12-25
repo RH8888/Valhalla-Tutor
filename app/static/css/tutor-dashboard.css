@@ -301,14 +301,6 @@ html[dir="rtl"] .vd-workspace * {
     min-width: 0;
 }
 
-html[data-vt-liquid-glass="on"] .vd-panel {
-    background-color: var(--lg-glass, var(--vd-surface));
-    color: var(--vd-ink);
-    border-color: var(--lg-border-crisp, var(--vd-border));
-    -webkit-backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-saturate, 1.5));
-    backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-saturate, 1.5));
-}
-
 .vd-panel-body {
     padding: 1.25rem;
 }

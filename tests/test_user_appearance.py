@@ -327,7 +327,7 @@ def test_appearance_page_renders_in_persian_rtl(
     assert "ظاهر و تم" in tutor_page.text
 
 
-def test_liquid_glass_temporarily_disabled_and_ignored_even_if_stored(
+def test_liquid_glass_opt_in_persistence_ssr_isolation_and_reset(
     client: TestClient,
     db_session: Session,
     student_user: User,
@@ -338,42 +338,29 @@ def test_liquid_glass_temporarily_disabled_and_ignored_even_if_stored(
     student_token, student_sess = student_session
     tutor_token, tutor_sess = tutor_session
 
-    # 1. Default page keeps Glisse assets intact in code, but toggle is disabled and off
+    # 1. Default state: Glisse assets and <canvas data-glisse-backdrop> present, Liquid Glass OFF
     _auth_client(client, student_token)
     dash_off = client.get("/student/dashboard")
     assert dash_off.status_code == 200
     assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(dash_off.text)
     assert "/static/css/glisse-theme.css" in dash_off.text
     assert "/static/js/glisse-glass.js" in dash_off.text
-    assert "data-glisse-backdrop" in dash_off.text
+    assert '<canvas id="vt-glisse-backdrop" data-glisse-backdrop=""' in dash_off.text
 
     app_page = client.get("/student/appearance")
     assert app_page.status_code == 200
     assert 'id="vt-liquid-glass-toggle"' in app_page.text
-    assert 'aria-disabled="true"' in app_page.text
+    assert 'aria-disabled="true"' not in app_page.text
     assert 'data-lg-preview="off"' in app_page.text
 
-    # 2. Attempting to turn Liquid Glass ON via API cannot enable it
-    resp_try_on = client.post(
+    # 2. Turning Liquid Glass ON via API persists and enables SSR zero-FOUC
+    resp_on = client.post(
         "/api/settings/appearance",
-        json={"liquid_glass": True},
+        json={"preset": "midnight_slate", "mode": "dark", "liquid_glass": True},
         headers={"X-CSRF-Token": student_sess.csrf_token},
     )
-    assert resp_try_on.status_code == 200
-    assert resp_try_on.json()["preferences"]["liquid_glass"] is False
-    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/student/dashboard").text)
-
-    # 3. Even if a user already has liquid_glass=True stored in DB, pages render normally without glass
-    student_user.ui_preferences = {
-        "preset": "midnight_slate",
-        "mode": "dark",
-        "accent_color": "#38bdf8",
-        "sidebar_style": "tinted",
-        "radius": "modern",
-        "density": "comfortable",
-        "liquid_glass": True,
-    }
-    db_session.commit()
+    assert resp_on.status_code == 200
+    assert resp_on.json()["preferences"]["liquid_glass"] is True
 
     for path in (
         "/student/dashboard",
@@ -386,26 +373,30 @@ def test_liquid_glass_temporarily_disabled_and_ignored_even_if_stored(
         resp = client.get(path)
         assert resp.status_code == 200, f"Unexpected status on {path}: {resp.status_code}"
         html_tag = _extract_html_tag(resp.text)
-        assert 'data-vt-liquid-glass="on"' not in html_tag, f"Unexpected liquid glass enabled on {path}"
+        assert 'data-vt-liquid-glass="on"' in html_tag, f"Expected liquid glass enabled on {path}"
         assert 'data-theme="dark"' in html_tag
 
     api_state = client.get("/api/settings/appearance")
     assert api_state.status_code == 200
-    assert api_state.json()["liquid_glass"] is False
-    assert api_state.json()["preferences"]["liquid_glass"] is False
+    assert api_state.json()["liquid_glass"] is True
+    assert api_state.json()["preferences"]["liquid_glass"] is True
 
-    # Same protection applies to Tutor accounts with pre-existing liquid_glass=True
-    tutor_user.ui_preferences = {
-        "preset": "clean_light",
-        "mode": "light",
-        "accent_color": "#4f46e5",
-        "sidebar_style": "unified",
-        "radius": "modern",
-        "density": "comfortable",
-        "liquid_glass": True,
-    }
-    db_session.commit()
+    # Appearance page reflects active switch + live preview ON
+    app_on = client.get("/student/appearance")
+    assert app_on.status_code == 200
+    assert 'data-lg-preview="on"' in app_on.text
+    assert 'aria-checked="true"' in app_on.text
+
+    # Light mode Liquid Glass on Tutor account (isolated per user)
     _auth_client(client, tutor_token)
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/tutor/students").text)
+    resp_tutor_on = client.post(
+        "/api/settings/appearance",
+        json={"preset": "clean_light", "mode": "light", "liquid_glass": True},
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    )
+    assert resp_tutor_on.status_code == 200
+    assert resp_tutor_on.json()["preferences"]["liquid_glass"] is True
     for path in (
         "/tutor/students",
         "/tutor/analytics",
@@ -415,7 +406,17 @@ def test_liquid_glass_temporarily_disabled_and_ignored_even_if_stored(
     ):
         resp = client.get(path)
         assert resp.status_code == 200
-        assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(resp.text)
+        assert 'data-vt-liquid-glass="on"' in _extract_html_tag(resp.text)
+
+    # Turning Liquid Glass OFF removes data-vt-liquid-glass="on" cleanly
+    resp_off = client.post(
+        "/api/settings/appearance",
+        json={"liquid_glass": False},
+        headers={"X-CSRF-Token": tutor_sess.csrf_token},
+    )
+    assert resp_off.status_code == 200
+    assert resp_off.json()["preferences"]["liquid_glass"] is False
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/tutor/students").text)
 
     # Reset both users cleanly
     assert client.delete(
@@ -427,6 +428,7 @@ def test_liquid_glass_temporarily_disabled_and_ignored_even_if_stored(
         "/api/settings/appearance",
         headers={"X-CSRF-Token": student_sess.csrf_token},
     ).status_code == 200
+    assert 'data-vt-liquid-glass="on"' not in _extract_html_tag(client.get("/student/dashboard").text)
     db_session.refresh(student_user)
     db_session.refresh(tutor_user)
     assert student_user.ui_preferences is None

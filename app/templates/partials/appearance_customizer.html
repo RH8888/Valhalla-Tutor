@@ -316,7 +316,14 @@
                             {% if not liquid_glass_available %}disabled aria-disabled="true"{% endif %}
                             aria-label="{{ 'حالت شیشه‌ای اپل (Liquid Glass)' if is_fa else 'Toggle Liquid Glass' }}"
                             class="lg-switch {% if not liquid_glass_available %}opacity-50 cursor-not-allowed{% endif %}">
-                        <span class="lg-switch-thumb"></span>
+                        <span class="lg-switch-bed" aria-hidden="true">
+                            <span class="lg-switch-track">
+                                <span class="lg-switch-fill"></span>
+                            </span>
+                        </span>
+                        <span class="lg-switch-thumb" aria-hidden="true">
+                            <span class="lg-thumb-face"></span>
+                        </span>
                     </button>
                 </div>
             </section>
@@ -361,7 +368,7 @@
                         <div class="vt-lg-preview-bar px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
                              style="background-color: var(--bg-sidebar, #09090b); border-color: var(--border-subtle, #27272a);">
                             <span class="text-xs font-bold truncate" style="color: var(--text-primary, #fafafa);">{{ _('app_name') }}</span>
-                            <span class="px-2 py-0.5 text-[10px] font-bold shrink-0"
+                            <span class="vt-lg-preview-pill px-2 py-0.5 text-[10px] font-bold shrink-0"
                                   style="background-color: var(--accent-soft, rgba(59,130,246,0.16)); color: var(--accent-text, var(--accent)); border-radius: var(--radius-badge, 9999px);">
                                 {{ _('Active') }}
                             </span>
@@ -669,6 +676,7 @@
             '--chat-read-tick': tickRead,
             '--lg-fill': accent,
             '--lg-on': p.success,
+            '--lg-destructive': p.danger,
             '--lg-foreground': p.text_primary
         };
 
@@ -836,7 +844,8 @@
         updateStyleTag(activeRes, lightRes, darkRes);
 
         const rootEl = document.documentElement;
-        if (LG_AVAILABLE && state.liquid_glass) rootEl.setAttribute('data-vt-liquid-glass', 'on');
+        const lgActive = Boolean(LG_AVAILABLE && state.liquid_glass);
+        if (lgActive) rootEl.setAttribute('data-vt-liquid-glass', 'on');
         else rootEl.removeAttribute('data-vt-liquid-glass');
 
         rootEl.setAttribute('data-vt-locked-theme', activeRes.mode);
@@ -850,6 +859,7 @@
 
         updateReadout(activeRes);
         syncControlHighlight();
+        window.dispatchEvent(new CustomEvent('vt:liquid-glass-changed', { detail: { enabled: lgActive } }));
         if (markUnsaved) showStatus('info', DATA.messages.unsaved);
     }
 
@@ -997,6 +1007,7 @@
                 const rootEl = document.documentElement;
                 rootEl.removeAttribute('data-vt-locked-theme');
                 rootEl.removeAttribute('data-vt-liquid-glass');
+                window.dispatchEvent(new CustomEvent('vt:liquid-glass-changed', { detail: { enabled: false } }));
                 const resolved = resolveVarsForMode(state, state.mode);
                 clearInlineVarOverrides(resolved.vars);
 

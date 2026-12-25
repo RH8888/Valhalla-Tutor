@@ -472,7 +472,7 @@
     {% endif %}
     <a href="#main-content" class="vt-skip-link">{{ 'پرش به محتوای اصلی' if is_rtl() else 'Skip to main content' }}</a>
     <div id="vt-htmx-progress" aria-hidden="true"></div>
-    <div id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></div>
+    <canvas id="vt-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true"></canvas>
     {% if _vs_shell %}
     <div class="vs-poll-host" aria-hidden="true">
         {% if _vs_tutor %}

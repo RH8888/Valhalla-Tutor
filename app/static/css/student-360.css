@@ -291,22 +291,6 @@ html[data-theme="dark"] .s360-hero {
     box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.48);
 }
 
-html[data-vt-liquid-glass="on"] .s360-hero,
-html[data-vt-liquid-glass="on"] .s360-card,
-html[data-vt-liquid-glass="on"] .s360-kpi-card {
-    background-color: var(--lg-glass, rgba(255, 255, 255, 0.72));
-    border-color: var(--lg-edge, rgba(255, 255, 255, 0.55));
-    -webkit-backdrop-filter: blur(var(--lg-blur, 20px)) saturate(var(--lg-saturate, 1.8));
-    backdrop-filter: blur(var(--lg-blur, 20px)) saturate(var(--lg-saturate, 1.8));
-}
-
-html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-hero,
-html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-card,
-html[data-vt-liquid-glass="on"][data-theme="dark"] .s360-kpi-card {
-    background-color: rgba(15, 23, 42, 0.78);
-    border-color: rgba(148, 163, 184, 0.18);
-}
-
 .s360-avatar {
     width: 3rem;
     height: 3rem;

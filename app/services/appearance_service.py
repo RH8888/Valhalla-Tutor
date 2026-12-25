@@ -17,9 +17,8 @@ from app.schemas.preferences import (
 _SAFE_CSS_KEY_RE = re.compile(r"^--[a-z0-9-]+$")
 _SAFE_CSS_VAL_RE = re.compile(r"^[#a-zA-Z0-9(),.%\s-]+$")
 
-# Temporary feature gate: keeps all Liquid Glass CSS/JS/preference code intact
-# while preventing activation and forcing normal rendering even if previously enabled.
-LIQUID_GLASS_TEMPORARILY_DISABLED = True
+# Feature gate: Liquid Glass (Glisse optical engine) is enabled as an opt-in user material.
+LIQUID_GLASS_TEMPORARILY_DISABLED = False
 
 # Safe migration map from retired preset IDs to preserved defaults (preserving user mode when set).
 RETIRED_PRESET_FALLBACK_MAP: dict[str, tuple[ThemePreset, ColorMode]] = {
@@ -1049,21 +1048,10 @@ def resolve_theme_css_from_prefs(
         "--triage-border": p["triage_border"],
         "--triage-ink": p["triage_ink"],
         "--triage-muted": p["triage_muted"],
-        "--lg-transparency": "0.58" if is_dark else "0.66",
-        "--lg-blur": "22px" if is_dark else "20px",
-        "--lg-saturate": "1.72" if is_dark else "1.85",
-        "--lg-contrast": "1.06" if is_dark else "1.04",
-        "--lg-brightness": "1.06" if is_dark else "1.03",
         "--lg-fill": accent,
         "--lg-on": sem_vars["--color-success"],
+        "--lg-destructive": sem_vars["--color-danger"],
         "--lg-foreground": p["text_primary"],
-        "--lg-glass": "rgba(26, 29, 38, 0.62)" if is_dark else "rgba(255, 255, 255, 0.66)",
-        "--lg-glass-tinted": f"rgba({ar}, {ag}, {ab}, {0.22 if is_dark else 0.14})",
-        "--lg-glass-clear": "rgba(255, 255, 255, 0.10)" if is_dark else "rgba(255, 255, 255, 0.24)",
-        "--lg-rim-light": "rgba(255, 255, 255, 0.22)" if is_dark else "rgba(255, 255, 255, 0.88)",
-        "--lg-rim-inner": "rgba(255, 255, 255, 0.05)" if is_dark else "rgba(15, 23, 42, 0.06)",
-        "--lg-edge": "rgba(255, 255, 255, 0.15)" if is_dark else "rgba(255, 255, 255, 0.65)",
-        "--lg-rim-shine": "0.45" if is_dark else "0.65",
     }
     raw_vars.update(sem_vars)
     raw_vars.update(chart_vars)

@@ -88,14 +88,6 @@ html[data-vt-locked-theme] {
     --vs-badge-bg: var(--color-danger, #e11d48);
 }
 
-/* Liquid glass bridge */
-html[data-vt-liquid-glass="on"] .vs-sidebar,
-html[data-vt-liquid-glass="on"] .vs-topbar {
-    background-color: var(--lg-glass-bar, var(--vs-bg));
-    -webkit-backdrop-filter: blur(var(--lg-blur-bar, 20px)) saturate(var(--lg-saturate, 1.5));
-    backdrop-filter: blur(var(--lg-blur-bar, 20px)) saturate(var(--lg-saturate, 1.5));
-}
-
 /* Two sidebar states on desktop (>= 1024px) */
 @media (min-width: 1024px) {
     html[data-vs-state="expanded"] {
