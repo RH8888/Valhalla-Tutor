@@ -14,11 +14,16 @@
             </p>
         </div>
         {% if qa_settings.qa_enabled %}
-        <a href="/student/qa/new" class="st-btn st-btn-primary">
-            <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>{{ _('Ask a Question') }}</span>
+        <a href="/student/qa/new" class="vt-lm-btn">
+            <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+            <span class="vt-lm-face" aria-hidden="true"></span>
+            <span class="vt-lm-ripples" aria-hidden="true"></span>
+            <span class="vt-lm-content">
+                <svg class="st-btn-ico" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>{{ _('Ask a Question') }}</span>
+            </span>
         </a>
         {% endif %}
     </header>

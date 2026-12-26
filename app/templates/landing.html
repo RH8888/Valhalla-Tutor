@@ -18,7 +18,7 @@
   <svg aria-hidden="true" class="{{ direction }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
 {% endmacro %}
 <!DOCTYPE html>
-<html lang="{{ get_locale() }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light" data-type="software">
+<html lang="{{ get_locale() }}" dir="{{ 'rtl' if rtl else 'ltr' }}" data-theme="light" data-type="software" data-lm-palette="chrome">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -51,6 +51,7 @@
   {% endif %}
   <link rel="stylesheet" href="{{ static_url('/static/css/landing.css') }}">
   <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
+  <link rel="stylesheet" href="{{ static_url('/static/css/liquid-metal-button.css') }}">
   {{ render_brand_vars() }}
   <style>.vt-brand-logo-dark{display:none}html[data-theme="dark"] .vt-brand-logo-light{display:none}html[data-theme="dark"] .vt-brand-logo-dark{display:inline-block}</style>
   <script>
@@ -165,7 +166,12 @@
           </h1>
           <p class="lead">{{ 'مشاور برای ۱۴ روز آینده برنامه می‌چیند. شما زمان مطالعه را ثبت می‌کنید و با هم نتایج آزمون‌ها را بررسی می‌کنید.' if rtl else 'Your tutor plans the next 14 days. Log your study time as you go, then review exam results together.' }}</p>
           <div class="actions">
-            <a class="btn" href="/auth/login">{{ 'ورود به وال‌هالا' if rtl else 'Sign In to Valhalla' }} {{ arrow() }}</a>
+            <a class="vt-lm-btn vt-lm-lg" href="/auth/login">
+              <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+              <span class="vt-lm-face" aria-hidden="true"></span>
+              <span class="vt-lm-ripples" aria-hidden="true"></span>
+              <span class="vt-lm-content"><span>{{ 'ورود به وال‌هالا' if rtl else 'Sign In to Valhalla' }}</span> {{ arrow() }}</span>
+            </a>
             <a class="text-link" href="#workflow">{{ 'نمونهٔ برنامه' if rtl else 'Try the Plan' }} {{ arrow('down') }}</a>
           </div>
         </div>
@@ -323,7 +329,12 @@
     <section class="closing" aria-labelledby="closing-title">
       <div class="wrap closing-inner">
         <h2 id="closing-title">{{ 'برنامهٔ خودتان را ببینید' if rtl else 'Open Your Study Plan' }}</h2>
-        <a href="/auth/login" class="btn">{{ (('ورود به ' ~ _brand.short_name) if rtl else ('Sign In to ' ~ _brand.short_name)) if _brand.is_customized else ('ورود به وال‌هالا' if rtl else 'Sign In to Valhalla') }} {{ arrow() }}</a>
+        <a href="/auth/login" class="vt-lm-btn vt-lm-lg">
+          <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+          <span class="vt-lm-face" aria-hidden="true"></span>
+          <span class="vt-lm-ripples" aria-hidden="true"></span>
+          <span class="vt-lm-content"><span>{{ (('ورود به ' ~ _brand.short_name) if rtl else ('Sign In to ' ~ _brand.short_name)) if _brand.is_customized else ('ورود به وال‌هالا' if rtl else 'Sign In to Valhalla') }}</span> {{ arrow() }}</span>
+        </a>
         <canvas class="closing-book" width="640" height="320" aria-hidden="true" hidden></canvas>
       </div>
     </section>
@@ -348,6 +359,7 @@
   <script src="{{ static_url('/static/js/i18n.js') }}" defer></script>
   <script src="{{ static_url('/static/js/theme.js') }}" defer></script>
   <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
+  <script src="{{ static_url('/static/js/liquid-metal-button.js') }}" defer></script>
   <script src="{{ static_url('/static/js/landing.js') }}" defer></script>
 </body>
 </html>

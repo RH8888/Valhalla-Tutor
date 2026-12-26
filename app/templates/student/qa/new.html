@@ -89,7 +89,12 @@
                 </button>
                 {% endif %}
             </div>
-            <button type="submit" class="st-btn st-btn-primary">{{ 'ثبت پرسش' if _fa else 'Submit Question' }}</button>
+            <button type="submit" class="vt-lm-btn">
+                <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                <span class="vt-lm-face" aria-hidden="true"></span>
+                <span class="vt-lm-ripples" aria-hidden="true"></span>
+                <span class="vt-lm-content"><span>{{ 'ثبت پرسش' if _fa else 'Submit Question' }}</span></span>
+            </button>
         </div>
         <p class="st-meta tnum">
             {{ 'حداکثر حجم هر پیوست:' if _fa else 'Max attachment size:' }} {{ qa_settings.max_attachment_size_mb | fa_digits }} MB

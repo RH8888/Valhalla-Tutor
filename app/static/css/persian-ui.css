@@ -871,10 +871,10 @@ html[data-vt-locked-theme] main .rounded-xl:not(button):not(a):not(input):not(se
     border-radius: var(--radius-card) !important;
 }
 
-html[data-vt-locked-theme] main button[type="submit"],
-html[data-vt-locked-theme] main a[class*="bg-indigo-600"],
-html[data-vt-locked-theme] main a[class*="border"][class*="rounded-xl"],
-html[data-vt-locked-theme] main button[class*="rounded-xl"] {
+html[data-vt-locked-theme] main button[type="submit"]:not(.vt-lm-btn),
+html[data-vt-locked-theme] main a[class*="bg-indigo-600"]:not(.vt-lm-btn),
+html[data-vt-locked-theme] main a[class*="border"][class*="rounded-xl"]:not(.vt-lm-btn),
+html[data-vt-locked-theme] main button[class*="rounded-xl"]:not(.vt-lm-btn) {
     border-radius: var(--radius-btn) !important;
 }
 

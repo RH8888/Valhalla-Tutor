@@ -71,7 +71,12 @@
                 {% if settings.zibal_merchant %}
                 <form action="/student/billing/invoices/{{ inv.id }}/pay/zibal" method="POST" class="pt-1">
                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit" class="st-btn st-btn-primary">پرداخت آنلاین از طریق درگاه زیبال</button>
+                    <button type="submit" class="vt-lm-btn">
+                        <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                        <span class="vt-lm-face" aria-hidden="true"></span>
+                        <span class="vt-lm-ripples" aria-hidden="true"></span>
+                        <span class="vt-lm-content"><span>پرداخت آنلاین از طریق درگاه زیبال</span></span>
+                    </button>
                 </form>
                 {% else %}
                 <div class="st-banner st-banner-warn max-w-md mx-auto">درگاه پرداخت زیبال انتخاب شده اما کد مرچنت هنوز در پنل مدرس تنظیم نشده است.</div>
@@ -97,8 +102,11 @@
                 <button type="button"
                         data-copy-value="{{ active_invoice.payable_rials }}"
                         data-copied-label="مبلغ به ریال کپی شد"
-                        class="st-btn st-btn-primary">
-                    کپی مبلغ دقیق (ریال)
+                        class="vt-lm-btn">
+                    <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                    <span class="vt-lm-face" aria-hidden="true"></span>
+                    <span class="vt-lm-ripples" aria-hidden="true"></span>
+                    <span class="vt-lm-content"><span data-copy-label>کپی مبلغ دقیق (ریال)</span></span>
                 </button>
             </div>
 

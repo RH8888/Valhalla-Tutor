@@ -162,11 +162,16 @@
                 {% endif %}
 
                 {% if has_permission('students.create') %}
-                <a href="/tutor/students/create" class="vd-btn vd-btn-primary">
-                    <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                    </svg>
-                    <span>{{ _('Add Student') }}</span>
+                <a href="/tutor/students/create" class="vt-lm-btn vt-lm-sm">
+                    <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                    <span class="vt-lm-face" aria-hidden="true"></span>
+                    <span class="vt-lm-ripples" aria-hidden="true"></span>
+                    <span class="vt-lm-content">
+                        <svg class="vd-icon-sm" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        <span>{{ _('Add Student') }}</span>
+                    </span>
                 </a>
                 {% endif %}
             </div>

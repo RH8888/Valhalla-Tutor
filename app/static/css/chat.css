@@ -1697,16 +1697,24 @@ html[dir="rtl"] .chat-meta {
     color: var(--chat-ink);
 }
 
-.chat-composer-send {
+.chat-composer-send:not(.vt-lm-btn) {
     background-color: var(--chat-accent);
     color: var(--chat-accent-contrast);
 }
 
-.chat-composer-send:hover {
+.chat-composer-send.vt-lm-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+}
+
+.chat-composer-send:not(.vt-lm-btn):hover {
     filter: brightness(1.06);
 }
 
-.chat-composer-send:active,
+.chat-composer-send:not(.vt-lm-btn):active,
 .chat-composer-mic:active,
 .chat-composer-attach:active {
     transform: scale(0.95);

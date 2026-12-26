@@ -1292,7 +1292,7 @@
   var boundInteractive = new WeakMap();
 
   function bindPress(el) {
-    if (!el || boundInteractive.has(el)) return;
+    if (!el || boundInteractive.has(el) || el.matches(".vt-lm-btn")) return;
     var hasSheen = el.matches(SHEEN_SELECTORS);
     var vals = [1, 1, 0, 0];
     var springs = vals.map(function (v, idx) {

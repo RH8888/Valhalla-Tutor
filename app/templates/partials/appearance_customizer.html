@@ -45,8 +45,11 @@
                     {{ _('Reset to Default') }}
                 </button>
                 <button type="button" id="vt-appearance-save-btn"
-                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition min-h-[40px]">
-                    {{ _('Save Appearance') }}
+                        class="vt-lm-btn vt-lm-sm">
+                    <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                    <span class="vt-lm-face" aria-hidden="true"></span>
+                    <span class="vt-lm-ripples" aria-hidden="true"></span>
+                    <span class="vt-lm-content"><span id="vt-appearance-save-label">{{ _('Save Appearance') }}</span></span>
                 </button>
             </div>
         </div>
@@ -479,14 +482,31 @@
                                        style="background-color: var(--bg-surface-elevated, #18181b); border-color: var(--border-strong, #3f3f46); color: var(--text-primary, #fafafa); border-radius: var(--radius-input, 10px);">
 
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Contrast Safe Button') }}</span>
-                                    <button type="button"
-                                            id="vt-preview-cta-btn"
-                                            data-vt-preview-cta
-                                            class="vt-ag-sim-btn px-3 py-1.5 text-[11px] font-bold shadow-xs"
-                                            style="background-color: var(--accent, #3b82f6); color: var(--accent-contrast, #ffffff); border-radius: var(--radius-btn, 10px);">
-                                        {{ _('Continue') }}
-                                    </button>
+                                    <span class="text-[11px]" style="color: var(--text-muted, #71717a);">{{ _('Liquid Metal Button') }}</span>
+                                    <div class="inline-flex items-center gap-2 shrink-0">
+                                        <button type="button"
+                                                id="vt-preview-icon-btn"
+                                                aria-label="{{ 'پیش‌نمایش دکمه آیکونی' if is_fa else 'Preview icon button' }}"
+                                                class="vt-lm-btn vt-lm-icon vt-lm-sm">
+                                            <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                                            <span class="vt-lm-face" aria-hidden="true"></span>
+                                            <span class="vt-lm-ripples" aria-hidden="true"></span>
+                                            <span class="vt-lm-content">
+                                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3L12 3z"/>
+                                                </svg>
+                                            </span>
+                                        </button>
+                                        <button type="button"
+                                                id="vt-preview-cta-btn"
+                                                data-vt-preview-cta
+                                                class="vt-lm-btn vt-lm-sm text-[11px]">
+                                            <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                                            <span class="vt-lm-face" aria-hidden="true"></span>
+                                            <span class="vt-lm-ripples" aria-hidden="true"></span>
+                                            <span class="vt-lm-content"><span>{{ _('Continue') }}</span></span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -701,6 +721,7 @@
     "liquid_glass_available": true if liquid_glass_available else false,
     "prefs": appearance_prefs,
     "presets": appearance_presets,
+    "lm_presets": appearance_lm_presets,
     "radii": appearance_radii,
     "densities": appearance_densities,
     "messages": {
@@ -781,6 +802,7 @@
     const statusEl = document.getElementById('vt-appearance-status');
     const badgeEl = document.getElementById('vt-appearance-badge');
     const saveBtn = document.getElementById('vt-appearance-save-btn');
+    const saveLabel = document.getElementById('vt-appearance-save-label');
     const resetBtn = document.getElementById('vt-appearance-reset-btn');
     const syncAccentCheckbox = document.getElementById('vt-sync-accent-toggle');
     const colorPicker = document.getElementById('vt-accent-color-picker');
@@ -972,6 +994,57 @@
             vars['--chart-' + (i + 1)] = hex;
         });
 
+        // Theme-intelligent Liquid Metal button tokens (matches appearance_service.py)
+        const lmPresets = DATA.lm_presets || {};
+        let lmBase;
+        if (usesSig && lmPresets[s.preset] && lmPresets[s.preset][mode]) {
+            lmBase = lmPresets[s.preset][mode];
+        } else {
+            const ar = hexToRgb(accent);
+            const isAch = (Math.max(ar[0], ar[1], ar[2]) - Math.min(ar[0], ar[1], ar[2])) < 18;
+            if (isAch && lmPresets.pure_bw && lmPresets.pure_bw[mode]) {
+                lmBase = lmPresets.pure_bw[mode];
+            } else {
+                const faceTop = mixHex(isDark ? '#181b22' : '#20242c', accent, 0.22);
+                const faceBottom = mixHex(isDark ? '#06070a' : '#0c0e13', accent, 0.16);
+                const shaderTint = mixHex(accent, '#e5e7eb', 0.32);
+                const shaderBack = mixHex('#090b10', accent, 0.26);
+                const shaderHi = mixHex(accent, '#ffffff', 0.78);
+                lmBase = {
+                    face_top: faceTop,
+                    face_bottom: faceBottom,
+                    face_sheen: rgbaHex(shaderHi, 0.26),
+                    ink: '#f8fafc',
+                    shader_tint: shaderTint,
+                    shader_back: shaderBack,
+                    shader_hi: shaderHi,
+                    shader_chroma: isDark ? '0.68' : '0.60',
+                    ripple: rgbaHex(shaderTint, 0.46),
+                    ring_edge: rgbaHex(accent, isDark ? 0.28 : 0.34),
+                    ring_edge_hover: rgbaHex(accent, isDark ? 0.52 : 0.48),
+                    ring_edge_press: 'rgba(0, 0, 0, 0.62)',
+                    shadow_rgb: isDark ? '0, 0, 0' : '15, 23, 42'
+                };
+            }
+        }
+        vars['--lm-face-top'] = lmBase.face_top;
+        vars['--lm-face-bottom'] = lmBase.face_bottom;
+        vars['--lm-face-sheen'] = lmBase.face_sheen;
+        vars['--lm-ink'] = lmBase.ink;
+        vars['--lm-shader-tint'] = lmBase.shader_tint;
+        vars['--lm-shader-back'] = lmBase.shader_back;
+        vars['--lm-shader-hi'] = lmBase.shader_hi;
+        vars['--lm-shader-chroma'] = lmBase.shader_chroma;
+        vars['--lm-ripple'] = lmBase.ripple;
+        vars['--lm-ring-edge'] = lmBase.ring_edge;
+        vars['--lm-ring-edge-hover'] = lmBase.ring_edge_hover;
+        vars['--lm-ring-edge-press'] = lmBase.ring_edge_press;
+        vars['--lm-shadow-rgb'] = lmBase.shadow_rgb;
+        vars['--lm-fallback-border'] =
+            'linear-gradient(135deg, ' + lmBase.shader_back + ' 0%, ' + lmBase.shader_hi + ' 20%, ' +
+            lmBase.shader_tint + ' 42%, ' + lmBase.shader_hi + ' 58%, ' + lmBase.shader_back + ' 80%, ' +
+            lmBase.shader_tint + ' 100%)';
+
         return {
             mode: mode,
             contrastRatio: calcContrastRatio(accent, contrast).toFixed(2),
@@ -1141,6 +1214,7 @@
         updateReadout(activeRes);
         syncControlHighlight();
         window.dispatchEvent(new CustomEvent('vt:liquid-glass-changed', { detail: { enabled: lgActive } }));
+        window.dispatchEvent(new CustomEvent('vt:appearance-preview-updated'));
         if (markUnsaved) showStatus('info', DATA.messages.unsaved);
     }
 
@@ -1243,9 +1317,10 @@
                 showStatus('error', DATA.messages.error);
                 return;
             }
-            const originalText = saveBtn.textContent;
+            const originalText = saveLabel ? saveLabel.textContent : saveBtn.textContent;
             saveBtn.disabled = true;
-            saveBtn.textContent = DATA.messages.saving;
+            if (saveLabel) saveLabel.textContent = DATA.messages.saving;
+            else saveBtn.textContent = DATA.messages.saving;
             try {
                 const resp = await fetch('/api/settings/appearance', {
                     method: 'POST',
@@ -1268,7 +1343,8 @@
                 showStatus('error', DATA.messages.error);
             } finally {
                 saveBtn.disabled = false;
-                saveBtn.textContent = originalText;
+                if (saveLabel) saveLabel.textContent = originalText;
+                else saveBtn.textContent = originalText;
             }
         });
     }
@@ -1323,6 +1399,7 @@
                     badgeEl.textContent = DATA.messages.system_default;
                     badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600';
                 }
+                window.dispatchEvent(new CustomEvent('vt:appearance-preview-updated'));
                 showStatus('success', DATA.messages.reset);
             } catch (err) {
                 showStatus('error', DATA.messages.error);

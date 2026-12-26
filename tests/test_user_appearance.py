@@ -698,5 +698,96 @@ def test_theme_selection_independent_from_light_dark_mode(
     ).status_code == 200
 
 
+def test_liquid_metal_tokens_all_24_modes_and_custom_accents():
+    lm_required = (
+        "--lm-face-top",
+        "--lm-face-bottom",
+        "--lm-face-sheen",
+        "--lm-ink",
+        "--lm-shader-tint",
+        "--lm-shader-back",
+        "--lm-shader-hi",
+        "--lm-shader-chroma",
+        "--lm-ripple",
+        "--lm-ring-edge",
+        "--lm-ring-edge-hover",
+        "--lm-ring-edge-press",
+        "--lm-shadow-rgb",
+        "--lm-fallback-border",
+    )
+
+    for preset_key, preset_def in PRESET_DEFINITIONS.items():
+        sig_accent = preset_def["recommended_accent"]
+        for mode in ("light", "dark"):
+            v = resolve_theme_css_from_prefs(
+                AppearancePreferences(preset=preset_key, accent_color=sig_accent),
+                mode_override=mode,
+            )
+            label = f"{preset_key}/{mode}"
+            for tok in lm_required:
+                assert tok in v, f"Missing {tok} in {label}"
+            assert contrast_ratio(v["--lm-ink"], v["--lm-face-top"]) >= 7.0, label
+            assert contrast_ratio(v["--lm-ink"], v["--lm-face-bottom"]) >= 7.0, label
+
+    # Custom chromatic accent synthesizes distinct tinted metal with >= 7.0 ink contrast
+    custom = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="apple_dark", accent_color="#e11d48"),
+        mode_override="dark",
+    )
+    default_apple = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="apple_dark", accent_color="#3b82f6"),
+        mode_override="dark",
+    )
+    assert custom["--lm-shader-tint"] != default_apple["--lm-shader-tint"]
+    assert contrast_ratio(custom["--lm-ink"], custom["--lm-face-top"]) >= 7.0
+    assert contrast_ratio(custom["--lm-ink"], custom["--lm-face-bottom"]) >= 7.0
+
+    # Pure achromatic custom accent resolves to mirror chrome
+    achromatic = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="midnight_slate", accent_color="#000000"),
+        mode_override="light",
+    )
+    pure_bw_light = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="pure_bw", accent_color="#000000"),
+        mode_override="light",
+    )
+    assert achromatic["--lm-shader-tint"] == pure_bw_light["--lm-shader-tint"]
+
+
+def test_liquid_metal_assets_and_placements_render(
+    client: TestClient,
+    student_session,
+    tutor_session,
+):
+    # Public pages (landing + login)
+    for pub_path in ("/", "/auth/login"):
+        r = client.get(pub_path)
+        assert r.status_code == 200, pub_path
+        assert "liquid-metal-button.css" in r.text, pub_path
+        assert "liquid-metal-button.js" in r.text, pub_path
+        assert "vt-lm-btn" in r.text, pub_path
+
+    # Student pages
+    student_token, _ = student_session
+    _auth_client(client, student_token)
+    for sp in ("/student/dashboard", "/student/appearance"):
+        r = client.get(sp)
+        assert r.status_code == 200, sp
+        assert "liquid-metal-button.css" in r.text, sp
+        assert "liquid-metal-button.js" in r.text, sp
+        assert "vt-lm-btn" in r.text, sp
+
+    # Tutor pages
+    tutor_token, _ = tutor_session
+    _auth_client(client, tutor_token)
+    for tp in ("/tutor/students", "/tutor/settings/appearance"):
+        r = client.get(tp)
+        assert r.status_code == 200, tp
+        assert "liquid-metal-button.css" in r.text, tp
+        assert "liquid-metal-button.js" in r.text, tp
+        assert "vt-lm-btn" in r.text, tp
+
+
+
 
 

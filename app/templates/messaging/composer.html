@@ -104,14 +104,19 @@
                     id="chat-send-btn"
                     title="{{ _('send_btn') }}"
                     aria-label="{{ _('send_btn') }}"
-                    class="chat-composer-send">
-                <svg id="chat-send-ico" class="w-[18px] h-[18px] rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-                <svg id="chat-save-ico" class="w-[18px] h-[18px] hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                </svg>
+                    class="chat-composer-send vt-lm-btn vt-lm-icon">
+                <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                <span class="vt-lm-face" aria-hidden="true"></span>
+                <span class="vt-lm-ripples" aria-hidden="true"></span>
+                <span class="vt-lm-content">
+                    <svg id="chat-send-ico" class="w-[18px] h-[18px] rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13" />
+                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
+                    <svg id="chat-save-ico" class="w-[18px] h-[18px] hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                </span>
             </button>
         </form>
     </div>

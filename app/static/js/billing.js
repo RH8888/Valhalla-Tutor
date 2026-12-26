@@ -3,7 +3,10 @@
 
     function copyText(text, btn) {
         if (!text) return;
-        var orig = btn ? btn.getAttribute('data-orig-label') || btn.textContent : '';
+        var labelEl = btn
+            ? (btn.querySelector('[data-copy-label], .vt-lm-content > span') || btn)
+            : null;
+        var orig = btn ? btn.getAttribute('data-orig-label') || (labelEl ? labelEl.textContent : '') : '';
         if (btn && !btn.getAttribute('data-orig-label')) {
             btn.setAttribute('data-orig-label', orig);
         }
@@ -11,10 +14,10 @@
         function markCopied() {
             if (!btn) return;
             var copiedLabel = btn.getAttribute('data-copied-label') || 'کپی شد ✓';
-            btn.textContent = copiedLabel;
+            if (labelEl) labelEl.textContent = copiedLabel;
             btn.classList.add('ring-2', 'ring-emerald-400');
             window.setTimeout(function () {
-                btn.textContent = orig;
+                if (labelEl) labelEl.textContent = orig;
                 btn.classList.remove('ring-2', 'ring-emerald-400');
             }, 1800);
         }

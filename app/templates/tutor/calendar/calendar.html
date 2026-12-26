@@ -106,8 +106,11 @@
             <button type="button"
                     hx-get="/tutor/meetings/new?date={{ cal.current_date.strftime('%Y-%m-%d') }}"
                     hx-target="#modal-container"
-                    class="inline-flex items-center justify-center min-h-[40px] px-3.5 sm:px-4 py-2 border border-transparent rounded-lg shadow-sm text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">
-                + {{ _('schedule_meeting_btn') }}
+                    class="vt-lm-btn vt-lm-sm">
+                <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                <span class="vt-lm-face" aria-hidden="true"></span>
+                <span class="vt-lm-ripples" aria-hidden="true"></span>
+                <span class="vt-lm-content"><span>+ {{ _('schedule_meeting_btn') }}</span></span>
             </button>
         </div>
     </div>

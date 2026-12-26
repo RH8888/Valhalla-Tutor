@@ -68,8 +68,11 @@
                     <input type="hidden" name="csrf_token"
                         value="{{ current_session.csrf_token if current_session else '' }}">
                     <button type="submit" data-confirm="{{ _('publish_plan_confirm', name=student.full_name) }}"
-                        class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
-                        <span>🚀 {{ _('Publish Plan') }}</span>
+                        class="vt-lm-btn vt-lm-sm">
+                        <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+                        <span class="vt-lm-face" aria-hidden="true"></span>
+                        <span class="vt-lm-ripples" aria-hidden="true"></span>
+                        <span class="vt-lm-content"><span>🚀 {{ _('Publish Plan') }}</span></span>
                     </button>
                 </form>
                 {% elif plan.status == "PUBLISHED" %}

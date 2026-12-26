@@ -34,6 +34,7 @@
 
   <link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
   <link rel="stylesheet" href="{{ static_url('/static/css/dev-attribution.css') }}">
+  <link rel="stylesheet" href="{{ static_url('/static/css/liquid-metal-button.css') }}">
   {{ render_brand_vars() }}
   <style>.vt-brand-logo-dark{display:none}html[data-theme="dark"] .vt-brand-logo-light{display:none}html[data-theme="dark"] .vt-brand-logo-dark{display:block}</style>
   {% if captcha_provider == 'hcaptcha' and captcha_site_key %}
@@ -1104,6 +1105,11 @@
 
     .submit-btn.is-loading .spinner { display: inline-block; }
     .submit-btn.is-loading .btn-icon { display: none; }
+    .vt-lm-btn.is-loading .spinner { display: inline-block; }
+    .vt-lm-btn.is-loading .btn-icon { display: none; }
+    .vt-lm-btn.submit-btn::after { content: none; display: none; }
+    .vt-lm-btn.submit-btn:hover:not(:disabled) { filter: none; box-shadow: none; }
+    .vt-lm-btn.submit-btn:active:not(:disabled) { transform: none; }
 
     @keyframes spin {
       to { transform: rotate(360deg); }
@@ -1557,10 +1563,15 @@
             {% endif %}
           {% endif %}
 
-          <button type="submit" class="submit-btn" id="submitBtn">
-            <span class="spinner" aria-hidden="true"></span>
-            <span id="submitText">{{ 'ورود به سامانه' if rtl else 'Sign In' }}</span>
-            <svg class="btn-icon dir-chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <button type="submit" class="vt-lm-btn vt-lm-lg vt-lm-block submit-btn" id="submitBtn">
+            <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
+            <span class="vt-lm-face" aria-hidden="true"></span>
+            <span class="vt-lm-ripples" aria-hidden="true"></span>
+            <span class="vt-lm-content">
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="submitText">{{ 'ورود به سامانه' if rtl else 'Sign In' }}</span>
+              <svg class="btn-icon dir-chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </span>
           </button>
         </form>
       </div>
@@ -1592,6 +1603,8 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="{{ static_url('/static/js/liquid-metal-button.js') }}" defer></script>
 
   <script>
     (function () {
