@@ -1,10 +1,14 @@
 /*!
- * Valhalla Tutor — Liquid Metal Button Component
+ * Valhalla Tutor — Liquid Metal Button Component (Glisse-Only)
  * Adapted from 21st.dev @johuniq/liquid-metal-button & Paper Shaders liquidMetalFragmentShader
  * Self-hosted, zero-dependency, theme-intelligent, RTL/LTR & reduced-motion safe.
+ *
+ * Strictly scoped to `html[data-vt-liquid-glass="on"]` (plus the Appearance
+ * live-preview shell `.vt-lg-preview-shell[data-lg-preview="on"]`) so non-Glisse
+ * pages and buttons remain 100% untouched.
  */
 
-/* Default Material Tokens (Light: Deep Indigo Steel) */
+/* Default Material Tokens (Glisse fallback when no locked theme overrides --lm-*) */
 :root {
     --lm-face-top: #1d2238;
     --lm-face-bottom: #0c0f1d;
@@ -32,7 +36,6 @@
     );
 }
 
-/* Default Dark Material Tokens (Dark: Liquid Cobalt Chrome) */
 html[data-theme="dark"]:not([data-vt-locked-theme]) {
     --lm-face-top: #1b2236;
     --lm-face-bottom: #070a14;
@@ -60,50 +63,28 @@ html[data-theme="dark"]:not([data-vt-locked-theme]) {
     );
 }
 
-/* Optional explicit Chrome palette override (used on monochrome landing page) */
-[data-lm-palette="chrome"] {
-    --lm-face-top: #262626;
-    --lm-face-bottom: #050505;
-    --lm-face-sheen: rgba(255, 255, 255, 0.28);
-    --lm-ink: #ffffff;
-    --lm-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.62);
-    --lm-shader-tint: #d4d4d8;
-    --lm-shader-back: #0a0a0a;
-    --lm-shader-hi: #ffffff;
-    --lm-shader-chroma: 0.14;
-    --lm-ripple: rgba(255, 255, 255, 0.44);
-    --lm-ring-edge: rgba(0, 0, 0, 0.34);
-    --lm-ring-edge-hover: rgba(0, 0, 0, 0.46);
-    --lm-ring-edge-press: rgba(0, 0, 0, 0.58);
-    --lm-shadow-rgb: 0, 0, 0;
-    --lm-fallback-border: linear-gradient(
-        135deg,
-        #18181b 0%,
-        #f4f4f5 18%,
-        #71717a 36%,
-        #ffffff 52%,
-        #27272a 70%,
-        #d4d4d8 86%,
-        #09090b 100%
-    );
+/* ==========================================================================
+   Non-Glisse Neutralization — original button styles render identically
+   ========================================================================== */
+.vt-lm-rim,
+.vt-lm-face,
+.vt-lm-ripples {
+    display: none !important;
 }
 
-html[data-theme="dark"] [data-lm-palette="chrome"] {
-    --lm-face-top: #232323;
-    --lm-face-bottom: #000000;
-    --lm-face-sheen: rgba(255, 255, 255, 0.28);
-    --lm-ink: #fafafa;
-    --lm-shader-tint: #e4e4e7;
-    --lm-shader-back: #050505;
-    --lm-shader-hi: #ffffff;
-    --lm-shader-chroma: 0.12;
-    --lm-ring-edge: rgba(255, 255, 255, 0.26);
-    --lm-ring-edge-hover: rgba(255, 255, 255, 0.46);
-    --lm-ring-edge-press: rgba(255, 255, 255, 0.18);
+.vt-lm-content {
+    display: contents;
 }
 
-/* Base Button Container — native <button> or <a> */
-.vt-lm-btn {
+#vt-preview-icon-btn {
+    display: none !important;
+}
+
+/* ==========================================================================
+   Active Liquid Metal Styles — Glisse Mode & Active Appearance Preview ONLY
+   (Double class `.vt-lm-btn.vt-lm-btn` beats locked-theme utility overrides)
+   ========================================================================== */
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -113,6 +94,7 @@ html[data-theme="dark"] [data-lm-palette="chrome"] {
     border: 0 !important;
     border-radius: 9999px !important;
     background: transparent !important;
+    background-color: transparent !important;
     color: var(--lm-ink) !important;
     font-size: 0.875rem;
     font-weight: 700;
@@ -134,38 +116,43 @@ html[data-theme="dark"] [data-lm-palette="chrome"] {
     transition: opacity 150ms ease;
 }
 
-.vt-lm-btn::after,
-html[data-vt-liquid-glass="on"] .vt-lm-btn::after {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn::after {
     content: none !important;
     display: none !important;
 }
 
-html[dir="rtl"] .vt-lm-btn,
-html[lang="fa"] .vt-lm-btn {
+html[dir="rtl"]:is([data-vt-liquid-glass="on"]) :is(button, a).vt-lm-btn.vt-lm-btn,
+html[lang="fa"]:is([data-vt-liquid-glass="on"]) :is(button, a).vt-lm-btn.vt-lm-btn,
+html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-btn.vt-lm-btn {
     font-family: var(--vt-font-fa, "Vazirmatn", Tahoma, system-ui, sans-serif);
     letter-spacing: 0 !important;
 }
 
+/* Preview companion icon button visible only when preview Glisse is ON */
+.vt-lg-preview-shell[data-lg-preview="on"] #vt-preview-icon-btn {
+    display: inline-flex !important;
+}
+
 /* Size & Layout Modifiers */
-.vt-lm-btn.vt-lm-sm {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-sm {
     min-height: 36px;
     padding: 0.42rem 1rem;
     font-size: 0.8125rem;
 }
 
-.vt-lm-btn.vt-lm-lg {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-lg {
     min-height: 46px;
     padding: 0.65rem 1.5rem;
     font-size: 0.9375rem;
 }
 
-.vt-lm-btn.vt-lm-block {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-block {
     display: flex;
     width: 100%;
 }
 
 /* Circular Icon Variant */
-.vt-lm-btn.vt-lm-icon {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-icon {
     width: 44px;
     height: 44px;
     min-width: 44px;
@@ -174,7 +161,7 @@ html[lang="fa"] .vt-lm-btn {
     flex-shrink: 0;
 }
 
-.vt-lm-btn.vt-lm-icon.vt-lm-sm {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-icon.vt-lm-sm {
     width: 38px;
     height: 38px;
     min-width: 38px;
@@ -183,7 +170,8 @@ html[lang="fa"] .vt-lm-btn {
 }
 
 /* Layer 1: Liquid Metal Outer Rim & 3-State Depth Shadows */
-.vt-lm-rim {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-rim {
+    display: block !important;
     position: absolute;
     inset: 0;
     border-radius: inherit;
@@ -203,7 +191,7 @@ html[lang="fa"] .vt-lm-btn {
         box-shadow 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.vt-lm-canvas {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn .vt-lm-canvas {
     position: absolute;
     inset: 0;
     width: 100% !important;
@@ -215,19 +203,22 @@ html[lang="fa"] .vt-lm-btn {
     transition: opacity 220ms ease;
 }
 
-.vt-lm-btn[data-lm-webgl="ready"] .vt-lm-canvas {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn[data-lm-webgl="ready"] .vt-lm-canvas {
     opacity: 1;
 }
 
 /* Layer 2: Inner Capsule Face */
-.vt-lm-face {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-face {
+    display: block !important;
     position: absolute;
     inset: 2px;
     border-radius: inherit;
     pointer-events: none;
     z-index: 2;
     background: linear-gradient(180deg, var(--lm-face-top) 0%, var(--lm-face-bottom) 100%);
-    box-shadow: inset 0 1px 0 var(--lm-face-sheen);
+    box-shadow:
+        inset 0 1px 0 var(--lm-face-sheen),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
     transform: translateY(0) scale(1);
     transition:
         transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -235,14 +226,9 @@ html[lang="fa"] .vt-lm-btn {
         background 200ms ease;
 }
 
-html[data-vt-liquid-glass="on"] .vt-lm-face {
-    box-shadow:
-        inset 0 1px 0 var(--lm-face-sheen),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-}
-
 /* Layer 3: Clipped Radial Click Ripples */
-.vt-lm-ripples {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-ripples {
+    display: block !important;
     position: absolute;
     inset: 2px;
     border-radius: inherit;
@@ -251,7 +237,7 @@ html[data-vt-liquid-glass="on"] .vt-lm-face {
     z-index: 3;
 }
 
-.vt-lm-ripple {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .vt-lm-ripple {
     position: absolute;
     width: 20px;
     height: 20px;
@@ -273,10 +259,10 @@ html[data-vt-liquid-glass="on"] .vt-lm-face {
 }
 
 /* Layer 4: Foreground Label & Icons */
-.vt-lm-content {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content {
+    display: inline-flex !important;
     position: relative;
     z-index: 4;
-    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
@@ -291,18 +277,18 @@ html[data-vt-liquid-glass="on"] .vt-lm-face {
         opacity 150ms ease;
 }
 
-.vt-lm-content svg {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content svg {
     flex-shrink: 0;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
-.vt-lm-btn.vt-lm-icon .vt-lm-content {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-icon > .vt-lm-content {
     gap: 0;
 }
 
 /* Hover State (Fine Pointer) */
 @media (hover: hover) and (pointer: fine) {
-    .vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) .vt-lm-rim {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-rim {
         box-shadow:
             0 0 0 1px var(--lm-ring-edge-hover),
             0 10px 8px -4px rgba(var(--lm-shadow-rgb), 0.10),
@@ -310,71 +296,60 @@ html[data-vt-liquid-glass="on"] .vt-lm-face {
             0 2px 4px 0 rgba(var(--lm-shadow-rgb), 0.20);
     }
 
-    .vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) .vt-lm-face {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
         box-shadow: inset 0 1px 0 var(--lm-face-sheen);
         filter: brightness(1.06);
     }
 }
 
 /* Press Compression Physics */
-.vt-lm-btn.is-pressed:not(:disabled):not([aria-disabled="true"]) .vt-lm-rim,
-.vt-lm-btn:active:not(:disabled):not([aria-disabled="true"]) .vt-lm-rim {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-rim {
     transform: translateY(1px) scale(0.98);
     box-shadow:
         0 0 0 1px var(--lm-ring-edge-press),
         0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.30);
 }
 
-.vt-lm-btn.is-pressed:not(:disabled):not([aria-disabled="true"]) .vt-lm-face,
-.vt-lm-btn:active:not(:disabled):not([aria-disabled="true"]) .vt-lm-face {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
     transform: translateY(1px) scale(0.98);
     box-shadow:
         inset 0 2px 4px rgba(0, 0, 0, 0.42),
         inset 0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
-.vt-lm-btn.is-pressed:not(:disabled):not([aria-disabled="true"]) .vt-lm-content,
-.vt-lm-btn:active:not(:disabled):not([aria-disabled="true"]) .vt-lm-content {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-content {
     transform: translateY(1px) scale(0.985);
 }
 
 /* Focus Ring */
-.vt-lm-btn:focus-visible {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:focus-visible {
     outline: 2px solid var(--accent, #4f46e5) !important;
     outline-offset: 3px !important;
 }
 
 /* Disabled & Busy States */
-.vt-lm-btn:disabled,
-.vt-lm-btn[aria-disabled="true"] {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:disabled,
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn[aria-disabled="true"] {
     opacity: 0.58 !important;
     cursor: not-allowed !important;
 }
 
-.vt-lm-btn[aria-busy="true"] {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn[aria-busy="true"] {
     opacity: 0.78 !important;
     cursor: wait !important;
 }
 
-.vt-lm-btn:disabled .vt-lm-rim,
-.vt-lm-btn:disabled .vt-lm-face,
-.vt-lm-btn:disabled .vt-lm-content,
-.vt-lm-btn[aria-disabled="true"] .vt-lm-rim,
-.vt-lm-btn[aria-disabled="true"] .vt-lm-face,
-.vt-lm-btn[aria-disabled="true"] .vt-lm-content {
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(:disabled, [aria-disabled="true"]) > :is(.vt-lm-rim, .vt-lm-face, .vt-lm-content) {
     transform: none !important;
 }
 
 /* Reduced Motion Fallback */
 @media (prefers-reduced-motion: reduce) {
-    .vt-lm-rim,
-    .vt-lm-face,
-    .vt-lm-content,
-    .vt-lm-canvas {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(.vt-lm-rim, .vt-lm-face, .vt-lm-content, .vt-lm-canvas) {
         transition: none !important;
     }
 
-    .vt-lm-ripple {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .vt-lm-ripple {
         animation: none !important;
         display: none !important;
     }
@@ -382,20 +357,18 @@ html[data-vt-liquid-glass="on"] .vt-lm-face {
 
 /* Forced Colors / High Contrast Fallback */
 @media (forced-colors: active) {
-    .vt-lm-btn {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn {
         border: 2px solid ButtonBorder !important;
         background: ButtonFace !important;
         color: ButtonText !important;
     }
 
-    .vt-lm-rim,
-    .vt-lm-face,
-    .vt-lm-ripples {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(.vt-lm-rim, .vt-lm-face, .vt-lm-ripples) {
         display: none !important;
     }
 }
 
-/* Ensure [hidden] always wins over display: inline-flex / flex */
+/* Ensure [hidden] always wins */
 .vt-lm-btn[hidden] {
     display: none !important;
 }

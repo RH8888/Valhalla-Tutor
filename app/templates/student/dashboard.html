@@ -82,7 +82,7 @@
             <h1 class="st-title">{{ data.today | smart_weekday }}، {{ data.today | smart_date }}</h1>
         </div>
         <div class="st-head-actions">
-            <a href="/student/plan" class="vt-lm-btn">
+            <a href="/student/plan" class="st-btn st-btn-primary vt-lm-btn">
                 <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
                 <span class="vt-lm-face" aria-hidden="true"></span>
                 <span class="vt-lm-ripples" aria-hidden="true"></span>
@@ -151,7 +151,7 @@
                 <button id="st-next-jump-btn"
                         type="button"
                         data-st-jump-task="{{ data.next_task.id }}"
-                        class="vt-lm-btn vt-lm-sm">
+                        class="st-btn st-btn-done st-btn-sm vt-lm-btn vt-lm-sm">
                     <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
                     <span class="vt-lm-face" aria-hidden="true"></span>
                     <span class="vt-lm-ripples" aria-hidden="true"></span>
@@ -170,7 +170,7 @@
                     <p id="st-next-title" class="st-next-title">{{ 'برنامه امروز کامل شد' if _fa else "Today's checklist is complete" }}</p>
                     <span id="st-next-meta" class="st-meta tnum">{{ data.today_completed_minutes | fa_duration }}</span>
                 </div>
-                <button id="st-next-jump-btn" type="button" data-st-jump-task="" class="vt-lm-btn vt-lm-sm" hidden>
+                <button id="st-next-jump-btn" type="button" data-st-jump-task="" class="st-btn st-btn-done st-btn-sm vt-lm-btn vt-lm-sm" hidden>
                     <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
                     <span class="vt-lm-face" aria-hidden="true"></span>
                     <span class="vt-lm-ripples" aria-hidden="true"></span>

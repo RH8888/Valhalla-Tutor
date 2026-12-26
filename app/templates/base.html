@@ -823,7 +823,9 @@
     {% if not _vt_liquid_glass %}
     <script src="{{ static_url('/static/js/glisse-glass.js') }}" defer></script>
     {% endif %}
+    {% if _vt_liquid_glass or ('/appearance' in current_path) %}
     <script src="{{ static_url('/static/js/liquid-metal-button.js') }}" defer></script>
+    {% endif %}
     <script src="{{ static_url('/static/js/nav-smooth.js') }}" defer></script>
     {% if _vs_shell %}
     <script src="{{ static_url('/static/js/tutor-sidebar.js') }}" defer></script>

@@ -756,36 +756,79 @@ def test_liquid_metal_tokens_all_24_modes_and_custom_accents():
 
 def test_liquid_metal_assets_and_placements_render(
     client: TestClient,
+    db_session: Session,
+    student_user: User,
+    tutor_user: User,
     student_session,
     tutor_session,
 ):
-    # Public pages (landing + login)
+    # Public pages (landing + login) do NOT load Liquid Metal at all
     for pub_path in ("/", "/auth/login"):
         r = client.get(pub_path)
         assert r.status_code == 200, pub_path
-        assert "liquid-metal-button.css" in r.text, pub_path
-        assert "liquid-metal-button.js" in r.text, pub_path
-        assert "vt-lm-btn" in r.text, pub_path
+        assert "liquid-metal-button" not in r.text, pub_path
+        assert "vt-lm-btn" not in r.text, pub_path
 
-    # Student pages
+    # Student with Glisse OFF: JS engine is NOT loaded on dashboard, IS loaded on /appearance preview
     student_token, _ = student_session
+    student_user.ui_preferences = None
+    db_session.commit()
     _auth_client(client, student_token)
-    for sp in ("/student/dashboard", "/student/appearance"):
-        r = client.get(sp)
-        assert r.status_code == 200, sp
-        assert "liquid-metal-button.css" in r.text, sp
-        assert "liquid-metal-button.js" in r.text, sp
-        assert "vt-lm-btn" in r.text, sp
+    r_off = client.get("/student/dashboard")
+    assert r_off.status_code == 200
+    assert "liquid-metal-button.js" not in r_off.text
+    r_app = client.get("/student/appearance")
+    assert r_app.status_code == 200
+    assert "liquid-metal-button.js" in r_app.text
 
-    # Tutor pages
+    # Student with Glisse ON: JS engine IS loaded and data-vt-liquid-glass="on" is set
+    student_user.ui_preferences = {
+        "preset": "midnight_slate",
+        "mode": "dark",
+        "accent_color": "#38bdf8",
+        "sidebar_style": "unified",
+        "radius": "modern",
+        "density": "comfortable",
+        "liquid_glass": True,
+    }
+    db_session.commit()
+    r_on = client.get("/student/dashboard")
+    assert r_on.status_code == 200
+    assert 'data-vt-liquid-glass="on"' in _extract_html_tag(r_on.text)
+    assert "liquid-metal-button.js" in r_on.text
+    assert "vt-lm-btn" in r_on.text
+    student_user.ui_preferences = None
+    db_session.commit()
+
+    # Tutor with Glisse OFF vs ON
     tutor_token, _ = tutor_session
+    tutor_user.ui_preferences = None
+    db_session.commit()
     _auth_client(client, tutor_token)
-    for tp in ("/tutor/students", "/tutor/settings/appearance"):
-        r = client.get(tp)
-        assert r.status_code == 200, tp
-        assert "liquid-metal-button.css" in r.text, tp
-        assert "liquid-metal-button.js" in r.text, tp
-        assert "vt-lm-btn" in r.text, tp
+    rt_off = client.get("/tutor/students")
+    assert rt_off.status_code == 200
+    assert "liquid-metal-button.js" not in rt_off.text
+    rt_app = client.get("/tutor/settings/appearance")
+    assert rt_app.status_code == 200
+    assert "liquid-metal-button.js" in rt_app.text
+
+    tutor_user.ui_preferences = {
+        "preset": "apple_dark",
+        "mode": "dark",
+        "accent_color": "#3b82f6",
+        "sidebar_style": "unified",
+        "radius": "modern",
+        "density": "comfortable",
+        "liquid_glass": True,
+    }
+    db_session.commit()
+    rt_on = client.get("/tutor/students")
+    assert rt_on.status_code == 200
+    assert 'data-vt-liquid-glass="on"' in _extract_html_tag(rt_on.text)
+    assert "liquid-metal-button.js" in rt_on.text
+    assert "vt-lm-btn" in rt_on.text
+    tutor_user.ui_preferences = None
+    db_session.commit()
 
 
 

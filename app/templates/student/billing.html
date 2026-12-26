@@ -71,7 +71,7 @@
                 {% if settings.zibal_merchant %}
                 <form action="/student/billing/invoices/{{ inv.id }}/pay/zibal" method="POST" class="pt-1">
                     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token if current_session else '' }}">
-                    <button type="submit" class="vt-lm-btn">
+                    <button type="submit" class="st-btn st-btn-primary vt-lm-btn">
                         <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
                         <span class="vt-lm-face" aria-hidden="true"></span>
                         <span class="vt-lm-ripples" aria-hidden="true"></span>
@@ -102,7 +102,7 @@
                 <button type="button"
                         data-copy-value="{{ active_invoice.payable_rials }}"
                         data-copied-label="مبلغ به ریال کپی شد"
-                        class="vt-lm-btn">
+                        class="st-btn st-btn-primary vt-lm-btn">
                     <span class="vt-lm-rim" aria-hidden="true"><canvas class="vt-lm-canvas" aria-hidden="true"></canvas></span>
                     <span class="vt-lm-face" aria-hidden="true"></span>
                     <span class="vt-lm-ripples" aria-hidden="true"></span>

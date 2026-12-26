@@ -48,6 +48,18 @@
         return document.documentElement.getAttribute("data-vt-liquid-glass") === "on";
     }
 
+    function isInActivePreview(el) {
+        return Boolean(el && el.closest && el.closest('.vt-lg-preview-shell[data-lg-preview="on"]'));
+    }
+
+    function isEligible(el) {
+        return isGlisseOn() || isInActivePreview(el);
+    }
+
+    function hasActiveSurface() {
+        return isGlisseOn() || Boolean(document.querySelector('.vt-lg-preview-shell[data-lg-preview="on"]'));
+    }
+
     // ------------------------------------------------------------------
     // Color Parsing (hex / rgb / rgba -> [r, g, b] in 0..1)
     // ------------------------------------------------------------------
@@ -544,7 +556,7 @@
     }
 
     function bindEntry(el) {
-        if (!el || entries.has(el)) return;
+        if (!el || !isEligible(el) || entries.has(el)) return;
         var layers = ensureLayers(el);
         var ctx2d = layers.canvas.getContext("2d");
         var st = {
@@ -645,11 +657,30 @@
         var st = entries.get(el);
         if (!st) return;
         for (var i = 0; i < st.cleanups.length; i++) st.cleanups[i]();
+        el.classList.remove("is-pressed");
+        el.removeAttribute("data-lm-webgl");
         if (io) io.unobserve(el);
         if (ro) ro.unobserve(el);
         visibleEntries.delete(st);
         entries.delete(el);
         if (!visibleEntries.size) stopLoop();
+    }
+
+    function teardownAll() {
+        stopLoop();
+        if (scrollWakeTimer) {
+            clearTimeout(scrollWakeTimer);
+            scrollWakeTimer = 0;
+        }
+        Array.from(entries.keys()).forEach(unbindEntry);
+        if (io) {
+            io.disconnect();
+            io = null;
+        }
+        if (ro) {
+            ro.disconnect();
+            ro = null;
+        }
     }
 
     function ensureObservers() {
@@ -797,21 +828,38 @@
     }
 
     function refreshPalette() {
+        if (!hasActiveSurface()) {
+            teardownAll();
+            return;
+        }
+        scan(document);
         entries.forEach(function (st) {
-            if (st.el.isConnected) {
-                st.palette = readPalette(st.el);
+            if (!st.el.isConnected || !isEligible(st.el)) {
+                unbindEntry(st.el);
+                return;
             }
+            st.palette = readPalette(st.el);
         });
         renderAllVisibleOnce();
         ensureLoop();
     }
 
     function scan(root) {
+        if (!hasActiveSurface()) {
+            teardownAll();
+            return;
+        }
+        // Drop any button that is no longer eligible (e.g. preview toggled off)
+        Array.from(entries.keys()).forEach(function (el) {
+            if (!el.isConnected || !isEligible(el)) unbindEntry(el);
+        });
         var scope = root && root.querySelectorAll ? root : document;
-        if (scope.matches && scope.matches(BTN_SELECTOR)) {
+        if (scope.matches && scope.matches(BTN_SELECTOR) && isEligible(scope)) {
             bindEntry(scope);
         }
-        scope.querySelectorAll(BTN_SELECTOR).forEach(bindEntry);
+        scope.querySelectorAll(BTN_SELECTOR).forEach(function (el) {
+            if (isEligible(el)) bindEntry(el);
+        });
     }
 
     function init() {
@@ -845,6 +893,17 @@
                 attributes: true,
                 attributeFilter: ["data-theme", "data-vt-liquid-glass", "data-vt-locked-theme", "dir"],
             });
+
+            var previewShell = document.getElementById("vt-preview-canvas");
+            if (previewShell) {
+                var previewObs = new MutationObserver(function () {
+                    refreshPalette();
+                });
+                previewObs.observe(previewShell, {
+                    attributes: true,
+                    attributeFilter: ["data-lg-preview"],
+                });
+            }
         }
 
         document.addEventListener("htmx:afterSwap", function (evt) {
