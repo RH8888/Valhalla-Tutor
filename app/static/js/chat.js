@@ -1511,14 +1511,44 @@
     function bindConnectionListeners() {
         if (document.body.dataset.vtConnBound) return;
         document.body.dataset.vtConnBound = "1";
-        window.addEventListener("offline", function () { setConnectionStatus("offline"); });
-        window.addEventListener("online", function () { setConnectionStatus("connected"); });
+        var leavingPage = false;
+        var reconnecting = false;
+        var reconnectBannerTimer = null;
+
+        function syncReconnectBanner() {
+            clearTimeout(reconnectBannerTimer);
+            // Navigation can close the socket while the outgoing chat is still visible.
+            if (!reconnecting || leavingPage || document.hidden) return;
+            reconnectBannerTimer = setTimeout(function () {
+                setConnectionStatus("reconnecting");
+            }, 500);
+        }
+
+        function updateStatus(state) {
+            reconnecting = state === "reconnecting";
+            syncReconnectBanner();
+            if (!reconnecting) setConnectionStatus(state);
+        }
+
+        function onLeave() {
+            leavingPage = true;
+            clearTimeout(reconnectBannerTimer);
+        }
+        window.addEventListener("beforeunload", onLeave);
+        window.addEventListener("pagehide", onLeave);
+        window.addEventListener("pageshow", function () {
+            leavingPage = false;
+            syncReconnectBanner();
+        });
+        document.addEventListener("visibilitychange", syncReconnectBanner);
+        window.addEventListener("offline", function () { updateStatus("offline"); });
+        window.addEventListener("online", function () { updateStatus("connected"); });
         window.addEventListener("vt:ws-state", function (e) {
             var st = e && e.detail ? e.detail.state : "connected";
             if (typeof navigator !== "undefined" && navigator.onLine === false) {
-                setConnectionStatus("offline");
+                updateStatus("offline");
             } else {
-                setConnectionStatus(st);
+                updateStatus(st);
             }
         });
     }
