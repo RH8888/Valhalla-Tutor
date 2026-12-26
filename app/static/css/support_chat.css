@@ -170,8 +170,9 @@ html[data-theme="dark"] .vt-ai-disclosure {
 
 .vt-ai-bubble-user {
     align-self: flex-end;
-    background: var(--lg-fill, #4f46e5);
-    color: #ffffff;
+    background: var(--chat-bubble-out-bg, var(--lg-fill, #4f46e5));
+    color: var(--chat-bubble-out-ink, var(--accent-contrast, #ffffff));
+    border: 1px solid var(--chat-bubble-out-border, transparent);
     border-end-end-radius: 0.25rem;
 }
 

@@ -591,6 +591,29 @@ def test_all_24_theme_mode_combinations_tokens_and_wcag_contrast():
     assert pbw_dark["--bg-canvas"] != clean_dark["--bg-canvas"]
     assert pbw_light["--bg-canvas"] != clean_light["--bg-canvas"]
 
+    # Pure B&W light mode must avoid harsh large black blocks (light triage, light chat bubbles, graphite charts)
+    from app.services.appearance_service import relative_luminance
+
+    assert relative_luminance(pbw_light["--triage-bg"]) >= 0.85
+    assert contrast_ratio(pbw_light["--triage-ink"], pbw_light["--triage-bg"]) >= 7.0
+    assert contrast_ratio(pbw_light["--triage-ink"], pbw_light["--triage-surface"]) >= 7.0
+    assert contrast_ratio(pbw_light["--triage-secondary"], pbw_light["--triage-bg"]) >= 4.5
+    assert contrast_ratio(pbw_light["--triage-muted"], pbw_light["--triage-bg"]) >= 4.5
+    assert contrast_ratio(pbw_light["--triage-btn-ink"], pbw_light["--triage-btn-bg"]) >= 7.0
+    assert relative_luminance(pbw_light["--chat-bubble-out-bg"]) >= 0.75
+    assert pbw_light["--chat-bubble-out-bg"] != pbw_light["--chat-bubble-in-bg"]
+    assert contrast_ratio(pbw_light["--chat-bubble-out-ink"], pbw_light["--chat-bubble-out-bg"]) >= 7.0
+    assert contrast_ratio(pbw_light["--chat-read-tick"], pbw_light["--chat-bubble-out-bg"]) >= 4.5
+    assert pbw_light["--chart-1"] != "#000000"
+    assert "--lg-preview-orb-1" in pbw_light
+
+    # Pure B&W light with a custom chromatic accent keeps the user's accent on outgoing chat bubbles
+    pbw_light_blue = resolve_theme_css_from_prefs(
+        AppearancePreferences(preset="pure_bw", accent_color="#2563eb"), mode_override="light"
+    )
+    assert pbw_light_blue["--chat-bubble-out-bg"] == "#2563eb"
+    assert pbw_light_blue["--chat-bubble-out-border"] == "transparent"
+
 
 def test_retired_themes_safely_migrate_and_cannot_be_selected(
     client: TestClient,

@@ -383,9 +383,9 @@
             { x: w * 0.52, y: h * 0.82, r: Math.max(w, h) * 0.46, c: [240, 240, 245], a: 0.10 },
           ]
         : [
-            { x: w * 0.16, y: h * 0.14, r: Math.max(w, h) * 0.46, c: [90, 90, 98], a: 0.12 },
-            { x: w * 0.86, y: h * 0.26, r: Math.max(w, h) * 0.40, c: [110, 110, 118], a: 0.10 },
-            { x: w * 0.54, y: h * 0.82, r: Math.max(w, h) * 0.44, c: [70, 70, 76], a: 0.09 },
+            { x: w * 0.16, y: h * 0.14, r: Math.max(w, h) * 0.46, c: [120, 120, 128], a: 0.08 },
+            { x: w * 0.86, y: h * 0.26, r: Math.max(w, h) * 0.40, c: [135, 135, 145], a: 0.07 },
+            { x: w * 0.54, y: h * 0.82, r: Math.max(w, h) * 0.44, c: [105, 105, 112], a: 0.06 },
           ];
       for (var mi = 0; mi < cones.length; mi++) {
         var mc = cones[mi];
@@ -411,9 +411,9 @@
         mrGrad.addColorStop(0.5, "rgba(180,180,190,0.08)");
         mrGrad.addColorStop(1, "rgba(255,255,255,0.12)");
       } else {
-        mrGrad.addColorStop(0, "rgba(24,24,28,0.14)");
-        mrGrad.addColorStop(0.5, "rgba(90,90,98,0.06)");
-        mrGrad.addColorStop(1, "rgba(24,24,28,0.12)");
+        mrGrad.addColorStop(0, "rgba(60,60,68,0.08)");
+        mrGrad.addColorStop(0.5, "rgba(120,120,130,0.04)");
+        mrGrad.addColorStop(1, "rgba(60,60,68,0.07)");
       }
       ctx.fillStyle = mrGrad;
       ctx.fill();
@@ -421,7 +421,7 @@
       ctx.beginPath();
       ctx.moveTo(-w * 0.1, h * 0.34);
       ctx.bezierCurveTo(w * 0.24, h * 0.08, w * 0.56, h * 0.58, w * 1.12, h * 0.22);
-      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.14)";
+      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.08)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();

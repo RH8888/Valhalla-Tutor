@@ -920,6 +920,10 @@
         const radii = DATA.radii[s.radius] || DATA.radii.modern;
         const density = DATA.densities[s.density] || DATA.densities.comfortable;
         const chart = Array.isArray(p.chart) ? p.chart : [accent, '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e', '#64748b'];
+        const accentRgb = hexToRgb(accent);
+        const isAchAccent = (Math.max(accentRgb[0], accentRgb[1], accentRgb[2]) - Math.min(accentRgb[0], accentRgb[1], accentRgb[2])) < 18;
+        const accentLum = relativeLuminance(accent);
+        const softLightMonoOut = isPureBw && !isDark && (usesSig || (isAchAccent && accentLum < 0.05));
         const tickRead = contrast === '#ffffff' ? mixHex(contrast, '#38bdf8', 0.55) : mixHex(contrast, '#0369a1', 0.65);
 
         const vars = {
@@ -975,14 +979,41 @@
             '--chat-bubble-in-bg': isDark ? p.elevated : p.surface,
             '--chat-bubble-in-ink': p.text_primary,
             '--chat-bubble-in-border': p.border_subtle,
-            '--chat-bubble-out-bg': accent,
-            '--chat-bubble-out-ink': contrast,
-            '--chat-read-tick': tickRead,
+            '--chat-bubble-out-bg': softLightMonoOut ? '#e8e8ec' : accent,
+            '--chat-bubble-out-ink': softLightMonoOut ? '#09090b' : contrast,
+            '--chat-bubble-out-border': softLightMonoOut ? '#d4d4d8' : 'transparent',
+            '--chat-read-tick': softLightMonoOut ? '#0369a1' : tickRead,
             '--lg-fill': accent,
             '--lg-on': p.success,
             '--lg-destructive': p.danger,
             '--lg-foreground': p.text_primary
         };
+
+        [
+            ['triage_hover', '--triage-hover'],
+            ['triage_secondary', '--triage-secondary'],
+            ['triage_accent', '--triage-accent'],
+            ['triage_track', '--triage-track'],
+            ['triage_btn_bg', '--triage-btn-bg'],
+            ['triage_btn_ink', '--triage-btn-ink'],
+            ['triage_btn_hover', '--triage-btn-hover'],
+            ['triage_urgent', '--triage-urgent'],
+            ['triage_urgent_soft', '--triage-urgent-soft'],
+            ['triage_warn', '--triage-warn'],
+            ['triage_warn_soft', '--triage-warn-soft'],
+            ['triage_info', '--triage-info'],
+            ['triage_ok', '--triage-ok'],
+            ['triage_teal', '--triage-teal'],
+            ['triage_shadow', '--triage-shadow']
+        ].forEach(function (pair) {
+            if (p[pair[0]] != null) vars[pair[1]] = String(p[pair[0]]);
+        });
+
+        if (!isDark && isAchAccent && accentLum < 0.08) {
+            vars['--lg-preview-orb-1'] = 'rgba(113, 113, 122, 0.14)';
+            vars['--lg-preview-orb-2'] = 'rgba(161, 161, 170, 0.18)';
+            vars['--lg-preview-ribbon'] = 'rgba(82, 82, 91, 0.10)';
+        }
 
         ['success', 'warning', 'danger', 'info'].forEach(function (name) {
             const base = String(p[name] || accent).toLowerCase();

@@ -299,12 +299,27 @@ PRESET_DEFINITIONS: dict[ThemePreset, dict[str, Any]] = {
             "warning": "#a16207",
             "danger": "#b91c1c",
             "info": "#1d4ed8",
-            "chart": ["#000000", "#52525b", "#71717a", "#27272a", "#a1a1aa", "#3f3f46"],
-            "triage_bg": "#000000",
-            "triage_surface": "#171717",
-            "triage_border": "rgba(255, 255, 255, 0.16)",
-            "triage_ink": "#ffffff",
-            "triage_muted": "#a1a1aa",
+            "chart": ["#3f3f46", "#63636e", "#878792", "#52525b", "#a1a1aa", "#71717a"],
+            "triage_bg": "#f5f5f5",
+            "triage_surface": "#ffffff",
+            "triage_hover": "#ebebeb",
+            "triage_border": "rgba(0, 0, 0, 0.11)",
+            "triage_ink": "#09090b",
+            "triage_secondary": "#3f3f46",
+            "triage_muted": "#52525b",
+            "triage_accent": "#18181b",
+            "triage_track": "rgba(0, 0, 0, 0.09)",
+            "triage_btn_bg": "#18181b",
+            "triage_btn_ink": "#ffffff",
+            "triage_btn_hover": "#27272a",
+            "triage_urgent": "#c2410c",
+            "triage_urgent_soft": "rgba(194, 65, 12, 0.08)",
+            "triage_warn": "#a16207",
+            "triage_warn_soft": "rgba(161, 98, 7, 0.09)",
+            "triage_info": "#0369a1",
+            "triage_ok": "#15803d",
+            "triage_teal": "#0f766e",
+            "triage_shadow": "0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 22px -12px rgba(0, 0, 0, 0.10)",
         },
         "dark": {
             "canvas": "#000000",
@@ -1444,19 +1459,37 @@ def resolve_theme_css_from_prefs(
     }
 
     # Chat bubble semantic tokens
+    is_achromatic_accent = max(ar, ag, ab) - min(ar, ag, ab) < 18
+    soft_light_mono_out = (
+        is_pure_bw
+        and not is_dark
+        and (uses_signature_accent or (is_achromatic_accent and relative_luminance(accent) < 0.05))
+    )
     chat_tick_read = (
         mix_hex_colors(accent_contrast, "#38bdf8", 0.55)
         if accent_contrast == "#ffffff"
         else mix_hex_colors(accent_contrast, "#0369a1", 0.65)
     )
-    chat_vars: Dict[str, str] = {
-        "--chat-bubble-in-bg": p["elevated"] if is_dark else p["surface"],
-        "--chat-bubble-in-ink": p["text_primary"],
-        "--chat-bubble-in-border": p["border_subtle"],
-        "--chat-bubble-out-bg": accent,
-        "--chat-bubble-out-ink": accent_contrast,
-        "--chat-read-tick": chat_tick_read,
-    }
+    if soft_light_mono_out:
+        chat_vars: Dict[str, str] = {
+            "--chat-bubble-in-bg": p["elevated"] if is_dark else p["surface"],
+            "--chat-bubble-in-ink": p["text_primary"],
+            "--chat-bubble-in-border": p["border_subtle"],
+            "--chat-bubble-out-bg": "#e8e8ec",
+            "--chat-bubble-out-ink": "#09090b",
+            "--chat-bubble-out-border": "#d4d4d8",
+            "--chat-read-tick": "#0369a1",
+        }
+    else:
+        chat_vars = {
+            "--chat-bubble-in-bg": p["elevated"] if is_dark else p["surface"],
+            "--chat-bubble-in-ink": p["text_primary"],
+            "--chat-bubble-in-border": p["border_subtle"],
+            "--chat-bubble-out-bg": accent,
+            "--chat-bubble-out-ink": accent_contrast,
+            "--chat-bubble-out-border": "transparent",
+            "--chat-read-tick": chat_tick_read,
+        }
 
     raw_vars: Dict[str, str] = {
         "--bg-canvas": p["canvas"],
@@ -1504,6 +1537,29 @@ def resolve_theme_css_from_prefs(
         "--lg-destructive": sem_vars["--color-danger"],
         "--lg-foreground": p["text_primary"],
     }
+    for src_key, css_key in (
+        ("triage_hover", "--triage-hover"),
+        ("triage_secondary", "--triage-secondary"),
+        ("triage_accent", "--triage-accent"),
+        ("triage_track", "--triage-track"),
+        ("triage_btn_bg", "--triage-btn-bg"),
+        ("triage_btn_ink", "--triage-btn-ink"),
+        ("triage_btn_hover", "--triage-btn-hover"),
+        ("triage_urgent", "--triage-urgent"),
+        ("triage_urgent_soft", "--triage-urgent-soft"),
+        ("triage_warn", "--triage-warn"),
+        ("triage_warn_soft", "--triage-warn-soft"),
+        ("triage_info", "--triage-info"),
+        ("triage_ok", "--triage-ok"),
+        ("triage_teal", "--triage-teal"),
+        ("triage_shadow", "--triage-shadow"),
+    ):
+        if src_key in p:
+            raw_vars[css_key] = str(p[src_key])
+    if not is_dark and is_achromatic_accent and relative_luminance(accent) < 0.08:
+        raw_vars["--lg-preview-orb-1"] = "rgba(113, 113, 122, 0.14)"
+        raw_vars["--lg-preview-orb-2"] = "rgba(161, 161, 170, 0.18)"
+        raw_vars["--lg-preview-ribbon"] = "rgba(82, 82, 91, 0.10)"
     raw_vars.update(sem_vars)
     raw_vars.update(chart_vars)
     raw_vars.update(heat_vars)

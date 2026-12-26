@@ -932,9 +932,9 @@ html[data-vt-liquid-glass="on"] :is(.chat-date-sep > span, .chat-jump-latest) {
     position: relative;
     background-color: var(--bg-canvas, #09090b) !important;
     background-image:
-        radial-gradient(56% 52% at 18% 18%, color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent) 0%, transparent 66%),
-        radial-gradient(50% 48% at 84% 78%, color-mix(in srgb, var(--chart-2, #06b6d4) 50%, transparent) 0%, transparent 68%),
-        linear-gradient(128deg, transparent 36%, color-mix(in srgb, var(--chart-3, #38bdf8) 42%, transparent) 48%, transparent 56%) !important;
+        radial-gradient(56% 52% at 18% 18%, var(--lg-preview-orb-1, color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent)) 0%, transparent 66%),
+        radial-gradient(50% 48% at 84% 78%, var(--lg-preview-orb-2, color-mix(in srgb, var(--chart-2, #06b6d4) 50%, transparent)) 0%, transparent 68%),
+        linear-gradient(128deg, transparent 36%, var(--lg-preview-ribbon, color-mix(in srgb, var(--chart-3, #38bdf8) 42%, transparent)) 48%, transparent 56%) !important;
 }
 
 .vt-lg-preview-shell[data-lg-preview="on"] .vt-lg-preview-bar {

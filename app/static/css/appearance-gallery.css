@@ -510,6 +510,7 @@ html[data-theme="dark"] .vt-ag-mode-btn.is-active {
     align-self: flex-end;
     background-color: var(--chat-bubble-out-bg, var(--accent));
     color: var(--chat-bubble-out-ink, var(--accent-contrast));
+    border: 1px solid var(--chat-bubble-out-border, transparent);
     border-end-end-radius: 0.2rem;
 }
 

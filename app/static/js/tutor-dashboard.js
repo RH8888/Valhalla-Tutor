@@ -473,7 +473,7 @@
             return it.count > m ? it.count : m;
         }, 0);
 
-        var accent = cssVar("--vd-accent", "#1e40af");
+        var accent = cssVar("--chart-1", cssVar("--vd-accent", "#1e40af"));
         var restBar = cssVar("--vd-bar-rest", "rgba(63,70,84,0.18)");
         var primaryInk = cssVar("--vd-ink", "#131822");
         var mutedInk = cssVar("--vd-ink-muted", "#5d6473");

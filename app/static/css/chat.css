@@ -132,6 +132,7 @@ html[data-vt-locked-theme] {
     --chat-in-border: var(--chat-bubble-in-border, var(--border-subtle, var(--chat-in-border)));
     --chat-out-bg: var(--chat-bubble-out-bg, var(--accent, var(--chat-out-bg)));
     --chat-out-ink: var(--chat-bubble-out-ink, var(--accent-contrast, var(--chat-out-ink)));
+    --chat-out-border: var(--chat-bubble-out-border, transparent);
     --chat-out-meta: color-mix(in srgb, var(--chat-out-ink) 78%, transparent);
     --chat-out-tick-sent: color-mix(in srgb, var(--chat-out-ink) 72%, transparent);
     --chat-out-tick-read: var(--chat-read-tick, var(--chat-out-tick-read));
@@ -1000,6 +1001,7 @@ body.vt-chat-page .vs-main {
 .chat-bubble.is-own {
     background-color: var(--chat-out-bg);
     color: var(--chat-out-ink);
+    border: 1px solid var(--chat-out-border, transparent);
     box-shadow: var(--chat-out-shadow);
     border-end-end-radius: var(--chat-radius-tight);
 }
