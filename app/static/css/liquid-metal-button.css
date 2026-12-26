@@ -8,58 +8,52 @@
  * pages and buttons remain 100% untouched.
  */
 
-/* Default Material Tokens (Glisse fallback when no locked theme overrides --lm-*) */
+/* Default Material Tokens (Glisse fallback: restrained satin titanium-silver) */
 :root {
-    --lm-face-top: #1d2238;
-    --lm-face-bottom: #0c0f1d;
-    --lm-face-sheen: rgba(199, 210, 254, 0.24);
-    --lm-ink: #f8fafc;
-    --lm-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-    --lm-shader-tint: #a5b4fc;
-    --lm-shader-back: #11162b;
-    --lm-shader-hi: #f1f5ff;
-    --lm-shader-chroma: 0.75;
-    --lm-ripple: rgba(199, 210, 254, 0.48);
-    --lm-ring-edge: rgba(15, 23, 42, 0.34);
-    --lm-ring-edge-hover: rgba(79, 70, 229, 0.48);
-    --lm-ring-edge-press: rgba(15, 23, 42, 0.55);
+    --lm-face-top: #1c1f26;
+    --lm-face-bottom: #0d0f14;
+    --lm-face-sheen: rgba(226, 232, 240, 0.13);
+    --lm-ink: #e2e6ef;
+    --lm-text-shadow: 0 1px 1px rgba(0, 0, 0, 0.42);
+    --lm-shader-tint: #a4aec4;
+    --lm-shader-back: #262b38;
+    --lm-shader-hi: #dfe4f0;
+    --lm-shader-chroma: 0.32;
+    --lm-ripple: rgba(210, 220, 240, 0.30);
+    --lm-ring-edge: rgba(15, 23, 42, 0.22);
+    --lm-ring-edge-hover: rgba(15, 23, 42, 0.32);
+    --lm-ring-edge-press: rgba(15, 23, 42, 0.42);
     --lm-shadow-rgb: 15, 23, 42;
     --lm-fallback-border: linear-gradient(
         135deg,
-        #1e243d 0%,
-        #c7d2fe 18%,
-        #6366f1 34%,
-        #eef2ff 50%,
-        #312e81 68%,
-        #a5b4fc 84%,
-        #11162b 100%
+        #262b38 0%,
+        #a4aec4 34%,
+        #dfe4f0 56%,
+        #262b38 100%
     );
 }
 
 html[data-theme="dark"]:not([data-vt-locked-theme]) {
-    --lm-face-top: #1b2236;
-    --lm-face-bottom: #070a14;
-    --lm-face-sheen: rgba(224, 231, 255, 0.26);
-    --lm-ink: #f8fafc;
-    --lm-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-    --lm-shader-tint: #93c5fd;
-    --lm-shader-back: #080d1a;
-    --lm-shader-hi: #f5f7ff;
-    --lm-shader-chroma: 0.85;
-    --lm-ripple: rgba(191, 219, 254, 0.46);
-    --lm-ring-edge: rgba(148, 163, 184, 0.28);
-    --lm-ring-edge-hover: rgba(129, 140, 248, 0.52);
-    --lm-ring-edge-press: rgba(0, 0, 0, 0.62);
+    --lm-face-top: #1b1e25;
+    --lm-face-bottom: #0b0d12;
+    --lm-face-sheen: rgba(226, 232, 240, 0.13);
+    --lm-ink: #e2e6ef;
+    --lm-text-shadow: 0 1px 1px rgba(0, 0, 0, 0.48);
+    --lm-shader-tint: #9fa9bf;
+    --lm-shader-back: #242936;
+    --lm-shader-hi: #dce1ec;
+    --lm-shader-chroma: 0.34;
+    --lm-ripple: rgba(210, 220, 240, 0.28);
+    --lm-ring-edge: rgba(226, 232, 240, 0.16);
+    --lm-ring-edge-hover: rgba(226, 232, 240, 0.28);
+    --lm-ring-edge-press: rgba(0, 0, 0, 0.50);
     --lm-shadow-rgb: 0, 0, 0;
     --lm-fallback-border: linear-gradient(
         135deg,
-        #0b1020 0%,
-        #e0e7ff 18%,
-        #60a5fa 36%,
-        #f8fafc 52%,
-        #1e293b 70%,
-        #818cf8 86%,
-        #05070e 100%
+        #242936 0%,
+        #9fa9bf 34%,
+        #dce1ec 56%,
+        #242936 100%
     );
 }
 
@@ -169,7 +163,7 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
     padding: 0;
 }
 
-/* Layer 1: Liquid Metal Outer Rim & 3-State Depth Shadows */
+/* Layer 1: Liquid Metal Outer Rim & Restrained 3-State Studio Shadows */
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-rim {
     display: block !important;
     position: absolute;
@@ -180,11 +174,11 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
     z-index: 1;
     background: var(--lm-fallback-border);
     box-shadow:
-        0 0 0 1px var(--lm-ring-edge),
-        0 22px 16px -10px rgba(var(--lm-shadow-rgb), 0.08),
-        0 12px 12px -4px rgba(var(--lm-shadow-rgb), 0.14),
-        0 5px 7px -2px rgba(var(--lm-shadow-rgb), 0.16),
-        0 1px 3px 0 rgba(var(--lm-shadow-rgb), 0.22);
+        0 0 0 0.75px var(--lm-ring-edge),
+        0 14px 14px -10px rgba(var(--lm-shadow-rgb), 0.06),
+        0 6px 8px -4px rgba(var(--lm-shadow-rgb), 0.10),
+        0 2px 4px -1px rgba(var(--lm-shadow-rgb), 0.12),
+        0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.14);
     transform: translateY(0) scale(1);
     transition:
         transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -207,30 +201,31 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
     opacity: 1;
 }
 
-/* Layer 2: Inner Capsule Face */
+/* Layer 2: Inner Capsule Face (delicate 1.5px watch-bezel rim) */
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-face {
     display: block !important;
     position: absolute;
-    inset: 2px;
+    inset: 1.5px;
     border-radius: inherit;
     pointer-events: none;
     z-index: 2;
     background: linear-gradient(180deg, var(--lm-face-top) 0%, var(--lm-face-bottom) 100%);
     box-shadow:
         inset 0 1px 0 var(--lm-face-sheen),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+        inset 0 -1px 0 rgba(0, 0, 0, 0.24);
     transform: translateY(0) scale(1);
     transition:
         transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
         box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1),
-        background 200ms ease;
+        background 200ms ease,
+        filter 180ms ease;
 }
 
 /* Layer 3: Clipped Radial Click Ripples */
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-ripples {
     display: block !important;
     position: absolute;
-    inset: 2px;
+    inset: 1.5px;
     border-radius: inherit;
     overflow: hidden;
     pointer-events: none;
@@ -250,7 +245,7 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
 @keyframes vt-lm-ripple-anim {
     0% {
         transform: translate(-50%, -50%) scale(0);
-        opacity: 0.65;
+        opacity: 0.38;
     }
     100% {
         transform: translate(-50%, -50%) scale(4.5);
@@ -267,19 +262,25 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
     justify-content: center;
     gap: 0.45rem;
     color: var(--lm-ink) !important;
-    font-weight: 700;
+    font-weight: 500;
     line-height: 1.25;
     white-space: nowrap;
-    text-shadow: var(--lm-text-shadow);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.42);
     transform: translateY(0) scale(1);
     transition:
         transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
         opacity 150ms ease;
 }
 
+html[dir="rtl"]:is([data-vt-liquid-glass="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content,
+html[lang="fa"]:is([data-vt-liquid-glass="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content,
+html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content {
+    font-weight: 600;
+}
+
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn > .vt-lm-content svg {
     flex-shrink: 0;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28));
 }
 
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn.vt-lm-icon > .vt-lm-content {
@@ -290,35 +291,37 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
 @media (hover: hover) and (pointer: fine) {
     :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-rim {
         box-shadow:
-            0 0 0 1px var(--lm-ring-edge-hover),
-            0 10px 8px -4px rgba(var(--lm-shadow-rgb), 0.10),
-            0 6px 6px -2px rgba(var(--lm-shadow-rgb), 0.15),
-            0 2px 4px 0 rgba(var(--lm-shadow-rgb), 0.20);
+            0 0 0 0.75px var(--lm-ring-edge-hover),
+            0 8px 10px -5px rgba(var(--lm-shadow-rgb), 0.09),
+            0 3px 5px -2px rgba(var(--lm-shadow-rgb), 0.12),
+            0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.16);
     }
 
     :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
-        box-shadow: inset 0 1px 0 var(--lm-face-sheen);
-        filter: brightness(1.06);
+        box-shadow:
+            inset 0 1px 0 var(--lm-face-sheen),
+            inset 0 -1px 0 rgba(0, 0, 0, 0.24);
+        filter: brightness(1.04);
     }
 }
 
 /* Press Compression Physics */
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-rim {
-    transform: translateY(1px) scale(0.98);
+    transform: translateY(1px) scale(0.985);
     box-shadow:
-        0 0 0 1px var(--lm-ring-edge-press),
-        0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.30);
+        0 0 0 0.75px var(--lm-ring-edge-press),
+        0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.22);
 }
 
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
-    transform: translateY(1px) scale(0.98);
+    transform: translateY(1px) scale(0.985);
     box-shadow:
-        inset 0 2px 4px rgba(0, 0, 0, 0.42),
-        inset 0 1px 2px rgba(0, 0, 0, 0.32);
+        inset 0 2px 4px rgba(0, 0, 0, 0.34),
+        inset 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
 :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(button, a).vt-lm-btn.vt-lm-btn:is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-content {
-    transform: translateY(1px) scale(0.985);
+    transform: translateY(1px) scale(0.988);
 }
 
 /* Focus Ring */

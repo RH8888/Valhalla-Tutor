@@ -1,9 +1,10 @@
 /*!
  * Valhalla Tutor — Shared WebGL Liquid Metal Shader Engine (Vanilla JS)
- * Faithfully adapts Paper Shaders' liquidMetalFragmentShader with @johuniq parameters:
- *   u_repetition = 4.0, u_softness = 0.5, u_shiftRed = 0.3, u_shiftBlue = 0.3,
- *   u_distortion = 0.0, u_contour = 0.0, u_angle = 45.0, u_scale = 8.0,
- *   u_offsetX = 0.1, u_offsetY = -0.1, idle speed = 0.6, hover = 1.0, burst = 2.4 (300ms).
+ * Refined, understated polished-metal shader inspired by @johuniq/liquid-metal-button:
+ *   - Analytic pill SDF bezel normal (seam-free curved endcaps & straight edges)
+ *   - Broad, continuous satin-metal studio reflection (2 calm inflection points, zero noise)
+ *   - Whisper-subtle chromatic micro-dispersion only at dark-to-light reflection pinches
+ *   - Almost imperceptible idle drift (0.085), fluid awakening on hover (0.95) & press (2.6)
  *
  * Performance safeguards:
  * - Single shared offscreen WebGL context blitted to per-button 2D canvases (1 GL context per page)
@@ -16,10 +17,10 @@
     "use strict";
 
     var BTN_SELECTOR = ".vt-lm-btn";
-    var SPEED_IDLE = 0.6;
-    var SPEED_HOVER = 1.0;
-    var SPEED_BURST = 2.4;
-    var BURST_MS = 300;
+    var SPEED_IDLE = 0.085;
+    var SPEED_HOVER = 0.95;
+    var SPEED_BURST = 2.6;
+    var BURST_MS = 420;
     var SCROLL_PAUSE_MS = 160;
     var MAX_SURFACE_W = 520;
     var MAX_SURFACE_H = 128;
@@ -136,21 +137,17 @@
         "}",
     ].join("\n");
 
-    // Faithful adaptation of Paper Shaders' liquidMetalFragmentShader
-    // with @johuniq parameters and pill-contour metallic reflection shaping.
+    // Refined broad-reflection studio liquid metal shader:
+    // Analytic pill SDF bezel normal + 2 calm studio inflection points + whisper chroma.
     var FRAG_SRC = [
         "precision highp float;",
         "varying vec2 v_uv;",
         "uniform float u_time;",
+        "uniform float u_activity;",
         "uniform vec2 u_resolution;",
-        "uniform float u_repetition;",
-        "uniform float u_softness;",
         "uniform float u_shiftRed;",
         "uniform float u_shiftBlue;",
-        "uniform float u_distortion;",
-        "uniform float u_contour;",
         "uniform float u_angle;",
-        "uniform float u_scale;",
         "uniform float u_offsetX;",
         "uniform float u_offsetY;",
         "uniform vec3 u_colorBack;",
@@ -192,85 +189,82 @@
         "  return mat2(c, s, -s, c) * uv;",
         "}",
         "",
-        "float getColorChanges(float c1, float c2, float stripeP, vec3 w, float blur, float bump, float tint) {",
-        "  float ch = mix(c2, c1, smoothstep(0.0, 2.0 * blur, stripeP));",
-        "  float border = w.x;",
-        "  ch = mix(ch, c2, smoothstep(border, border + 2.0 * blur, stripeP));",
-        "  bump = smoothstep(0.2, 0.8, bump);",
-        "  border = w.x + 0.4 * (1.0 - bump) * w.y;",
-        "  ch = mix(ch, c1, smoothstep(border, border + 2.0 * blur, stripeP));",
-        "  border = w.x + 0.5 * (1.0 - bump) * w.y;",
-        "  ch = mix(ch, c2, smoothstep(border, border + 2.0 * blur, stripeP));",
-        "  border = w.x + w.y;",
-        "  ch = mix(ch, c1, smoothstep(border, border + 2.0 * blur, stripeP));",
-        "  float gradientT = (stripeP - w.x - w.y) / max(w.z, 0.0001);",
-        "  float gradient = mix(c1, c2, smoothstep(0.0, 1.0, gradientT));",
-        "  ch = mix(ch, gradient, smoothstep(border, border + 0.5 * blur, stripeP));",
-        "  ch = mix(ch, 1.0 - min(1.0, (1.0 - ch) / max(tint, 0.0001)), 0.14);",
-        "  return ch;",
+        "// Smooth broad studio reflection transfer function:",
+        "// - Quiet satin mid-metal plateau across most of the bezel (0.58 - 0.72)",
+        "// - Smooth shallow dark-steel valley (~0.20) at each inflection point",
+        "// - Single soft restrained specular crest (~0.88 - 0.94 on interaction)",
+        "float studioMetal(float phase, float lift) {",
+        "  float p = fract(phase);",
+        "  // Calm broad mid-tone baseline",
+        "  float tone = 0.63 + 0.09 * sin((p - 0.12) * 2.0 * PI);",
+        "  // Gentle dark-steel valley (smooth, never a harsh black cut)",
+        "  float dV = min(abs(p - 0.36), 1.0 - abs(p - 0.36));",
+        "  float valley = exp(-(dV * dV) / 0.011);",
+        "  tone = mix(tone, 0.21, valley * 0.88);",
+        "  // Soft broad studio specular crest right beside the valley",
+        "  float dC = min(abs(p - 0.21), 1.0 - abs(p - 0.21));",
+        "  float crest = exp(-(dC * dC) / 0.014);",
+        "  tone = mix(tone, 0.87 + 0.07 * lift, crest * (0.76 + 0.14 * lift));",
+        "  // Broad gentle secondary satin sheen across opposite arc",
+        "  float dS = min(abs(p - 0.78), 1.0 - abs(p - 0.78));",
+        "  float softArc = exp(-(dS * dS) / 0.045);",
+        "  tone = mix(tone, 0.78 + 0.04 * lift, softArc * 0.48);",
+        "  return clamp(tone, 0.0, 1.0);",
         "}",
         "",
         "void main() {",
         "  vec2 uv = v_uv - 0.5;",
         "  float aspect = u_resolution.x / max(u_resolution.y, 1.0);",
-        "  vec2 shapeUv = uv;",
-        "  shapeUv.x *= aspect;",
+        "  vec2 shapeUv = vec2(uv.x * aspect, uv.y);",
         "",
-        "  // Pill signed distance field for authentic metallic bevel reflection",
+        "  // Analytic outward pill SDF normal (seam-free around caps & straight edges)",
         "  float halfH = 0.5;",
         "  float halfW = max(halfH, aspect * 0.5);",
         "  vec2 q = abs(shapeUv) - vec2(halfW - halfH, 0.0);",
+        "  vec2 qSign = vec2(shapeUv.x < 0.0 ? -1.0 : 1.0, shapeUv.y < 0.0 ? -1.0 : 1.0);",
+        "  vec2 grad;",
+        "  if (q.x > 0.0 && q.y > 0.0) {",
+        "    grad = normalize(q) * qSign;",
+        "  } else if (q.x > q.y) {",
+        "    grad = vec2(qSign.x, 0.0);",
+        "  } else {",
+        "    grad = vec2(0.0, qSign.y);",
+        "  }",
         "  float pillD = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - halfH;",
-        "  float edge = clamp(1.0 + pillD * 9.0, 0.0, 1.0);",
+        "  float edge = clamp(1.0 + pillD * 8.0, 0.0, 1.0);",
         "",
-        "  // Subtle coordinate scale + offset + rotation matching @johuniq",
-        "  vec2 flowUv = shapeUv * (u_scale * 0.125) + vec2(u_offsetX, u_offsetY);",
+        "  // Low-frequency rotated studio environment + subtle fluid liquid warp",
         "  float rad = u_angle * PI / 180.0;",
-        "  flowUv = rotate(flowUv, rad);",
+        "  vec2 envUv = rotate(shapeUv * 0.48 + vec2(u_offsetX, u_offsetY), rad);",
+        "  float t = u_time * 0.42;",
+        "  float n1 = snoise(envUv * 1.05 + vec2(t * 0.24, -t * 0.18));",
+        "  float n2 = snoise(envUv * 1.75 - vec2(t * 0.15, t * 0.20) + n1 * 0.30);",
+        "  float warpAmt = 0.75 + 0.45 * u_activity;",
+        "  float flow = (n1 * 0.14 + n2 * 0.06) * warpAmt;",
         "",
-        "  float t = u_time * 0.35;",
-        "  float n1 = snoise(flowUv * 1.4 + vec2(t * 0.32, -t * 0.24));",
-        "  float n2 = snoise(flowUv * 2.6 - vec2(t * 0.21, t * 0.29) + n1 * 0.45);",
-        "  float contourWarp = (n1 * 0.5 + n2 * 0.28) * (0.28 + u_distortion * 0.4 + u_contour * 0.22);",
+        "  // Slowly rotating studio light direction + broad bezel normal dot product",
+        "  vec2 lightDir = vec2(cos(t * 0.55 + 0.85), sin(t * 0.55 + 0.85));",
+        "  float ndl = dot(grad, lightDir);",
+        "  float diag = (envUv.x * 0.52 + envUv.y * 0.32) * 0.42;",
+        "  // Single broad reflection phase wrapping smoothly for ~2 calm studio transitions",
+        "  float phase = ndl * 0.38 + diag + flow + t * 0.12;",
         "",
-        "  // Continuous liquid-metal reflection sweep around the perimeter",
-        "  float perim = atan(shapeUv.y, shapeUv.x) / (2.0 * PI) + 0.5;",
-        "  float diag = (flowUv.x * 0.62 + flowUv.y * 0.38) + contourWarp;",
-        "  float stripeCoord = diag * u_repetition * 0.5 + perim * 1.25 - t * 0.55;",
-        "  float stripe = fract(stripeCoord);",
+        "  // Whisper-subtle chromatic micro-dispersion strictly at dark-to-light pinches",
+        "  float sr = u_shiftRed * 0.032;",
+        "  float sb = u_shiftBlue * 0.032;",
+        "  float r = studioMetal(phase + sr, u_activity);",
+        "  float g = studioMetal(phase, u_activity);",
+        "  float b = studioMetal(phase - sb, u_activity);",
+        "  vec3 bandRGB = vec3(r, g, b);",
         "",
-        "  float softness = max(0.06, 0.16 * u_softness);",
-        "  vec3 w = vec3(0.18, 0.34, 0.48);",
-        "  float bump = clamp(0.5 + 0.5 * sin((flowUv.x - flowUv.y) * 3.0 + t + n1), 0.0, 1.0);",
+        "  // Restrained studio metallic color grading",
+        "  vec3 baseMetal = mix(u_colorBack, u_colorTint, bandRGB);",
+        "  vec3 hiMix = smoothstep(0.68, 0.96, bandRGB) * (0.56 + 0.16 * u_activity);",
+        "  vec3 col = mix(baseMetal, u_colorHighlight, hiMix);",
         "",
-        "  // Chromatic phase shifts for prismatic edge dispersion",
-        "  float sr = u_shiftRed * 0.085;",
-        "  float sb = u_shiftBlue * 0.085;",
-        "  float pR = fract(stripeCoord + sr);",
-        "  float pG = stripe;",
-        "  float pB = fract(stripeCoord - sb);",
-        "",
-        "  vec3 b = u_colorBack;",
-        "  vec3 hi = u_colorHighlight;",
-        "  vec3 ti = u_colorTint;",
-        "",
-        "  float vR = getColorChanges(hi.r, b.r, pR, w, softness, bump, max(ti.r, 0.08));",
-        "  float vG = getColorChanges(hi.g, b.g, pG, w, softness, bump, max(ti.g, 0.08));",
-        "  float vB = getColorChanges(hi.b, b.b, pB, w, softness, bump, max(ti.b, 0.08));",
-        "  vec3 metal = vec3(vR, vG, vB);",
-        "",
-        "  // Secondary sharp travelling specular crest (chrome sheen)",
-        "  float specA = pow(max(0.0, cos((stripeCoord - 0.15) * 2.0 * PI)), 10.0);",
-        "  float specB = pow(max(0.0, cos((stripeCoord + 0.38) * 2.0 * PI)), 14.0);",
-        "  vec3 tintedMetal = mix(metal, metal * ti * 1.18 + ti * 0.14, 0.42);",
-        "  vec3 col = tintedMetal + hi * (specA * 0.55 + specB * 0.42);",
-        "",
-        "  // Crisp metallic edge darkening/brightening for 3D bevel illusion",
-        "  float rimBoost = smoothstep(0.0, 0.45, edge);",
-        "  col = mix(b * 0.65, col, 0.55 + 0.45 * rimBoost);",
-        "  // Slight iridescent rainbow gleam at crest boundaries",
-        "  vec3 prism = vec3(pR - pG, 0.0, pB - pG) * (specA * 1.8);",
-        "  col = clamp(col + prism * max(u_shiftRed, u_shiftBlue), 0.0, 1.0);",
+        "  // Gentle outer-edge bevel grounding so the thin rim feels machined",
+        "  float bevel = mix(0.86, 1.0, smoothstep(0.0, 0.55, edge));",
+        "  col = clamp(col * bevel, 0.0, 1.0);",
         "",
         "  gl_FragColor = vec4(col, 1.0);",
         "}",
@@ -341,9 +335,9 @@
             gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
 
             var uNames = [
-                "u_time", "u_resolution", "u_repetition", "u_softness",
-                "u_shiftRed", "u_shiftBlue", "u_distortion", "u_contour",
-                "u_angle", "u_scale", "u_offsetX", "u_offsetY",
+                "u_time", "u_activity", "u_resolution",
+                "u_shiftRed", "u_shiftBlue",
+                "u_angle", "u_offsetX", "u_offsetY",
                 "u_colorBack", "u_colorTint", "u_colorHighlight",
             ];
             glUniforms = {};
@@ -351,13 +345,8 @@
                 glUniforms[uNames[i]] = gl.getUniformLocation(prog, uNames[i]);
             }
 
-            // Static @johuniq shader parameters
-            gl.uniform1f(glUniforms.u_repetition, 4.0);
-            gl.uniform1f(glUniforms.u_softness, 0.5);
-            gl.uniform1f(glUniforms.u_distortion, 0.0);
-            gl.uniform1f(glUniforms.u_contour, 0.0);
+            // Static studio angle & subtle offset
             gl.uniform1f(glUniforms.u_angle, 45.0);
-            gl.uniform1f(glUniforms.u_scale, 8.0);
             gl.uniform1f(glUniforms.u_offsetX, 0.1);
             gl.uniform1f(glUniforms.u_offsetY, -0.1);
 
@@ -400,9 +389,10 @@
         gl.viewport(0, 0, bw, bh);
         gl.useProgram(glProgram);
         gl.uniform1f(glUniforms.u_time, st.time);
+        gl.uniform1f(glUniforms.u_activity, st.activity);
         gl.uniform2f(glUniforms.u_resolution, bw, bh);
-        gl.uniform1f(glUniforms.u_shiftRed, 0.3 * st.palette.chroma);
-        gl.uniform1f(glUniforms.u_shiftBlue, 0.3 * st.palette.chroma);
+        gl.uniform1f(glUniforms.u_shiftRed, st.palette.chroma);
+        gl.uniform1f(glUniforms.u_shiftBlue, st.palette.chroma);
         gl.uniform3fv(glUniforms.u_colorBack, st.palette.back);
         gl.uniform3fv(glUniforms.u_colorTint, st.palette.tint);
         gl.uniform3fv(glUniforms.u_colorHighlight, st.palette.hi);
@@ -567,6 +557,7 @@
             palette: readPalette(el),
             time: (seedSeq++ * 1.37) % 10,
             speed: SPEED_IDLE,
+            activity: 0.0,
             hovered: false,
             pressed: false,
             focused: false,
@@ -786,6 +777,8 @@
                 var target = st.hovered ? SPEED_HOVER : SPEED_IDLE;
                 st.speed += (target - st.speed) * Math.min(1, dt * 8.0);
             }
+            var targetActivity = (st.hovered || st.pressed || st.focused || now < st.burstUntil) ? 1.0 : 0.0;
+            st.activity += (targetActivity - st.activity) * Math.min(1, dt * 6.5);
             st.time += dt * st.speed;
             renderEntry(st);
         });

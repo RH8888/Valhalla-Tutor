@@ -1006,24 +1006,24 @@
             if (isAch && lmPresets.pure_bw && lmPresets.pure_bw[mode]) {
                 lmBase = lmPresets.pure_bw[mode];
             } else {
-                const faceTop = mixHex(isDark ? '#181b22' : '#20242c', accent, 0.22);
-                const faceBottom = mixHex(isDark ? '#06070a' : '#0c0e13', accent, 0.16);
-                const shaderTint = mixHex(accent, '#e5e7eb', 0.32);
-                const shaderBack = mixHex('#090b10', accent, 0.26);
-                const shaderHi = mixHex(accent, '#ffffff', 0.78);
+                const faceTop = mixHex(isDark ? '#17191f' : '#1e2128', accent, 0.14);
+                const faceBottom = mixHex(isDark ? '#090b0f' : '#0f1116', accent, 0.10);
+                const shaderBack = mixHex('#242730', accent, 0.22);
+                const shaderTint = mixHex(accent, '#a8aeb8', 0.56);
+                const shaderHi = mixHex(accent, '#e2e6ee', 0.80);
                 lmBase = {
                     face_top: faceTop,
                     face_bottom: faceBottom,
-                    face_sheen: rgbaHex(shaderHi, 0.26),
-                    ink: '#f8fafc',
+                    face_sheen: rgbaHex(shaderHi, 0.13),
+                    ink: '#e2e6ef',
                     shader_tint: shaderTint,
                     shader_back: shaderBack,
                     shader_hi: shaderHi,
-                    shader_chroma: isDark ? '0.68' : '0.60',
-                    ripple: rgbaHex(shaderTint, 0.46),
-                    ring_edge: rgbaHex(accent, isDark ? 0.28 : 0.34),
-                    ring_edge_hover: rgbaHex(accent, isDark ? 0.52 : 0.48),
-                    ring_edge_press: 'rgba(0, 0, 0, 0.62)',
+                    shader_chroma: '0.30',
+                    ripple: rgbaHex(shaderTint, 0.30),
+                    ring_edge: rgbaHex(accent, 0.20),
+                    ring_edge_hover: rgbaHex(accent, 0.32),
+                    ring_edge_press: 'rgba(0, 0, 0, 0.46)',
                     shadow_rgb: isDark ? '0, 0, 0' : '15, 23, 42'
                 };
             }
@@ -1042,9 +1042,9 @@
         vars['--lm-ring-edge-press'] = lmBase.ring_edge_press;
         vars['--lm-shadow-rgb'] = lmBase.shadow_rgb;
         vars['--lm-fallback-border'] =
-            'linear-gradient(135deg, ' + lmBase.shader_back + ' 0%, ' + lmBase.shader_hi + ' 20%, ' +
-            lmBase.shader_tint + ' 42%, ' + lmBase.shader_hi + ' 58%, ' + lmBase.shader_back + ' 80%, ' +
-            lmBase.shader_tint + ' 100%)';
+            'linear-gradient(135deg, ' + lmBase.shader_back + ' 0%, ' +
+            lmBase.shader_tint + ' 34%, ' + lmBase.shader_hi + ' 56%, ' +
+            lmBase.shader_back + ' 100%)';
 
         return {
             mode: mode,
