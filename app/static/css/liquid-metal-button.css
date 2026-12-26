@@ -375,3 +375,193 @@ html[dir="rtl"] .vt-lg-preview-shell[data-lg-preview="on"] :is(button, a).vt-lm-
 .vt-lm-btn[hidden] {
     display: none !important;
 }
+
+/* ==========================================================================
+   Tier 2 — Surface-Matched Auto-Hydrated Buttons, Small Toggles & Pill Divs
+   Uses non-invasive negative z-index layers so existing child nodes, icons,
+   nested toggle buttons, and corner notification badges are never disturbed.
+   ========================================================================== */
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) {
+    --lm-surface-top: color-mix(in srgb, var(--bg-surface, #ffffff) 92%, var(--lm-shader-tint) 8%);
+    --lm-surface-bottom: color-mix(in srgb, var(--bg-surface-elevated, #f1f5f9) 88%, var(--lm-shader-tint) 12%);
+    --lm-surface-sheen: rgba(255, 255, 255, 0.72);
+    --lm-surface-ripple: color-mix(in srgb, var(--lm-shader-tint) 32%, transparent);
+}
+
+html[data-vt-liquid-glass="on"][data-theme="dark"],
+html[data-theme="dark"] .vt-lg-preview-shell[data-lg-preview="on"] {
+    --lm-surface-top: color-mix(in srgb, var(--bg-surface-elevated, #1e293b) 88%, var(--lm-shader-tint) 12%);
+    --lm-surface-bottom: color-mix(in srgb, var(--bg-surface, #0f172a) 92%, #000000 8%);
+    --lm-surface-sheen: rgba(255, 255, 255, 0.12);
+    --lm-surface-ripple: color-mix(in srgb, var(--lm-shader-tint) 28%, transparent);
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] {
+    position: relative;
+    isolation: isolate;
+    border-color: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    overflow: visible;
+    transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 150ms ease;
+}
+
+/* Keep fixed/absolute positioning on floating triggers & jump pills */
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) #cp-floating-trigger[data-lm-auto="surface"] {
+    position: fixed !important;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) .chat-jump-latest[data-lm-auto="surface"] {
+    position: absolute !important;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"]::after {
+    content: none !important;
+    display: none !important;
+}
+
+/* Preserve pill contour on compact buttons/toggles/pills & circles on square icon toggles */
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(
+    .vt-theme-btn,
+    .vs-header-icon,
+    .vs-icon-btn,
+    .chat-composer-attach,
+    .chat-composer-mic,
+    .chat-lightbox-btn
+)[data-lm-auto="surface"] {
+    border-radius: 9999px !important;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) :is(
+    .vs-header-btn,
+    .vs-profile-trigger,
+    .bc-nav-trigger,
+    .vt-ag-mode-switch,
+    .st-seg-switch,
+    .vt-ag-sim-range-group,
+    #calendar-root div.inline-flex,
+    .st-pill,
+    .vd-chip,
+    .vt-lg-preview-pill
+)[data-lm-auto="surface"] {
+    border-radius: 9999px !important;
+}
+
+/* Injected Metallic Layers (negative z-index keeps all children & badges above) */
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] > .vt-lm-rim {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: -2;
+    background: var(--lm-fallback-border);
+    box-shadow:
+        0 0 0 0.75px var(--lm-ring-edge),
+        0 6px 10px -6px rgba(var(--lm-shadow-rgb), 0.12),
+        0 1px 2px 0 rgba(var(--lm-shadow-rgb), 0.12);
+    transition: box-shadow 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] .vt-lm-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    display: block !important;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 220ms ease;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"][data-lm-webgl="ready"] .vt-lm-canvas {
+    opacity: 0.78;
+}
+
+html[data-vt-liquid-glass="on"][data-theme="dark"] [data-lm-auto="surface"][data-lm-webgl="ready"] .vt-lm-canvas {
+    opacity: 0.88;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] > .vt-lm-face {
+    display: block !important;
+    position: absolute;
+    inset: 1.25px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(180deg, var(--lm-surface-top) 0%, var(--lm-surface-bottom) 100%);
+    box-shadow: inset 0 1px 0 var(--lm-surface-sheen);
+    transition:
+        box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        filter 160ms ease,
+        background 180ms ease;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] > .vt-lm-ripples {
+    display: block !important;
+    position: absolute;
+    inset: 1.25px;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] .vt-lm-ripple {
+    background: radial-gradient(circle, var(--lm-surface-ripple) 0%, transparent 70%);
+}
+
+/* Interactive Tier 2 hover & press (static pills & toggle containers stay grounded) */
+@media (hover: hover) and (pointer: fine) {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"]:not([data-lm-static="1"]):hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-rim {
+        box-shadow:
+            0 0 0 0.75px var(--lm-ring-edge-hover),
+            0 6px 10px -5px rgba(var(--lm-shadow-rgb), 0.14),
+            0 2px 4px -1px rgba(var(--lm-shadow-rgb), 0.14);
+    }
+
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"]:not([data-lm-static="1"]):hover:not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
+        filter: brightness(1.03);
+    }
+
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"][data-lm-static="1"]:hover > .vt-lm-rim {
+        box-shadow:
+            0 0 0 0.75px var(--lm-ring-edge-hover),
+            0 4px 8px -5px rgba(var(--lm-shadow-rgb), 0.12);
+    }
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"]:not([data-lm-static="1"]):is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.985);
+}
+
+:is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"]:not([data-lm-static="1"]):is(.is-pressed, :active):not(:disabled):not([aria-disabled="true"]) > .vt-lm-face {
+    box-shadow:
+        inset 0 1.5px 3px rgba(0, 0, 0, 0.16),
+        inset 0 0.5px 1px rgba(0, 0, 0, 0.12);
+}
+
+/* Reduced motion & forced colors for Tier 2 */
+@media (prefers-reduced-motion: reduce) {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] {
+        transition: none !important;
+        transform: none !important;
+    }
+}
+
+@media (forced-colors: active) {
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] {
+        border: 1px solid ButtonBorder !important;
+        background: ButtonFace !important;
+        color: ButtonText !important;
+    }
+
+    :is(html[data-vt-liquid-glass="on"], .vt-lg-preview-shell[data-lg-preview="on"]) [data-lm-auto="surface"] > :is(.vt-lm-rim, .vt-lm-face, .vt-lm-ripples) {
+        display: none !important;
+    }
+}

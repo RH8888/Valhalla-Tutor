@@ -1292,7 +1292,7 @@
   var boundInteractive = new WeakMap();
 
   function bindPress(el) {
-    if (!el || boundInteractive.has(el) || el.matches(".vt-lm-btn")) return;
+    if (!el || boundInteractive.has(el) || el.matches(".vt-lm-btn, [data-lm-auto]")) return;
     var hasSheen = el.matches(SHEEN_SELECTORS);
     var vals = [1, 1, 0, 0];
     var springs = vals.map(function (v, idx) {
@@ -2198,16 +2198,9 @@
     ".chat-header",
     ".chat-composer-bar",
     ".chat-date-sep > span",
-    ".chat-jump-latest",
-    ".chat-lightbox-btn",
-    "#cp-floating-trigger",
-    ".vt-ai-trigger-btn",
-    ".vt-ag-mode-switch",
     ".vd-tabs",
-    ".vs-header-search",
     ".vt-lg-preview-bar",
     ".vt-lg-preview-card",
-    ".vt-lg-preview-pill",
     ".vt-ag-sim-composer",
     ".lg-glass",
   ].join(",");
@@ -2308,6 +2301,7 @@
     var canRefract =
       !el.hasAttribute("data-within") &&
       !isRefractionFlat(el) &&
+      !el.matches(".vt-lm-btn, [data-lm-auto]") &&
       shape.width * shape.height <= VAST_AREA &&
       el.matches(REFRACT_HERO_SELECTORS) &&
       (chromium || refractedCount < filterLimit());

@@ -17,6 +17,91 @@
     "use strict";
 
     var BTN_SELECTOR = ".vt-lm-btn";
+    var AUTO_SELECTORS = [
+        ".vs-header-btn",
+        ".vt-theme-btn",
+        "[data-action=\"theme\"]",
+        ".vs-profile-trigger",
+        ".vs-icon-btn",
+        ".bc-nav-trigger",
+        "#cp-floating-trigger",
+        "#vt-ai-support-toggle",
+        ".chat-jump-latest",
+        ".chat-lightbox-btn",
+        ".chat-composer-attach",
+        ".chat-composer-mic",
+        ".st-btn",
+        ".vd-btn",
+        ".s360-action-btn",
+        "#vt-appearance-reset-btn",
+        "main button:not([type=\"hidden\"])",
+        "main a[class*=\"rounded-\"][class*=\"px-\"]",
+        ".vt-ag-mode-switch",
+        ".st-seg-switch",
+        ".vt-ag-sim-range-group",
+        "#calendar-root div.inline-flex",
+        ".st-pill",
+        ".vd-chip",
+        ".vt-lg-preview-pill",
+    ].join(",");
+
+    var STATIC_AUTO_SELECTOR = ".vt-ag-mode-switch, .st-seg-switch, .vt-ag-sim-range-group, #calendar-root div.inline-flex, .st-pill, .vd-chip, .vt-lg-preview-pill";
+
+    var EXCLUDE_SELECTOR = [
+        ".is-danger",
+        ".st-btn-danger",
+        ".st-pill-danger",
+        "[class*=\"text-red-\"]",
+        "[class*=\"text-rose-\"]",
+        "[class*=\"bg-red-\"]",
+        "[class*=\"bg-rose-\"]",
+        ".lg-switch",
+        "[role=\"switch\"]",
+        "[role=\"menuitem\"]",
+        "[role=\"menuitemradio\"]",
+        ".vs-link",
+        ".vs-sublink",
+        ".vs-group-btn",
+        ".vs-menu-item",
+        ".vs-lang-item",
+        ".st-bnav-item",
+        ".vd-menu-item",
+        ".vd-tab-btn",
+        ".st-tab",
+        ".s360-tab",
+        ".vt-ag-mode-btn",
+        ".st-seg-btn",
+        ".vt-ag-sim-range-btn",
+        ".cp-filter-pill",
+        ".vt-ag-card",
+        ".vt-ag-opt-card",
+        ".vt-ag-swatch-btn",
+        ".vt-ag-sim-rail-item",
+        ".vt-ag-sim-jump",
+        ".vt-ag-sim-bar-col",
+        ".vt-ag-sim-brand",
+        ".vt-ag-sim-back-btn",
+        ".vt-ag-sim-send-btn",
+        "td button",
+        "td a",
+        "th button",
+        "th a",
+        "[data-dismiss-tg-banner]",
+        ".chat-banner-dismiss",
+        ".chat-row-menu-btn",
+        ".vt-ai-icon-btn",
+        ".cp-touch-cmd-btn",
+        "#cp-clear",
+        "#cp-close",
+        "[data-lm-exclude]",
+    ].join(",");
+
+    var IDLE_BUCKETS = [
+        { w: 72, h: 72 },   // 0: square / circle icon buttons
+        { w: 180, h: 52 },  // 1: standard pills & small controls
+        { w: 280, h: 48 },  // 2: wide pills / search / segmented containers
+    ];
+
     var SPEED_IDLE = 0.085;
     var SPEED_HOVER = 0.95;
     var SPEED_BURST = 2.6;
@@ -24,6 +109,7 @@
     var SCROLL_PAUSE_MS = 160;
     var MAX_SURFACE_W = 520;
     var MAX_SURFACE_H = 128;
+    var idleSharedTime = 0;
 
     // Media queries (live)
     var mqReducedMotion = safeMedia("(prefers-reduced-motion: reduce)");
@@ -105,17 +191,31 @@
 
     function readPalette(el) {
         var cs = getComputedStyle(el);
-        var back = parseRgb01(cs.getPropertyValue("--lm-shader-back"), [0.06, 0.08, 0.16]);
-        var tint = parseRgb01(cs.getPropertyValue("--lm-shader-tint"), [0.76, 0.80, 0.90]);
-        var hi = parseRgb01(cs.getPropertyValue("--lm-shader-hi"), [0.97, 0.98, 1.0]);
+        var back = parseRgb01(cs.getPropertyValue("--lm-shader-back"), [0.15, 0.17, 0.22]);
+        var tint = parseRgb01(cs.getPropertyValue("--lm-shader-tint"), [0.64, 0.68, 0.77]);
+        var hi = parseRgb01(cs.getPropertyValue("--lm-shader-hi"), [0.87, 0.89, 0.94]);
         var chromaRaw = parseFloat(cs.getPropertyValue("--lm-shader-chroma"));
-        var chroma = isFinite(chromaRaw) ? Math.max(0, Math.min(1.5, chromaRaw)) : 0.6;
+        var chroma = isFinite(chromaRaw) ? Math.max(0, Math.min(1.5, chromaRaw)) : 0.30;
+        var key = [
+            back[0].toFixed(2), back[1].toFixed(2), back[2].toFixed(2),
+            tint[0].toFixed(2), tint[1].toFixed(2), tint[2].toFixed(2),
+            hi[0].toFixed(2), hi[1].toFixed(2), hi[2].toFixed(2),
+            chroma.toFixed(2),
+        ].join(",");
         return {
+            key: key,
             back: back,
             tint: tint,
             hi: hi,
             chroma: chroma,
         };
+    }
+
+    function bucketIndexFor(w, h) {
+        var aspect = w / Math.max(h, 1);
+        if (aspect < 1.35) return 0;
+        if (aspect < 3.4) return 1;
+        return 2;
     }
 
     // ------------------------------------------------------------------
@@ -375,37 +475,50 @@
         }
     }
 
-    function renderEntry(st) {
-        if (!webglReady || !gl || !st.w || !st.h || !st.ctx2d) return;
-        var bw = st.bw;
-        var bh = st.bh;
-        if (bw <= 0 || bh <= 0) return;
-
+    function drawGL(bw, bh, time, activity, palette) {
+        if (!webglReady || !gl || bw <= 0 || bh <= 0) return false;
         if (glCanvas.width < bw || glCanvas.height < bh) {
             glCanvas.width = Math.max(glCanvas.width, bw);
             glCanvas.height = Math.max(glCanvas.height, bh);
         }
-
         gl.viewport(0, 0, bw, bh);
         gl.useProgram(glProgram);
-        gl.uniform1f(glUniforms.u_time, st.time);
-        gl.uniform1f(glUniforms.u_activity, st.activity);
+        gl.uniform1f(glUniforms.u_time, time);
+        gl.uniform1f(glUniforms.u_activity, activity);
         gl.uniform2f(glUniforms.u_resolution, bw, bh);
-        gl.uniform1f(glUniforms.u_shiftRed, st.palette.chroma);
-        gl.uniform1f(glUniforms.u_shiftBlue, st.palette.chroma);
-        gl.uniform3fv(glUniforms.u_colorBack, st.palette.back);
-        gl.uniform3fv(glUniforms.u_colorTint, st.palette.tint);
-        gl.uniform3fv(glUniforms.u_colorHighlight, st.palette.hi);
+        gl.uniform1f(glUniforms.u_shiftRed, palette.chroma);
+        gl.uniform1f(glUniforms.u_shiftBlue, palette.chroma);
+        gl.uniform3fv(glUniforms.u_colorBack, palette.back);
+        gl.uniform3fv(glUniforms.u_colorTint, palette.tint);
+        gl.uniform3fv(glUniforms.u_colorHighlight, palette.hi);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        return true;
+    }
 
-        // Blit bottom-left viewport region of WebGL canvas into button's 2D canvas
-        var sy = glCanvas.height - bh;
+    function blitFromGL(st, srcW, srcH) {
+        var bw = st.bw;
+        var bh = st.bh;
+        if (!st.ctx2d || bw <= 0 || bh <= 0) return;
+        var sy = glCanvas.height - srcH;
         st.ctx2d.clearRect(0, 0, bw, bh);
-        st.ctx2d.drawImage(glCanvas, 0, sy, bw, bh, 0, 0, bw, bh);
-
+        if (st.flip) {
+            st.ctx2d.save();
+            st.ctx2d.translate(bw, 0);
+            st.ctx2d.scale(-1, 1);
+            st.ctx2d.drawImage(glCanvas, 0, sy, srcW, srcH, 0, 0, bw, bh);
+            st.ctx2d.restore();
+        } else {
+            st.ctx2d.drawImage(glCanvas, 0, sy, srcW, srcH, 0, 0, bw, bh);
+        }
         if (st.el.getAttribute("data-lm-webgl") !== "ready") {
             st.el.setAttribute("data-lm-webgl", "ready");
         }
+    }
+
+    function renderEntry(st) {
+        if (!webglReady || !gl || !st.w || !st.h || !st.ctx2d) return;
+        if (!drawGL(st.bw, st.bh, st.time, st.activity, st.palette)) return;
+        blitFromGL(st, st.bw, st.bh);
     }
 
     // ------------------------------------------------------------------
@@ -487,6 +600,62 @@
         return { rim: rim, canvas: canvas, face: face, ripples: ripples, content: content };
     }
 
+    function isAutoCandidate(el) {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.classList.contains("vt-lm-btn")) return false;
+        if (el.matches(EXCLUDE_SELECTOR)) return false;
+        // Skip anything nested inside an explicit Liquid Metal button or another auto surface
+        var p = el.parentElement;
+        if (p && p.closest && p.closest(".vt-lm-btn, [data-lm-auto]")) return false;
+        var rect = el.getBoundingClientRect();
+        if (rect.width < 18 || rect.height < 18 || rect.width > 440 || rect.height > 72) return false;
+        return true;
+    }
+
+    function ensureAutoLayers(el, isStatic) {
+        var rim = el.querySelector(":scope > .vt-lm-rim");
+        var face = el.querySelector(":scope > .vt-lm-face");
+        var ripples = isStatic ? null : el.querySelector(":scope > .vt-lm-ripples");
+        var injected = [];
+
+        if (!rim) {
+            rim = document.createElement("span");
+            rim.className = "vt-lm-rim";
+            rim.setAttribute("aria-hidden", "true");
+            rim.setAttribute("data-lm-injected", "1");
+            el.insertBefore(rim, el.firstChild);
+            injected.push(rim);
+        }
+
+        var canvas = rim.querySelector(".vt-lm-canvas");
+        if (!canvas) {
+            canvas = document.createElement("canvas");
+            canvas.className = "vt-lm-canvas";
+            canvas.setAttribute("aria-hidden", "true");
+            rim.appendChild(canvas);
+        }
+
+        if (!face) {
+            face = document.createElement("span");
+            face.className = "vt-lm-face";
+            face.setAttribute("aria-hidden", "true");
+            face.setAttribute("data-lm-injected", "1");
+            el.insertBefore(face, rim.nextSibling);
+            injected.push(face);
+        }
+
+        if (!isStatic && !ripples) {
+            ripples = document.createElement("span");
+            ripples.className = "vt-lm-ripples";
+            ripples.setAttribute("aria-hidden", "true");
+            ripples.setAttribute("data-lm-injected", "1");
+            el.appendChild(ripples);
+            injected.push(ripples);
+        }
+
+        return { rim: rim, canvas: canvas, face: face, ripples: ripples, injected: injected };
+    }
+
     function measureEntry(st) {
         var rect = st.el.getBoundingClientRect();
         var w = Math.round(rect.width);
@@ -498,7 +667,8 @@
             st.bh = 0;
             return false;
         }
-        var dpr = Math.min(window.devicePixelRatio || 1, isMobile() ? 1.25 : 1.5);
+        var maxDpr = st.isAuto ? 1.25 : (isMobile() ? 1.25 : 1.5);
+        var dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
         var bw = Math.min(MAX_SURFACE_W, Math.max(1, Math.round(w * dpr)));
         var bh = Math.min(MAX_SURFACE_H, Math.max(1, Math.round(h * dpr)));
         var changed = bw !== st.bw || bh !== st.bh;
@@ -506,6 +676,7 @@
         st.h = h;
         st.bw = bw;
         st.bh = bh;
+        st.bucket = bucketIndexFor(w, h);
         if (changed) {
             st.canvas.width = bw;
             st.canvas.height = bh;
@@ -514,7 +685,7 @@
     }
 
     function spawnRipple(st, clientX, clientY) {
-        if (isReducedMotion() || isDisabledOrBusy(st.el)) return;
+        if (!st.ripples || st.isStatic || isReducedMotion() || isDisabledOrBusy(st.el)) return;
         var rect = st.el.getBoundingClientRect();
         var x = typeof clientX === "number" && (clientX !== 0 || clientY !== 0)
             ? clientX - rect.left
@@ -545,19 +716,33 @@
         ensureLoop();
     }
 
-    function bindEntry(el) {
+    function bindEntry(el, isAuto) {
         if (!el || !isEligible(el) || entries.has(el)) return;
-        var layers = ensureLayers(el);
+        var auto = Boolean(isAuto);
+        var isStatic = auto && el.matches(STATIC_AUTO_SELECTOR);
+        if (auto && !isAutoCandidate(el)) return;
+
+        var layers = auto ? ensureAutoLayers(el, isStatic) : ensureLayers(el);
+        if (auto) {
+            el.setAttribute("data-lm-auto", "surface");
+            if (isStatic) el.setAttribute("data-lm-static", "1");
+        }
         var ctx2d = layers.canvas.getContext("2d");
+        var seed = seedSeq++;
         var st = {
             el: el,
+            isAuto: auto,
+            isStatic: isStatic,
+            injected: layers.injected || [],
             canvas: layers.canvas,
             ctx2d: ctx2d,
             ripples: layers.ripples,
             palette: readPalette(el),
-            time: (seedSeq++ * 1.37) % 10,
+            time: idleSharedTime,
             speed: SPEED_IDLE,
             activity: 0.0,
+            bucket: 1,
+            flip: auto && (seed % 2 === 1),
             hovered: false,
             pressed: false,
             focused: false,
@@ -583,17 +768,19 @@
             if (performance.now() >= st.burstUntil) st.speed = SPEED_IDLE;
         }
         function onDown(evt) {
+            if (isStatic) return;
             if (evt.button !== 0 && evt.pointerType === "mouse") return;
             if (isDisabledOrBusy(el)) return;
             st.pressed = true;
             el.classList.add("is-pressed");
         }
         function onUp() {
+            if (isStatic) return;
             st.pressed = false;
             el.classList.remove("is-pressed");
         }
         function onClick(evt) {
-            if (isDisabledOrBusy(el)) return;
+            if (isStatic || isDisabledOrBusy(el)) return;
             spawnRipple(st, evt.clientX, evt.clientY);
             triggerBurst(st);
         }
@@ -650,6 +837,15 @@
         for (var i = 0; i < st.cleanups.length; i++) st.cleanups[i]();
         el.classList.remove("is-pressed");
         el.removeAttribute("data-lm-webgl");
+        if (st.isAuto) {
+            el.removeAttribute("data-lm-auto");
+            el.removeAttribute("data-lm-static");
+            for (var j = 0; j < st.injected.length; j++) {
+                if (st.injected[j] && st.injected[j].parentNode === el) {
+                    st.injected[j].remove();
+                }
+            }
+        }
         if (io) io.unobserve(el);
         if (ro) ro.unobserve(el);
         visibleEntries.delete(st);
@@ -725,20 +921,50 @@
     // ------------------------------------------------------------------
     // Single Shared RAF Loop with Adaptive FPS & Scroll Throttling
     // ------------------------------------------------------------------
+    function isEntryActive(st, now) {
+        return Boolean(
+            st.hovered || st.pressed || st.focused || now < st.burstUntil || st.activity > 0.01
+        );
+    }
+
     function hasActiveInteraction(now) {
         var active = false;
         visibleEntries.forEach(function (st) {
-            if (st.hovered || st.pressed || st.focused || now < st.burstUntil) {
-                active = true;
-            }
+            if (isEntryActive(st, now)) active = true;
         });
         return active;
     }
 
     function targetIntervalMs(now) {
         if (hasActiveInteraction(now)) return 16; // 60fps active
+        if (visibleEntries.size > 6) return 66;   // 15fps idle when many controls visible
         if (isGlisseOn() || isMobile()) return 50; // 20fps idle with Glisse / mobile
         return 33; // 30fps idle
+    }
+
+    function renderIdleBuckets(idleList) {
+        if (!idleList.length) return;
+        var groups = Object.create(null);
+        for (var i = 0; i < idleList.length; i++) {
+            var st = idleList[i];
+            var gk = st.palette.key + "|" + st.bucket;
+            var arr = groups[gk];
+            if (!arr) {
+                arr = [];
+                groups[gk] = arr;
+            }
+            arr.push(st);
+        }
+        var keys = Object.keys(groups);
+        for (var k = 0; k < keys.length; k++) {
+            var bucketList = groups[keys[k]];
+            var sample = bucketList[0];
+            var dim = IDLE_BUCKETS[sample.bucket] || IDLE_BUCKETS[1];
+            if (!drawGL(dim.w, dim.h, idleSharedTime, 0.0, sample.palette)) continue;
+            for (var j = 0; j < bucketList.length; j++) {
+                blitFromGL(bucketList[j], dim.w, dim.h);
+            }
+        }
     }
 
     function tick(now) {
@@ -747,8 +973,8 @@
             return;
         }
 
-        var active = hasActiveInteraction(now);
-        if (!active && now < scrollUntil) {
+        var activeAny = hasActiveInteraction(now);
+        if (!activeAny && now < scrollUntil) {
             scheduleScrollWake();
             return;
         }
@@ -762,7 +988,9 @@
         var dt = lastFrameTs ? Math.min(0.08, (now - lastFrameTs) / 1000) : 0.016;
         lastFrameTs = now;
         lastRenderTs = now;
+        idleSharedTime += dt * SPEED_IDLE;
 
+        var idleList = [];
         visibleEntries.forEach(function (st) {
             if (!st.el.isConnected) {
                 unbindEntry(st.el);
@@ -770,18 +998,30 @@
             }
             if (!st.w || !st.h) return;
             if (isDisabledOrBusy(st.el)) {
-                renderEntry(st);
+                idleList.push(st);
                 return;
             }
-            if (now >= st.burstUntil) {
-                var target = st.hovered ? SPEED_HOVER : SPEED_IDLE;
-                st.speed += (target - st.speed) * Math.min(1, dt * 8.0);
+            if (isEntryActive(st, now)) {
+                if (now >= st.burstUntil) {
+                    var target = st.hovered ? SPEED_HOVER : SPEED_IDLE;
+                    st.speed += (target - st.speed) * Math.min(1, dt * 8.0);
+                }
+                var targetActivity = (st.hovered || st.pressed || st.focused || now < st.burstUntil) ? 1.0 : 0.0;
+                st.activity += (targetActivity - st.activity) * Math.min(1, dt * 6.5);
+                if (st.activity < 0.008 && targetActivity === 0) {
+                    st.activity = 0.0;
+                    st.time = idleSharedTime;
+                } else {
+                    st.time += dt * st.speed;
+                }
+                renderEntry(st);
+            } else {
+                st.time = idleSharedTime;
+                idleList.push(st);
             }
-            var targetActivity = (st.hovered || st.pressed || st.focused || now < st.burstUntil) ? 1.0 : 0.0;
-            st.activity += (targetActivity - st.activity) * Math.min(1, dt * 6.5);
-            st.time += dt * st.speed;
-            renderEntry(st);
         });
+
+        renderIdleBuckets(idleList);
 
         if (visibleEntries.size && !document.hidden && !isReducedMotion()) {
             rafId = requestAnimationFrame(tick);
@@ -813,11 +1053,13 @@
 
     function renderAllVisibleOnce() {
         if (!initSharedGL()) return;
+        var idleList = [];
         visibleEntries.forEach(function (st) {
             if (st.el.isConnected && measureEntry(st)) {
-                renderEntry(st);
+                idleList.push(st);
             }
         });
+        renderIdleBuckets(idleList);
     }
 
     function refreshPalette() {
@@ -847,11 +1089,19 @@
             if (!el.isConnected || !isEligible(el)) unbindEntry(el);
         });
         var scope = root && root.querySelectorAll ? root : document;
+        // Tier 1: explicit primary Liquid Metal buttons
         if (scope.matches && scope.matches(BTN_SELECTOR) && isEligible(scope)) {
-            bindEntry(scope);
+            bindEntry(scope, false);
         }
         scope.querySelectorAll(BTN_SELECTOR).forEach(function (el) {
-            if (isEligible(el)) bindEntry(el);
+            if (isEligible(el)) bindEntry(el, false);
+        });
+        // Tier 2: auto-hydrated buttons, toggles, and small pill divs
+        if (scope.matches && scope.matches(AUTO_SELECTORS) && isEligible(scope)) {
+            bindEntry(scope, true);
+        }
+        scope.querySelectorAll(AUTO_SELECTORS).forEach(function (el) {
+            if (isEligible(el)) bindEntry(el, true);
         });
     }
 

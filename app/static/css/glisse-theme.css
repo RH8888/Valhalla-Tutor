@@ -271,13 +271,13 @@ html[data-vt-liquid-glass="on"] [data-over] {
 }
 
 /* Pointer specular glow layer on interactive glass (avoid blanket will-change GPU bloat & never override fixed/absolute) */
-[data-lg-interactive]:not(.vt-lm-btn),
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, .vt-ai-trigger-btn):not(.vt-lm-btn) {
+[data-lg-interactive]:not(.vt-lm-btn):not([data-lm-auto]),
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, .vt-ai-trigger-btn):not(.vt-lm-btn):not([data-lm-auto]) {
     position: relative;
 }
 
-[data-lg-interactive]:not(.vt-lm-btn)::after,
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn)::after {
+[data-lg-interactive]:not(.vt-lm-btn):not([data-lm-auto])::after,
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn):not([data-lm-auto])::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -293,15 +293,15 @@ html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-acti
     transition: opacity 200ms ease;
 }
 
-[data-lg-interactive]:not(.vt-lm-btn)[data-pressed]::after,
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn)[data-pressed]::after {
+[data-lg-interactive]:not(.vt-lm-btn):not([data-lm-auto])[data-pressed]::after,
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn):not([data-lm-auto])[data-pressed]::after {
     opacity: 1;
     transition-duration: 0s;
 }
 
 @media (hover: hover) and (pointer: fine) {
-    [data-lg-interactive]:not(.vt-lm-btn):hover::after,
-    html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn):hover::after {
+    [data-lg-interactive]:not(.vt-lm-btn):not([data-lm-auto]):hover::after,
+    html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn, #cp-floating-trigger, .chat-jump-latest, .vt-ai-trigger-btn):not(.vt-lm-btn):not([data-lm-auto]):hover::after {
         opacity: 0.65;
     }
 }
@@ -542,7 +542,7 @@ html[data-vt-liquid-glass="on"] .st-bnav-item.is-active {
 }
 
 /* 4.4 Field-Glass Buttons & Authentic Lifting-Lens Switch */
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not([data-lm-auto]):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
     --lg-blur: 3px;
     --lg-glass: var(--lg-field-glass);
     --lg-saturate: var(--lg-field-saturate);
@@ -562,17 +562,17 @@ html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-acti
         0 1px 4px var(--lg-drop) !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not([data-within]):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not([data-lm-auto]):not([data-within]):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary) {
     -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
     backdrop-filter: blur(var(--lg-blur)) var(--lg-filter, var(--lg-finish)) !important;
 }
 
-html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary):hover {
+html[data-vt-liquid-glass="on"] :is(.vs-header-btn, .st-btn, .vd-btn, .s360-action-btn, .vt-theme-btn):not(.vt-lm-btn):not([data-lm-auto]):not(.bg-indigo-600):not(.st-btn-primary):not(.s360-action-primary):not(.vd-btn-primary):hover {
     background-color: var(--lg-field-glass-active) !important;
 }
 
 /* Primary filled action buttons keep crisp --accent-contrast legibility */
-html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-600, .st-btn-primary, .s360-action-primary, .vd-btn-primary):not(.vt-lm-btn) {
+html[data-vt-liquid-glass="on"] :is(main button.bg-indigo-600, main a.bg-indigo-600, .st-btn-primary, .s360-action-primary, .vd-btn-primary):not(.vt-lm-btn):not([data-lm-auto]) {
     box-shadow:
         inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
         0 6px 18px -6px color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent) !important;
